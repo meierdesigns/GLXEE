@@ -507,6 +507,7 @@
   "js/ui/startup-sound.js",
   "js/ui/soundtrack-editor.js",
   "js/ui/transmission-editor.js",
+  "js/ui/story-purpose-editor.js",
   "js/ui/start-intro.js",
   "js/ui/volume-controls.js",
   "js/graphics/planet-svgs/core.js?v=pull-1",

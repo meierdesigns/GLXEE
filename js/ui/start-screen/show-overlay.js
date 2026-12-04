@@ -219,6 +219,16 @@ extendClass(StartScreenManager, {
             }
         }
 
+        // Dev editor was open before the reload: reopen it.
+        if (!this._purposeRestored) {
+            this._purposeRestored = true;
+            let sp = null;
+            try { sp = JSON.parse(localStorage.getItem('vf_story_purpose_ui_v1') || 'null'); } catch (e) { sp = null; }
+            if (sp && sp.open && typeof window.ensureVfEditors === 'function') {
+                window.ensureVfEditors(() => { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); });
+            }
+        }
+
         if (!this._settingsOutsideClickBound) {
             this._settingsOutsideClickBound = true;
             const startScreen = document.getElementById('startScreen');
@@ -266,14 +276,32 @@ extendClass(StartScreenManager, {
                 window.ensureVfGalaxy(() => this.createStartScreenUI());
                 return;
             }
+            // The viewer reuses the pilot-creation galaxy card, so the profiles chunk must be loaded
+            // too (restoring this page on a fresh load otherwise throws and leaves a blank screen).
+            if (typeof profileSelectionManager === 'undefined' && typeof window.ensureVfProfiles === 'function') {
+                window.ensureVfProfiles(() => this.createStartScreenUI());
+                return;
+            }
+            let mounted = false;
             if (typeof galaxyViewer !== 'undefined') {
                 content.classList.add('start-screen-galaxies');
-                galaxyViewer.mount(content, {
-                    onClose: () => {
-                        this.showGalaxies = false;
-                        this.createStartScreenUI();
-                    }
-                });
+                try {
+                    galaxyViewer.mount(content, {
+                        onClose: () => {
+                            this.showGalaxies = false;
+                            this.createStartScreenUI();
+                        }
+                    });
+                    mounted = true;
+                } catch (e) {
+                    console.error('Galaxy viewer failed to open', e);
+                }
+            }
+            if (!mounted) {
+                // Never strand the player on an empty page: fall back to the main menu.
+                this.showGalaxies = false;
+                this.createStartScreenUI();
+                return;
             }
         } else if (this.showCredits) {
             this.createCreditsUI(content);

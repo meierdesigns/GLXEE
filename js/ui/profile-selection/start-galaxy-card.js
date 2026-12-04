@@ -156,6 +156,18 @@ extendClass(ProfileSelectionManager, {
         const ruler = control && control.main;
         const crest = ruler && this.getFactionEmblemHtml ? this.getFactionEmblemHtml(ruler, 48) : '';
         const state = control ? (control.control === 'contested' ? 'CONTESTED' : 'HELD') : '';
+        const rivals = control && control.control === 'contested' ? (control.rivals || []) : [];
+        const emb = (f, sz) => (f && this.getFactionEmblemHtml ? this.getFactionEmblemHtml(f, sz) : '');
+        // Title: never wraps mid-word. Two words that are long enough go on two balanced lines; the font fits the card via --len.
+        let nameHtml = name, nameLen = name.length;
+        const sp = [];
+        for (let i = 0; i < name.length; i++) if (name[i] === ' ') sp.push(i);
+        if (sp.length && name.length > 11) {
+            const cut = sp.reduce((b, i) => (Math.abs(i - name.length / 2) < Math.abs(b - name.length / 2) ? i : b), sp[0]);
+            nameHtml = name.slice(0, cut) + '<br>' + name.slice(cut + 1);
+            nameLen = Math.max(cut, name.length - cut - 1);
+        }
+        const startId = String(map.startPlanetId || '—').toUpperCase();
         return `
             ${mapH ? '' : '<button type="button" class="profile-start-galaxy-nav" data-galaxy-step="-1" tabindex="-1" aria-label="Previous galaxy">‹</button>'}
             ${mapH ? this.renderStartGalaxyListHtml(gid, home) : ''}
@@ -172,12 +184,12 @@ extendClass(ProfileSelectionManager, {
             </svg>
             <div class="profile-start-galaxy-info">
                 <button type="button" class="profile-start-galaxy-pick" data-galaxy-pick tabindex="-1" aria-haspopup="listbox" title="Choose a galaxy">
-                    ${crest ? `<span class="profile-start-galaxy-crest" title="${String(ruler).toUpperCase()}">${crest}</span>` : ''}<strong class="profile-start-galaxy-name">${name}</strong><span class="profile-start-galaxy-caret">▾</span>
+                    ${crest ? `<span class="profile-start-galaxy-crest" title="${String(ruler).toUpperCase()}">${crest}</span>` : ''}<strong class="profile-start-galaxy-name" style="--len:${nameLen}">${nameHtml}</strong><span class="profile-start-galaxy-caret">▾</span>
                 </button>
                 ${gid === home ? '<span class="profile-start-galaxy-home" title="Faction home galaxy">★ HOME</span>' : ''}
-                ${ruler ? `<span class="profile-start-galaxy-ruler"><span>${String(ruler).toUpperCase()} · ${state}</span></span>` : ''}
+                ${ruler ? `<span class="profile-start-galaxy-ruler"><span class="gr-emblem">${emb(ruler, 32)}</span><span class="gr-text">${String(ruler).toUpperCase()} · ${state}</span>${rivals.length ? `<span class="gr-rivals" title="Rivals">${rivals.map((f) => `<span class="gr-emblem is-rival">${emb(f, 26)}</span>`).join('')}</span>` : ''}</span>` : ''}
                 <span class="profile-start-galaxy-meta">${nodes.length
-                    ? nodes.length + ' PLANETS · START ' + String(map.startPlanetId || '—').toUpperCase()
+                    ? `<span class="gm-line">${nodes.length} PLANETS</span><span class="gm-line gm-start" style="--len:${startId.length + 6}">START ${startId}</span>`
                     : 'UNCHARTED · ARRIVAL SECTOR CHARTED ON START'}</span>
                 ${mapH ? '' : '<button type="button" class="profile-start-galaxy-new" data-galaxy-new tabindex="-1" title="Create a new galaxy (N)">+ NEW GALAXY</button>'}
             </div>
@@ -190,6 +202,36 @@ extendClass(ProfileSelectionManager, {
             ${mapH ? `<div class="profile-start-galaxy-navrow">
                 <button type="button" class="profile-start-galaxy-new" data-galaxy-new tabindex="-1" title="Create a new galaxy (N)">+ NEW GALAXY</button>
             </div>` : ''}`;
+    },
+    /** Fit the galaxy card's title and start-id to the card width in whatever UI font is active (wide pixel fonts included). */
+    fitGalaxyCardText() {
+        const box = this.overlay && this.overlay.querySelector('.profile-start-galaxy.has-side');
+        if (!box) return;
+        const run = () => {
+            const info = box.querySelector('.profile-start-galaxy-info');
+            if (!info || !info.clientWidth) return;
+            const cs = getComputedStyle(info);
+            const inner = info.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            const fit = (el, avail, max, min) => {
+                if (!el || avail < 30) return;
+                let sz = max;
+                el.style.fontSize = sz + 'px';
+                while (el.scrollWidth > avail + 0.5 && sz > min) { sz -= 1; el.style.fontSize = sz + 'px'; }
+            };
+            const pick = info.querySelector('.profile-start-galaxy-pick');
+            const name = info.querySelector('.profile-start-galaxy-name');
+            if (pick && name) {
+                const used = Array.from(pick.children).filter((c) => c !== name).reduce((n, c) => n + c.offsetWidth + 10, 0);
+                fit(name, Math.max(120, pick.clientWidth - used - 4), 22, 12);
+            }
+            // Horizontal strip: the start id only has to stay within the strip.
+            fit(info.querySelector('.gm-start'), inner, 15, 10);
+        };
+        run();
+        if (typeof ResizeObserver !== 'undefined' && !box._fitRO) {
+            box._fitRO = new ResizeObserver(() => run());
+            box._fitRO.observe(box);
+        }
     },
     /** Preferred weapon of the pending faction as an icon + name (name step). */
     renderPreferredWeaponHtml() {

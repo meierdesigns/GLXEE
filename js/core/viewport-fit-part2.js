@@ -43,6 +43,11 @@
             if (typeof transmissionEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openTx);
             else openTx();
         }
+        else if (action === 'storyPurposeEditor') {
+            const openSp = function () { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); };
+            if (typeof storyPurposeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openSp);
+            else openSp();
+        }
         else if (action === 'difficultyEditor') {
             const openDiff = function () { if (typeof difficultyEditorUI !== 'undefined') difficultyEditorUI.show(); };
             if (typeof difficultyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openDiff);

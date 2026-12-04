@@ -185,6 +185,15 @@ extendClass(ProfileSelectionManager, {
             if (this._heroPlanetBackdrop.setLayout) this._heroPlanetBackdrop.setLayout('stage');
             this._heroPlanetBackdrop.setFaction(this.pendingFaction);
             // SETUP: defense demo focuses on the chosen start-profile hull.
+            // Clicking a ship on the stage = pressing that hull's button in the SHIP row.
+            this._heroPlanetBackdrop.onShipPick = (hid) => {
+                if (!this.overlay) return;
+                // A hull belongs to a start profile: select that profile (or the SHIP row button if one exists).
+                const kit = (this.factionKits ? this.factionKits() : []).find((k) => k.ship === hid);
+                const b = (kit && this.overlay.querySelector(`[data-start-opt="kit"][data-value="${kit.id}"]`))
+                    || this.overlay.querySelector(`[data-start-opt="ship"][data-value="${hid}"]`);
+                if (b) b.click();
+            };
             if (this._heroPlanetBackdrop.setFocusShip) {
                 this._heroPlanetBackdrop.setFocusShip(startStep ? this.startShipId() : null);
             }
@@ -237,6 +246,7 @@ extendClass(ProfileSelectionManager, {
         const cancelBtn = this.overlay.querySelector('#psCancelMode');
         // Start galaxy card: arrows cycle through the galaxies in place.
         const galaxyBox = this.overlay.querySelector('#psStartGalaxy');
+        if (galaxyBox && this.fitGalaxyCardText) requestAnimationFrame(() => this.fitGalaxyCardText());
         if (galaxyBox) {
             // Listener on the whole row: the prev/next arrows sit under the card, outside #psStartGalaxy.
             (galaxyBox.closest('[data-start-row="galaxy"]') || galaxyBox).addEventListener('click', (e) => {
@@ -262,6 +272,7 @@ extendClass(ProfileSelectionManager, {
                 this._startOpts.missionPlanetId = null;   // a different galaxy invalidates a previously chosen mission
                 const meta = planetConfigManager.getFactionMeta ? planetConfigManager.getFactionMeta(this.pendingFaction) : null;
                 galaxyBox.innerHTML = this.renderStartGalaxyCardHtml(this._startOpts.galaxy, (meta && meta.homeGalaxy) || 'milky_way', GALAXY_MAP_H);
+                if (this.fitGalaxyCardText) this.fitGalaxyCardText();
                 const on = galaxyBox.querySelector('.profile-start-galaxy-side .selected');
                 if (on) on.scrollIntoView({ block: 'nearest' });
             });

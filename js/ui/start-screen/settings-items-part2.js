@@ -186,6 +186,11 @@ extendClass(StartScreenManager, {
                 type: 'action',
                 action: 'transmissionEditor'
             }, {
+                name: 'Story Purposes',
+                value: 'OPEN ›',
+                type: 'action',
+                action: 'storyPurposeEditor'
+            }, {
                 name: 'Face Editor',
                 value: 'FLUX ›',
                 type: 'action',

@@ -50,15 +50,21 @@ extendClass(ProfileSelectionManager, {
             if (m.targetKind === 'find_galaxy') return m.galaxyName || 'UNKNOWN GALAXY';
             return m.planetName || m.objective || 'TARGET';
         };
-        const missionRows = bound.length ? bound.map((m, i) => `
-            <li class="profile-story-mission${i === 0 ? ' is-first' : ''}" title="${m.hint || m.objective || ''}">
-                <span class="profile-story-mission-idx">${i + 1}</span>
-                <span class="profile-story-mission-body">
-                    <b>${m.name}</b>
-                    <small>${kindLabel(m)} · ${targetLabel(m)}</small>
-                </span>
-                ${m.difficulty ? `<span class="profile-story-mission-diff">${String(m.difficulty).toUpperCase()}</span>` : ''}
-            </li>`).join('') : '<li class="profile-story-mission is-empty">NO MISSIONS ON THIS PATH.</li>';
+        const first = bound[0];
+        const last = bound[bound.length - 1];
+        const firstHtml = first ? `
+            <div class="profile-story-first" title="${first.hint || first.objective || ''}">
+                <span class="profile-story-sec-label">FIRST MISSION</span>
+                <b class="profile-story-first-name">${first.name}</b>
+                <small>${kindLabel(first)} · ${targetLabel(first)}${first.difficulty ? ' · ' + String(first.difficulty).toUpperCase() : ''}</small>
+                ${first.objective || first.hint ? `<span class="profile-story-first-text">${first.objective || first.hint}</span>` : ''}
+            </div>` : '<div class="profile-story-first is-empty">NO MISSIONS ON THIS PATH.</div>';
+        const goalHtml = `
+            <div class="profile-story-goal">
+                <span class="profile-story-sec-label">OVERALL GOAL</span>
+                <p>${storyBlurb(path)}</p>
+                ${last && bound.length > 1 ? `<small>It ends with &ldquo;${last.name}&rdquo; after ${bound.length} missions.</small>` : ''}
+            </div>`;
         return `
             <div class="profile-story-step" data-start-row="mission" style="--story-count:${n}">
                 <div class="profile-story-head">
@@ -79,10 +85,9 @@ extendClass(ProfileSelectionManager, {
                             <span class="profile-story-detail-art">${this.storyIconHtml(path.icon, 72)}</span>
                             <div class="profile-story-detail-copy">
                                 <h3 class="profile-story-detail-title">${path.title}</h3>
-                                <p class="profile-story-detail-blurb">${storyBlurb(path)}</p>
                             </div>
                         </div>
-                        <ol class="profile-story-missions" aria-label="Missions">${missionRows}</ol>
+                        <div class="profile-story-cols">${goalHtml}${firstHtml}</div>
                     </div>
                 </div>
             </div>`;

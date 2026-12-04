@@ -13,7 +13,7 @@
 var vfDevDefaults = (function () {
     var SEEN_KEY = 'vf_dev_defaults_seen_v1';
     // Never shipped: player data, session state, window geometry / tab memory, dev switches.
-    var SKIP = /^(vf_profiles_v1|vf_faction_state_v1|vf_dev_mode_v1|vf_iss_session_v1|vf_start_menu_state_v1|vf_preMuteMaster|vf_settings_shots_seen_v1|vf_dev_defaults_seen_v1|vf-boot-id|vf-boot-faction|vf-build|vf-debug|vf-faction|vf-gui-faction|vf-gui-state|vf-faction-hsl)$|(-geom|-pos|-open|-scroll|-zoom|-tab|_collapsed|collapsed_v1|_last_tab|_open_section|_last|vf-ph-)/i;
+    var SKIP = /^(vf_profiles_v1|vf_faction_state_v1|vf_dev_mode_v1|vf_iss_session_v1|vf_start_menu_state_v1|vf_preMuteMaster|vf_settings_shots_seen_v1|vf_dev_defaults_seen_v1|vf-boot-id|vf-boot-faction|vf-build|vf-debug|vf-faction|vf-gui-faction|vf-gui-state|vf-faction-hsl|vf_daily_progress_v1)$|^vf-neb:|(-geom|-pos|-open|-scroll|-zoom|-tab|_collapsed|collapsed_v1|_last_tab|_open_section|_last|vf-ph-)/i;
 
     function readSeen() {
         try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -28,9 +28,12 @@ var vfDevDefaults = (function () {
             Object.keys(data).forEach(function (key) {
                 var shipped = String(data[key]);
                 var cur = localStorage.getItem(key);
+                if (SKIP.test(key)) return;   // caches / player data in an older data file are never seeded
                 if (cur === null || cur === seen[key]) {
-                    if (cur !== shipped) localStorage.setItem(key, shipped);
-                    if (seen[key] !== shipped) { seen[key] = shipped; changed = true; }
+                    try {
+                        if (cur !== shipped) localStorage.setItem(key, shipped);
+                        if (seen[key] !== shipped) { seen[key] = shipped; changed = true; }
+                    } catch (e) { /* quota: skip this key, keep seeding the rest */ }
                 }
             });
             // Keys dropped from a newer build stay as they are, but are no longer tracked.

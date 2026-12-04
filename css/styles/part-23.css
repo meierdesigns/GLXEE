@@ -3449,7 +3449,10 @@ html body .victory-screen .hs-storage-cell .hs-storage-slot-kind :is(img, canvas
 /* Pilot face grid: portrait-shaped tiles (48:54), grid centred in the free pane. */
 html body .profile-selection-name-mode.is-pilot-step .pp-picks {
     width: calc(6 * var(--pp-tile) + 5 * var(--pp-gap)) !important;
-    height: calc(3 * var(--pp-tile-h, var(--pp-tile)) + 2 * var(--pp-gap)) !important;
+    /* 4px air above / below: the grid clips (overflow) and the first / last row sat flush on the edge, cutting the tile frame */
+    box-sizing: border-box !important;
+    padding: 4px 0 !important;
+    height: calc(3 * var(--pp-tile-h, var(--pp-tile)) + 2 * var(--pp-gap) + 8px) !important;
     grid-template-rows: repeat(3, var(--pp-tile-h, var(--pp-tile))) !important;
     margin: auto !important;
     justify-content: center !important;
@@ -3518,3 +3521,239 @@ html body .profile-selection-name-mode .profile-start-galaxy.has-side > .profile
     box-shadow: none; background: color-mix(in srgb, var(--faction-accent, var(--color-primary)) 8%, #05060a);
 }
 html body .profile-selection-name-mode .profile-start-galaxy.has-side > .profile-start-galaxy-side { min-height: 0; }
+
+/* Start step: machine-vision hull scan in the free space under the START PROFILE list. */
+html body .profile-start-col { min-height: 0; }
+html body .profile-ship-scan {
+    flex: 1 1 auto;
+    min-height: 230px;
+    margin-top: 10px;
+    position: relative;
+    border: 2px solid #4a2420;
+    background: #080000;
+    box-shadow: inset 0 0 0 2px #05060a, 0 0 6px rgba(200, 60, 50, 0.1);
+    clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+}
+html body .profile-ship-scan .pss-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+/* Galaxy step: readable info card + a big NEW GALAXY button in the left column. */
+html body .profile-selection-name-mode .profile-start-galaxy.has-side {
+    grid-template-columns: minmax(320px, 0.9fr) minmax(0, 2.3fr) !important;
+    row-gap: 12px;
+}
+html body .profile-selection-name-mode .profile-start-galaxy.has-side > .profile-start-galaxy-info {
+    display: flex !important; flex-direction: column; gap: 8px; padding: 16px 18px !important;
+    border: 2px solid color-mix(in srgb, var(--faction-accent, var(--color-primary)) 55%, #05060a);
+}
+html body .profile-selection-name-mode .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-pick {
+    padding: 0 0 8px !important; margin: 0 0 2px; border-bottom: 1px solid color-mix(in srgb, var(--faction-accent, var(--color-primary)) 35%, transparent);
+}
+html body .profile-selection-name-mode .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-name {
+    font-size: 28px !important; line-height: 1.2 !important; letter-spacing: 2px !important; color: #fff !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info :is(.profile-start-galaxy-home, .profile-start-galaxy-ruler, .profile-start-galaxy-ruler span) {
+    font-size: 19px !important; line-height: 1.4 !important; letter-spacing: 1.5px !important; opacity: 1 !important;
+    color: color-mix(in srgb, #fff 88%, var(--faction-accent, var(--color-primary))) !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-meta {
+    font-size: 19px !important; line-height: 1.5 !important; letter-spacing: 1.5px !important; opacity: 1 !important;
+    color: #fff !important; word-break: normal; overflow-wrap: anywhere;
+    padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--faction-accent, var(--color-primary)) 35%, transparent);
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-navrow > .profile-start-galaxy-new {
+    min-height: 76px; padding: 18px 20px !important; font-size: 26px !important; letter-spacing: 3px !important; line-height: 1.2;
+    color: #fff !important; border: 3px solid var(--faction-accent, var(--color-primary)) !important;
+    background: color-mix(in srgb, var(--faction-accent, var(--color-primary)) 22%, #05060a) !important;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--faction-accent, var(--color-primary)) 35%, transparent);
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-navrow > .profile-start-galaxy-new:hover {
+    color: #05060a !important; background: var(--faction-accent, var(--color-primary)) !important;
+}
+
+/* Galaxy info card: title fits (no mid-word wrap), faction icons shown, start id on its own line. */
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info { container-type: inline-size; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-name {
+    white-space: nowrap !important; overflow-wrap: normal !important; word-break: keep-all !important;
+    line-height: 1.15 !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-pick { align-items: center; gap: 10px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-ruler {
+    display: flex !important; align-items: center; gap: 8px; flex-wrap: nowrap;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-emblem { flex: none; display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-emblem.is-rival { width: 26px; height: 26px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-emblem > * { max-width: 100%; max-height: 100%; width: 100%; height: 100%; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-text { flex: 1 1 auto; min-width: 0; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-rivals { flex: none; display: inline-flex; gap: 4px; margin-left: auto; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-meta { display: flex; flex-direction: column; gap: 2px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gm-line { display: block; white-space: nowrap; }
+
+/* Keep the galaxy card's bottom frame inside the modal (it sat flush on the clipped edge and looked cut off). */
+html body .profile-selection-name-mode.is-name-step .profile-start-options:has(.profile-start-galaxy.has-side) { padding-bottom: 14px; box-sizing: border-box; }
+
+/* Galaxy step: the card used the generic "100% - 140 bezel units" name-step width and left a dead strip on the right; centre it and use the room. */
+html body .profile-selection-content.profile-selection-name-mode.is-name-step:has(.profile-start-galaxy.has-side) {
+    width: calc(100% - 24 * var(--bz-u)) !important;
+    max-width: none !important;
+    margin-inline: auto !important;
+}
+
+/* Galaxy step: info card as a horizontal strip over the map preview (top right); the left column keeps only list + NEW GALAXY. */
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side {
+    grid-template-areas: "side map" "nav map" !important;
+    grid-template-rows: minmax(0, 1fr) auto !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info {
+    grid-area: map !important; align-self: start !important; justify-self: end !important; z-index: 3;
+    margin: 14px !important; width: auto !important; max-width: calc(100% - 28px) !important;
+    display: flex !important; flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+    padding: 10px 18px !important;
+    background: color-mix(in srgb, #05060a 86%, transparent) !important;
+    backdrop-filter: blur(2px);
+    box-shadow: 0 0 0 2px #05060a, 0 6px 18px rgba(0, 0, 0, .55);
+    container-type: normal;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info > * { margin: 0 !important; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-pick {
+    flex: 0 1 auto; border-bottom: 0 !important; padding: 0 !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info > :is(.profile-start-galaxy-home, .profile-start-galaxy-ruler, .profile-start-galaxy-meta) {
+    padding: 0 0 0 18px !important; border-top: 0 !important;
+    border-left: 1px solid color-mix(in srgb, var(--faction-accent, var(--color-primary)) 40%, transparent) !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-rivals { margin-left: 6px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info { flex-wrap: nowrap !important; gap: 14px; padding: 8px 14px !important; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info > :is(.profile-start-galaxy-home, .profile-start-galaxy-ruler, .profile-start-galaxy-meta) { padding-left: 14px !important; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info :is(.profile-start-galaxy-home, .profile-start-galaxy-ruler, .profile-start-galaxy-ruler span, .profile-start-galaxy-meta) {
+    font-size: 15px !important; line-height: 1.3 !important; letter-spacing: 1px !important; white-space: nowrap;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-emblem { width: 26px; height: 26px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .gr-emblem.is-rival { width: 22px; height: 22px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-crest { width: 34px; height: 34px; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-crest { flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-crest > * { width: 100% !important; height: 100% !important; max-width: 100%; max-height: 100%; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info :is(.profile-start-galaxy-home, .profile-start-galaxy-ruler, .profile-start-galaxy-ruler span, .profile-start-galaxy-meta) { font-size: 17px !important; }
+
+/* Wide UI fonts: the strip wraps into rows instead of overflowing; no separators that would dangle at a line start. */
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info {
+    flex-wrap: wrap !important; gap: 6px 22px !important; padding: 10px 16px !important; box-sizing: border-box; overflow: hidden;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info > * { min-width: 0; max-width: 100%; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info > :is(.profile-start-galaxy-home, .profile-start-galaxy-ruler, .profile-start-galaxy-meta) {
+    padding-left: 0 !important; border-left: 0 !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-pick { gap: 12px !important; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info .profile-start-galaxy-crest { margin: 0 4px 0 0 !important; width: 34px; height: 34px; position: static; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info { justify-content: flex-start !important; text-align: left; }
+
+/* Galaxy step: the info strip sits ABOVE the map (own grid row), so the map is fitted into the space below it. */
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side {
+    grid-template-areas: "side info" "side map" "nav map" !important;
+    grid-template-rows: auto minmax(0, 1fr) auto !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-info {
+    grid-area: info !important; align-self: stretch !important; justify-self: stretch !important;
+    margin: 0 !important; max-width: none !important; width: auto !important; backdrop-filter: none;
+    background: color-mix(in srgb, var(--faction-accent, var(--color-primary)) 8%, #05060a) !important;
+}
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-map { grid-area: map !important; min-height: 0; }
+html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side > .profile-start-galaxy-zoom { z-index: 3; }
+
+/* STORY step: overall goal + first mission only */
+.profile-story-sec-label { display:block; font-size: var(--story-font-sub); letter-spacing:.2em; opacity:.7; margin-bottom:4px; }
+.profile-story-goal, .profile-story-first { padding:10px 12px; margin-top:10px; border:1px solid rgba(255,255,255,.18); display:flex; flex-direction:column; gap:4px; }
+.profile-story-goal { border-color: var(--accent, #6cf); }
+.profile-story-goal p { margin:0; font-size: var(--story-font); line-height:1.4; }
+.profile-story-goal small, .profile-story-first small { font-size: var(--story-font-sub); opacity:.8; }
+.profile-story-first-name { font-size: var(--story-font); letter-spacing:.1em; }
+.profile-story-first-text { font-size: var(--story-font-sub); opacity:.85; }
+
+.profile-story-cols { display:grid; grid-template-columns: 1.4fr 1fr; gap:12px; margin-top:10px; flex:1 1 auto; min-height:0; align-items:stretch; }
+.profile-story-cols .profile-story-goal, .profile-story-cols .profile-story-first { margin-top:0; padding:14px 16px; text-align:left; align-items:flex-start; justify-content:center; gap:8px; }
+.profile-story-cols .profile-story-goal p { font-size: calc(var(--story-font) * 1.25); line-height:1.5; }
+.profile-story-cols .profile-story-first-name { font-size: calc(var(--story-font) * 1.3); }
+.profile-story-cols .profile-story-sec-label { text-align:left; }
+@media (max-width: 900px) { .profile-story-cols { grid-template-columns: 1fr; } }
+
+/* Story Purpose editor: fill the screen */
+#storyPurposeOverlay { padding: 0; }
+#storyPurposeOverlay .difficulty-editor-panel {
+    width: calc(98 * var(--cw)); height: calc(96 * var(--ch));
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+#storyPurposeOverlay .difficulty-editor-body { grid-template-columns: clamp(190px, 18%, 280px) 1fr; }
+#storyPurposeOverlay .difficulty-editor-controls { padding: 16px 22px; }
+/* Story Purpose editor: sit inside the bezel glass opening, under the bezel (9993). */
+#storyPurposeOverlay {
+    left: calc(var(--stage-x, 0px) + var(--fr-open-side));
+    top: calc(var(--stage-y, 0px) + var(--fr-open-top));
+    width: var(--fr-open-w); height: var(--fr-open-h);
+    right: auto; bottom: auto; inset: auto;
+    left: calc(var(--stage-x, 0px) + var(--fr-open-side));
+    top: calc(var(--stage-y, 0px) + var(--fr-open-top));
+    z-index: 9990; padding: 0; background: #02040a;
+}
+#storyPurposeOverlay .difficulty-editor-panel { width: 100%; height: 100%; border-width: 1px; box-shadow: none; }
+
+/* ===== Story Purpose editor (own styling) ===== */
+#storyPurposeOverlay.spe {
+    position: fixed; display: flex; flex-direction: column; box-sizing: border-box;
+    left: calc(var(--stage-x, 0px) + var(--fr-open-side)); top: calc(var(--stage-y, 0px) + var(--fr-open-top));
+    width: var(--fr-open-w); height: var(--fr-open-h); right: auto; bottom: auto; inset: auto;
+    left: calc(var(--stage-x, 0px) + var(--fr-open-side)); top: calc(var(--stage-y, 0px) + var(--fr-open-top));
+    z-index: 9990; padding: 0; background: #05080c; color: #cfe6ee; overflow: hidden;
+    font-size: 13px; letter-spacing: .04em;
+}
+#storyPurposeOverlay.spe.hidden { display: none; }
+.spe * { box-sizing: border-box; }
+.spe-head { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid #1d2c38; background: #0a1118; flex: 0 0 auto; }
+.spe-head h2 { margin: 0; font-size: 15px; letter-spacing: .2em; color: #7fe3ff; }
+.spe-sub { opacity: .65; font-size: 12px; }
+.spe-grow { flex: 1; }
+.spe-btn { background: #101c26; color: #cfe6ee; border: 1px solid #2a4254; padding: 5px 12px; cursor: pointer; font: inherit; letter-spacing: .1em; }
+.spe-btn:hover { border-color: #7fe3ff; color: #fff; }
+.spe-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: clamp(200px, 20%, 290px) 1fr; }
+.spe-nav { overflow-y: auto; padding: 10px; border-right: 1px solid #1d2c38; background: #070c11; display: flex; flex-direction: column; gap: 3px; }
+.spe-label { margin: 10px 2px 4px; font-size: 11px; letter-spacing: .2em; opacity: .55; }
+.spe-nav-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 8px; cursor: pointer; font: inherit; color: #cfe6ee; background: transparent; border: 1px solid transparent; border-left: 3px solid var(--c); }
+.spe-nav-item:hover { background: #0d161e; }
+.spe-nav-item.is-on { background: color-mix(in srgb, var(--c) 18%, #05080c); border-color: color-mix(in srgb, var(--c) 55%, transparent); border-left-color: var(--c); color: #fff; }
+.spe-nav-item.spe-kit { margin-left: 14px; width: calc(100% - 14px); padding: 3px 8px; }
+.spe-nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spe-n { opacity: .65; font-size: 11px; white-space: nowrap; }
+.spe-dot { width: 10px; height: 10px; flex: 0 0 auto; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.spe-ico { display: inline-flex; width: 28px; height: 28px; flex: 0 0 auto; }
+.spe-ico .profile-story-ico { width: 100%; height: 100%; }
+.spe-main { overflow-y: auto; padding: 14px 18px 30px; min-width: 0; }
+.spe-sec { margin-bottom: 18px; }
+.spe-sec > h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .22em; color: #7fe3ff; font-weight: normal; }
+.spe-purposes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.spe-pcard { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #0a1118; border: 1px solid #1d2c38; border-top: 3px solid var(--c); }
+.spe-prow { display: flex; gap: 6px; align-items: center; }
+.spe-prow .spe-in { flex: 1; min-width: 0; }
+.spe-color { width: 28px; height: 28px; padding: 0; border: 1px solid #2a4254; background: none; cursor: pointer; flex: 0 0 auto; }
+.spe-in { width: 100%; background: #060a0e; color: #e4f5fa; border: 1px solid #243847; padding: 5px 7px; font: inherit; }
+.spe-in:focus { outline: none; border-color: #7fe3ff; }
+.spe-in-sm { font-size: 12px; opacity: .85; }
+.spe-x { width: 26px; height: 28px; background: #1a0d0d; color: #ff8a7a; border: 1px solid #4a2222; cursor: pointer; font: inherit; flex: 0 0 auto; }
+.spe-add { align-items: center; justify-content: center; cursor: pointer; border-style: dashed; color: #7fe3ff; font: inherit; min-height: 90px; }
+.spe-kitblock { border: 1px solid #1d2c38; border-left: 4px solid var(--c); background: #070c11; padding: 10px 12px; }
+.spe-kithead { display: flex; align-items: center; gap: 10px; font-size: 14px !important; color: #fff !important; letter-spacing: .12em !important; }
+.spe-kithead .spe-ico { width: 36px; height: 36px; }
+.spe-fname { color: var(--c); }
+.spe-arrow { opacity: .5; }
+.spe-grow-l { margin-left: auto; }
+.spe-stories { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.spe-story { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: #0a1118; border: 1px solid #1d2c38; border-left: 4px solid var(--p); }
+.spe-story.is-off { opacity: .45; }
+.spe-story-top { display: flex; align-items: center; gap: 10px; }
+.spe-story-top .spe-ico { width: 40px; height: 40px; }
+.spe-story-title { flex: 1; min-width: 0; color: #fff; letter-spacing: .1em; }
+.spe-toggle { display: flex; align-items: center; gap: 5px; font-size: 11px; opacity: .85; cursor: pointer; white-space: nowrap; }
+.spe-story .spe-in { border-color: var(--p); }
+.spe-blurb { margin: 0; font-size: 12px; line-height: 1.45; opacity: .85; }
+.spe-chain { margin: 0; font-size: 11px; opacity: .6; }
+.spe-intro summary { cursor: pointer; font-size: 11px; letter-spacing: .15em; color: #7fe3ff; padding: 3px 0; }
+.spe-line { display: flex; flex-direction: column; margin: 5px 0; padding-left: 8px; border-left: 2px solid #2a4254; font-size: 12px; line-height: 1.4; }
+.spe-line b { font-size: 10px; letter-spacing: .15em; opacity: .7; }
+.spe-line.is-pilot { border-left-color: #7fe3ff; }

@@ -306,7 +306,12 @@ extendClass(ProfileSelectionManager, {
     currentStoryPaths() {
         const kit = this.currentKit();
         const all = this.storyPathDefs();
-        const list = (kit && all[kit.id]) || [];
+        let list = (kit && all[kit.id]) || [];
+        try { // Story Purpose editor: stories switched off for the selection
+            const dis = (JSON.parse(localStorage.getItem('vf_story_purposes_v1') || 'null') || {}).disabled || {};
+            const on = list.filter((p) => !dis[p.id]);
+            if (on.length) list = on;
+        } catch (e) { /* ignore */ }
         return list.length ? list : [{
             id: 'open_lane',
             title: 'OPEN LANE',

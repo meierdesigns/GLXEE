@@ -73,8 +73,8 @@ extendClass(ProfileSelectionManager, {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         return !id || !slm || !slm.getPartSizeLevel || slm.getPartSizeLevel(kind, id) <= 1;
     },
-    /** Start kits never open more than nose + 2 wing rows (A / S / D). */
-    START_MAX_WEAPON_SLOTS: 3,
+    /** Start kits open at most nose + 1 wing row (a wing row is a mirrored pair, so that is 3 guns). More has to be earned. */
+    START_MAX_WEAPON_SLOTS: 2,
     /** Wing slot rows of the start ship: the kit's wing level (a pair per row), its bought slots, and room for the second weapon. */
     startWingRows(kit) {
         const k = kit || this.currentKit();
@@ -243,6 +243,7 @@ extendClass(ProfileSelectionManager, {
             stat('ARMOR', cfg.armor, 'statArmor', 'armor') + stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', 'damage') + '</div>' +
             `<small>${cfg.description || ''}</small>`;
         if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }   // untouched when unchanged: no icon reload flicker
+        if (this.updateShipScan) this.updateShipScan();
     },
     /** START PROFILE list (left column of the start step): one selectable row per kit with what it grants. */
     renderKitListHtml() {
@@ -254,6 +255,7 @@ extendClass(ProfileSelectionManager, {
                 `<span class="profile-kit-icon">${(() => { const m = k && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? /src="([^"]+)"/.exec(iconRenderer.imgHtml(k, 64, 'hs-pixel') || '') : null; return m ? `<i class="pk-kit-ico" style="--pk-img:url('${m[1]}')"></i>` : ''; })()}</span>` +
                 `<span class="profile-kit-text"><b>${l}</b></span></button>`).join('')}
         </div>
+        <div class="profile-ship-scan" aria-label="Hull scan"><canvas class="pss-canvas"></canvas></div>
         </div>`;
     },
     /** Free hull-area levels a new pilot may hand out in the start step. */
@@ -531,4 +533,208 @@ extendClass(ProfileSelectionManager, {
         const fss = typeof factionShipStyles !== 'undefined' ? factionShipStyles : null;
         return fss && fss.getFactionStyle ? (fss.getFactionStyle(this.pendingFaction) || {}).accent : null;
     },
+});
+
+// Start step: big "machine vision" scan of the chosen hull in the free space under the profile list.
+extendClass(ProfileSelectionManager, {
+    /** Keeps the scan canvas alive (one rAF loop per overlay); called whenever the ship preview refreshes. */
+    updateShipScan() {
+        const cv = this.overlay && this.overlay.querySelector('.pss-canvas');
+        if (!cv) return;
+        const st = this._scan || (this._scan = { t0: performance.now(), key: '', ship: null, raf: 0, cv: null });
+        st.cv = cv;
+        st.shipId = this.startShipId();
+        st.faction = this.pendingFaction;
+        st.kitId = this.currentKit().id;
+        if (st.raf) return;
+        const loop = (now) => {
+            st.raf = 0;
+            if (!st.cv || !st.cv.isConnected) { this._scan = null; return; }
+            if (!document.hidden && !document.documentElement.hasAttribute('data-vf-performance')) {
+                try { this._drawShipScan(st, now); } catch (e) { /* keep the loop alive */ }
+            }
+            st.raf = requestAnimationFrame(loop);
+        };
+        st.raf = requestAnimationFrame(loop);
+    },
+
+    _scanShipSprite(st, scale) {
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        if (!loader || (loader.isLoaded && !loader.isLoaded()) || typeof shipConfigManager === 'undefined' || !shipConfigManager.getMergedModel) return null;
+        const kit = this.currentKit();
+        const model = Object.assign({}, shipConfigManager.getMergedModel(st.shipId), { id: st.shipId, faction: st.faction, factionPreview: true });
+        const dis = {};
+        (kit.off || []).forEach((a) => { dis[a] = true; });
+        model.previewDisabledAreas = dis;
+        model.previewCoreGun = kit.coreGun || null;
+        model.previewSingleGun = true;
+        model.previewWeapon2 = (kit.bonus || {}).weapon2 || null;
+        model.previewWingRows = this.startWingRows();
+        if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) shipLoadoutManager.applyLayoutToModel(model, st.shipId);
+        model.faction = st.faction;
+        const mw = Math.max(1, model.width || 20), mh = Math.max(1, model.height || 16), pad = 6;
+        const c = document.createElement('canvas');
+        c.width = Math.round(mw * scale) + pad * 2;
+        c.height = Math.round(mh * scale) + pad * 2;
+        const x = c.getContext('2d');
+        x.imageSmoothingEnabled = false;
+        loader.renderShip(x, model, pad, pad, scale, null, 0, { showThrusterGlow: true, allowColorMountSprites: true });
+        return c;
+    },
+
+    _drawShipScan(st, now) {
+        const cv = st.cv;
+        const bw = cv.clientWidth, bh = cv.clientHeight;
+        if (bw < 40 || bh < 40) return;
+        if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; st.key = ''; }
+        const c = cv.getContext('2d');
+        c.imageSmoothingEnabled = false;
+        const T = (now - st.t0) / 1000;
+        const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(st.shipId)) || {};
+        const R = '#a8362c', RL = '#c9776a';
+        const mm = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel) ? shipConfigManager.getMergedModel(st.shipId) : null;
+        const mw = Math.max(1, (mm && mm.width) || 20), mh = Math.max(1, (mm && mm.height) || 16);
+
+        // Layout: text only above and below the hull; the hull gets the full width in between.
+        const fs = bw < 300 ? 9 : 10, lh = fs + 4;
+        const topH = 18 + lh * 2 + 4;
+        const botH = lh + 8 + Math.max(30, Math.min(52, Math.round(bh * 0.2))) + 6;
+        const areaY = topH, areaH = Math.max(40, bh - topH - botH);
+        const fit = Math.min((bw * 0.9) / mw, (areaH - 28) / mh);
+        const scale = Math.max(1, Math.floor(fit * 2) / 2);
+        const key = [st.shipId, st.faction, st.kitId, scale].join('|');
+        if (st.key !== key) {
+            const spr = this._scanShipSprite(st, scale);
+            if (!spr) return;
+            const tint = document.createElement('canvas');
+            tint.width = spr.width + 4; tint.height = spr.height + 4;
+            const tc = tint.getContext('2d');
+            tc.imageSmoothingEnabled = false;
+            const sil = document.createElement('canvas');
+            sil.width = spr.width; sil.height = spr.height;
+            const sc = sil.getContext('2d');
+            sc.drawImage(spr, 0, 0);
+            sc.globalCompositeOperation = 'source-in';
+            sc.fillStyle = RL; sc.fillRect(0, 0, sil.width, sil.height);
+            [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => tc.drawImage(sil, 2 + dx, 2 + dy));
+            const body = document.createElement('canvas');
+            body.width = spr.width; body.height = spr.height;
+            const bc = body.getContext('2d');
+            bc.drawImage(spr, 0, 0);
+            bc.globalCompositeOperation = 'source-atop';
+            bc.globalAlpha = 0.5;
+            bc.fillStyle = R; bc.fillRect(0, 0, body.width, body.height);
+            tc.drawImage(body, 2, 2);
+            st.sprite = tint; st.key = key; st.typeStart = now;
+        }
+        const spr = st.sprite;
+
+        c.clearRect(0, 0, bw, bh);
+        const g = c.createRadialGradient(bw / 2, bh / 2, 10, bw / 2, bh / 2, Math.max(bw, bh) * 0.7);
+        g.addColorStop(0, 'rgba(48,10,8,0.5)'); g.addColorStop(1, 'rgba(10,3,3,0.9)');
+        c.fillStyle = g; c.fillRect(0, 0, bw, bh);
+        c.strokeStyle = 'rgba(200,70,60,0.05)'; c.lineWidth = 1;
+        for (let x = 0; x < bw; x += 16) { c.beginPath(); c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, bh); c.stroke(); }
+        for (let y = 0; y < bh; y += 16) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(bw, y + 0.5); c.stroke(); }
+
+        // Hull, centred in its band, with the scan sweep.
+        const sx = Math.round((bw - spr.width) / 2), sy = Math.round(areaY + (areaH - spr.height) / 2);
+        const sweep = (T * 0.55) % 1;
+        const jit = 0;   // no horizontal glitch tick: the hull stays rock steady
+        c.globalAlpha = 0.8; c.drawImage(spr, sx + jit, sy); c.globalAlpha = 1;
+        const by = sy + sweep * spr.height;
+        c.save();
+        c.beginPath(); c.rect(sx - 8, by - 3, spr.width + 16, 6); c.clip();
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.3;
+        c.drawImage(spr, sx + jit, sy);
+        c.restore();
+        c.fillStyle = 'rgba(200,80,66,0.55)'; c.fillRect(sx - 14, Math.round(by), spr.width + 28, 1);
+        c.fillStyle = 'rgba(200,80,66,0.08)'; c.fillRect(sx - 14, Math.round(by) - 6, spr.width + 28, 6);
+        const pad = 8, bx = sx - pad, byy = sy - pad, bww = spr.width + pad * 2, bhh = spr.height + pad * 2, arm = 12;
+        c.strokeStyle = 'rgba(168,54,44,0.7)'; c.lineWidth = 1;
+        [[bx, byy, 1, 1], [bx + bww, byy, -1, 1], [bx, byy + bhh, 1, -1], [bx + bww, byy + bhh, -1, -1]].forEach(([x, y, dx, dy]) => {
+            c.beginPath(); c.moveTo(x, y + dy * arm); c.lineTo(x, y); c.lineTo(x + dx * arm, y); c.stroke();
+        });
+        c.lineWidth = 1; c.strokeStyle = 'rgba(168,54,44,0.3)';
+        c.beginPath(); c.moveTo(bx + arm, byy + bhh + 0.5); c.lineTo(bx + bww - arm, byy + bhh + 0.5); c.stroke();
+        for (let i = 0; i <= 10; i++) { const x = bx + arm + ((bww - arm * 2) * i) / 10; c.beginPath(); c.moveTo(x + 0.5, byy + bhh - 3); c.lineTo(x + 0.5, byy + bhh + 3); c.stroke(); }
+
+        // Text: characters decode from noise, and the data keeps shimmering afterwards.
+        const GL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&$@?/<>+=';
+        const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+        const since = Math.max(0, (now - (st.typeStart || now)) / 1000);
+        const decode = (txt, row, delay) => {
+            let out = '';
+            for (let i = 0; i < txt.length; i++) {
+                const ch = txt[i];
+                if (ch === ' ') { out += ' '; continue; }
+                const settle = delay + i * 0.035;                       // when this glyph locks in
+                if (since < settle - 0.35) { out += ''; break; }        // not started yet
+                const tick = Math.floor(T * 18);
+                if (since < settle) out += GL[Math.floor(hash(i + row * 31, tick) * GL.length)];
+                else if (hash(i + row * 17, Math.floor(T * 9)) > 0.965) out += GL[Math.floor(hash(i, tick + row) * GL.length)];   // live shimmer
+                else out += ch;
+            }
+            return out;
+        };
+        const wcount = this.startWeaponSlots ? this.startWeaponSlots(null).length : 1;
+        const threat = Math.round((Number(cfg.weaponDamage || cfg.damage) || 1) * (1 + wcount) + (Number(cfg.maxHealth) || 0) / 20 + (Number(cfg.armor) || 0));
+        const kitL = String(this.currentKit().label || '').slice(0, 10);
+        const top = [
+            ['TARGET ' + String(cfg.name || st.shipId || '').toUpperCase().slice(0, 18), 'CLASS ' + String((mm && mm.class) || cfg.role || 'LIGHT').toUpperCase().slice(0, 8)],
+            ['HULL ' + (cfg.maxHealth != null ? cfg.maxHealth : '--'), 'ARMOR ' + (cfg.armor != null ? cfg.armor : '--'), 'SPEED ' + (cfg.speed != null ? cfg.speed : '--'), 'DMG ' + (cfg.weaponDamage || cfg.damage || '--')]
+        ];
+        const bottom = ['MOUNTS ' + wcount, 'KIT ' + kitL.toUpperCase(), 'THREAT ' + threat + (threat > 30 ? ' HI' : threat > 16 ? ' MID' : ' LOW')];
+        c.font = 'bold ' + fs + 'px monospace'; c.textBaseline = 'top';
+        const rowOut = (cells, y, row, delay, color) => {
+            // Cells are laid out by their real text width (spread over the row), so long names never collide.
+            const ws = cells.map((t) => c.measureText(t).width);
+            const free = Math.max(0, (bw - 16) - ws.reduce((a, b) => a + b, 0));
+            const gap = cells.length > 1 ? free / (cells.length - 1) : 0;
+            let x = 8;
+            cells.forEach((t, i) => {
+                c.textAlign = 'left';
+                c.fillStyle = (row === 0 && i === 0) ? RL : color;
+                c.fillText(decode(t, row * 7 + i, delay + i * 0.12), x, y);
+                x += ws[i] + gap;
+            });
+        };
+        c.fillStyle = R; c.textAlign = 'left'; c.fillText('CYBERDYNE VISION v1.0', 8, 5);
+        c.textAlign = 'right'; c.fillStyle = RL; c.fillText(String(Math.floor(T * 100) % 10000).padStart(4, '0'), bw - 8, 5);
+        rowOut(top[0], 18, 0, 0.0, R);
+        rowOut(top[1], 18 + lh, 1, 0.5, R);
+        const by0 = bh - botH;
+        rowOut(bottom, by0 + 2, 2, 1.0, R);
+
+        // Spectrometer + sine wave in the bottom strip.
+        const sy0 = by0 + lh + 6, sh = bh - sy0 - 6, sw = bw - 16, sxo = 8;
+        c.strokeStyle = 'rgba(168,54,44,0.25)'; c.lineWidth = 1;
+        c.strokeRect(sxo + 0.5, sy0 + 0.5, sw - 1, sh - 1);
+        const bars = Math.max(12, Math.floor(sw / 7)), bwid = sw / bars;
+        const energy = 0.55 + 0.45 * Math.sin(T * 0.9);                      // slow breathing of the whole spectrum
+        for (let i = 0; i < bars; i++) {
+            const f = i / bars;
+            const v = (0.5 + 0.5 * Math.sin(T * 5.2 + i * 0.7)) * (0.55 + 0.45 * Math.sin(T * 2.3 + i * 1.9)) * (1 - f * 0.45) * energy
+                + hash(i, Math.floor(T * 14)) * 0.18;
+            const h = Math.max(1, Math.round(Math.min(1, v) * (sh - 4)));
+            c.fillStyle = 'rgba(168,54,44,0.3)';
+            c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), h);
+            c.fillStyle = RL;                                                   // peak cap
+            c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), 1);
+        }
+        // Sine wave over the bars (two harmonics, scrolling).
+        c.strokeStyle = 'rgba(201,119,106,0.7)'; c.lineWidth = 1; c.beginPath();
+        for (let x = 0; x <= sw; x += 2) {
+            const ph = x / sw * Math.PI * 6 - T * 4;
+            const y = sy0 + sh / 2 + Math.sin(ph) * (sh * 0.28) * (0.6 + 0.4 * Math.sin(T * 1.3)) + Math.sin(ph * 2.6 + T) * (sh * 0.07);
+            if (x === 0) c.moveTo(sxo + x, y); else c.lineTo(sxo + x, y);
+        }
+        c.stroke();
+
+        // Scanlines + faint flicker.
+        c.fillStyle = 'rgba(0,0,0,0.18)';
+        for (let y = 0; y < bh; y += 3) c.fillRect(0, y, bw, 1);
+        c.fillStyle = 'rgba(200,50,40,' + (0.01 + 0.01 * Math.sin(T * 9)) + ')';
+        c.fillRect(0, 0, bw, bh);
+    }
 });

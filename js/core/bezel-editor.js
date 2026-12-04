@@ -1572,7 +1572,9 @@
     function revokeAnim() {
         state.animFrames = null;
         if (state.animDrv) { clearInterval(state.animDrv); state.animDrv = 0; }
-        (state.animUrls || []).forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } });
+        // Revoke late: the compositor may still paint one of these frames after the style is gone (flash).
+        const dead = state.animUrls || [];
+        setTimeout(function () { dead.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }); }, 1500);
         state.animUrls = [];
         const el = document.getElementById('vf-bz-anim-style');
         if (el) el.remove();
@@ -1691,6 +1693,8 @@
 
     function applyPackArt(p) {
         state.compare = false;
+        state.appliedFac = p.id;
+        state.appliedEl = document.getElementById('vf-bezel');
         const tok = bumpApply();
         const url = blobOf(p.cells, p);
         // Header strip (taller than the rim) is cut from the top band of the new art, so the stock strip doesn't show.
@@ -1854,7 +1858,13 @@
     // Re-apply the saved bezel of the faction currently shown (boot + faction change).
     function applySavedForCurrent() {
         const fac = factionOf();
-        if (loadSaved()[fac] && loadDrafts()[fac]) applyPackArt(loadPack(fac));
+        if (loadSaved()[fac] && loadDrafts()[fac]) {
+            // Boot fires several data-faction writes (boot faction, then profile faction): re-applying the same
+            // art each time swaps the border image and rebuilds the animation = visible flicker. Only apply once.
+            const bz0 = document.getElementById('vf-bezel');
+            if (state.appliedFac === fac && state.appliedEl === bz0 && bz0 && bz0.style.getPropertyValue('--fr-art')) return;
+            applyPackArt(loadPack(fac));
+        }
         else {
             const bz = document.getElementById('vf-bezel');
             if (bz && bz.style.getPropertyValue('--fr-art')) clearApplyInline(bz);
@@ -1883,6 +1893,7 @@
         ['--fr-art', '--fr-slice', '--fr-live-dur', '--fr-topstrip', '--fr-band-fill', '--fr-art-fallback'].forEach(function (n) { bz.style.removeProperty(n); });
     }
     function clearApplyInline(bz) {
+        state.appliedFac = null;
         bumpApply();
         revokeAnim();
         clearBezelVars(bz);
@@ -1918,6 +1929,7 @@
     setInterval(bindSavedWatch, 1000);
 
     function clearApply() {
+        state.appliedFac = null;
         bumpApply();
         revokeAnim();
         const bz = document.getElementById('vf-bezel');

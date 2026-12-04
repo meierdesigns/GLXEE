@@ -618,6 +618,7 @@
                 ['WORLD', [
                     ['factionCommand', 'FACTION'],
                     ['transmissionEditor', 'TX'],
+                    ['storyPurposeEditor', 'PURPOSE'],
                     ['planetEditor', 'PLANET'],
                     ['hangarTestArena', 'ARENA']
                 ]],

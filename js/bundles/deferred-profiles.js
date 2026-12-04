@@ -2498,8 +2498,8 @@ extendClass(ProfileSelectionManager, {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         return !id || !slm || !slm.getPartSizeLevel || slm.getPartSizeLevel(kind, id) <= 1;
     },
-    /** Start kits never open more than nose + 2 wing rows (A / S / D). */
-    START_MAX_WEAPON_SLOTS: 3,
+    /** Start kits open at most nose + 1 wing row (a wing row is a mirrored pair, so that is 3 guns). More has to be earned. */
+    START_MAX_WEAPON_SLOTS: 2,
     /** Wing slot rows of the start ship: the kit's wing level (a pair per row), its bought slots, and room for the second weapon. */
     startWingRows(kit) {
         const k = kit || this.currentKit();
@@ -2668,6 +2668,7 @@ extendClass(ProfileSelectionManager, {
             stat('ARMOR', cfg.armor, 'statArmor', 'armor') + stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', 'damage') + '</div>' +
             `<small>${cfg.description || ''}</small>`;
         if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }   // untouched when unchanged: no icon reload flicker
+        if (this.updateShipScan) this.updateShipScan();
     },
     /** START PROFILE list (left column of the start step): one selectable row per kit with what it grants. */
     renderKitListHtml() {
@@ -2679,6 +2680,7 @@ extendClass(ProfileSelectionManager, {
                 `<span class="profile-kit-icon">${(() => { const m = k && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? /src="([^"]+)"/.exec(iconRenderer.imgHtml(k, 64, 'hs-pixel') || '') : null; return m ? `<i class="pk-kit-ico" style="--pk-img:url('${m[1]}')"></i>` : ''; })()}</span>` +
                 `<span class="profile-kit-text"><b>${l}</b></span></button>`).join('')}
         </div>
+        <div class="profile-ship-scan" aria-label="Hull scan"><canvas class="pss-canvas"></canvas></div>
         </div>`;
     },
     /** Free hull-area levels a new pilot may hand out in the start step. */
@@ -2958,6 +2960,210 @@ extendClass(ProfileSelectionManager, {
     },
 });
 
+// Start step: big "machine vision" scan of the chosen hull in the free space under the profile list.
+extendClass(ProfileSelectionManager, {
+    /** Keeps the scan canvas alive (one rAF loop per overlay); called whenever the ship preview refreshes. */
+    updateShipScan() {
+        const cv = this.overlay && this.overlay.querySelector('.pss-canvas');
+        if (!cv) return;
+        const st = this._scan || (this._scan = { t0: performance.now(), key: '', ship: null, raf: 0, cv: null });
+        st.cv = cv;
+        st.shipId = this.startShipId();
+        st.faction = this.pendingFaction;
+        st.kitId = this.currentKit().id;
+        if (st.raf) return;
+        const loop = (now) => {
+            st.raf = 0;
+            if (!st.cv || !st.cv.isConnected) { this._scan = null; return; }
+            if (!document.hidden && !document.documentElement.hasAttribute('data-vf-performance')) {
+                try { this._drawShipScan(st, now); } catch (e) { /* keep the loop alive */ }
+            }
+            st.raf = requestAnimationFrame(loop);
+        };
+        st.raf = requestAnimationFrame(loop);
+    },
+
+    _scanShipSprite(st, scale) {
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        if (!loader || (loader.isLoaded && !loader.isLoaded()) || typeof shipConfigManager === 'undefined' || !shipConfigManager.getMergedModel) return null;
+        const kit = this.currentKit();
+        const model = Object.assign({}, shipConfigManager.getMergedModel(st.shipId), { id: st.shipId, faction: st.faction, factionPreview: true });
+        const dis = {};
+        (kit.off || []).forEach((a) => { dis[a] = true; });
+        model.previewDisabledAreas = dis;
+        model.previewCoreGun = kit.coreGun || null;
+        model.previewSingleGun = true;
+        model.previewWeapon2 = (kit.bonus || {}).weapon2 || null;
+        model.previewWingRows = this.startWingRows();
+        if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) shipLoadoutManager.applyLayoutToModel(model, st.shipId);
+        model.faction = st.faction;
+        const mw = Math.max(1, model.width || 20), mh = Math.max(1, model.height || 16), pad = 6;
+        const c = document.createElement('canvas');
+        c.width = Math.round(mw * scale) + pad * 2;
+        c.height = Math.round(mh * scale) + pad * 2;
+        const x = c.getContext('2d');
+        x.imageSmoothingEnabled = false;
+        loader.renderShip(x, model, pad, pad, scale, null, 0, { showThrusterGlow: true, allowColorMountSprites: true });
+        return c;
+    },
+
+    _drawShipScan(st, now) {
+        const cv = st.cv;
+        const bw = cv.clientWidth, bh = cv.clientHeight;
+        if (bw < 40 || bh < 40) return;
+        if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; st.key = ''; }
+        const c = cv.getContext('2d');
+        c.imageSmoothingEnabled = false;
+        const T = (now - st.t0) / 1000;
+        const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(st.shipId)) || {};
+        const R = '#a8362c', RL = '#c9776a';
+        const mm = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel) ? shipConfigManager.getMergedModel(st.shipId) : null;
+        const mw = Math.max(1, (mm && mm.width) || 20), mh = Math.max(1, (mm && mm.height) || 16);
+
+        // Layout: text only above and below the hull; the hull gets the full width in between.
+        const fs = bw < 300 ? 9 : 10, lh = fs + 4;
+        const topH = 18 + lh * 2 + 4;
+        const botH = lh + 8 + Math.max(30, Math.min(52, Math.round(bh * 0.2))) + 6;
+        const areaY = topH, areaH = Math.max(40, bh - topH - botH);
+        const fit = Math.min((bw * 0.9) / mw, (areaH - 28) / mh);
+        const scale = Math.max(1, Math.floor(fit * 2) / 2);
+        const key = [st.shipId, st.faction, st.kitId, scale].join('|');
+        if (st.key !== key) {
+            const spr = this._scanShipSprite(st, scale);
+            if (!spr) return;
+            const tint = document.createElement('canvas');
+            tint.width = spr.width + 4; tint.height = spr.height + 4;
+            const tc = tint.getContext('2d');
+            tc.imageSmoothingEnabled = false;
+            const sil = document.createElement('canvas');
+            sil.width = spr.width; sil.height = spr.height;
+            const sc = sil.getContext('2d');
+            sc.drawImage(spr, 0, 0);
+            sc.globalCompositeOperation = 'source-in';
+            sc.fillStyle = RL; sc.fillRect(0, 0, sil.width, sil.height);
+            [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => tc.drawImage(sil, 2 + dx, 2 + dy));
+            const body = document.createElement('canvas');
+            body.width = spr.width; body.height = spr.height;
+            const bc = body.getContext('2d');
+            bc.drawImage(spr, 0, 0);
+            bc.globalCompositeOperation = 'source-atop';
+            bc.globalAlpha = 0.5;
+            bc.fillStyle = R; bc.fillRect(0, 0, body.width, body.height);
+            tc.drawImage(body, 2, 2);
+            st.sprite = tint; st.key = key; st.typeStart = now;
+        }
+        const spr = st.sprite;
+
+        c.clearRect(0, 0, bw, bh);
+        const g = c.createRadialGradient(bw / 2, bh / 2, 10, bw / 2, bh / 2, Math.max(bw, bh) * 0.7);
+        g.addColorStop(0, 'rgba(48,10,8,0.5)'); g.addColorStop(1, 'rgba(10,3,3,0.9)');
+        c.fillStyle = g; c.fillRect(0, 0, bw, bh);
+        c.strokeStyle = 'rgba(200,70,60,0.05)'; c.lineWidth = 1;
+        for (let x = 0; x < bw; x += 16) { c.beginPath(); c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, bh); c.stroke(); }
+        for (let y = 0; y < bh; y += 16) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(bw, y + 0.5); c.stroke(); }
+
+        // Hull, centred in its band, with the scan sweep.
+        const sx = Math.round((bw - spr.width) / 2), sy = Math.round(areaY + (areaH - spr.height) / 2);
+        const sweep = (T * 0.55) % 1;
+        const jit = 0;   // no horizontal glitch tick: the hull stays rock steady
+        c.globalAlpha = 0.8; c.drawImage(spr, sx + jit, sy); c.globalAlpha = 1;
+        const by = sy + sweep * spr.height;
+        c.save();
+        c.beginPath(); c.rect(sx - 8, by - 3, spr.width + 16, 6); c.clip();
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.3;
+        c.drawImage(spr, sx + jit, sy);
+        c.restore();
+        c.fillStyle = 'rgba(200,80,66,0.55)'; c.fillRect(sx - 14, Math.round(by), spr.width + 28, 1);
+        c.fillStyle = 'rgba(200,80,66,0.08)'; c.fillRect(sx - 14, Math.round(by) - 6, spr.width + 28, 6);
+        const pad = 8, bx = sx - pad, byy = sy - pad, bww = spr.width + pad * 2, bhh = spr.height + pad * 2, arm = 12;
+        c.strokeStyle = 'rgba(168,54,44,0.7)'; c.lineWidth = 1;
+        [[bx, byy, 1, 1], [bx + bww, byy, -1, 1], [bx, byy + bhh, 1, -1], [bx + bww, byy + bhh, -1, -1]].forEach(([x, y, dx, dy]) => {
+            c.beginPath(); c.moveTo(x, y + dy * arm); c.lineTo(x, y); c.lineTo(x + dx * arm, y); c.stroke();
+        });
+        c.lineWidth = 1; c.strokeStyle = 'rgba(168,54,44,0.3)';
+        c.beginPath(); c.moveTo(bx + arm, byy + bhh + 0.5); c.lineTo(bx + bww - arm, byy + bhh + 0.5); c.stroke();
+        for (let i = 0; i <= 10; i++) { const x = bx + arm + ((bww - arm * 2) * i) / 10; c.beginPath(); c.moveTo(x + 0.5, byy + bhh - 3); c.lineTo(x + 0.5, byy + bhh + 3); c.stroke(); }
+
+        // Text: characters decode from noise, and the data keeps shimmering afterwards.
+        const GL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&$@?/<>+=';
+        const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+        const since = Math.max(0, (now - (st.typeStart || now)) / 1000);
+        const decode = (txt, row, delay) => {
+            let out = '';
+            for (let i = 0; i < txt.length; i++) {
+                const ch = txt[i];
+                if (ch === ' ') { out += ' '; continue; }
+                const settle = delay + i * 0.035;                       // when this glyph locks in
+                if (since < settle - 0.35) { out += ''; break; }        // not started yet
+                const tick = Math.floor(T * 18);
+                if (since < settle) out += GL[Math.floor(hash(i + row * 31, tick) * GL.length)];
+                else if (hash(i + row * 17, Math.floor(T * 9)) > 0.965) out += GL[Math.floor(hash(i, tick + row) * GL.length)];   // live shimmer
+                else out += ch;
+            }
+            return out;
+        };
+        const wcount = this.startWeaponSlots ? this.startWeaponSlots(null).length : 1;
+        const threat = Math.round((Number(cfg.weaponDamage || cfg.damage) || 1) * (1 + wcount) + (Number(cfg.maxHealth) || 0) / 20 + (Number(cfg.armor) || 0));
+        const kitL = String(this.currentKit().label || '').slice(0, 10);
+        const top = [
+            ['TARGET ' + String(cfg.name || st.shipId || '').toUpperCase().slice(0, 18), 'CLASS ' + String((mm && mm.class) || cfg.role || 'LIGHT').toUpperCase().slice(0, 8)],
+            ['HULL ' + (cfg.maxHealth != null ? cfg.maxHealth : '--'), 'ARMOR ' + (cfg.armor != null ? cfg.armor : '--'), 'SPEED ' + (cfg.speed != null ? cfg.speed : '--'), 'DMG ' + (cfg.weaponDamage || cfg.damage || '--')]
+        ];
+        const bottom = ['MOUNTS ' + wcount, 'KIT ' + kitL.toUpperCase(), 'THREAT ' + threat + (threat > 30 ? ' HI' : threat > 16 ? ' MID' : ' LOW')];
+        c.font = 'bold ' + fs + 'px monospace'; c.textBaseline = 'top';
+        const rowOut = (cells, y, row, delay, color) => {
+            // Cells are laid out by their real text width (spread over the row), so long names never collide.
+            const ws = cells.map((t) => c.measureText(t).width);
+            const free = Math.max(0, (bw - 16) - ws.reduce((a, b) => a + b, 0));
+            const gap = cells.length > 1 ? free / (cells.length - 1) : 0;
+            let x = 8;
+            cells.forEach((t, i) => {
+                c.textAlign = 'left';
+                c.fillStyle = (row === 0 && i === 0) ? RL : color;
+                c.fillText(decode(t, row * 7 + i, delay + i * 0.12), x, y);
+                x += ws[i] + gap;
+            });
+        };
+        c.fillStyle = R; c.textAlign = 'left'; c.fillText('CYBERDYNE VISION v1.0', 8, 5);
+        c.textAlign = 'right'; c.fillStyle = RL; c.fillText(String(Math.floor(T * 100) % 10000).padStart(4, '0'), bw - 8, 5);
+        rowOut(top[0], 18, 0, 0.0, R);
+        rowOut(top[1], 18 + lh, 1, 0.5, R);
+        const by0 = bh - botH;
+        rowOut(bottom, by0 + 2, 2, 1.0, R);
+
+        // Spectrometer + sine wave in the bottom strip.
+        const sy0 = by0 + lh + 6, sh = bh - sy0 - 6, sw = bw - 16, sxo = 8;
+        c.strokeStyle = 'rgba(168,54,44,0.25)'; c.lineWidth = 1;
+        c.strokeRect(sxo + 0.5, sy0 + 0.5, sw - 1, sh - 1);
+        const bars = Math.max(12, Math.floor(sw / 7)), bwid = sw / bars;
+        const energy = 0.55 + 0.45 * Math.sin(T * 0.9);                      // slow breathing of the whole spectrum
+        for (let i = 0; i < bars; i++) {
+            const f = i / bars;
+            const v = (0.5 + 0.5 * Math.sin(T * 5.2 + i * 0.7)) * (0.55 + 0.45 * Math.sin(T * 2.3 + i * 1.9)) * (1 - f * 0.45) * energy
+                + hash(i, Math.floor(T * 14)) * 0.18;
+            const h = Math.max(1, Math.round(Math.min(1, v) * (sh - 4)));
+            c.fillStyle = 'rgba(168,54,44,0.3)';
+            c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), h);
+            c.fillStyle = RL;                                                   // peak cap
+            c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), 1);
+        }
+        // Sine wave over the bars (two harmonics, scrolling).
+        c.strokeStyle = 'rgba(201,119,106,0.7)'; c.lineWidth = 1; c.beginPath();
+        for (let x = 0; x <= sw; x += 2) {
+            const ph = x / sw * Math.PI * 6 - T * 4;
+            const y = sy0 + sh / 2 + Math.sin(ph) * (sh * 0.28) * (0.6 + 0.4 * Math.sin(T * 1.3)) + Math.sin(ph * 2.6 + T) * (sh * 0.07);
+            if (x === 0) c.moveTo(sxo + x, y); else c.lineTo(sxo + x, y);
+        }
+        c.stroke();
+
+        // Scanlines + faint flicker.
+        c.fillStyle = 'rgba(0,0,0,0.18)';
+        for (let y = 0; y < bh; y += 3) c.fillRect(0, y, bw, 1);
+        c.fillStyle = 'rgba(200,50,40,' + (0.01 + 0.01 * Math.sin(T * 9)) + ')';
+        c.fillRect(0, 0, bw, bh);
+    }
+});
+
 
 /* --- js/ui/profile-selection/core-part2.js?v=wiz-8c --- */
 "use strict";
@@ -3182,6 +3388,7 @@ extendClass(ProfileSelectionManager, {
                 this._startOpts.missionPlanetId = null;   // a different galaxy invalidates a previously chosen mission
                 const meta = planetConfigManager.getFactionMeta ? planetConfigManager.getFactionMeta(this.pendingFaction) : null;
                 box.innerHTML = this.renderStartGalaxyCardHtml(g.id, (meta && meta.homeGalaxy) || 'milky_way', GALAXY_MAP_H);
+                if (this.fitGalaxyCardText) this.fitGalaxyCardText();
             }
         });
     },
@@ -3627,6 +3834,18 @@ extendClass(ProfileSelectionManager, {
         const ruler = control && control.main;
         const crest = ruler && this.getFactionEmblemHtml ? this.getFactionEmblemHtml(ruler, 48) : '';
         const state = control ? (control.control === 'contested' ? 'CONTESTED' : 'HELD') : '';
+        const rivals = control && control.control === 'contested' ? (control.rivals || []) : [];
+        const emb = (f, sz) => (f && this.getFactionEmblemHtml ? this.getFactionEmblemHtml(f, sz) : '');
+        // Title: never wraps mid-word. Two words that are long enough go on two balanced lines; the font fits the card via --len.
+        let nameHtml = name, nameLen = name.length;
+        const sp = [];
+        for (let i = 0; i < name.length; i++) if (name[i] === ' ') sp.push(i);
+        if (sp.length && name.length > 11) {
+            const cut = sp.reduce((b, i) => (Math.abs(i - name.length / 2) < Math.abs(b - name.length / 2) ? i : b), sp[0]);
+            nameHtml = name.slice(0, cut) + '<br>' + name.slice(cut + 1);
+            nameLen = Math.max(cut, name.length - cut - 1);
+        }
+        const startId = String(map.startPlanetId || '—').toUpperCase();
         return `
             ${mapH ? '' : '<button type="button" class="profile-start-galaxy-nav" data-galaxy-step="-1" tabindex="-1" aria-label="Previous galaxy">‹</button>'}
             ${mapH ? this.renderStartGalaxyListHtml(gid, home) : ''}
@@ -3643,12 +3862,12 @@ extendClass(ProfileSelectionManager, {
             </svg>
             <div class="profile-start-galaxy-info">
                 <button type="button" class="profile-start-galaxy-pick" data-galaxy-pick tabindex="-1" aria-haspopup="listbox" title="Choose a galaxy">
-                    ${crest ? `<span class="profile-start-galaxy-crest" title="${String(ruler).toUpperCase()}">${crest}</span>` : ''}<strong class="profile-start-galaxy-name">${name}</strong><span class="profile-start-galaxy-caret">▾</span>
+                    ${crest ? `<span class="profile-start-galaxy-crest" title="${String(ruler).toUpperCase()}">${crest}</span>` : ''}<strong class="profile-start-galaxy-name" style="--len:${nameLen}">${nameHtml}</strong><span class="profile-start-galaxy-caret">▾</span>
                 </button>
                 ${gid === home ? '<span class="profile-start-galaxy-home" title="Faction home galaxy">★ HOME</span>' : ''}
-                ${ruler ? `<span class="profile-start-galaxy-ruler"><span>${String(ruler).toUpperCase()} · ${state}</span></span>` : ''}
+                ${ruler ? `<span class="profile-start-galaxy-ruler"><span class="gr-emblem">${emb(ruler, 32)}</span><span class="gr-text">${String(ruler).toUpperCase()} · ${state}</span>${rivals.length ? `<span class="gr-rivals" title="Rivals">${rivals.map((f) => `<span class="gr-emblem is-rival">${emb(f, 26)}</span>`).join('')}</span>` : ''}</span>` : ''}
                 <span class="profile-start-galaxy-meta">${nodes.length
-                    ? nodes.length + ' PLANETS · START ' + String(map.startPlanetId || '—').toUpperCase()
+                    ? `<span class="gm-line">${nodes.length} PLANETS</span><span class="gm-line gm-start" style="--len:${startId.length + 6}">START ${startId}</span>`
                     : 'UNCHARTED · ARRIVAL SECTOR CHARTED ON START'}</span>
                 ${mapH ? '' : '<button type="button" class="profile-start-galaxy-new" data-galaxy-new tabindex="-1" title="Create a new galaxy (N)">+ NEW GALAXY</button>'}
             </div>
@@ -3661,6 +3880,36 @@ extendClass(ProfileSelectionManager, {
             ${mapH ? `<div class="profile-start-galaxy-navrow">
                 <button type="button" class="profile-start-galaxy-new" data-galaxy-new tabindex="-1" title="Create a new galaxy (N)">+ NEW GALAXY</button>
             </div>` : ''}`;
+    },
+    /** Fit the galaxy card's title and start-id to the card width in whatever UI font is active (wide pixel fonts included). */
+    fitGalaxyCardText() {
+        const box = this.overlay && this.overlay.querySelector('.profile-start-galaxy.has-side');
+        if (!box) return;
+        const run = () => {
+            const info = box.querySelector('.profile-start-galaxy-info');
+            if (!info || !info.clientWidth) return;
+            const cs = getComputedStyle(info);
+            const inner = info.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            const fit = (el, avail, max, min) => {
+                if (!el || avail < 30) return;
+                let sz = max;
+                el.style.fontSize = sz + 'px';
+                while (el.scrollWidth > avail + 0.5 && sz > min) { sz -= 1; el.style.fontSize = sz + 'px'; }
+            };
+            const pick = info.querySelector('.profile-start-galaxy-pick');
+            const name = info.querySelector('.profile-start-galaxy-name');
+            if (pick && name) {
+                const used = Array.from(pick.children).filter((c) => c !== name).reduce((n, c) => n + c.offsetWidth + 10, 0);
+                fit(name, Math.max(120, pick.clientWidth - used - 4), 22, 12);
+            }
+            // Horizontal strip: the start id only has to stay within the strip.
+            fit(info.querySelector('.gm-start'), inner, 15, 10);
+        };
+        run();
+        if (typeof ResizeObserver !== 'undefined' && !box._fitRO) {
+            box._fitRO = new ResizeObserver(() => run());
+            box._fitRO.observe(box);
+        }
     },
     /** Preferred weapon of the pending faction as an icon + name (name step). */
     renderPreferredWeaponHtml() {
@@ -3942,6 +4191,15 @@ extendClass(ProfileSelectionManager, {
             if (this._heroPlanetBackdrop.setLayout) this._heroPlanetBackdrop.setLayout('stage');
             this._heroPlanetBackdrop.setFaction(this.pendingFaction);
             // SETUP: defense demo focuses on the chosen start-profile hull.
+            // Clicking a ship on the stage = pressing that hull's button in the SHIP row.
+            this._heroPlanetBackdrop.onShipPick = (hid) => {
+                if (!this.overlay) return;
+                // A hull belongs to a start profile: select that profile (or the SHIP row button if one exists).
+                const kit = (this.factionKits ? this.factionKits() : []).find((k) => k.ship === hid);
+                const b = (kit && this.overlay.querySelector(`[data-start-opt="kit"][data-value="${kit.id}"]`))
+                    || this.overlay.querySelector(`[data-start-opt="ship"][data-value="${hid}"]`);
+                if (b) b.click();
+            };
             if (this._heroPlanetBackdrop.setFocusShip) {
                 this._heroPlanetBackdrop.setFocusShip(startStep ? this.startShipId() : null);
             }
@@ -3994,6 +4252,7 @@ extendClass(ProfileSelectionManager, {
         const cancelBtn = this.overlay.querySelector('#psCancelMode');
         // Start galaxy card: arrows cycle through the galaxies in place.
         const galaxyBox = this.overlay.querySelector('#psStartGalaxy');
+        if (galaxyBox && this.fitGalaxyCardText) requestAnimationFrame(() => this.fitGalaxyCardText());
         if (galaxyBox) {
             // Listener on the whole row: the prev/next arrows sit under the card, outside #psStartGalaxy.
             (galaxyBox.closest('[data-start-row="galaxy"]') || galaxyBox).addEventListener('click', (e) => {
@@ -4019,6 +4278,7 @@ extendClass(ProfileSelectionManager, {
                 this._startOpts.missionPlanetId = null;   // a different galaxy invalidates a previously chosen mission
                 const meta = planetConfigManager.getFactionMeta ? planetConfigManager.getFactionMeta(this.pendingFaction) : null;
                 galaxyBox.innerHTML = this.renderStartGalaxyCardHtml(this._startOpts.galaxy, (meta && meta.homeGalaxy) || 'milky_way', GALAXY_MAP_H);
+                if (this.fitGalaxyCardText) this.fitGalaxyCardText();
                 const on = galaxyBox.querySelector('.profile-start-galaxy-side .selected');
                 if (on) on.scrollIntoView({ block: 'nearest' });
             });
@@ -4759,7 +5019,12 @@ extendClass(ProfileSelectionManager, {
     currentStoryPaths() {
         const kit = this.currentKit();
         const all = this.storyPathDefs();
-        const list = (kit && all[kit.id]) || [];
+        let list = (kit && all[kit.id]) || [];
+        try { // Story Purpose editor: stories switched off for the selection
+            const dis = (JSON.parse(localStorage.getItem('vf_story_purposes_v1') || 'null') || {}).disabled || {};
+            const on = list.filter((p) => !dis[p.id]);
+            if (on.length) list = on;
+        } catch (e) { /* ignore */ }
         return list.length ? list : [{
             id: 'open_lane',
             title: 'OPEN LANE',
@@ -4966,15 +5231,21 @@ extendClass(ProfileSelectionManager, {
             if (m.targetKind === 'find_galaxy') return m.galaxyName || 'UNKNOWN GALAXY';
             return m.planetName || m.objective || 'TARGET';
         };
-        const missionRows = bound.length ? bound.map((m, i) => `
-            <li class="profile-story-mission${i === 0 ? ' is-first' : ''}" title="${m.hint || m.objective || ''}">
-                <span class="profile-story-mission-idx">${i + 1}</span>
-                <span class="profile-story-mission-body">
-                    <b>${m.name}</b>
-                    <small>${kindLabel(m)} · ${targetLabel(m)}</small>
-                </span>
-                ${m.difficulty ? `<span class="profile-story-mission-diff">${String(m.difficulty).toUpperCase()}</span>` : ''}
-            </li>`).join('') : '<li class="profile-story-mission is-empty">NO MISSIONS ON THIS PATH.</li>';
+        const first = bound[0];
+        const last = bound[bound.length - 1];
+        const firstHtml = first ? `
+            <div class="profile-story-first" title="${first.hint || first.objective || ''}">
+                <span class="profile-story-sec-label">FIRST MISSION</span>
+                <b class="profile-story-first-name">${first.name}</b>
+                <small>${kindLabel(first)} · ${targetLabel(first)}${first.difficulty ? ' · ' + String(first.difficulty).toUpperCase() : ''}</small>
+                ${first.objective || first.hint ? `<span class="profile-story-first-text">${first.objective || first.hint}</span>` : ''}
+            </div>` : '<div class="profile-story-first is-empty">NO MISSIONS ON THIS PATH.</div>';
+        const goalHtml = `
+            <div class="profile-story-goal">
+                <span class="profile-story-sec-label">OVERALL GOAL</span>
+                <p>${storyBlurb(path)}</p>
+                ${last && bound.length > 1 ? `<small>It ends with &ldquo;${last.name}&rdquo; after ${bound.length} missions.</small>` : ''}
+            </div>`;
         return `
             <div class="profile-story-step" data-start-row="mission" style="--story-count:${n}">
                 <div class="profile-story-head">
@@ -4995,10 +5266,9 @@ extendClass(ProfileSelectionManager, {
                             <span class="profile-story-detail-art">${this.storyIconHtml(path.icon, 72)}</span>
                             <div class="profile-story-detail-copy">
                                 <h3 class="profile-story-detail-title">${path.title}</h3>
-                                <p class="profile-story-detail-blurb">${storyBlurb(path)}</p>
                             </div>
                         </div>
-                        <ol class="profile-story-missions" aria-label="Missions">${missionRows}</ol>
+                        <div class="profile-story-cols">${goalHtml}${firstHtml}</div>
                     </div>
                 </div>
             </div>`;
@@ -5753,7 +6023,7 @@ extendClass(ProfileSelectionManager, {
                 const L = slm.getLoadout(ship);
                 const gun = (L.weaponSlots || []).find(Boolean) || (L.weapons && L.weapons[0]) || 'laser';
                 const startSlots = this.startWeaponSlots ? this.startWeaponSlots(gun) : [gun];
-                const n = Math.min(3, Math.max(1, startSlots.length));
+                const n = Math.min(this.START_MAX_WEAPON_SLOTS || 2, Math.max(1, startSlots.length));
                 L.weaponSlots = Array.from({ length: n }, (_, i) => startSlots[i] || null);
                 L.weapons = L.weaponSlots.filter(Boolean);
                 L.defenses = (L.defenses || []).slice(0, 1);
@@ -5825,13 +6095,13 @@ extendClass(ProfileSelectionManager, {
                     const c = slm.getSlotCaps(ship, slm.resolveModelClass(ship));
                     return slm.weaponMountSlots ? slm.weaponMountSlots(c.weapons) : c.weapons;
                 };
-                const desired = Math.min(3, Math.max(1, (this.startWeaponSlots
+                const desired = Math.min(this.START_MAX_WEAPON_SLOTS || 2, Math.max(1, (this.startWeaponSlots
                     ? this.startWeaponSlots((L.weaponSlots || []).find(Boolean) || 'laser')
                     : (L.weaponSlots || [null])).length));
                 up.weaponSlotsBought = Number(up.weaponSlotsBought) || 0;
                 while (mountCount() < desired) up.weaponSlotsBought += 1;
                 while (mountCount() > desired && up.weaponSlotsBought > 0) up.weaponSlotsBought -= 1;
-                const n = Math.min(3, Math.max(desired, mountCount()));
+                const n = desired;
                 const ws = (L.weaponSlots || []).slice(0, n);
                 while (ws.length < n) ws.push(null);
                 L.weaponSlots = ws;
@@ -6018,11 +6288,16 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
     setFocusShip(shipId) {
         const next = shipId ? String(shipId) : null;
         if (next !== this._focusShipId) this._userZoom = 1;
+        const had = !!this._focusShipId;
         this._focusShipId = next;
-        this._orbitFleet = null;
-        this._orbitSpriteCache = null;
-        this._weaponDemo = null;
-        this._camX = this._camY = this._camZ = null;
+        // Switching hulls keeps the scene (fleet, sprites, fight): only the camera moves to the chosen ship.
+        if (!had || !next) {
+            this._orbitFleet = null;
+            this._orbitSpriteCache = null;
+            this._weaponDemo = null;
+        }
+        // Keep the camera when switching between hulls so it glides over to the new ship (reset only on first focus).
+        if (!next) this._camX = this._camY = this._camZ = null;
         if (this.el && this.el.isConnected && this.draw) this.draw(false);
     }
 
@@ -6031,7 +6306,7 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         if (next === this._layout) return;
         this._layout = next;
         // Stage defense scene: 20fps so orbits / dives don't stutter. Card peek stays 8fps.
-        this._frameInterval = next === 'stage' ? (1000 / 20) : (1000 / 8);
+        this._frameInterval = next === 'stage' ? (1000 / 40) : (1000 / 8);
         this._staticLayer = null;
         this._staticKey = '';
         this._planetLayer = null;
@@ -6059,6 +6334,7 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         }
         if (this._ro) this._ro.observe(container);
         this._bindZoomWheel(container);
+        this._bindShipPick(container);
         this._bindAssetReady();
         // draw() (called by _startLoop()/below) always re-measures the
         // element's own box first — see draw() — so a stale mid-transition
@@ -6086,6 +6362,49 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         this._assetReadyBump = bump;
     }
 
+    /** Screen point -> the SETUP hull under it (camera transform undone), or null. */
+    _shipAt(clientX, clientY) {
+        const fl = this._orbitFleet;
+        if (!fl || !fl.uniform || this._camX == null || !this.W) return null;
+        const r = this.el.getBoundingClientRect();
+        if (!r.width || clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+        const z = this._camZ || 1;
+        const x = (clientX - r.left) * (this.W / r.width);
+        const y = (clientY - r.top) * (this.H / r.height);
+        const wx = (x - this.W * 0.5) / z + this._camX;
+        const wy = (y - this.H * 0.5) / z + this._camY;
+        let best = null, bd = Infinity;
+        fl.ships.forEach((sh) => {
+            const hw = Math.max(14, (sh._sw || 20) * 0.6), hh = Math.max(14, (sh._sh || 20) * 0.6);
+            const dx = Math.abs(wx - sh._sx), dy = Math.abs(wy - sh._sy);
+            if (dx <= hw && dy <= hh && dx + dy < bd) { bd = dx + dy; best = sh; }
+        });
+        return best;
+    }
+
+    /** SETUP: clicking a ship picks that hull (onShipPick); pointer turns into a hand over ships. */
+    _bindShipPick(container) {
+        if (this._pickHost === container) return;
+        if (this._pickHost) {
+            this._pickHost.removeEventListener('click', this._onPickClick, true);
+            this._pickHost.removeEventListener('pointermove', this._onPickMove);
+        }
+        this._pickHost = container;
+        this._onPickClick = (e) => {
+            if (!this._focusShipId || !this.onShipPick) return;
+            if (e.target.closest && e.target.closest('button, a, input')) return;
+            const sh = this._shipAt(e.clientX, e.clientY);
+            if (sh && sh.playerShipId) this.onShipPick(sh.playerShipId);
+        };
+        this._onPickMove = (e) => {
+            if (!this._focusShipId) return;
+            const hit = !!this._shipAt(e.clientX, e.clientY) && !(e.target.closest && e.target.closest('button, a, input'));
+            container.style.cursor = hit ? 'pointer' : '';
+        };
+        container.addEventListener('click', this._onPickClick, true);
+        container.addEventListener('pointermove', this._onPickMove);
+    }
+
     /** SETUP: mouse wheel over the backdrop (not over a scrolling panel) zooms the camera in / out. */
     _bindZoomWheel(container) {
         if (this._wheelHost === container) return;
@@ -6100,8 +6419,9 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             const r = this.el.getBoundingClientRect();
             if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
             e.preventDefault();
-            const z = (this._userZoom || 1) * (e.deltaY < 0 ? 1.15 : 1 / 1.15);
-            this._userZoom = Math.max(0.6, Math.min(4, z));
+            const z0 = this._userZoom || 1;
+            const z = Math.max(0.6, Math.min(4, z0 * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+            this._userZoom = z;
         };
         container.addEventListener('wheel', this._onWheel, { passive: false });
     }
@@ -6408,15 +6728,17 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             // Track the lane seat, not the weave — camera chase on strafe felt wild.
             const fx = (focus.ship && focus.ship._baseX != null) ? focus.ship._baseX : focus.sx;
             const fy = (focus.ship && focus.ship._baseY != null) ? focus.ship._baseY : focus.sy;
-            tx = fx * 0.4 + planetCx * 0.6;
-            ty = fy * 0.4 + planetCy * 0.6;
+            // Zoom homes in on the selected kit hull (YOU): the more zoom, the closer the camera sits on it.
+            const k = Math.min(1, 0.55 + 0.45 * Math.min(1, ((this._userZoom || 1) - 1) / 1.5 + (this._userZoom > 1 ? 0.0 : 0)));
+            tx = fx * k + planetCx * (1 - k);
+            ty = fy * k + planetCy * (1 - k);
         }
         if (this._camX == null || this._camY == null || this._camZ == null) {
             this._camX = tx;
             this._camY = ty;
             this._camZ = 1;
         }
-        const ease = this._reduceMotion ? 1 : 0.08;
+        const ease = this._reduceMotion ? 1 : 0.14;
         this._camX += (tx - this._camX) * ease;
         this._camY += (ty - this._camY) * ease;
         this._camZ += (wantZ - this._camZ) * ease;
@@ -6842,12 +7164,12 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         let count = Math.max(1, Math.round(fx.count * countMul));
         let spread = (fx.spread || (count > 1 ? 0.22 : 0)) * spreadMul;
         // Faction doctrine reshapes the cone before class muls settle it.
-        if (style === 'spray') { count = Math.max(count, 3); spread = Math.max(spread, 0.38) * 1.25; }
-        else if (style === 'volley') { count = Math.max(count, 2); spread = Math.max(0.12, spread * 0.7); }
-        else if (style === 'claw') { count = 1; spread = 0; }
-        else if (style === 'arc') { count = Math.max(count, 2); spread = Math.max(spread, 0.3); }
-        else if (style === 'salvo') { count = Math.max(count, 2); spread = Math.max(0.06, spread * 0.45); }
-        else if (style === 'steady') { count = Math.max(1, Math.min(2, count)); spread *= 0.6; }
+        // Shot counts stay what the weapon really fires (as in game); the doctrine only reshapes the cone.
+        if (style === 'claw') { count = 1; spread = 0; }
+        else if (style === 'spray') spread *= 1.15;
+        else if (style === 'salvo') spread *= 0.45;
+        else if (style === 'steady') spread *= 0.6;
+        count = Math.min(count, 3);
 
         // Aim: pick nearest inbound under the nose; jitter / lead by doctrine.
         let aimX = 0;
@@ -6883,9 +7205,10 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             aimY /= n;
         }
 
-        const hardpoints = ship.isFocus
+        if ((demo.shots || []).length > 16) return;   // like in game: a few shots on screen, not a curtain
+        const hardpoints = (ship.isFocus
             ? this._focusHardpoints(ship)
-            : this._classHardpoints(ship, wid);
+            : this._classHardpoints(ship, wid)).slice(0, ship.isFocus ? 3 : 2);
         const shotSpeed = fx.speed * (0.85 + (dmgMul || 1) * 0.35);
         hardpoints.forEach((hp, hi) => {
             const hpWid = hp.wid || wid;
@@ -7081,7 +7404,10 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         // Refresh orbit seats so every faction hull can aim from its live path.
         this._orbitPositions(planetX, planetY, planetR);
         const fleet = this._ensureOrbitFleet();
-        const steps = Math.max(1, Math.round(dt / 16.67));
+        // Fixed 60 Hz sim steps from accumulated time (rounding per draw made shots run up to 1.5x fast at 40 fps).
+        demo._acc = Math.min(100, (demo._acc || 0) + dt);
+        const steps = Math.floor(demo._acc / 16.67);
+        demo._acc -= steps * 16.67;
         for (let s = 0; s < steps; s++) {
             demo.enemies.forEach((e) => {
                 // Faction dive signatures: lockstep = straight, weave/skitter = lateral, charge = fast climb.
@@ -7134,7 +7460,7 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
                     : style === 'arc' ? 0.85
                     : 1;
                 ship.cooldown = Math.round(
-                    (cdBase * (ship.isFocus ? 0.28 : 0.4) * styleCd)
+                    (cdBase * (ship.isFocus ? 1.0 : 1.3) * styleCd)
                     / Math.max(0.55, rateMul)
                     + (ship.cls === 'capital' && !ship.isFocus ? 70 : 0)
                     + (ship.cls === 'heavy' && !ship.isFocus ? 40 : 0)
@@ -7422,6 +7748,15 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         if (this._orbitFleet
             && this._orbitFleet.faction === this._faction
             && this._orbitFleet.focus === focusKey) return this._orbitFleet;
+        if (this._orbitFleet && this._orbitFleet.faction === this._faction && focusKey && this._orbitFleet.focus) {
+            // Profile switch inside SETUP: no new ships, only the YOU marker (and so the camera) moves to that hull's ship.
+            const fl = this._orbitFleet;
+            const tgt = fl.ships.find((x) => x.playerShipId === focusKey);
+            if (tgt) fl.ships.forEach((x) => { x.isFocus = (x === tgt); });
+            fl.focus = focusKey;
+            this._orbitSpriteCache = null;   // kit guns show on the YOU hull only: repaint sprites, same ships
+            return fl;
+        }
         const fss = typeof factionShipStyles !== 'undefined' ? factionShipStyles : null;
         const ratingSpeed = this._statMul('speed');
         const mk = (cls, i, opts) => {
@@ -7461,35 +7796,27 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
         };
         let ships;
         if (this._focusShipId) {
-            // SETUP: single chosen kit hull — one defender, always in front of the planet.
-            const role = ({
-                player_scrap: 'scout',
-                player_interceptor: 'assault',
-                player_heavy: 'heavy',
-                player_assault: 'elite'
-            })[this._focusShipId] || 'assault';
-            const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig)
-                ? shipConfigManager.getConfig(this._focusShipId) : null;
-            const focusDisp = {
-                width: Math.max(22, Math.min(36, Number((cfg && cfg.width) || 28))),
-                height: Math.max(18, Math.min(28, Number((cfg && cfg.height) || 22)))
-            };
-            ships = [
-                mk(role, 0, {
-                    playerShipId: this._focusShipId,
-                    disp: focusDisp,
-                    orbit: 1.38,
+            // SETUP: one ship per start hull, all on stage at once. Picking a profile only moves the YOU marker
+            // and the camera to that hull's ship; the ships themselves are never swapped.
+            const psm = this._profileMgr();
+            const hulls = (psm && psm.startShips) ? psm.startShips() : [this._focusShipId];
+            const roles = { player_scrap: 'scout', player_interceptor: 'assault', player_heavy: 'heavy', player_assault: 'elite' };
+            ships = hulls.map((hid, i) => {
+                // Real hull footprint (the size shown in the inventory), so scrap / interceptor / heavy / assault differ.
+                const mm = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel)
+                    ? shipConfigManager.getMergedModel(hid) : null;
+                return mk(roles[hid] || 'assault', i, {
+                    playerShipId: hid,
+                    disp: { width: Math.max(8, Number(mm && mm.width) || 28), height: Math.max(8, Number(mm && mm.height) || 22) },
+                    orbit: 1.38 + i * 0.03,
                     tilt: 0.52,
-                    sizeMul: 2.15,
+                    sizeMul: 1.2,
                     baseSpeed: 0.00018,
-                    phase: Math.PI * 0.55,
-                    isFocus: true
-                }),
-                // Keep wingmen close + readable under the YOU camera zoom.
-                mk('scout', 1, { orbit: 1.42, sizeMul: 0.95, phase: 2.5, tempoMul: 1.05 }),
-                mk('scout', 2, { orbit: 1.46, sizeMul: 0.9, phase: 4.7, tempoMul: 1.0 }),
-                mk('assault', 3, { orbit: 1.5, sizeMul: 1.05, phase: 1.2, tempoMul: 0.95 })
-            ];
+                    phase: Math.PI * 0.55 + i * 1.57,
+                    isFocus: hid === this._focusShipId
+                });
+            });
+            ships.uniform = true;
         } else {
             // Faction homeworld: full class ladder.
             const classes = (fss && fss.classes)
@@ -7503,12 +7830,13 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
                 phase: (i / Math.max(1, classes.length)) * Math.PI * 2 + i * 0.55
             }));
         }
-        this._orbitFleet = { faction: this._faction, focus: focusKey, ships };
+        this._orbitFleet = { faction: this._faction, focus: focusKey, ships, uniform: !!ships.uniform };
         return this._orbitFleet;
     }
 
     _orbitPositions(cx, cy, r) {
         const fleet = this._ensureOrbitFleet();
+        const uni = !!fleet.uniform;
         const t = this._reduceMotion ? 0 : Date.now();
         // Stage defense: own fleet must read clearly against the dark grid.
         const scale = Math.max(0.85, Math.min(1.25, (r * 0.55) / 48));
@@ -7525,19 +7853,20 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             const style = fp.driftStyle || 'steady';
             const lane = (i - (n - 1) / 2) / Math.max(1, n - 1);
             // SETUP camera zooms the YOU hull — keep wingmen in a tight parade lane.
-            const laneSpread = s.isFocus ? 0.06 : (this._focusShipId
+            const isF = s.isFocus && !uni;
+            const laneSpread = uni ? 2.1 : isF ? 0.06 : (this._focusShipId
                 ? (0.14 + (1 - tight) * 0.12)
                 : (0.32 + (1 - tight) * 0.45));
             const baseX = cx + lane * r * laneSpread;
-            const baseY = cy + r * (s.isFocus
+            const baseY = cy + r * (uni ? (0.66 + (i % 2) * 0.16) : isF
                 ? 0.78
                 : (this._focusShipId
                     ? (0.70 + (i % 3) * 0.04)
                     : (0.58 + (i % 3) * (0.08 + (1 - tight) * 0.05))));
-            let strafeAmp = r * (s.isFocus ? 0.05 : 0.035) * (0.35 + wobble);
-            let surgeAmp = r * (s.isFocus ? 0.025 : 0.02) * (0.45 + wobble * 0.8);
-            let strafeHz = (0.00035 + i * 0.00005) * freq * evade * (0.75 + spd * 0.3);
-            let surgeHz = (0.00025 + i * 0.00004) * freq * (0.8 + spd * 0.25);
+            let strafeAmp = r * (isF ? 0.12 : 0.08) * (0.5 + wobble);
+            let surgeAmp = r * (isF ? 0.06 : 0.05) * (0.55 + wobble * 0.8);
+            let strafeHz = (0.0008 + i * 0.0001) * freq * evade * (0.75 + spd * 0.3);
+            let surgeHz = (0.0006 + i * 0.00008) * freq * (0.8 + spd * 0.25);
             if (style === 'charge') {
                 surgeAmp *= 1.35; strafeAmp *= 0.4; surgeHz *= 1.2;
             } else if (style === 'weave') {
@@ -7547,8 +7876,18 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             } else if (style === 'lockstep') {
                 strafeAmp *= 0.2; surgeAmp *= 0.25; strafeHz *= 0.45; surgeHz *= 0.5;
             }
-            strafeAmp = Math.min(strafeAmp, r * (s.isFocus ? 0.06 : 0.045));
-            surgeAmp = Math.min(surgeAmp, r * (s.isFocus ? 0.03 : 0.025));
+            strafeAmp = Math.min(strafeAmp, r * (isF ? 0.16 : 0.11));
+            surgeAmp = Math.min(surgeAmp, r * (isF ? 0.08 : 0.06));
+            if (uni) {
+                // SETUP parade: clear, lively sway so every hull visibly flies (neighbours stay apart via their phases).
+                strafeAmp = r * 0.15; surgeAmp = r * 0.09;
+                // Tempo follows the hull's speed stat (scrap/assault 3.5 = baseline, interceptor 6 is fastest, heavy 2.5 slowest).
+                const cfg = (s.playerShipId && typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig)
+                    ? shipConfigManager.getConfig(s.playerShipId) : null;
+                const sm = Math.max(0.4, Math.min(2.2, (Number(cfg && cfg.speed) || 3.5) / 3.5));
+                strafeHz = 0.0018 * sm; surgeHz = 0.0013 * sm;
+                strafeAmp *= Math.min(1.3, 0.8 + sm * 0.25);
+            }
             let strafe = this._reduceMotion ? 0
                 : Math.sin(t * strafeHz + s.phase) * strafeAmp;
             let surge = this._reduceMotion ? 0
@@ -7561,8 +7900,8 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             const sx = baseX + strafe;
             const sy = baseY + surge;
             const mul = scale * (s.sizeMul || 1);
-            const w = Math.max(s.isFocus ? 42 : 22, Math.round(s.baseW * mul));
-            const h = Math.max(s.isFocus ? 32 : 16, Math.round(s.baseH * mul));
+            const w = uni ? Math.max(8, Math.round(s.baseW * mul)) : Math.max(isF ? 42 : 22, Math.round(s.baseW * mul));
+            const h = uni ? Math.max(8, Math.round(s.baseH * mul)) : Math.max(isF ? 32 : 16, Math.round(s.baseH * mul));
             // Always in front of the disc — no orbit flip behind the planet.
             s._front = true;
             s._baseX = baseX;
@@ -7584,7 +7923,7 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
             };
         });
         // SETUP: soft spacing so wingmen stay near YOU (not shoved off-camera).
-        const foc = out.find((o) => o.ship.isFocus);
+        const foc = uni ? null : out.find((o) => o.ship.isFocus);
         if (foc) {
             const minD = Math.max(foc.w, foc.h) * 1.15 + r * 0.08;
             out.forEach((o) => {
@@ -7643,47 +7982,41 @@ var HeroPlanetBackdrop = class HeroPlanetBackdrop {
 
     /** Mark the SETUP kit hull as the craft you play (glow + ring + YOU). */
     _drawYouMarker(c, s, accent) {
-        const rr = Math.max(s.w, s.h) * 0.72;
+        // Selection = a soft pulsing glow around the hull (no ring, brackets or dashes).
+        const rr = Math.max(s.w, s.h) * 0.8;
         const pulse = this._reduceMotion ? 0.7
-            : (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(Date.now() / 420)));
+            : (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(Date.now() / 700)));
         c.save();
-        // Soft halo only — a heavy fill washed the hull into a grey scrap blob.
-        c.globalAlpha = 0.12 * pulse;
-        c.fillStyle = accent;
+        c.globalCompositeOperation = 'lighter';
+        const g = c.createRadialGradient(0, 0, rr * 0.15, 0, 0, rr * 1.7);
+        g.addColorStop(0, accent + '30');
+        g.addColorStop(0.5, accent + '12');
+        g.addColorStop(1, accent + '00');
+        c.globalAlpha = 0.5 + 0.35 * pulse;
+        c.fillStyle = g;
         c.beginPath();
-        c.arc(0, 0, rr * 1.15, 0, Math.PI * 2);
+        c.arc(0, 0, rr * 1.7, 0, Math.PI * 2);
         c.fill();
-        c.globalAlpha = 0.55 + 0.45 * pulse;
-        c.strokeStyle = accent;
-        c.lineWidth = 2.5;
-        c.setLineDash([5, 4]);
-        c.beginPath();
-        c.arc(0, 0, rr, 0, Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
-        // Corner brackets
-        const arm = Math.max(6, Math.round(rr * 0.35));
-        const gap = rr * 0.72;
-        c.lineWidth = 2;
-        c.globalAlpha = 0.95;
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
-            const x = sx * gap;
-            const y = sy * gap;
-            c.beginPath();
-            c.moveTo(x, y + sy * arm);
-            c.lineTo(x, y);
-            c.lineTo(x + sx * arm, y);
-            c.stroke();
-        });
-        const labelY = -rr - 10;
-        c.font = 'bold 12px monospace';
+        c.globalCompositeOperation = 'source-over';
+        const labelY = -rr * 0.95 - 14;
+        c.font = 'bold 15px monospace';
         c.textAlign = 'center';
         c.textBaseline = 'bottom';
         c.lineWidth = 4;
         c.strokeStyle = '#050508';
-        c.strokeText('YOU', 0, labelY);
+        const hid = s.ship && s.ship.playerShipId;
+        const cfg = (hid && typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig) ? shipConfigManager.getConfig(hid) : null;
+        const label = hid ? String((cfg && cfg.name) || hid).replace(/^player_/, '').replace(/_/g, ' ').toUpperCase() : 'YOU';
+        c.strokeText(label, 0, labelY);
         c.fillStyle = accent;
-        c.fillText('YOU', 0, labelY);
+        c.fillText(label, 0, labelY);
+        // Coarse pixel marker under the label: a stepped, down-pointing wedge (3 rows of 4px blocks) with a dark outline.
+        const B = 4, my = labelY + 4;
+        const rows = [5, 3, 1];
+        c.fillStyle = '#050508';
+        rows.forEach((n, i) => c.fillRect(-n * B / 2 - 1, my + i * B - 1, n * B + 2, B + 2));
+        c.fillStyle = accent;
+        rows.forEach((n, i) => c.fillRect(-n * B / 2, my + i * B, n * B, B));
         c.restore();
     }
 

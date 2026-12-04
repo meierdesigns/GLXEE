@@ -1563,8 +1563,8 @@ html body .profile-start-inv .hs-pick-cell.is-ship-slot {
 }
 html body .profile-start-inv .hs-pick-cell.is-ship-slot.is-empty {
     border-style: dashed !important;
-    border-color: color-mix(in srgb, var(--pk-c, var(--faction-accent, var(--color-primary))) 55%, #3a4560) !important;
-    background: color-mix(in srgb, var(--pk-c, var(--faction-accent)) 8%, #0c0b14) !important;
+    border-color: var(--pk-c, var(--faction-accent, var(--color-primary))) !important;
+    background: color-mix(in srgb, var(--pk-c, var(--faction-accent)) 12%, #0c0b14) !important;
     opacity: 1 !important;
     pointer-events: auto;
 }
@@ -1572,7 +1572,10 @@ html body .profile-start-inv .hs-pick-cell.is-ship-slot .hs-slot-glyph {
     width: 55%;
     height: 55%;
     opacity: 0.7;
+    background: var(--pk-c) !important;   /* vacant mount: icon in the slot type's colour */
+    color: var(--pk-c);
 }
+html body .profile-start-inv .hs-pick-cell.is-ship-slot.is-empty :is(img, canvas, svg, .hs-pixel) { color: var(--pk-c); }
 html body .profile-start-inv .hs-pick-cell.is-ship-slot .hs-pick-size {
     display: block !important;
     position: absolute;

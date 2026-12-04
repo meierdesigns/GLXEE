@@ -453,7 +453,7 @@ extendClass(ProfileSelectionManager, {
                 const L = slm.getLoadout(ship);
                 const gun = (L.weaponSlots || []).find(Boolean) || (L.weapons && L.weapons[0]) || 'laser';
                 const startSlots = this.startWeaponSlots ? this.startWeaponSlots(gun) : [gun];
-                const n = Math.min(3, Math.max(1, startSlots.length));
+                const n = Math.min(this.START_MAX_WEAPON_SLOTS || 2, Math.max(1, startSlots.length));
                 L.weaponSlots = Array.from({ length: n }, (_, i) => startSlots[i] || null);
                 L.weapons = L.weaponSlots.filter(Boolean);
                 L.defenses = (L.defenses || []).slice(0, 1);
@@ -525,13 +525,13 @@ extendClass(ProfileSelectionManager, {
                     const c = slm.getSlotCaps(ship, slm.resolveModelClass(ship));
                     return slm.weaponMountSlots ? slm.weaponMountSlots(c.weapons) : c.weapons;
                 };
-                const desired = Math.min(3, Math.max(1, (this.startWeaponSlots
+                const desired = Math.min(this.START_MAX_WEAPON_SLOTS || 2, Math.max(1, (this.startWeaponSlots
                     ? this.startWeaponSlots((L.weaponSlots || []).find(Boolean) || 'laser')
                     : (L.weaponSlots || [null])).length));
                 up.weaponSlotsBought = Number(up.weaponSlotsBought) || 0;
                 while (mountCount() < desired) up.weaponSlotsBought += 1;
                 while (mountCount() > desired && up.weaponSlotsBought > 0) up.weaponSlotsBought -= 1;
-                const n = Math.min(3, Math.max(desired, mountCount()));
+                const n = desired;
                 const ws = (L.weaponSlots || []).slice(0, n);
                 while (ws.length < n) ws.push(null);
                 L.weaponSlots = ws;

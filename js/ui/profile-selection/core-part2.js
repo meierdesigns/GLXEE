@@ -220,6 +220,7 @@ extendClass(ProfileSelectionManager, {
                 this._startOpts.missionPlanetId = null;   // a different galaxy invalidates a previously chosen mission
                 const meta = planetConfigManager.getFactionMeta ? planetConfigManager.getFactionMeta(this.pendingFaction) : null;
                 box.innerHTML = this.renderStartGalaxyCardHtml(g.id, (meta && meta.homeGalaxy) || 'milky_way', GALAXY_MAP_H);
+                if (this.fitGalaxyCardText) this.fitGalaxyCardText();
             }
         });
     },

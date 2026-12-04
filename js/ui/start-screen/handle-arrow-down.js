@@ -302,6 +302,12 @@ extendClass(StartScreenManager, {
             }
             return;
         }
+        if (item.action === 'storyPurposeEditor') {
+            const openSp = () => { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); };
+            if (typeof storyPurposeEditorUI === 'undefined' && typeof window.ensureVfEditors === 'function') window.ensureVfEditors(openSp);
+            else openSp();
+            return;
+        }
         if (item.action === 'transmissionEditor') {
             // Needs both the editor UI (editors bundle) and the story data it edits
             // (VFStoryDialogue / ProfileSelectionManager live in the profiles bundle).

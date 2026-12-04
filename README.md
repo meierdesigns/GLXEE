@@ -783,6 +783,23 @@ profile-manager folders.
 
 <img src="assets/ui/readme-h-docs.svg" alt="CH.13 DEVELOPMENT WAVES" width="960" />
 
+**Start setup and story step.** The setup step shows the selected hull as a
+Terminator-style scan panel, the orbiting fleet (one ship per start profile,
+sized and paced by hull stats, clickable, with wheel zoom) and a start-profile
+firepower cap of two weapon slots. The galaxy step has an info strip above the
+map and fits long galaxy names to the card. The **story step** shows the chosen
+story's **overall goal** and only its **first mission**; later missions stay
+hidden.
+
+**Story Purposes editor (DevMode).** Settings → Story Purposes, or the bezel
+EDIT menu (WORLD → PURPOSE), opens a full-glass editor: faction → profile → story
+tree with kit icons and faction colours, user-defined colour-coded purposes
+(seeded from mission types), a purpose dropdown per story, a per-story
+*AUSWAHL* toggle that hides a story from the wizard, and each story's launch
+transmission (intro scene). Data lives in localStorage (`vf_story_purposes_v1`;
+open state and filters in `vf_story_purpose_ui_v1`, reopened after reload);
+EXPORT copies the JSON. Code: `js/ui/story-purpose-editor.js`.
+
 ## Development waves
 
 Changes are committed by feature so each slice has a readable history and can
@@ -1115,6 +1132,7 @@ be reviewed or reverted independently.
 | 75S | Release 1.14.19 | Deploy ZIP `.claude/GLXEE-V1.14.19.zip` — bezel editor animation modes, grips, DevMode bezel fix, settings JSON autosave (75Q–75R) |
 | 75Q | Bezel Editor + packs | Shared screen-frame contract, Bezel Editor, Voidborn rim pack, Flux/comfy bezel bridge |
 | 75R | DevBar EDIT menu | Labelled VOXEL/EDIT dropdowns, clustered icon tiles, portal hit-fix for open menus |
+| 75T | Story step + purposes | Goal + first-mission story step, setup scan panel, Story Purposes dev editor |
 
 The wave commit convention is:
 

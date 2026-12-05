@@ -186,8 +186,7 @@ extendClass(GalaxyMapManager, {
             const u = this.mapPxLatticeUnit();
             if (u > 0) return u;
         }
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         if (gp > 0) {
             const live = (this.mapScreenScale && this.mapScreenScale()) || this._pxScreenScale || 0;
             if (live > 0) return gp / live;
@@ -201,6 +200,14 @@ extendClass(GalaxyMapManager, {
      */
     mapPixelUnit() {
         return this.mapPixelUnitGlobal();
+    },
+    /**
+     * The ONE object pixel: map units per art pixel for every kind of map object (planet size class,
+     * station, battle FX …), independent of which planet it belongs to. Size classes change the cell COUNT,
+     * never the pixel.
+     */
+    objectPixel() {
+        return GM_PIXEL_U0 * this.getMapObjectScale();
     },
     /** Map units per art pixel of a planet (grid 16 + margin; 22 with rings). */
     planetPixelSize(planetId) {
@@ -240,11 +247,9 @@ extendClass(GalaxyMapManager, {
     pixelTextSvg(str, x, y, anchor, px) {
         // Global Pixel Size: glyph cell = 1 local unit; .gm-stage-anchor scales by stageTextScale()
         // (= one lattice cell). Integer local coords → same axis-aligned grid as planets/markers.
-        const gpT = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpT = this.mapGlobalPx();
         const P = px || 1.5;
-        const detail = this.getMapDetail ? this.getMapDetail() : 1;
-        const lvl = gpT > 0 ? 1 : (detail >= 4 ? 2 : (detail >= 2 ? 1 : 0));
+        const lvl = this.mapTextLevel();
         const text = String(str).split('');
         let glyphs, gw, gh;
         if (lvl === 0) {

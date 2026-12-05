@@ -26,7 +26,18 @@ extendClass(ShipAssetLoader, {
         const prevCell = this._shipVoxelCell;
         const prevAnchor = this._shipVoxelAnchor;
         this._shipVoxelCell = this.shipVoxelCell(shipModel, scale);
-        this._shipVoxelAnchor = { x: this.devicePx(x), y: this.devicePx(y) };
+        // Lattice x-origin = the ship's mirror axis (midpoint of the two wings, else the body),
+        // so mirrored parts snap to mirrored cells at every resolution / zoom. Anchored at the
+        // left edge instead, an odd-width ship put the axis mid-cell and the two wings rounded
+        // in opposite directions (one voxel off).
+        const segs = (shipModel && shipModel.layout && shipModel.layout.segments) || [];
+        const wl = segs.find((s) => s.id === 'wingLeft');
+        const wr = segs.find((s) => s.id === 'wingRight');
+        const cs = segs.find((s) => s.id === 'center');
+        let axisX = x;
+        if (wl && wr) axisX = x + ((wl.x + wr.x + wr.width) / 2) * scale;
+        else if (cs) axisX = x + (cs.x + cs.width / 2) * scale;
+        this._shipVoxelAnchor = { x: this.devicePx(axisX), y: this.devicePx(y) };
         try {
             draw();
         } finally {

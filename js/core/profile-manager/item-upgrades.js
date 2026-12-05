@@ -329,6 +329,34 @@ extendClass(ProfileManager, {
         this.save();
     },
 
+    /** One-time backfill for copies that existed before Item Editor stat rolls. */
+    migrateExistingWeaponStatRolls(profile) {
+        const p = profile;
+        if (!p || p.itemEditorRollMigrationV1 || !this.rollSalvageVendorStats || !this.getPartInstanceLayout) return false;
+        this.ensureEconomyDefaults(p);
+        const ids = new Set(Object.keys((p.parts && p.parts.weapons) || {}));
+        Object.keys(p.shipStorage || {}).forEach((shipId) => {
+            Object.keys((p.shipStorage[shipId] && p.shipStorage[shipId].weapons) || {}).forEach((id) => ids.add(id));
+        });
+        (p.ownedShipIds || []).forEach((shipId) => {
+            const loadout = p.shipLoadouts && p.shipLoadouts[shipId];
+            (loadout && (loadout.weaponSlots || loadout.weapons) || []).forEach((id) => { if (id) ids.add(id); });
+        });
+        ids.forEach((id) => {
+            const layout = this.getPartInstanceLayout(p, 'weapons', id);
+            for (let unit = 0; unit < layout.owned; unit++) {
+                const instanceId = id + '#' + unit;
+                const entry = this._itemUpgradeEntry('weapons', instanceId, p);
+                if (!entry || entry.vendorRoll) continue;
+                const roll = this.rollSalvageVendorStats('weapon', id);
+                entry.vendorRoll = Object.assign({}, roll.mul || {});
+                entry.vendorClass = roll.classKey;
+            }
+        });
+        p.itemEditorRollMigrationV1 = true;
+        return true;
+    },
+
     /** Shop-class key for a salvage/found part (same bands as planet shop). */
     salvageShopClassKey(kind, id) {
         const k = String(kind || '');
@@ -358,7 +386,31 @@ extendClass(ProfileManager, {
         if (def.potency) mul.potencyMul = pick(def.potency);
         if (def.duration) mul.durationMul = pick(def.duration);
         if (def.ammo) mul.ammoMul = pick(def.ammo);
+        // Dev Library stat ranges (min/max per stat) override the class band for that stat:
+        // a found copy rolls each configured stat inside its own range — the reason to keep looting.
+        if (String(kind) === 'weapon') {
+            const ranges = this._devStatRanges('weapons', id);
+            const base = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.configs && weaponConfigManager.configs[id]) || {};
+            const map = { damage: 'dmgMul', speed: 'spdMul', cooldown: 'cdMul', energyCost: 'energyMul', ammoMax: 'ammoMul' };
+            Object.keys(map).forEach((k) => {
+                const r = ranges && ranges[k];
+                const b = Number(base[k]);
+                const lo = r ? Number(r.min) : NaN, hi = r ? Number(r.max) : NaN;
+                if (!r || !isFinite(lo) || !isFinite(hi) || !(b > 0)) return;
+                const v = lo + Math.random() * (Math.max(lo, hi) - lo);
+                mul[map[k]] = Math.max(0.05, Math.round((v / b) * 1000) / 1000);
+            });
+        }
         return { classKey: classKey, classLabel: def.label || String(classKey).toUpperCase(), mul: mul };
+    },
+
+    /** Stat ranges set in the Dev Library for one item: { stat: {min, max} } or null. */
+    _devStatRanges(bucket, id) {
+        try {
+            const all = JSON.parse(localStorage.getItem('vf_dev_library_meta_v1') || '{}') || {};
+            const m = all[bucket + ':' + id];
+            return (m && m.ranges) || null;
+        } catch (e) { return null; }
     },
 
     _vendorRollMul(entry, key) {
@@ -384,6 +436,7 @@ extendClass(ProfileManager, {
                 cooldownMul: Math.max(0.6, 1 - ramp(trackLevel('rof'), 0.04, 0.015)),
                 rangeMul: 1 + ramp(trackLevel('range'), 0.04, 0.015),
                 reflectiveShots: trackLevel('reflect') > 0,
+                blastLevel: trackLevel('blast'),
                 chainSlow: trackLevel('chain') > 0
                     && (typeof economyConfig === 'undefined' || !economyConfig.itemTrackApplies
                         || economyConfig.itemTrackApplies('weapons', itemId, 'chain'))
@@ -391,6 +444,8 @@ extendClass(ProfileManager, {
             bonuses.damageMul *= this._vendorRollMul(entry, 'dmgMul');
             bonuses.cooldownMul *= this._vendorRollMul(entry, 'cdMul');
             bonuses.rangeMul *= this._vendorRollMul(entry, 'spdMul');
+            bonuses.energyMul = this._vendorRollMul(entry, 'energyMul');
+            bonuses.ammoMul = this._vendorRollMul(entry, 'ammoMul');
             return bonuses;
         }
         if (bucket === 'defenses') {

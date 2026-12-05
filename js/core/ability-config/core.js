@@ -22,7 +22,114 @@ class AbilityConfigManager {
     createDefaults() {
         return {
             ...this.createCoreAbilityDefaults(),
-            ...this.createCombatAbilityDefaults()
+            ...this.createCombatAbilityDefaults(),
+            ...this.createDodgeAbilityDefaults()
+        };
+    }
+
+    /** Dodge items: a chance to evade hits completely (effects in ship-loadout/ability-stats.js). */
+    createDodgeAbilityDefaults() {
+        return {
+            dodge_reflex: this.makeAbility({
+                id: 'dodge_reflex',
+                name: 'Reflex Dodger',
+                description: 'Hair-trigger reflex servos that twitch the hull out of harm\'s way',
+                icon: 'ability_agile_maneuver',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 1,
+                uiDescription: '+6% dodge chance'
+            }),
+            dodge_sidestep: this.makeAbility({
+                id: 'dodge_sidestep',
+                name: 'Sidestep Jets',
+                description: 'Lateral micro-jets for quick sidesteps',
+                icon: 'ability_agile_maneuver',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 1,
+                uiDescription: '+5% dodge, +4% speed'
+            }),
+            dodge_gyro_roll: this.makeAbility({
+                id: 'dodge_gyro_roll',
+                name: 'Gyro Roll',
+                description: 'Gyroscopic barrel roll assist',
+                icon: 'ability_agile_maneuver',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 1,
+                uiDescription: '+4% dodge, +8% speed'
+            }),
+            dodge_phase_skin: this.makeAbility({
+                id: 'dodge_phase_skin',
+                name: 'Phase Skin',
+                description: 'Hull coating that briefly phases shots past the ship',
+                icon: 'ability_evasion_boost',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 2,
+                uiDescription: '+10% dodge, -3% speed'
+            }),
+            dodge_ghost_drive: this.makeAbility({
+                id: 'dodge_ghost_drive',
+                name: 'Ghost Drive',
+                description: 'Silent drive that blurs the ship\'s signature',
+                icon: 'ability_evasion_boost',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 2,
+                uiDescription: '+8% dodge, +6% speed'
+            }),
+            dodge_afterimage: this.makeAbility({
+                id: 'dodge_afterimage',
+                name: 'Afterimage',
+                description: 'Leaves a decoy image behind; enemies fire at the ghost',
+                icon: 'ability_evasion_boost',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 2,
+                uiDescription: '+12% dodge chance'
+            }),
+            dodge_blink_jets: this.makeAbility({
+                id: 'dodge_blink_jets',
+                name: 'Blink Jets',
+                description: 'Short-range blink thrusters for hit-and-vanish flying',
+                icon: 'ability_high_speed',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 3,
+                uiDescription: '+14% dodge, +5% speed'
+            }),
+            dodge_predictive: this.makeAbility({
+                id: 'dodge_predictive',
+                name: 'Predictive Evasion',
+                description: 'Targeting AI that predicts incoming fire',
+                icon: 'ability_high_speed',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 3,
+                uiDescription: '+12% dodge, +5% fire rate'
+            }),
+            dodge_void_slip: this.makeAbility({
+                id: 'dodge_void_slip',
+                name: 'Void Slip',
+                description: 'Slips the hull into the void for an instant',
+                icon: 'ability_evasion_boost',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 3,
+                uiDescription: '+16% dodge, -5% speed'
+            }),
+            dodge_mirage: this.makeAbility({
+                id: 'dodge_mirage',
+                name: 'Mirage Field',
+                description: 'Projects a wide mirage field around the ship',
+                icon: 'ability_evasion_boost',
+                cluster: 'mobility',
+                type: 'passive',
+                tier: 3,
+                uiDescription: '+18% dodge, -10% speed'
+            })
         };
     }
 
@@ -61,7 +168,138 @@ class AbilityConfigManager {
                 type: 'passive',
                 tier: 1,
                 uiDescription: 'Power grid generator for ship modules',
-                faction: null
+                faction: null,
+                energyStats: { capacity: 100, regen: 20, efficiency: 1 }
+            }),
+            energy_core_terran_t1: this.makeAbility({
+                id: 'energy_core_terran_t1',
+                name: 'Fusion Cell MK1',
+                description: 'Balanced fusion power plant of the Terran fleet.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 1,
+                uiDescription: 'Pool 120 / regen 22 / drain x1.0',
+                faction: 'terran',
+                energyStats: { capacity: 120, regen: 22, efficiency: 1.0 }
+            }),
+            energy_core_terran_t2: this.makeAbility({
+                id: 'energy_core_terran_t2',
+                name: 'Fusion Cell MK2',
+                description: 'Balanced fusion power plant of the Terran fleet.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 2,
+                uiDescription: 'Pool 160 / regen 26 / drain x0.95',
+                faction: 'terran',
+                energyStats: { capacity: 160, regen: 26, efficiency: 0.95 }
+            }),
+            energy_core_kronax_t1: this.makeAbility({
+                id: 'energy_core_kronax_t1',
+                name: 'Blood Reactor MK1',
+                description: 'Aggressive Kronax reactor: fast recharge, hungry weapons.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 1,
+                uiDescription: 'Pool 90 / regen 30 / drain x1.1',
+                faction: 'kronax',
+                energyStats: { capacity: 90, regen: 30, efficiency: 1.1 }
+            }),
+            energy_core_kronax_t2: this.makeAbility({
+                id: 'energy_core_kronax_t2',
+                name: 'Blood Reactor MK2',
+                description: 'Aggressive Kronax reactor: fast recharge, hungry weapons.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 2,
+                uiDescription: 'Pool 110 / regen 38 / drain x1.1',
+                faction: 'kronax',
+                energyStats: { capacity: 110, regen: 38, efficiency: 1.1 }
+            }),
+            energy_core_voidborn_t1: this.makeAbility({
+                id: 'energy_core_voidborn_t1',
+                name: 'Void Tap MK1',
+                description: 'Draws power from folded space: huge pool, slow refill, very efficient.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 1,
+                uiDescription: 'Pool 150 / regen 16 / drain x0.85',
+                faction: 'voidborn',
+                energyStats: { capacity: 150, regen: 16, efficiency: 0.85 }
+            }),
+            energy_core_voidborn_t2: this.makeAbility({
+                id: 'energy_core_voidborn_t2',
+                name: 'Void Tap MK2',
+                description: 'Draws power from folded space: huge pool, slow refill, very efficient.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 2,
+                uiDescription: 'Pool 210 / regen 18 / drain x0.8',
+                faction: 'voidborn',
+                energyStats: { capacity: 210, regen: 18, efficiency: 0.8 }
+            }),
+            energy_core_pirate_t1: this.makeAbility({
+                id: 'energy_core_pirate_t1',
+                name: 'Scrap Dynamo MK1',
+                description: 'Cobbled-together dynamo. Cheap, steady, no frills.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 1,
+                uiDescription: 'Pool 105 / regen 24 / drain x1.0',
+                faction: 'pirate',
+                energyStats: { capacity: 105, regen: 24, efficiency: 1.0 }
+            }),
+            energy_core_pirate_t2: this.makeAbility({
+                id: 'energy_core_pirate_t2',
+                name: 'Scrap Dynamo MK2',
+                description: 'Cobbled-together dynamo. Cheap, steady, no frills.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 2,
+                uiDescription: 'Pool 135 / regen 28 / drain x1.0',
+                faction: 'pirate',
+                energyStats: { capacity: 135, regen: 28, efficiency: 1.0 }
+            }),
+            energy_core_machine_t1: this.makeAbility({
+                id: 'energy_core_machine_t1',
+                name: 'Quantum Lattice MK1',
+                description: 'Networked cell lattice with minimal waste.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 1,
+                uiDescription: 'Pool 130 / regen 20 / drain x0.8',
+                faction: 'machine',
+                energyStats: { capacity: 130, regen: 20, efficiency: 0.8 }
+            }),
+            energy_core_machine_t2: this.makeAbility({
+                id: 'energy_core_machine_t2',
+                name: 'Quantum Lattice MK2',
+                description: 'Networked cell lattice with minimal waste.',
+                icon: 'ability_energy_shield',
+                mountSprite: 'mount_energy_core',
+                cluster: 'core',
+                type: 'passive',
+                tier: 2,
+                uiDescription: 'Pool 180 / regen 24 / drain x0.7',
+                faction: 'machine',
+                energyStats: { capacity: 180, regen: 24, efficiency: 0.7 }
             }),
             evasion_boost: this.makeAbility({
                 id: 'evasion_boost',

@@ -201,6 +201,48 @@ extendClass(EnemyManager, {
         }
     },
 
+    /** Keeps bosses lively: minimum cruise speed, no sitting on a wall / in a corner. */
+    bossAntiStuck(e, dt) {
+        const MIN_H = 1.1;
+        const MIN_V = 0.55;
+        const g = typeof game !== 'undefined' ? game : null;
+        const cw = (g && (g.internalWidth || g.baseWidth || g.width)) || 200;
+        const minY = e.minY != null ? e.minY : 0;
+        const maxY = e.maxY != null ? e.maxY : minY;
+        // Slow doctrines / low-speed levels never drop below a readable cruise speed.
+        if (!e.bossSpecial) {
+            if (Math.abs(e.speed || 0) < MIN_H) e.speed = (Math.sign(e.speed) || 1) * MIN_H;
+            if (maxY - minY > 8 && Math.abs(e.verticalSpeed || 0) < MIN_V) {
+                e.verticalSpeed = (Math.sign(e.verticalSpeed) || 1) * MIN_V;
+            }
+        }
+        // Edge guard: heading into a wall within the last stretch -> turn back early.
+        const edge = Math.max(14, cw * 0.06);
+        if (!e.bossSpecial) {
+            if (e.x < edge && e.speed < 0) e.speed = Math.abs(e.speed);
+            else if (e.x > cw - e.width - edge && e.speed > 0) e.speed = -Math.abs(e.speed);
+        }
+        // Stuck watch: barely moved over ~1.2 s -> shove toward the open middle.
+        e.bossStuckT = (e.bossStuckT || 0) + dt;
+        if (e.bossStuckT >= 600) {
+            e.bossStuckT = 0;
+            const last = e.bossStuckPos;
+            e.bossStuckPos = { x: e.x, y: e.y };
+            if (last && !e.bossSpecial && Math.hypot(e.x - last.x, e.y - last.y) < 6) {
+                e.bossStuckN = (e.bossStuckN || 0) + 1;
+                const cx = e.x + e.width / 2;
+                const toMid = Math.sign(cw / 2 - cx) || 1;
+                e.speed = toMid * Math.max(Math.abs(e.speed || 0), MIN_H * 1.4);
+                e.x += toMid * Math.min(16, 6 + e.bossStuckN * 3);
+                const midY = (minY + maxY) / 2;
+                e.verticalSpeed = (Math.sign(midY - e.y) || 1) * Math.max(Math.abs(e.verticalSpeed || 0), MIN_V * 1.4);
+                e.y += Math.sign(midY - e.y) * Math.min(12, 4 + e.bossStuckN * 2);
+            } else if (last) {
+                e.bossStuckN = 0;
+            }
+        }
+    },
+
     updateBoss(deltaTime, gameState) {
         const e = this.enemy;
         if (!e || !e.isBoss || this.exploding) return;
@@ -213,6 +255,7 @@ extendClass(EnemyManager, {
         if (phase > e.bossPhase) this.enterBossPhase(phase, gameState);
 
         this.updateBossMovement(e, dt);
+        this.bossAntiStuck(e, dt);
 
         // Active special (dive / blink / salvo delay) takes the tick.
         if (e.bossSpecial) {

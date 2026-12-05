@@ -458,7 +458,7 @@ extendClass(HomeStationUI, {
         const cost = profileManager.getBlueprintCraftCost(key, profile);
         const afford = this.canAffordCost(profile.resources, cost);
         const kindLabel = { weapon: 'WEAPON', defense: 'DEFENSE', ability: 'ABILITY', energy: 'ENERGY' }[bp.kind];
-        return `<div class="hs-line hs-shop-line hs-craft-line">` +
+        return `<div class="hs-line hs-shop-line hs-craft-line${this._craftFocus === key ? ' is-focus' : ''}">` +
             `<span class="hs-line-name"><span class="hs-chip-icon">${this.moduleIconHtml(bp.kind, bp.id, 32, 'hs-pixel')}</span>` +
             `<span class="hs-line-text"><strong>${name}</strong>` +
             `<span class="hs-line-meta">${kindLabel} · BLUEPRINT ×${profile.blueprints[key]}</span></span></span>` +
@@ -601,7 +601,7 @@ extendClass(HomeStationUI, {
                     let icon = '';
                     if (filledId && this._storageItemMeta && typeof physicalItem !== 'undefined') {
                         const meta = this._storageItemMeta(BUCKET_OF[kind] || 'weapons', filledId);
-                        icon = physicalItem.wrap(meta.kind, meta.physId, 48, 48, meta.color, '');
+                        icon = physicalItem.wrap(meta.kind, meta.physId, 48, 48, meta.color, '', { plain: true });
                     }
                     return `<span class="hs-ship-slot-dot hs-ship-slot-dot-size-${lv}${filledId ? ' is-filled' : ''}${split ? ' is-split' : ''}" data-slot-kind="${kind}" data-slot-size="${sizeTag}"` +
                         (filledId ? ` data-module-id="${filledId}"` : '') +
@@ -649,7 +649,8 @@ extendClass(HomeStationUI, {
                     col('speed', stat('statSpeed', 'Speed', merged.speed, '#c58bff', null, 'speed'), abilityDots) +
                     col('energy', stat('statEnergy', 'Energy', merged.maxEnergy, '#ffd24a', null, 'energy'), energyDots) +
                     (note ? `<span class="hs-ship-meta-note">${note}</span>` : '') +
-                    `</div>`;
+                    `</div>` +
+                    (this.shipWeaponKeysHtml ? this.shipWeaponKeysHtml(id) : '');
             })() +
             `</td>` +
             `</tr>`;
@@ -690,6 +691,9 @@ extendClass(HomeStationUI, {
             if (this.clearShipStatCompareMarks) this.clearShipStatCompareMarks();
             item.classList.add('is-slot-hover-highlight');
             this.overlay.querySelectorAll(`.hs-ship-slot-dot[data-module-id="${escId(id)}"]`).forEach((el) => el.classList.add('is-slot-hover-highlight'));
+            if (this.markAffectedStatsForPart) this.markAffectedStatsForPart(item.getAttribute('data-part-kind'),
+                (typeof profileManager !== 'undefined' && profileManager.parsePartInstanceId
+                    ? (profileManager.parsePartInstanceId(id).defId || id) : id), item);
             // Storage weapon hover: punch ship damage green/red vs the mounted gun.
             if (item.getAttribute('data-part-kind') === 'weapon' && this.markShipStatCompareForWeapon) {
                 const shipId = item.getAttribute('data-drag-ship')

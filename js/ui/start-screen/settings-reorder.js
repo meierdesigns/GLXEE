@@ -217,6 +217,7 @@ extendClass(StartScreenManager, {
             debug.open = false;
             debug.innerHTML = `
                 <summary class="settings-section-title">
+                    <svg class="settings-section-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5a2.5 2.5 0 0 1 5 0v1h-5zM4 7h8v3a4 4 0 0 1-8 0zM8 7v7M1.5 8.5H4M12 8.5h2.5M2.5 12.5L4.5 11.5M13.5 12.5L11.5 11.5"/></svg>
                     <span class="settings-section-name">DEBUG</span>
                 </summary>
                 <div class="settings-section-list">

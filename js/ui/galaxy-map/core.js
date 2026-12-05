@@ -36,6 +36,10 @@ class GalaxyMapManager {
             set: (v) => {
                 if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
                 zoom = Math.max(0.35, Math.min(12, v));
+                // The wheel animation updates zoom once per frame. Persist only
+                // its final value; repeatedly arming storage timers during the
+                // glide adds avoidable main-thread work.
+                if (this._zoomAnim) return;
                 clearTimeout(this._zoomSaveTimer);
                 this._zoomSaveTimer = setTimeout(() => {
                     try { localStorage.setItem(zoomStorageKey, String(zoom)); } catch (e) {}

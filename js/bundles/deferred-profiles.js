@@ -2766,7 +2766,7 @@ extendClass(ProfileSelectionManager, {
                 const box = [40, 56, 72][Math.max(0, Math.min(2, sLv))] - 4;
                 const pLv = Math.max(0, Math.min(2, slm && slm.getPartSizeLevel ? slm.getPartSizeLevel(kind, id) | 0 : 0));
                 const w = pLv === 1 ? Math.round(box / 2) : box;
-                img = `<span class="hs-slotview-part" style="width:${w}px;height:${box}px">${physicalItem.wrap(kind, id, w - 4, box - 4, kindColor[kind], img)}</span>`;
+                img = `<span class="hs-slotview-part" style="width:${w}px;height:${box}px">${physicalItem.wrap(kind, id, w - 4, box - 4, kindColor[kind], img, { plain: true })}</span>`;
             }
             return `<span style="--pk-c:${kindColor[kind]}" data-kind="${kind}"${hoverKey ? ` data-wslot="${hoverKey}"` : ''} class="pk-slot${lvl != null ? ' pk-lv' + lvl : ''}${id ? ' is-filled' : ''}" data-ui-tip-instant data-ui-tip-head="${name}" data-ui-tip="${title}" aria-label="${name}">${img}</span>`;
         };
@@ -2916,7 +2916,7 @@ extendClass(ProfileSelectionManager, {
                 const pw = partSpan[0] * 48 + (partSpan[0] - 1) * 4 - 8;
                 const ph = partSpan[1] * 48 + (partSpan[1] - 1) * 4 - 8;
                 const body = typeof physicalItem !== 'undefined'
-                    ? `<span class="hs-storage-slot-part" style="width:${partSpan[0] * 48 + (partSpan[0] - 1) * 4}px;height:${partSpan[1] * 48 + (partSpan[1] - 1) * 4}px">${physicalItem.wrap(kind, id, pw, ph, pk, '')}</span>`
+                    ? `<span class="hs-storage-slot-part" style="width:${partSpan[0] * 48 + (partSpan[0] - 1) * 4}px;height:${partSpan[1] * 48 + (partSpan[1] - 1) * 4}px">${physicalItem.wrap(kind, id, pw, ph, pk, '', { plain: true })}</span>`
                     : '';
                 cells.push(`<span class="hs-pick-cell is-ship-slot is-equipped" style="grid-column:span ${span[0]};grid-row:span ${span[1]};--pk-c:${pk}" data-part-kind="${kind}" data-slot-index="${index}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="${tip}">${body}<span class="hs-pick-ico">${ico}</span><span class="hs-pick-size">${sizeLab(slotLv)}</span></span>`);
                 return;
@@ -3703,7 +3703,7 @@ extendClass(ProfileSelectionManager, {
         });
         return ids.map((gid, i) => [gid, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((e) => e[0]);
     },
-    /** Left column of the wizard's galaxy card: the start galaxies with ruler emblem, rivals and the warp level needed from home. */
+    /** Left column of the wizard's galaxy card: the start galaxies with ruler emblem, rivals. */
     renderStartGalaxyListHtml(selected, home) {
         const pcm = planetConfigManager;
         const emblem = (f, size) => (f && this.getFactionEmblemHtml ? this.getFactionEmblemHtml(f, size) : '');
@@ -3712,9 +3712,7 @@ extendClass(ProfileSelectionManager, {
             const c = pcm.getGalaxyControl ? pcm.getGalaxyControl(gid) : null;
             const ruler = (c && c.main) || (g && g.faction);
             const rivals = c && c.control === 'contested' ? c.rivals : [];
-            const warp = gid !== home && typeof economyConfig !== 'undefined' && economyConfig.getGalaxyWarpRequirement
-                ? economyConfig.getGalaxyWarpRequirement(gid, home) : 0;
-            const tag = gid === home ? '<span class="tag is-home">★ HOME</span>' : (warp > 0 ? `<span class="tag" title="Warp drive level needed to reach it from home">WARP ${warp}</span>` : '');
+            const tag = gid === home ? '<span class="tag is-home">★ HOME</span>' : '';
             const sel = gid === selected;
             return `<li role="option" aria-selected="${sel}" class="${sel ? 'selected' : ''}" data-galaxy-id="${gid}"` +
                 ` title="${String(ruler || '').toUpperCase()}${rivals.length ? ' · CONTESTED' : ''}">` +

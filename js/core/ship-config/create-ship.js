@@ -88,6 +88,12 @@ extendClass(ShipConfigManager, {
         if (typeId === 'player_scrap') return 'player';
         if (typeId === 'player_kronax_raider') return 'player_interceptor';
         if (typeId === 'player_kronax_claw') return 'player';
+        if (typeId === 'player_voidborn_phantom') return 'player_interceptor';
+        if (typeId === 'player_voidborn_wraith') return 'player';
+        if (typeId === 'player_pirate_corsair') return 'player_interceptor';
+        if (typeId === 'player_pirate_marauder') return 'player_heavy';
+        if (typeId === 'player_machine_drone') return 'player';
+        if (typeId === 'player_machine_sentinel') return 'player_assault';
         if (this.baseTypes.indexOf(typeId) !== -1) return typeId;
         return 'player';
     },
@@ -257,6 +263,12 @@ extendClass(ShipConfigManager, {
                     if (entry.speed != null && itemBonus && itemBonus.rangeMul) {
                         entry.speed = Math.max(1, Math.round(Number(entry.speed) * itemBonus.rangeMul));
                     }
+                    if (entry.energyCost != null && itemBonus && itemBonus.energyMul && itemBonus.energyMul !== 1) {
+                        entry.energyCost = Math.max(1, Math.round(Number(entry.energyCost) * itemBonus.energyMul));
+                    }
+                    if (entry.ammoMax > 0 && itemBonus && itemBonus.ammoMul && itemBonus.ammoMul !== 1) {
+                        entry.ammoMax = Math.max(1, Math.round(Number(entry.ammoMax) * itemBonus.ammoMul));
+                    }
                     if (entry.spreadAngle != null && modeDef && modeDef.spreadMul) {
                         entry.spreadAngle = Number(entry.spreadAngle) * modeDef.spreadMul;
                     }
@@ -271,6 +283,7 @@ extendClass(ShipConfigManager, {
                 entry.reflectiveShots = !!(itemBonus && itemBonus.reflectiveShots);
                 // Chain shot: EQUIPMENT → CHAIN unlock on spread-family weapons.
                 entry.chainSlow = !!(itemBonus && itemBonus.chainSlow);
+                entry.blastLevel = Math.max(0, Number(itemBonus && itemBonus.blastLevel) || 0);
                 if (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.clampWeaponShot) {
                     weaponConfigManager.clampWeaponShot(entry);
                 }
@@ -297,8 +310,7 @@ extendClass(ShipConfigManager, {
                 });
                 (L.energy || []).forEach((id) => {
                     if (!id) return;
-                    const b = profileManager.getItemUpgradeBonuses('energy', resolveInstance('energy', id));
-                    bonuses.abilityCooldownMul = Math.max(0.3, bonuses.abilityCooldownMul * b.cooldownMul);
+                    // Energy-core tracks now feed the energy pool (computeEnergyStats), not ability cooldown.
                 });
             }
             if (bonuses) {

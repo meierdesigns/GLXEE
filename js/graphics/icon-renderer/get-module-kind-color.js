@@ -1,5 +1,30 @@
 "use strict";
 
+// Category icons as vectors; applied game-wide by IconRenderer.vectorIconUrl (also used by the Dev Library).
+window.VF_VECTOR_ICONS = {
+    body: {
+    weapons: '<path d="M4 20 L20 4 M14 4 H20 V10 M6 12 L12 18 M3 21 L7 17"/><circle cx="19" cy="5" r="1.6" fill="currentColor"/>',
+    defense: '<path d="M12 3 L20 6 V12 C20 17 16.5 20 12 22 C7.5 20 4 17 4 12 V6 Z"/><path d="M12 7 V17 M8 11 H16"/>',
+    energy: '<path d="M13 2 L5 13 H11 L10 22 L19 10 H13 Z" fill="currentColor" fill-opacity=".45"/>',
+    abilities: '<path d="M12 2 L22 12 L12 22 L2 12 Z"/><circle cx="12" cy="12" r="3.5" fill="currentColor" fill-opacity=".3"/><path d="M12 6 V8.5 M12 15.5 V18 M6 12 H8.5 M15.5 12 H18"/>',
+    ships: '<path d="M12 2 L16 10 L22 15 V18 L15 16 L14 21 H10 L9 16 L2 18 V15 L8 10 Z" fill="currentColor" fill-opacity=".4"/>',
+    resources: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><path d="M3 7 L12 12 L21 7 M12 12 V22"/>',
+    upgrades: '<path d="M12 3 L19 11 H14.5 V21 H9.5 V11 H5 Z" fill="currentColor" fill-opacity=".45"/><path d="M6 21 H18"/>',
+    credits: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".4"/><path d="M15.5 9 A4.5 4.5 0 1 0 15.5 15"/>',
+    scrap: '<path d="M4 8 L12 4 L20 8 L18 17 L9 20 L5 15 Z" fill="currentColor" fill-opacity=".4"/><path d="M9 10 L15 12 M8 15 L14 14"/>',
+    ore: '<path d="M3 17 L7 8 L13 5 L20 10 L21 17 L12 20 Z" fill="currentColor" fill-opacity=".4"/><path d="M7 8 L12 12 L20 10 M12 12 V20"/>',
+    crystal: '<path d="M12 2 L19 9 L12 22 L5 9 Z" fill="currentColor" fill-opacity=".4"/><path d="M5 9 H19 M9 9 L12 2 L15 9 L12 22 Z"/>',
+    voltex: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".4"/><path d="M13 5 L8 13 H12 L11 19 L16 11 H12 Z" fill="currentColor" fill-opacity=".5"/>',
+    speed: '<path d="M3 12 H9 M2 8 H8 M2 16 H8"/><path d="M11 5 L21 12 L11 19 L14 12 Z" fill="currentColor" fill-opacity=".45"/>',
+    damage: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" fill-opacity=".45"/><path d="M12 1.5 V5 M12 19 V22.5 M1.5 12 H5 M19 12 H22.5"/>',
+    health: '<path d="M12 21 C5 16 3 12 3 8.5 A4.5 4.5 0 0 1 12 6.5 A4.5 4.5 0 0 1 21 8.5 C21 12 19 16 12 21 Z" fill="currentColor" fill-opacity=".45"/>'
+},
+    color: { credits: '#ffd24a', scrap: '#b8b0a0', ore: '#c49a4a', crystal: '#6ec8e8', voltex: '#c86ef0', health: '#ff4a6a', speed: '#7ee8a0', damage: '#ff9a3c', weapons: '#ff9a3c', defense: '#4fb3ff', energy: '#ffe14a', abilities: '#b784ff', ships: '#52e0d0', resources: '#6fe07a', upgrades: '#ff6fae' },
+    map: { resCredits: 'credits', menuCredits: 'credits', resScrap: 'scrap', resOre: 'ore', resCrystal: 'crystal', resVoltex: 'voltex', statHealth: 'health', statSpeed: 'speed', statDamage: 'damage', statWeapon: 'weapons', menuWeapons: 'weapons', statArmor: 'defense', menuDefense: 'defense', statShield: 'defense', statEnergy: 'energy',
+        statAbilities: 'abilities', menuAbilities: 'abilities', hsShip: 'ships', menuShips: 'ships', hsStores: 'resources', hsUpgrade: 'upgrades' }
+};
+
+
 // IconRenderer methods, split from icon-renderer.js.
 extendClass(IconRenderer, {
     /**
@@ -103,7 +128,51 @@ extendClass(IconRenderer, {
         if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', label);
     },
 
+    /** Vector replacements for the category pixel icons (game-wide). Off with localStorage vf_vector_icons = '0'. */
+    vectorIconUrl(key, size, tint) {
+        const V = window.VF_VECTOR_ICONS;
+        if (!V) return null;
+        try { if (localStorage.getItem('vf_vector_icons') === '0') return null; } catch (e) { /* default on */ }
+        const base = String(key || '').replace(/@(?:[24]x|d)$/, '');
+        const id = V.map[base];
+        if (!id || !V.body[id]) return null;
+        const col = tint || V.color[id];
+        const ck = 'vec|' + id + '|' + col;
+        if (!this._cache[ck]) {
+            const body = V.body[id].replace(/currentColor/g, col);
+            // Dark outline underneath (house style for glowing icons), then the coloured shape.
+            const dark = V.body[id].replace(/currentColor/g, '#05060a');
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+                `<g stroke="#05060a" stroke-width="4.4">${dark}</g><g stroke="${col}" stroke-width="2.2">${body}</g></svg>`;
+            this._cache[ck] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+        const cssSize = Math.max(16, Math.round((size || 16) / 16) * 16);
+        return { url: this._cache[ck], cssSize: cssSize };
+    },
+
+    /** Loaded <img> for a vector icon (canvas use); null until decoded, then redraws are requested. */
+    vectorIconImage(key, tint) {
+        const vec = this.vectorIconUrl(key, 24, tint);
+        if (!vec) return null;
+        const cache = this._vecImgs || (this._vecImgs = {});
+        let rec = cache[vec.url];
+        if (!rec) {
+            const img = new Image();
+            rec = cache[vec.url] = { img: img, ready: false };
+            img.onload = () => {
+                rec.ready = true;
+                // Canvas HUD icons paint once and cache by signature: ask them to repaint.
+                try { if (typeof uiManager !== 'undefined') { uiManager._playerStatIconKey = null; uiManager._playerShipIconKey = null; } } catch (e) { /* ignore */ }
+                try { window.dispatchEvent(new Event('vf-vector-icons-ready')); } catch (e) { /* ignore */ }
+            };
+            img.src = vec.url;
+        }
+        return rec.ready ? rec.img : null;
+    },
+
     toDataUrl(key, size, tint, contrast, brightness, saturation) {
+        const vec = this.vectorIconUrl(key, size, tint);
+        if (vec) return vec;
         const raw = contrast === false;
         const ic = raw ? false : (Number.isFinite(Number(contrast)) ? Number(contrast) : this.getIconContrast());
         const ib = raw ? false : (Number.isFinite(Number(brightness)) ? Number(brightness) : this.getIconBrightness());
@@ -310,4 +379,12 @@ extendClass(IconRenderer, {
         this.drawWeapon(ctx, weaponId, 0, 0, Math.min(canvas.width, canvas.height));
         this.applyTip(canvas, this.weaponIconInfo(weaponId).key, this.weaponIconInfo(weaponId).name);
     },
+});
+
+// Decode all vector icons up front so canvas HUDs have them on their first paint.
+document.addEventListener('DOMContentLoaded', () => {
+    try {
+        if (typeof iconRenderer === 'undefined' || !iconRenderer.vectorIconImage) return;
+        Object.keys(window.VF_VECTOR_ICONS.map).forEach((k) => iconRenderer.vectorIconImage(k, null));
+    } catch (e) { /* optional */ }
 });

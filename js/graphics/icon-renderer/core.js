@@ -84,6 +84,9 @@ class IconRenderer {
         }
         if (/@[24]x$/.test(k) || typeof IconSprites === 'undefined' || !IconSprites[k + 'Hi']) return key;
         const s = Number(size) || 16;
+        // Resource art is authored at 32×32. Use it at every UI size so tiny
+        // HUD chips and combat pickups do not fall back to the retired 16×16 art.
+        if (/^res(?:Credits|Scrap|Ore|Crystal|Voltex)$/.test(k)) return k + '@4x';
         return s >= 48 ? k + '@4x' : (s >= 24 ? k + '@2x' : key);
     }
 
@@ -136,6 +139,17 @@ class IconRenderer {
 
     drawKey(ctx, key, x, y, size, tint, contrast, brightness, saturation) {
         key = this.detailKey(key, size);
+        // Vector category / resource icons win over the pixel sprites (not in VOXEL combat).
+        if (this.vectorIconImage && !(typeof window !== 'undefined' && window.combatVoxels && window.combatVoxels.cell && window.combatVoxels.cell())) {
+            const vimg = this.vectorIconImage(key, tint || null);
+            if (vimg) {
+                ctx.save();
+                ctx.imageSmoothingEnabled = true;
+                ctx.drawImage(vimg, x, y, size, size);
+                ctx.restore();
+                return true;
+            }
+        }
         const voxel = typeof window !== 'undefined' && window.combatVoxels && window.combatVoxels.cell
             && window.combatVoxels.cell();
         // VOXEL: prefer indexed hard cells over PNG stretch.

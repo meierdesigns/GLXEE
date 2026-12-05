@@ -61,6 +61,9 @@ class PickupManager {
     pickupIconKey(p) {
         const kind = this.pickupLootKind(p);
         if (kind === 'blueprint') return 'hsBlueprint';
+        if (kind === 'tempWeapon' && typeof bulletManager !== 'undefined' && bulletManager.getWeaponIconKey) {
+            return bulletManager.getWeaponIconKey(p.weaponId) || 'hsCraft';
+        }
         if (kind === 'part') {
             if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.resolveModuleIcon) {
                 const key = shipLoadoutManager.resolveModuleIcon({ kind: p.partKind || 'weapon', id: p.id });
@@ -74,6 +77,7 @@ class PickupManager {
     pickupTint(p) {
         const kind = this.pickupLootKind(p);
         if (kind === 'blueprint') return '#ffd24a';
+        if (kind === 'tempWeapon') return '#ff9a3a';
         if (kind === 'part') {
             const pk = p.partKind || 'weapon';
             if (typeof iconRenderer !== 'undefined' && iconRenderer.getModuleKindColor) {
@@ -107,6 +111,22 @@ class PickupManager {
                 size: lootKind === 'blueprint' ? 12 : 11
             }, extra));
         };
+        // Bosses always shed loot: 1–2 of their own weapons plus one part from the salvage pool.
+        if (info.isBoss) {
+            const wm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
+            const own = (info.bossWeaponIds || []).filter((id) => wm && wm.getWeapon && wm.getWeapon(id));
+            const nWeapons = Math.min(own.length, 1 + (Math.random() < 0.5 ? 1 : 0));
+            for (let i = 0; i < nWeapons; i++) {
+                const k = Math.floor(Math.random() * own.length);
+                const id = own.splice(k, 1)[0];
+                scatter('part', { id: id, partKind: 'weapon' });
+            }
+            const pool = profileManager.getEnemySalvagePool ? profileManager.getEnemySalvagePool(info) : [];
+            if (pool && pool.length) {
+                const part = pool[Math.floor(Math.random() * pool.length)];
+                scatter('part', { id: part.id, partKind: part.kind });
+            }
+        }
         if (profileManager.tryBlueprintDrop) {
             const bpKey = profileManager.tryBlueprintDrop(info);
             if (bpKey) scatter('blueprint', { id: bpKey });
@@ -125,6 +145,9 @@ class PickupManager {
         this.lootPhase = false;
         this.powerShotUntil = 0;
         this.powerUntil = {};
+        this.weaponStock = [];
+        this.abilityStock = [];
+        this.storedPerks = [];
         if (clearCollected !== false) {
             this.collectedThisRun = {};
         }
@@ -215,6 +238,46 @@ class PickupManager {
             });
         }
         this.spawnSalvageFromKill(info, baseX, baseY);
+        this.maybeDropEnemyWeapon(info, baseX, baseY);
+        if (!this.lootPhase && this.spawnAbilityPickup) {
+            const cls = String(info.enemyClass || '').toLowerCase();
+            const ch = info.isBoss ? 0.6 : info.champion ? 0.3 : (cls === 'elite' || cls === 'capital') ? 0.12 : 0.04;
+            if (Math.random() < ch) this.spawnAbilityPickup(baseX, baseY);
+        }
+    }
+
+    /**
+     * The weapon the wreck was fighting with can drop as a temporary gun with
+     * whatever energy (shots) the enemy had left. It hovers with a halo until
+     * the level ends (pickups are reset between levels).
+     */
+    maybeDropEnemyWeapon(info, x, y) {
+        if (!info || this.lootPhase || typeof bulletManager === 'undefined') return;
+        const ids = [info.weaponId].concat(info.bossWeaponIds || []).filter((id) =>
+            id && bulletManager.shotTypes && bulletManager.shotTypes.indexOf(id) !== -1);
+        if (!ids.length) return;
+        const cls = String(info.enemyClass || '').toLowerCase();
+        let chance = 0.18;
+        if (info.isBoss) chance = 0.9;
+        else if (info.champion) chance = 0.5;
+        else if (cls === 'elite' || cls === 'capital') chance = 0.35;
+        if (Math.random() >= chance) return;
+        const id = ids[Math.floor(Math.random() * ids.length)];
+        const shots = Math.max(6, Math.round(10 + Math.random() * 26));
+        this.pushPickup({
+            lootKind: 'tempWeapon',
+            id: id,
+            weaponId: id,
+            shots: shots,
+            amount: 1,
+            x: x + (Math.random() - 0.5) * 12,
+            y: y + (Math.random() - 0.5) * 12,
+            vx: (Math.random() - 0.5) * 1.2,
+            vy: (Math.random() - 0.5) * 1.2,
+            age: 0,
+            life: Infinity,
+            size: 12
+        });
     }
 
     /**
@@ -343,13 +406,13 @@ class PickupManager {
         for (let i = this.pickups.length - 1; i >= 0; i--) {
             const p = this.pickups[i];
             p.age += dt;
-            if (p.age > p.life) {
+            if (p.age > p.life || (this.lootPhase && p.lootKind === 'tempWeapon')) {
                 this.pickups.splice(i, 1);
                 continue;
             }
 
             p.vx *= 0.96;
-            p.vy = p.vy * 0.96 + 0.015 * speedMul;
+            p.vy = p.vy * 0.96 + (p.lootKind === 'tempWeapon' ? 0 : 0.015 * speedMul);
             let pdx = p.vx * speedMul;
             let pdy = p.vy * speedMul;
 
@@ -371,7 +434,7 @@ class PickupManager {
 
             // Victory scoop: pull every resource across the whole map so leftover
             // drops cannot stall the victory screen.
-            if (this.lootPhase && !p.powerUp) {
+            if (this.lootPhase && !p.powerUp && !p.abilityId && p.lootKind !== 'tempWeapon') {
                 const pull = Math.min(14, 3.2 + dist * 0.12) * speedMul;
                 pdx += (dx / dist) * pull;
                 pdy += (dy / dist) * pull;
@@ -409,8 +472,21 @@ class PickupManager {
 
     collectOne(pickup) {
         if (!pickup) return;
-        if (pickup.powerUp) {
+        if (pickup.powerUp || pickup.abilityId) {
             if (this.collectPowerUp) this.collectPowerUp(pickup);
+            return;
+        }
+        if (pickup.lootKind === 'tempWeapon') {
+            if (this.stockTempWeapon && this.stockTempWeapon(pickup.weaponId, pickup.shots)) {
+                if (typeof soundManager !== 'undefined' && soundManager.playPickupCollect) soundManager.playPickupCollect('crystal');
+                if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                    const wt = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponTypeInfo) ? weaponConfigManager.getWeaponTypeInfo(pickup.weaponId) : null;
+                    levelInfoManager.showLootNotice('[E] ' + String(pickup.weaponId).toUpperCase() + ' · ' + pickup.shots + ' SHOTS', wt ? { icon: wt.icon, color: wt.color } : undefined);
+                }
+                if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+                    graphicsManager.createHitEffect(pickup.x, pickup.y, 4, this.pickupTint(pickup));
+                }
+            }
             return;
         }
         const lootKind = this.pickupLootKind(pickup);
@@ -440,7 +516,8 @@ class PickupManager {
             if (typeof soundManager !== 'undefined' && soundManager.playPickupCollect) {
                 soundManager.playPickupCollect(lootKind === 'resource' ? pickup.id : 'crystal');
             }
-            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            // Resources confirm only as the rising popup at the ship (see renderPopups), no toast.
+            if (lootKind !== 'resource' && typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
                 levelInfoManager.showLootNotice('+' + granted + ' ' + this.pickupLabel(pickup));
             }
             if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
@@ -454,7 +531,9 @@ class PickupManager {
     /** Vacuum remaining pickups into cargo (victory / end of run). */
     collectAll() {
         while (this.pickups.length) {
-            this.collectOne(this.pickups.pop());
+            const p = this.pickups.pop();
+            if (p.lootKind === 'tempWeapon') continue; // level over: temp guns are not scooped
+            this.collectOne(p);
         }
         this.flushSave();
         return this.getCollectedThisRun();
@@ -512,12 +591,12 @@ class PickupManager {
         ctx.textBaseline = 'middle';
         this.popups.forEach((p, i) => {
             const k = p.age / p.life;
-            const rise = k < 0.3 ? 0 : (k - 0.3) / 0.7;
+            const rise = k;
             const text = p.amount > 0 ? String(p.amount) : 'MAX';
             const w = icon + 3 + ctx.measureText(text).width;
             const x = Math.round(player.x + player.width / 2 - w / 2);
-            const y = Math.round(player.y - 12 - i * (fontPx + 2) - rise * 28);
-            ctx.globalAlpha = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+            const y = Math.round(player.y - 10 - i * (fontPx + 2) - rise * 34);
+            ctx.globalAlpha = k < 0.5 ? 1 : Math.max(0, 1 - (k - 0.5) / 0.5);
             const iconKey = p.iconKey || this.resourceIconKey(p.id);
             const tint = p.tint || this.resourceColor(p.id);
             if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
@@ -554,7 +633,7 @@ class PickupManager {
                 x = Math.round(x);
                 y = Math.round(y);
             }
-            if (p.powerUp && this.drawPowerUp) {
+            if ((p.powerUp || p.abilityId) && this.drawPowerUp) {
                 ctx.save();
                 this.drawPowerUp(ctx, p, x, y);
                 ctx.restore();
@@ -566,16 +645,20 @@ class PickupManager {
             ctx.save();
             ctx.imageSmoothingEnabled = false;
             // Dark outline then coloured glow halo so drops read against busy backgrounds.
-            const pulse = 0.4 + 0.15 * Math.sin((t + p.age) * 0.006);
-            ctx.globalAlpha = fade * pulse;
-            ctx.fillStyle = '#05060a';
-            ctx.beginPath();
-            ctx.arc(x, y, size * 0.8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = tint;
-            ctx.beginPath();
-            ctx.arc(x, y, size * 0.65, 0, Math.PI * 2);
-            ctx.fill();
+            const pulse = (p.lootKind === 'tempWeapon' ? 0.6 : 0.4) + 0.15 * Math.sin((t + p.age) * 0.006);
+            // Keep the new resource art legible at combat scale: a wide glow
+            // used to cover most of the icon and made it read as the old dot.
+            if (p.lootKind === 'tempWeapon') {
+                ctx.globalAlpha = fade * pulse;
+                ctx.fillStyle = '#05060a';
+                ctx.beginPath();
+                ctx.arc(x, y, size * 1.05, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = tint;
+                ctx.beginPath();
+                ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.globalAlpha = fade;
             if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
                 iconRenderer.drawKey(ctx, key, x - size / 2, y - size / 2, size, tint);

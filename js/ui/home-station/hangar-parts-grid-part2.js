@@ -288,10 +288,64 @@ extendClass(HomeStationUI, {
                     wrap.appendChild(clone);
                     ghost.appendChild(wrap);
                     ghost.classList.add('is-item');
-                    ghost.style.width = `${r.width / k}px`;
-                    ghost.style.height = `${r.height / k}px`;
-                    ghost._grab = { x: startX - r.left, y: startY - r.top };
-                    ghost._half = { x: r.width / 2, y: r.height / 2 };
+                    let gw = r.width / k;
+                    let gh = r.height / k;
+                    let grabX = startX - r.left;
+                    let grabY = startY - r.top;
+                    if (emptySlot) {
+                        // Empty M / L slot: it splits the moment it is pulled — the rest stays one step smaller,
+                        // a single smaller empty slot (S from M, M from L) hangs on the cursor.
+                        const spanN = (v) => Number(((v || '').match(/span (\d+)/) || [0, 1])[1]);
+                        const cols0 = spanN(cell.style.gridColumn), rows0 = spanN(cell.style.gridRow);
+                        if (cols0 > 1 || rows0 > 1) {
+                            cell._splitOrig = { col: cell.style.gridColumn, row: cell.style.gridRow };
+                            // Show both halves of the split slot (2 × S from M, 2 × M from L) where it sits.
+                            {
+                                const halves = document.createElement('div');
+                                halves.className = 'hs-split-rest';
+                                halves.style.cssText = `left:${cell.offsetLeft}px;top:${cell.offsetTop}px;width:${cell.offsetWidth}px;height:${cell.offsetHeight}px;` +
+                                    (cols0 > 1 ? 'grid-template-columns:1fr 1fr;grid-template-rows:1fr;' : 'grid-template-columns:1fr;grid-template-rows:1fr 1fr;');
+                                halves.innerHTML = '<i></i><i></i>';
+                                if (cell.parentNode) cell.parentNode.appendChild(halves);
+                                cell._splitRest = halves;
+                            }
+                            const newCols = cols0 > 1 ? cols0 / 2 : 1;
+                            const newRows = cols0 > 1 ? rows0 : Math.max(1, rows0 / 2);
+                            cell.dataset.splitW = String(newCols);
+                            cell.dataset.splitH = String(newRows);
+                            // Remaining part shrinks in place (the held piece is the same size).
+                            const remCols = cols0 > 1 ? cols0 - newCols : cols0;
+                            const remRows = cols0 > 1 ? rows0 : rows0 - newRows;
+                            cell.style.gridColumn = cell.style.gridColumn.replace(/span \d+/, 'span ' + Math.max(1, remCols));
+                            cell.style.gridRow = cell.style.gridRow.replace(/span \d+/, 'span ' + Math.max(1, remRows));
+                            gw = gw * newCols / cols0;
+                            gh = gh * newRows / rows0;
+                            grabX = gw / 2 * k;
+                            grabY = gh / 2 * k;
+                            wrap.style.width = gw + 'px';
+                            wrap.style.height = gh + 'px';
+                        }
+                    }
+                    // Part pulled out of a (larger) hull slot: the ghost is the PART's footprint, the same size the
+                    // drop preview and the landed cargo use - otherwise sizes flip while dragging.
+                    if (!emptySlot && cell.classList.contains('is-ship-slot') && cell.hasAttribute('data-part-id')) {
+                        const spanN2 = (v) => Number(((v || '').match(/span (\d+)/) || [0, 1])[1]);
+                        const sw = spanN2(cell.style.gridColumn) || 1, sh = spanN2(cell.style.gridRow) || 1;
+                        const pw = Number(cell.getAttribute('data-part-span-w')) || sw, ph = Number(cell.getAttribute('data-part-span-h')) || sh;
+                        if (pw !== sw || ph !== sh) {
+                            const ngw = gw * pw / sw, ngh = gh * ph / sh;
+                            grabX = grabX * ngw / gw; grabY = grabY * ngh / gh;
+                            gw = ngw; gh = ngh;
+                            wrap.style.width = gw + 'px';
+                            wrap.style.height = gh + 'px';
+                            const pb = clone.querySelector('.hs-storage-slot-part');
+                            if (pb) { pb.style.width = '100%'; pb.style.height = '100%'; }
+                        }
+                    }
+                    ghost.style.width = `${gw}px`;
+                    ghost.style.height = `${gh}px`;
+                    ghost._grab = { x: grabX, y: grabY };
+                    ghost._half = { x: gw * k / 2, y: gh * k / 2 };
                     cell.classList.add('is-dragging');
                 } else {
                     if (iconEl) ghost.appendChild(iconEl.cloneNode(true));
@@ -310,7 +364,7 @@ extendClass(HomeStationUI, {
             // Over an inventory grid the drop means "place / transfer / equip into THAT hull tile" (dropInGrid),
             // never "snap to the nearest ship pin" — and its drop preview must stay visible.
             const hovered = document.elementFromPoint(e.clientX, e.clientY);
-            const overInv = !!(hovered && hovered.closest && hovered.closest('.hs-bay-inv .hs-storage-grid'));
+            const overInv = !!(hovered && hovered.closest && hovered.closest('.hs-storage-grid[data-inv-cols][data-inv-rows]'));
             if (!emptySlot && !overInv && onStage(e.clientX, e.clientY)) {
                 slots().filter((el) => smallEls.indexOf(el) === -1).forEach((el) => {
                     const c = pinCenter(el, e.clientX, e.clientY);
@@ -354,6 +408,17 @@ extendClass(HomeStationUI, {
             if (ghost) ghost.remove();
             if (typeof physicalItem !== 'undefined' && physicalItem.previewInGrid) physicalItem.previewInGrid(null);
             if (cell) cell.classList.remove('is-dragging');
+            if (cell && cell._splitRest) { cell._splitRest.remove(); cell._splitRest = null; }
+            if (cell && cell._splitOrig) {
+                // The drop handler below commits (or refuses) the split and re-renders; undo the preview shrink after it ran.
+                const sc = cell;
+                setTimeout(() => {
+                    if (sc._splitOrig) { sc.style.gridColumn = sc._splitOrig.col; sc.style.gridRow = sc._splitOrig.row; }
+                    sc._splitOrig = null;
+                    delete sc.dataset.splitW;
+                    delete sc.dataset.splitH;
+                }, 0);
+            }
             document.body.classList.remove('hs-part-grabbing');
             if (stage) {
                 stage.classList.remove('is-part-dragging', 'is-part-too-big');

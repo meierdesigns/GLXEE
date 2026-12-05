@@ -65,6 +65,7 @@ extendClass(ProfileManager, {
                     stagesDone: Number(stage.highestStage) || 0,
                     stagesTotal: typeof getPlanetStageCount === 'function' ? getPlanetStageCount(pid) + 1 : 4,
                     reward: rw.reward,
+                    completed: !!(active && active.galaxyId === gid && active.planetId === pid && active.completed),
                     active: !!(active && active.planetId === pid && active.galaxyId === gid)
                 };
             })
@@ -76,7 +77,7 @@ extendClass(ProfileManager, {
         if (!p) return null;
         const entry = this.getMissionBoard(p).find((m) => m.planetId === String(planetId).toLowerCase());
         if (!entry || entry.status === 'locked') return null;
-        p.activeMission = { galaxyId: entry.galaxyId, planetId: entry.planetId, type: entry.type, reward: entry.reward };
+        p.activeMission = { galaxyId: entry.galaxyId, planetId: entry.planetId, type: entry.type, reward: entry.reward, completed: false };
         this.save();
         return p.activeMission;
     },
@@ -95,10 +96,18 @@ extendClass(ProfileManager, {
     completeMissionFor(planetId, profile) {
         const p = profile || this.getActiveProfile();
         const m = p && p.activeMission;
-        if (!m || m.planetId !== String(planetId || '').toLowerCase()) return null;
+        if (!m || m.completed || m.planetId !== String(planetId || '').toLowerCase()) return null;
+        m.completed = true;
+        p.missionSeed = (Number(p.missionSeed) || 0) + 1;
+        this.save();
+        return m;
+    },
+
+    claimMissionReward(profile) {
+        const p = profile || this.getActiveProfile();
+        const m = p && p.activeMission;
+        if (!p || !m || !m.completed) return null;
         if (!p.resources || typeof p.resources !== 'object') p.resources = {};
-        // Credits are their own wallet (profile.credits); materials go to
-        // the station stores.
         Object.keys(m.reward || {}).forEach((id) => {
             const n = Number(m.reward[id]) || 0;
             if (id.indexOf('part:weapon:') === 0) {
@@ -110,7 +119,6 @@ extendClass(ProfileManager, {
             else p.resources[id] = (Number(p.resources[id]) || 0) + n;
         });
         p.activeMission = null;
-        p.missionSeed = (Number(p.missionSeed) || 0) + 1;
         p.missionsCompleted = (Number(p.missionsCompleted) || 0) + 1;
         this.save();
         return m;

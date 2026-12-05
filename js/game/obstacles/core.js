@@ -83,8 +83,26 @@ class ObstacleManager {
      */
     maybeFunctionalDef() {
         const danger = this.stageDanger ? this.stageDanger() : 0;
-        if (Math.random() >= 0.12 + 0.1 * danger) return null;
-        return Math.random() < 0.5
+        const bias = this.environmentBias ? this.environmentBias() : { prism: 1, bulwark: 1, rate: 1 };
+        if (Math.random() >= (0.12 + 0.1 * danger) * bias.rate) return null;
+        // Steerable mirror: shots are deflected at its angle and each hit turns it further.
+        if (Math.random() < 0.3) {
+            // Shapes differ in how they bounce shots (see applyReflectorHit):
+            //   plate  flat mirror, each hit steers it       wedge  fixed skew mirror
+            //   gem    reflects and fans a pair of side shots  corner retro-reflector (sends shots back)
+            //   dish   focusing bowl (pulls shots to its axis) dome   convex, scatters shots
+            const shapes = ['plate', 'wedge', 'gem', 'corner', 'dish', 'dome'];
+            const shape = shapes[Math.floor(Math.random() * shapes.length)];
+            const size = ({ plate: [24, 24], wedge: [22, 22], gem: [22, 22], corner: [22, 22], dish: [24, 24], dome: [20, 20] })[shape];
+            // Some mirrors turn on their own (not the symmetric dome): the bounce direction sweeps.
+            const canSpin = shape !== 'dome' && Math.random() < 0.4;
+            const spin = canSpin ? (Math.random() < 0.5 ? -1 : 1) * (25 + Math.floor(Math.random() * 45)) : 0;
+            return { id: 'reflector', kind: 'reflector', type: 'reflector', width: size[0], height: size[1], health: 8, speed: 0.55,
+                opticalMode: 'reflector', reflectShape: shape, reflectSpin: spin,
+                reflectAngle: shape === 'wedge' ? (Math.random() < 0.5 ? -45 : 45) : ((Math.floor(Math.random() * 9) - 4) * 15 || 30),
+                collisionDamage: 10, explosionId: 'crystal_shatter' };
+        }
+        return Math.random() < bias.prism / (bias.prism + bias.bulwark)
             ? { id: 'prism', kind: 'prism', type: 'prism', width: 14, height: 14, health: 4, speed: 0.6,
                 opticalMode: 'prism', prismSplitCount: 3, prismAngleDeg: 18, collisionDamage: 12, explosionId: 'crystal_shatter' }
             : { id: 'bulwark', kind: 'bulwark', type: 'bulwark', width: 16, height: 16, speed: 0.5,
@@ -185,7 +203,7 @@ class ObstacleManager {
         const height = Math.max(4, Math.min(48, Math.round(baseH * contentScale)));
         const isFog = d.kind === 'fog';
         const kind = d.kind || 'asteroid';
-        const opticalMode = isFog ? 'none' : (d.opticalMode || (kind === 'crystal' || kind === 'prism' ? 'prism' : 'none'));
+        const opticalMode = isFog ? 'none' : (kind === 'reflector' ? 'reflector' : d.opticalMode || (kind === 'crystal' || kind === 'prism' ? 'prism' : 'none'));
         const rawDmg = isFog ? 0 : Math.max(1, d.collisionDamage != null ? d.collisionDamage : 15);
         const collisionDamage = isFog ? 0 : this.scaleCollisionDamage(rawDmg, width, height);
         return {
@@ -196,7 +214,11 @@ class ObstacleManager {
             horizontalSpeed: ov.horizontalSpeed != null ? ov.horizontalSpeed : speeds.horizontalSpeed,
             verticalSpeed: ov.verticalSpeed != null ? ov.verticalSpeed : speeds.verticalSpeed,
             rotation: 0,
-            rotationSpeed: isFog ? (Math.random() - 0.5) * 0.02 : 0, // solid obstacles don't spin
+            // Optical solids visibly turn; the voxel renderer and collision
+            // geometry both read this same angle (radians per second).
+            rotationSpeed: isFog ? (Math.random() - 0.5) * 0.02
+                : ((kind === 'crystal' || kind === 'prism' || kind === 'reflector' || d.reflectsShots)
+                    ? (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.24) : 0),
             type: d.type || d.kind || 'asteroid',
             kind: kind,
             cluster: d.cluster || 'alpha',
@@ -216,6 +238,12 @@ class ObstacleManager {
             childFragmentChance: !isFog ? Math.max(0, Math.min(1, d.childFragmentChance != null ? d.childFragmentChance : 0)) : 0,
             collisionDamage: collisionDamage,
             opticalMode: opticalMode,
+            // Crystal silhouette variety + steerable reflector orientation.
+            crystalShape: kind === 'crystal' ? (d.crystalShape || ['gem', 'spire', 'slab', 'tri', 'shard'][Math.floor(Math.random() * 5)]) : null,
+            reflectShape: d.reflectShape || null,
+            reflectAngle: kind === 'reflector' ? (d.reflectAngle != null ? d.reflectAngle : 30) : 0,
+            reflectSpin: kind === 'reflector'
+                ? (d.reflectSpin != null ? Number(d.reflectSpin) : (Math.random() < 0.5 ? -1 : 1) * (25 + Math.floor(Math.random() * 45))) : 0,
             prismSplitCount: Math.max(2, Math.min(4, d.prismSplitCount || 3)),
             prismAngleDeg: d.prismAngleDeg != null ? d.prismAngleDeg : 25,
             // Prism obstacles fan the shot out on its own side instead of turning it against the shooter.
@@ -228,7 +256,7 @@ class ObstacleManager {
             fragmentGeneration: ov.fragmentGeneration != null ? ov.fragmentGeneration : 0,
             sprite: d.sprite || (isFog ? 'fog' : kind === 'shield' ? 'shield' : kind === 'crystal' ? 'crystal' : 'obstacle'),
             opacity: d.opacity != null ? d.opacity : (isFog ? 0.4 : 1),
-            lightIntensity: kind === 'crystal' || kind === 'prism' ? 0.4 : 0,
+            lightIntensity: kind === 'crystal' || kind === 'prism' || kind === 'reflector' ? 0.4 : 0,
             lightColor: kind === 'crystal' || kind === 'prism' ? 'var(--color-highlight)' : null,
             // under = tucked behind canyon walls; over = sits on top of them
             wallDepth: ov.wallDepth || (isFog ? 'over' : (Math.random() < 0.55 ? 'under' : 'over'))
@@ -255,6 +283,18 @@ class ObstacleManager {
         gameState.obstacleSpawnTimer += deltaTime;
         this.runTime = (this.runTime || 0) + deltaTime;
         this.updateDebris(deltaTime);
+        // Spinning mirrors: the surface turns continuously (deg/s), so the bounce direction sweeps.
+        if (this.obstacles) {
+            const sec = deltaTime / 1000;
+            for (let i = 0; i < this.obstacles.length; i++) {
+                const o = this.obstacles[i];
+                if (o && o.kind === 'reflector' && o.reflectSpin) {
+                    let a = (o.reflectAngle || 0) + o.reflectSpin * sec;
+                    if (a > 180) a -= 360; else if (a < -180) a += 360;
+                    o.reflectAngle = a;
+                }
+            }
+        }
         // Victory loot phase: nothing new spawns, the field only drains.
         const frozen = typeof enemyManager !== 'undefined' && enemyManager.spawnFrozen;
         const levelEnding = typeof objectiveManager !== 'undefined' && objectiveManager.isLevelEnding();
@@ -319,7 +359,7 @@ class ObstacleManager {
                     if (Math.abs(obstacle.pushVy) < 0.01) obstacle.pushVy = 0;
                 }
             }
-            obstacle.rotation += obstacle.rotationSpeed;
+            obstacle.rotation = (obstacle.rotation || 0) + (obstacle.rotationSpeed || 0) * (deltaTime / 1000);
 
             this.calculateObstacleLighting(obstacle);
 

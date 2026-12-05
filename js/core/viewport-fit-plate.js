@@ -347,28 +347,32 @@
         } else if (vfs.fxTab === 'perf') {
             const mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
             const backdropOk = !!(window.CSS && CSS.supports && CSS.supports('backdrop-filter', 'blur(1px)'));
-            h += '<div class="vf-fx-title">PRESET</div><div class="vf-fx-row">' +
-                fxSeg([['LOW', 'LOW'], ['BALANCED', 'BALANCED'], ['HIGH', 'HIGH']], '', 'pf-preset') + '</div>' +
+            const lo = perf.sway === 'OFF' && perf.anim === 'OFF' && perf.map === 'LOW';
+            const hi = perf.heavy === 'ON' && perf.anim === 'ON' && perf.map === 'HIGH';
+            const curPreset = lo ? 'LOW' : (hi ? 'HIGH' : (perf.heavy === 'OFF' && perf.anim === 'ON' && perf.sway !== 'OFF' && perf.map === 'BALANCED' ? 'BALANCED' : ''));
+            const stat = function (label, attr, cls) { return '<div class="vf-perf-stat"><span>' + label + '</span><output' + (cls ? ' class="' + cls + '"' : '') + ' data-pf-' + attr + '>--</output></div>'; };
+            const tog = function (label, seg, hint) { return '<div class="vf-perf-opt"><span>' + label + (hint ? '<em>' + hint + '</em>' : '') + '</span>' + seg + '</div>'; };
+            h += '<div class="vf-perf">' +
+                '<div class="vf-fx-title">PRESET</div>' +
+                '<div class="vf-perf-presets">' + fxSeg([['LOW', 'LOW'], ['BALANCED', 'BALANCED'], ['HIGH', 'HIGH']], curPreset, 'pf-preset') + '</div>' +
+                '<div class="vf-perf-note">Sets effects, animation and map quality together. Fine-tune below.</div>' +
                 '<div class="vf-fx-title">LIVE</div>' +
-                '<div class="vf-fx-row"><span>FPS</span><output class="vf-fx-fps" data-pf-fps>--</output></div>' +
-                '<div class="vf-fx-row"><span>FRAME</span><output class="vf-fx-fps" data-pf-framems>--</output></div>' +
-                '<div class="vf-fx-row"><span>LOOP</span><output data-pf-loop>--</output></div>' +
-                '<div class="vf-fx-row"><span>PLAYFIELD</span><output data-pf-backing>--</output></div>' +
-                '<div class="vf-fx-row"><span>SCALE</span><output data-pf-scale>--</output></div>' +
-                '<div class="vf-fx-row"><span>BACKING PX</span><output data-pf-px>--</output></div>' +
-                '<div class="vf-fx-row"><span>GLOBAL PIXEL</span><output data-pf-gp>--</output></div>' +
-                '<div class="vf-fx-row"><span>JS HEAP</span><output data-pf-heap>--</output></div>' +
-                '<div class="vf-fx-row"><span>ENTITIES</span><output data-pf-entities>--</output></div>' +
-                '<div class="vf-fx-row"><span>MAP PX FILTER</span><output data-pf-mapfilter>--</output></div>' +
+                '<div class="vf-perf-grid">' +
+                stat('FPS', 'fps', 'vf-fx-fps') + stat('FRAME', 'framems', 'vf-fx-fps') + stat('LOOP', 'loop') + stat('SCALE', 'scale') +
+                stat('PLAYFIELD', 'backing') + stat('BACKING PX', 'px') + stat('GLOBAL PX', 'gp') + stat('MAP FILTER', 'mapfilter') +
+                stat('JS HEAP', 'heap') + stat('ENTITIES', 'entities') + '</div>' +
+                '<div class="vf-fx-title">MAP</div>' +
+                tog('MAP QUALITY', fxSeg([['LOW', 'LOW'], ['BALANCED', 'BAL'], ['HIGH', 'HIGH']], perf.map, 'pf-map'), 'LOW: no spin · BAL: selected spins · HIGH: all spin, finest art') +
                 '<div class="vf-fx-title">EFFECTS</div>' +
-                '<div class="vf-fx-row"><span>SWAY</span>' + fxSeg([['AUTO', 'AUTO'], ['ON', 'ON'], ['OFF', 'OFF']], perf.sway, 'pf-sway') + '</div>' +
-                '<div class="vf-fx-row"><span>CHROMA/BLOOM/CRT</span>' + fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.heavy, 'pf-heavy') + '</div>' +
-                '<div class="vf-fx-row"><span>FX ANIMATION</span>' + fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.anim, 'pf-anim') + '</div>' +
-                '<div class="vf-fx-row"><span>FRAME PIXEL</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.framePx === 'OFF' ? 'OFF' : 'ON', 'pf-framepx') + '</div>' +
+                tog('SWAY', fxSeg([['AUTO', 'AUTO'], ['ON', 'ON'], ['OFF', 'OFF']], perf.sway, 'pf-sway')) +
+                tog('CHROMA / BLOOM / CRT', fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.heavy, 'pf-heavy')) +
+                tog('FX ANIMATION', fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.anim, 'pf-anim')) +
+                tog('FRAME PIXEL', fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.framePx === 'OFF' ? 'OFF' : 'ON', 'pf-framepx')) +
                 '<div class="vf-fx-title">SYSTEM</div>' +
-                '<div class="vf-fx-row"><span>OS REDUCE MOTION</span><output>' + (mq('(prefers-reduced-motion: reduce)') ? 'YES (AUTO = no sway)' : 'NO') + '</output></div>' +
-                '<div class="vf-fx-row"><span>BACKDROP FILTER</span><output>' + (backdropOk ? 'SUPPORTED' : 'MISSING') + '</output></div>' +
-                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="perf">LOG / COPY PERF</button></div>';
+                '<div class="vf-perf-grid vf-perf-grid-1">' +
+                '<div class="vf-perf-stat"><span>OS REDUCE MOTION</span><output>' + (mq('(prefers-reduced-motion: reduce)') ? 'YES' : 'NO') + '</output></div>' +
+                '<div class="vf-perf-stat"><span>BACKDROP FILTER</span><output>' + (backdropOk ? 'SUPPORTED' : 'MISSING') + '</output></div></div>' +
+                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="perf">LOG / COPY PERF</button></div></div>';
             startPerfFps();
         } else if (vfs.fxTab === 'debug') {
             const storage = (() => {
@@ -507,7 +511,7 @@
             ['player', 'enemy', 'boss'].forEach(function (c) {
                 h += fxSlider(c.toUpperCase(), 'sz:shot:' + c, 1, 40, 1, Math.round(ui.getSizePx('shot', c)), 'px');
             });
-            h += '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-sz-copy="1">COPY SIZES (JSON)</button></div>';
+            h += '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-sz-reset="1">RESET TO DEFAULT</button><button type="button" class="vf-fx-reset" data-sz-copy="1">COPY SIZES (JSON)</button></div>';
         } else if (vfs.fxTab === 'audio') {
             const vol = (typeof volumeControlsManager !== 'undefined') ? volumeControlsManager : null;
             const sm = (typeof soundManager !== 'undefined') ? soundManager : null;

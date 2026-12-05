@@ -339,14 +339,19 @@ extendClass(BulletManager, {
             if (playerManager.isSystemsOnline && !playerManager.isSystemsOnline()) energy = 0;
             else if (playerManager.getEnergy) energy = playerManager.getEnergy();
         }
-        const noEnergy = energyCost > 0 && energy + 1e-6 < energyCost;
+        const ammoMax = this.weaponAmmoMax ? this.weaponAmmoMax(weaponId) : 0;
+        const ammo = ammoMax > 0 ? this.getAmmo(weaponId) : null;
+        const noEnergy = ammoMax > 0 ? ammo < 1 : (energyCost > 0 && energy + 1e-6 < energyCost);
         const reloading = ready < 0.999;
-        return { ready: ready, reloading: reloading, noEnergy: noEnergy, energyCost: energyCost };
+        const systemsOffline = typeof playerManager !== 'undefined'
+            && playerManager.isSystemsOnline && !playerManager.isSystemsOnline();
+        return { ready: ready, reloading: reloading, noEnergy: noEnergy, canShoot: !systemsOffline && !noEnergy && !reloading, energyCost: ammoMax > 0 ? 0 : energyCost, ammo: ammo, ammoMax: ammoMax };
     },
     /** Dim cards + drive reload fill (--reload-pct) without rebuilding the list. */
     updateWeaponHudState() {
         const list = document.getElementById('weaponList');
         if (!list) return;
+        if (typeof pickupManager !== 'undefined' && pickupManager.updatePickupHud) pickupManager.updatePickupHud();
         const now = Date.now();
         // Cache card nodes until the list is rebuilt (renderWeaponList clears _weaponHudCards).
         let cards = this._weaponHudCards;
@@ -358,15 +363,28 @@ extendClass(BulletManager, {
             const id = card.dataset.weapon;
             if (!id) return;
             const st = this.getWeaponHudState(id, now);
-            const dim = st.reloading || st.noEnergy;
+            const dim = !st.canShoot;
             const pct = (st.ready * 100).toFixed(1) + '%';
+            const ammoTxt = st.ammoMax > 0 ? String(st.ammo) : '';
+            if (card._vfHudAmmo !== ammoTxt) {
+                card._vfHudAmmo = ammoTxt;
+                if (ammoTxt) card.setAttribute('data-ammo', ammoTxt); else card.removeAttribute('data-ammo');
+            }
             const title = st.noEnergy
-                ? 'NOT ENOUGH ENERGY'
+                ? (st.ammoMax > 0 ? 'OUT OF AMMO' : 'NOT ENOUGH ENERGY')
                 : (st.reloading ? ('RELOAD ' + Math.round(st.ready * 100) + '%') : '');
             // Skip identical DOM writes — this runs every combat frame.
+            const ready = !dim;
+            if (card._vfHudReady !== ready) { card._vfHudReady = ready; card.classList.toggle('is-ready', ready); }
             if (card._vfHudDim !== dim) { card._vfHudDim = dim; card.classList.toggle('is-dim', dim); }
             if (card._vfHudRel !== st.reloading) { card._vfHudRel = st.reloading; card.classList.toggle('is-reloading', st.reloading); }
             if (card._vfHudNoE !== st.noEnergy) { card._vfHudNoE = st.noEnergy; card.classList.toggle('is-no-energy', st.noEnergy); }
+            if (card._vfHudCanShoot !== st.canShoot) {
+                card._vfHudCanShoot = st.canShoot;
+                card.classList.toggle('can-shoot', st.canShoot);
+                card.setAttribute('aria-label', (card.querySelector('.weapon-card-name')?.textContent || id)
+                    + (st.canShoot ? ' — READY TO FIRE' : st.reloading ? ' — RELOADING' : ' — CANNOT FIRE'));
+            }
             if (card._vfHudPct !== pct) { card._vfHudPct = pct; card.style.setProperty('--reload-pct', pct); }
             if (card._vfHudTitle !== title) { card._vfHudTitle = title; card.title = title; }
             // Charge cells: reload progress, or the hold-to-charge level on the active weapon.
@@ -411,6 +429,7 @@ extendClass(BulletManager, {
                     if (!this.isCharging) stats.innerHTML = this.weaponStatsHtml(card.dataset.weapon);
                 }
             });
+            this.updateWeaponKeyBadges();
             this.updateWeaponHudState();
             return;
         }
@@ -455,8 +474,31 @@ extendClass(BulletManager, {
             for (let p = 0; p < 5; p++) pips.appendChild(document.createElement('i'));
             art.appendChild(pips);
 
+            // A slim state meter sits over the weapon receiver and follows the live fire state.
+            const fireState = document.createElement('i');
+            fireState.className = 'weapon-card-fire-state';
+            fireState.setAttribute('aria-hidden', 'true');
+            art.appendChild(fireState);
+
             // Name, then the weapon art; stats only on hover.
-            body.appendChild(label);
+            const head = document.createElement('div');
+            head.className = 'weapon-card-head';
+            const keyBadge = document.createElement('span');
+            keyBadge.className = 'weapon-card-key';
+            keyBadge.hidden = true;
+            // Weapon type icon before the name (type color).
+            const ti = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponTypeInfo)
+                ? weaponConfigManager.getWeaponTypeInfo(id) : null;
+            if (ti && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml) {
+                const typeEl = document.createElement('span');
+                typeEl.className = 'weapon-card-type';
+                typeEl.setAttribute('aria-hidden', 'true');
+                typeEl.innerHTML = String(iconRenderer.imgHtml(ti.icon, 16, 'hs-pixel', ti.color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '');
+                head.appendChild(typeEl);
+            }
+            head.appendChild(label);
+            head.appendChild(keyBadge);
+            body.appendChild(head);
             body.appendChild(art);
             body.appendChild(stats);
             card.appendChild(fill);
@@ -464,7 +506,38 @@ extendClass(BulletManager, {
             list.appendChild(card);
             this.renderWeaponArt(id, canvas, this.getShipFactionId());
         });
+        this.updateWeaponKeyBadges();
         this.updateWeaponHudState();
+    },
+    /** Show only direct A / S / D fire shortcuts on their weapon cards. */
+    updateWeaponKeyBadges() {
+        const list = document.getElementById('weaponList');
+        if (!list) return;
+        const cards = Array.from(list.querySelectorAll('.weapon-card'));
+        cards.forEach((card) => {
+            const badge = card.querySelector('.weapon-card-key');
+            if (!badge) return;
+            // Fire keys of the slots carrying this weapon (SPACE / A / S / D), then the Q/E switch hint.
+            let fire = '';
+            try {
+                const model = this.currentShipModel, L = model && model.loadout;
+                const slots = (L && (L.weaponSlots && L.weaponSlots.length ? L.weaponSlots : L.weapons)) || [];
+                const wid = String(card.dataset.weapon || '').toLowerCase();
+                const set = {};
+                let matchedSlot = false;
+                slots.forEach((sid, si) => {
+                    if (String(sid || '').toLowerCase() !== wid) return;
+                    matchedSlot = true;
+                    const ks = (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getWeaponKeySet)
+                        ? shipLoadoutManager.getWeaponKeySet(L, si) : ['space'];
+                    ks.forEach((k) => { set[String(k).toLowerCase()] = 1; });
+                });
+                const order = ['a', 's', 'd'];
+                fire = order.filter((k) => set[k]).map((k) => k.toUpperCase()).join('+');
+            } catch (e) { fire = ''; }
+            badge.textContent = fire;
+            badge.hidden = !fire;
+        });
     },
     updateWeaponDisplay() {
         const weaponElement = document.getElementById('currentWeapon');
@@ -498,9 +571,20 @@ extendClass(BulletManager, {
             if (playerManager.isSystemsOnline && !playerManager.isSystemsOnline()) {
                 return false;
             }
-            const shotCost = playerManager.getShotEnergyCost
+            let shotCost = playerManager.getShotEnergyCost
                 ? playerManager.getShotEnergyCost()
                 : 0;
+            // Ammo weapons don't draw ship energy: skip it when only those fire.
+            if (shotCost > 0 && this.currentShipModel && this.currentShipModel.weaponConfig && this.getWeaponFirePositions) {
+                const slots = this.getWeaponFirePositions(playerPosition) || [];
+                const fk = opts.fireKey;
+                const firing = slots.filter((s) => {
+                    const keys = s.keys || ['space'];
+                    if (fk && fk !== 'all') return keys.indexOf(fk) !== -1;
+                    return true;
+                });
+                if (firing.length && firing.every((s) => this.weaponAmmoMax(s.id) > 0)) shotCost = 0;
+            }
             if (shotCost > 0 && !playerManager.spendEnergy(shotCost)) {
                 return false;
             }

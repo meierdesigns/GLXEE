@@ -8,8 +8,7 @@ extendClass(GalaxyMapManager, {
      * so ship and planet pixels always match at every zoom.
      */
     shipIconBox() {
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         // Global Pixel Size: fixed map footprint so zoom does not grow/shrink ship cells;
         // screen pixel size is gp via vfMapPx (or live scale). Bake detail still follows getMapDetail.
         if (gp > 0) {
@@ -33,8 +32,7 @@ extendClass(GalaxyMapManager, {
         const key = (model.id || model.name || 'ship') + '|' + (model.layout ? JSON.stringify(model.layout).length : 0);
         this._shipIcons = this._shipIcons && this._shipIconsKey === key ? this._shipIcons : {};
         this._shipIconsKey = key;
-        const gpx = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpx = this.mapGlobalPx();
         const cacheKey = dk + '|' + outlinePx + '|' + gpx;
         if (this._shipIcons[cacheKey]) return this._shipIcons[cacheKey];
         let url = null;
@@ -143,8 +141,7 @@ extendClass(GalaxyMapManager, {
             this.syncLocateShipButton();
             return;
         }
-        const gpf = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpf = this.mapGlobalPx();
         const sx = gpf > 0 ? this.mapScreenScale() : 0;
         const u = (gpf > 0 && sx > 0) ? (gpf / sx) : 0;
         // GP: sizes in whole lattice cells. Off: screen-px → map units.
@@ -175,6 +172,7 @@ extendClass(GalaxyMapManager, {
             }
             slot.innerHTML = this.selectionFrameSvg(f, arm, thick, fy);
         });
+        this.syncMissionMarkers(svg);
         // Stage labels: keep glyph scale = one lattice cell under GP.
         if (u > 0 && this.stageTextScale) {
             const kS = (this.getMapObjectScale() * this.stageTextScale()).toFixed(4);
@@ -193,8 +191,7 @@ extendClass(GalaxyMapManager, {
     },
     selectionFrameSvg(f, L, t, fy) {
         const faction = this.getCursorFaction();
-        const gpf = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpf = this.mapGlobalPx();
         const live = gpf > 0 ? (this.mapScreenScale() || this._pxScreenScale || 0) : 0;
         const u = (gpf > 0 && live > 0) ? (gpf / live) : 0;
         const snap = (v) => (u > 0 ? Math.round(v / u) * u : v);
@@ -335,34 +332,44 @@ extendClass(GalaxyMapManager, {
      * applies the player's wheel zoom / drag pan kept in this.mapZoom/mapPan.
      */
     getMapViewBox(W, H, pad) {
-        const pts = (this.map.nodes || []).concat(this.getTradingPosts())
-            .map(n => [
-                W / 2 + (n.x - 0.5) * (W - pad * 2) * 2.0,
-                H / 2 + (n.y - 0.5) * (H - pad * 2) * 2.0
-            ]);
+        // This runs for every coalesced pan frame. Keep bounds as scalars:
+        // building/mapping point arrays and spreading into Math.min/max
+        // created short lived garbage on each pointer update.
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const nodes = this.map && this.map.nodes || [];
+        const posts = this.getTradingPosts();
+        const addPoint = (n) => {
+            const x = W / 2 + (n.x - 0.5) * (W - pad * 2) * 2.0;
+            const y = H / 2 + (n.y - 0.5) * (H - pad * 2) * 2.0;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        };
+        for (let i = 0; i < nodes.length; i++) addPoint(nodes[i]);
+        for (let i = 0; i < posts.length; i++) addPoint(posts[i]);
         const suns = typeof planetConfigManager !== 'undefined' && planetConfigManager.getGalaxySuns
             ? planetConfigManager.getGalaxySuns(this.galaxyId) || [] : [];
-        suns.forEach((s) => {
-            pts.push([
-                W / 2 + (s.x - 0.5) * (W - pad * 2) * 2.0,
-                H / 2 + (s.y - 0.5) * (H - pad * 2) * 2.0
-            ]);
-        });
+        for (let i = 0; i < suns.length; i++) addPoint(suns[i]);
         let x0 = 0, y0 = 0, x1 = W, y1 = H;
-        if (pts.length) {
+        if (minX !== Infinity) {
             // Room for the faction emblems above each planet, the stage
             // label below, and the galaxy badges in the top-right corner.
             // Keep a generous orbit around the nodes so the galaxy does not
             // look cramped when the map opens.
-            x0 = Math.min(...pts.map(p => p[0])) - 150;
-            x1 = Math.max(...pts.map(p => p[0])) + 190;
-            y0 = Math.min(...pts.map(p => p[1])) - 140;
-            y1 = Math.max(...pts.map(p => p[1])) + 120;
+            x0 = minX - 150;
+            x1 = maxX + 190;
+            y0 = minY - 140;
+            y1 = maxY + 120;
         }
         // Match the on-screen area's aspect so meet-scaling fills it.
         const area = this.overlay && this.overlay.querySelector('#gmMapArea');
-        const aspect = area && area.clientWidth > 0 && area.clientHeight > 0
-            ? area.clientWidth / area.clientHeight : W / H;
+        let aspect = this._mapAreaAspect;
+        if (!(aspect > 0)) {
+            aspect = area && area.clientWidth > 0 && area.clientHeight > 0
+                ? area.clientWidth / area.clientHeight : W / H;
+            this._mapAreaAspect = aspect;
+        }
         let w = x1 - x0, h = y1 - y0;
         if (w / h < aspect) w = h * aspect; else h = w / aspect;
         const baseW = w;

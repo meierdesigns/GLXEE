@@ -11,6 +11,19 @@
 
     function runToolsAction(action) {
         if (!action) return;
+        const editDock = document.getElementById('vf-edit-dock');
+        if (editDock) {
+            editDock.querySelectorAll('.vf-bezel-dd-tile').forEach(function (tile) {
+                const active = tile.getAttribute('data-tools-action') === action;
+                tile.classList.toggle('is-active', active);
+                if (active) tile.setAttribute('aria-current', 'page');
+                else tile.removeAttribute('aria-current');
+            });
+            const activeTile = editDock.querySelector('.vf-bezel-dd-tile[data-tools-action="' + action + '"]');
+            const current = editDock.querySelector('#vfEditDockCurrent');
+            if (current && activeTile) current.textContent = activeTile.getAttribute('aria-label') || activeTile.textContent.trim();
+            editDock.dataset.currentEditor = action;
+        }
         if (action === 'startupSound' && typeof startupSoundEditorUI !== 'undefined') startupSoundEditorUI.show();
         else if (action === 'soundtrackEditor' && typeof soundtrackEditorUI !== 'undefined') soundtrackEditorUI.show();
         else if (action === 'shotBehavior') {
@@ -42,6 +55,32 @@
             const openTx = function () { if (typeof transmissionEditorUI !== 'undefined') transmissionEditorUI.show(); };
             if (typeof transmissionEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openTx);
             else openTx();
+        }
+        else if (action === 'devLibraryEditor') {
+            const loadStandalone = function () {
+                if (window._vfDevLibraryLoading) return;
+                window._vfDevLibraryLoading = true;
+                const script = document.createElement('script');
+                const version = encodeURIComponent(window.vfBuildId || 'item-editor-1');
+                script.src = 'js/ui/dev-library-editor.js?v=' + version;
+                script.onload = function () {
+                    window._vfDevLibraryLoading = false;
+                    const editor = window.devLibraryEditorUI;
+                    if (editor && editor.show) editor.show();
+                    else console.error('[dev library] standalone editor did not initialize');
+                };
+                script.onerror = function () {
+                    window._vfDevLibraryLoading = false;
+                    console.error('[dev library] could not load standalone editor');
+                };
+                (document.head || document.documentElement).appendChild(script);
+            };
+            const openDl = function () {
+                const editor = window.devLibraryEditorUI;
+                if (editor && typeof editor.show === 'function') editor.show();
+                else loadStandalone();
+            };
+            openDl();
         }
         else if (action === 'storyPurposeEditor') {
             const openSp = function () { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); };
@@ -419,6 +458,10 @@
         else if (d.vxSize) ui.setVoxelSize(d.vxSize);
         else if (d.vxGui) ui.setGuiVoxel(d.vxGui);
         else if (d.vxGv) { const kv = d.vxGv.split(':'); ui.setFx(kv[0], kv[1]); }
+        else if (d.szReset) {
+            if (ui.resetSizes) ui.resetSizes();
+            fillFxPlate();
+        }
         else if (d.szCopy) {
             const text = JSON.stringify({ sizePx: ui.sizePx, shotSpeeds: ui.shotSpeeds }, null, 2);
             console.info('[GLXEE SIZES]', text);
@@ -464,6 +507,7 @@
         else if (d.pfSway) setPerf('sway', d.pfSway);
         else if (d.pfHeavy) setPerf('heavy', d.pfHeavy);
         else if (d.pfAnim) setPerf('anim', d.pfAnim);
+        else if (d.pfMap) setPerf('map', d.pfMap)
         else if (d.pfFramepx) ui.setFx('framePx', d.pfFramepx === 'ON' ? '5' : 'OFF');
         else if (d.pfPreset) {
             const lo = d.pfPreset === 'LOW', hi = d.pfPreset === 'HIGH';
@@ -471,6 +515,7 @@
             setPerf('heavy', hi ? 'ON' : 'OFF');
             setPerf('anim', lo ? 'OFF' : 'ON');
             if (lo) ui.setFx('framePx', 'OFF');
+            setPerf('map', d.pfPreset);
         }
         else if (d.auSound || d.auMusic || d.auReset) {
             const smSettings = (typeof game !== 'undefined' && game && game.settingsManager) ? game.settingsManager

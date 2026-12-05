@@ -48,6 +48,7 @@ EDITOR_PREFIXES = (
     "js/ui/soundtrack-editor.js",
     "js/ui/transmission-editor.js",
     "js/ui/story-purpose-editor.js",
+    "js/ui/dev-library-editor.js",
 )
 
 STATION_PREFIXES = (

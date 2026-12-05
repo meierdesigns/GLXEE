@@ -265,6 +265,7 @@ class CollisionManager {
                         enemyManager.applyChainSlow(sides[j]);
                     }
                     bulletManager.removeBullet(i);
+                    this.rocketBlast(bullet, hitX, hitY, sides[j]);
                     const killedByHit = enemyManager.damageSideEnemy
                         ? enemyManager.damageSideEnemy(sides[j], damage)
                         : ((sides[j].health -= damage), sides[j].health <= 0);
@@ -399,6 +400,7 @@ class CollisionManager {
 
                 // Remove bullet after reading damage
                 bulletManager.removeBullet(i);
+                this.rocketBlast(bullet, hitX, hitY, enemy);
 
                 const enemyDefeated = enemyManager.takeDamage(damage);
 

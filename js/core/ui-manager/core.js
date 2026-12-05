@@ -17,6 +17,7 @@ class UIManager {
         this._enemyBarKeys = '';
         this._playerShipIconKey = '';
         this._playerStatIconKey = '';
+        this._enemyHudNextUpdateAt = 0;
     }
 
     updateUI() {
@@ -58,7 +59,15 @@ class UIManager {
             bulletManager.updateWeaponHudState();
         }
 
-        this.updateEnemyHealthBars();
+        // Enemy portraits and labels are DOM-heavy and do not need a 60 Hz
+        // refresh. Keep health changes responsive at 20 Hz while leaving the
+        // combat simulation and player vitals on every frame.
+        const now = (typeof performance !== 'undefined' && performance.now)
+            ? performance.now() : Date.now();
+        if (now >= this._enemyHudNextUpdateAt) {
+            this._enemyHudNextUpdateAt = now + 50;
+            this.updateEnemyHealthBars();
+        }
     }
 
     updatePlayerShipIcon() {
@@ -68,7 +77,26 @@ class UIManager {
         const key = (model ? (model.id || model.type || model.name || 'player') : '') + '|48fill';
         if (key === this._playerShipIconKey) return;
         this._playerShipIconKey = key;
+        // Vector hull icon reads clearer at HUD size than the downscaled ship render.
+        if (typeof iconRenderer !== 'undefined' && iconRenderer.vectorIconImage && iconRenderer.vectorIconImage('statHealth', '#ff4a6a')) {
+            if (canvas.width !== 48) canvas.width = 48;
+            if (canvas.height !== 48) canvas.height = 48;
+            this._drawVectorHudIcon(canvas, 'statHealth', '#ff4a6a');
+            return;
+        }
+        this._playerShipIconKey = null; // vector not decoded yet: retry next tick
         this.renderHealthShipIcon(canvas, model);
+    }
+
+    /** Vitals icons always use the smooth vector art, even in VOXEL combat (drawKey skips vectors there). */
+    _drawVectorHudIcon(canvas, key, tint) {
+        const img = (typeof iconRenderer !== 'undefined' && iconRenderer.vectorIconImage) ? iconRenderer.vectorIconImage(key, tint) : null;
+        if (!img) return false;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return true;
     }
 
     updatePlayerStatIcons() {
@@ -88,7 +116,7 @@ class UIManager {
             if (!el) return;
             if (el.width !== 48) el.width = 48;
             if (el.height !== 48) el.height = 48;
-            iconRenderer.drawToCanvas(el, iconKey, tint, false, false, false);
+            if (!this._drawVectorHudIcon(el, iconKey, tint)) iconRenderer.drawToCanvas(el, iconKey, tint, false, false, false);
         };
         paint(energy, 'statEnergy', energyTint);
         paint(shield, 'statShield', shieldTint);

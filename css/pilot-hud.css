@@ -9,8 +9,8 @@
 
 .vf-bezel {
     --ph-accent: var(--retro-ink, var(--color-primary));
-    --ph-top: 30;           /* distance from bezel top (tab top = this - tab-up must stay below the silhouette notches, 16) */
-    --ph-height: 40;
+    --ph-top: 22;           /* distance from bezel top (tab top = this - tab-up must stay below the silhouette notches, 16) */
+    --ph-height: 48;
     --ph-left: 130;         /* plate left edge */
     --ph-plate-w: 380;
     --ph-gap: 24;           /* space between the two screens */
@@ -24,13 +24,13 @@
     --ph-crest-rim: 4;      /* frame thickness around the pilot thumbnail */
     --ph-pilot-zoom: 1;     /* pilot thumbnail size inside the crest (lower = more of the face) */
     --ph-pilot-y: 0;        /* vertical shift of the thumbnail in % (+ = down) */
-    --ph-name-size: 21;
-    --ph-res-icon: 28;
-    --ph-res-height: 40;
-    --ph-res-font: 21;
+    --ph-name-size: 24;
+    --ph-res-icon: 32;
+    --ph-res-height: 48;
+    --ph-res-font: 24;
     --ph-res-spacing: 22;   /* space between resources */
     --ph-res-pad: 20;
-    --ph-tab-up: 8;         /* grey tab: how far it reaches above / around the screen */
+    --ph-tab-up: 6;         /* grey tab: how far it reaches above / around the screen */
     --ph-tab-side: 14;
     --ph-tab-down: 2;
     /* Frame colours follow the faction: hull tokens from screen-frame.css, dither from the accent. */
@@ -245,6 +245,7 @@ html[data-vf-gui-voxel="on"] .vf-pilot-crest {
 .vf-bezel-fx.vf-ph-remote .vf-fx-cluster-keys button { flex: 1 1 0; min-width: 0; }
 .vf-pilot-res { display: inline-flex; align-items: center; gap: calc(6 * var(--bz-u)); flex: none; }
 .vf-pilot-res img { width: calc(var(--ph-res-icon) * var(--bz-u)) !important; height: calc(var(--ph-res-icon) * var(--bz-u)) !important; image-rendering: pixelated; }
+.vf-pilot-res .vf-pilot-res-modern { width: calc(16px * var(--bz-u)); height: calc(16px * var(--bz-u)); flex: 0 0 auto; fill: none; stroke: #d7a83d; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px #c38a3040); }
 .vf-pilot-res b { font-weight: normal; }
 
 /* ---- Dev Mode hover readout (bottom strip) — js/ui/dev-hover-screen.js ---- */

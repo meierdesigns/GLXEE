@@ -131,6 +131,7 @@ extendClass(GalaxyMapManager, {
             // Empty href stays opacity:0 — an opaque fine patch with no pixels was
             // painting as a black rectangle over the coarse nebula on some engines.
             const tag = (href) => `<image data-neb-key="${jobKey}"${href ? ` href="${href}"` : ''} x="${bx}" y="${by}" width="${cols * cell}" height="${rows * cell}" preserveAspectRatio="none" style="image-rendering:pixelated;image-rendering:crisp-edges${href ? '' : ';opacity:0'}"/>`;
+            if (opaque && !this.mapQualityCfg().nebulaFine) return '';
             if (this._nebUrls[jobKey]) return tag(this._nebUrls[jobKey]);
             // The finished coarse field is kept across reloads (keyed by everything that shapes it).
             const storeKey = opaque ? null : 'vf-neb:' + jobKey + ':' + nebSig;
@@ -161,7 +162,7 @@ extendClass(GalaxyMapManager, {
                 if (job.cancel) { delete this._nebJobs[jobKey]; return; }
                 const until = performance.now() + (opaque ? NEB_SLICE_FINE_MS : NEB_SLICE_COARSE_MS);
                 for (; r < rows && performance.now() < until; r++) paintRow(r);
-                if (r < rows) { setTimeout(slice, 0); return; }
+                if (r < rows) { setTimeout(slice, NEB_SLICE_GAP_MS); return; }
                 ctx.putImageData(img, 0, 0);
                 // Stored (coarse) copies need a data URL; fine patches use an async blob URL instead of a
                 // synchronous PNG encode + base64 string, which stalled a frame.
@@ -436,8 +437,7 @@ extendClass(GalaxyMapManager, {
             // to screen pixels); the pixel budget below caps the cost.
             // Target: about 2 screen pixels per cell, as fine as the budget allows.
             const unit = this.mapPixelUnitGlobal();
-            const gpOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-                && uiAppearanceManager.getGlobalPixelPx() > 0;
+            const gpOn = this.mapGlobalPx() > 0;
             // Global Pixel Size: keep nebula cells at mapPixelUnitGlobal (gp screen px).
             // Budget coarsening made nebula blocks look larger than planet/ship cells.
             const want = gpOn ? unit : Math.max(unit, Math.sqrt(fine.w * fine.h / NEB_PIXEL_BUDGET));

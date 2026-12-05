@@ -143,6 +143,11 @@ extendClass(AbilityConfigManager, {
             custom: !!data.custom,
             enemyOnly: !!data.enemyOnly,
             faction: data.faction ? String(data.faction).toLowerCase() : null,
+            variantOf: data.variantOf ? String(data.variantOf) : null,
+            // Energy cores only: capacity (pool), regen (per sec), efficiency (drain multiplier, < 1 = less drain).
+            energyStats: data.energyStats && typeof data.energyStats === 'object'
+                ? { capacity: Number(data.energyStats.capacity) || 100, regen: Number(data.energyStats.regen) || 20, efficiency: Number(data.energyStats.efficiency) || 1 }
+                : null,
             // Optional per-id visual/slot overrides — see weapon-config.js's
             // makeWeapon() for the matching mechanism.
             visual: data.visual || null,

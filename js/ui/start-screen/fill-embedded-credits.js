@@ -11,6 +11,8 @@ const SETTINGS_SECTION_ICONS = {
     game: 'M3 5h10a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 7.5v2M3 8.5h2M11 8h.5M12.5 9.5h.5',
     enemies: 'M8 2l2 3h3l-2.5 2 1 3L8 8.5 4.5 10l1-3L3 5h3zM3 12h10v2H3z',
     shots: 'M7 2h2v8H7zM6 10h4v1H6zM7.5 12h1v2h-1zM3 4h2v5H3zM11 5h2v4h-2z',
+    voxel: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',
+    debug: 'M5.5 5a2.5 2.5 0 0 1 5 0v1h-5zM4 7h8v3a4 4 0 0 1-8 0zM8 7v7M1.5 8.5H4M12 8.5h2.5M2.5 12.5L4.5 11.5M13.5 12.5L11.5 11.5',
     assets: 'M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6'
 };
 

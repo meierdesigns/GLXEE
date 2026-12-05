@@ -73,10 +73,10 @@ extendClass(HomeStationUI, {
             ? economyConfig.itemTuneUnlock[bucket]
             : null;
         const labels = (unlock && unlock.labels) || {
-            weapons: ['RATE OF FIRE', 'DAMAGE'],
-            defenses: ['REGEN', 'CAPACITY'],
-            abilities: ['COOLDOWN', 'POTENCY'],
-            energy: ['COOLDOWN', 'POTENCY']
+            weapons: ['FIRE RATE', 'DAMAGE'],
+            defenses: ['SELF-REPAIR', 'SHIELD POWER'],
+            abilities: ['RECHARGE TIME', 'EFFECT POWER'],
+            energy: ['LOW DRAIN', 'RECHARGE RATE']
         }[bucket] || ['', ''];
         const unlocked = profileManager.isItemTuneUnlocked(bucket, id, profile);
         if (!unlocked) {
@@ -84,7 +84,7 @@ extendClass(HomeStationUI, {
             const cost = check.cost || (typeof economyConfig !== 'undefined' ? economyConfig.getItemTuneUnlockCost(bucket) : null);
             return `<div class="hs-line hs-shop-line hs-equip-track-line hs-equip-tune-unlock">` +
                 `<span class="hs-line-name"><span class="hs-line-text">` +
-                `<strong>FINE TUNE</strong>` +
+                `<strong>TUNING SLIDER</strong>` +
                 `<span class="hs-line-meta">${labels[0]} ↔ ${labels[1]} · LOCKED</span>` +
                 `</span></span>` +
                 (cost ? this.renderCostGrid(cost, profile.resources || {}) : '<span class="hs-equip-cost-empty"></span>') +

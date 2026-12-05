@@ -254,13 +254,17 @@ extendClass(ShipLoadoutManager, {
         // made resizing the nose or aft drag the wings along with it.
         const baseCoreH = coreHeight + segGap * 2;
         const wingShiftY = Math.round(baseCoreH * L.wingOffsetY);
-        const wingTravel = wingH;
+        // Wings must stay attached: at least half of the wing's height has to overlap the hull's
+        // vertical span, so dragging down (or up) can never leave it floating beside the ship.
+        const wingOverlap = Math.min(wingH, Math.max(2, Math.ceil(wingH * 0.5)));
+        const wingMinY = frontY - wingH + wingOverlap;
+        const wingMaxY = hullBottom - wingOverlap;
         // Wing seat follows the unscaled body band, so resizing the body
         // doesn't slide the wings either; only the travel limits track the hull.
         const wingY = Math.max(
-            frontY - wingTravel,
+            wingMinY,
             Math.min(
-                Math.max(frontY, hullBottom - wingH) + wingTravel,
+                wingMaxY,
                 Math.floor(baseFrontH + segGap + (baseCenterH - wingH) * 0.8 + wingShiftY)
             )
         );

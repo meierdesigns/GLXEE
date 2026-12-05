@@ -218,6 +218,7 @@ class LevelInfoManager {
         if (!el.querySelector('.gi-transit-track') || !el.querySelector('.gi-transit-icons')) {
             el.innerHTML = '<div class="gi-transit-track">' +
                 '<div class="gi-transit-gate">GATE</div>' +
+                '<div class="gi-transit-goal" title="Goal"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h12l-3 4 3 4H6"/></svg></div>' +
                 '<div class="gi-transit-fill"></div>' +
                 '<div class="gi-transit-ship"></div>' +
                 '</div>' +
@@ -247,11 +248,12 @@ class LevelInfoManager {
             }
             track.appendChild(frag);
         }
-        const knownEvents = events.filter((e) => e.known);
-        const iconSig = knownEvents.map((e) => e.id + '@' + e.pct + ':' + e.role).join('|');
+        // Every scheduled contact gets a station on the rail from the start (dim = not yet announced).
+        const knownEvents = events;
+        const iconSig = knownEvents.map((e) => e.id + '@' + e.pct + ':' + e.role + (e.known ? '!' : '?')).join('|');
         if (iconRail && iconSig !== this._transitIconSig) {
             const prevKnown = this._transitIconSig
-                ? this._transitIconSig.split('|').map((s) => s.split('@')[0])
+                ? this._transitIconSig.split('|').filter((s) => /!$/.test(s)).map((s) => s.split('@')[0])
                 : [];
             this._transitIconSig = iconSig;
             const keep = {};
@@ -266,17 +268,25 @@ class LevelInfoManager {
                     node = document.createElement('div');
                     node.className = 'gi-transit-icon';
                     node.dataset.id = ev.id;
-                    node.innerHTML = ev.type
-                        ? this.enemyIconHtml(ev.type, ev.label)
-                        : this.iconHtml('menuEnemies', 14, ev.label);
                     iconRail.appendChild(node);
                 }
+                // Unannounced stations show a generic contact icon; the real enemy appears once it is known.
+                const wantKnown = !!ev.known;
+                if (node.dataset.shown !== (wantKnown ? 'k' : 'u')) {
+                    node.dataset.shown = wantKnown ? 'k' : 'u';
+                    node.innerHTML = (wantKnown && ev.type)
+                        ? this.enemyIconHtml(ev.type, ev.label)
+                        : this.iconHtml('menuEnemies', 14, ev.label);
+                }
+                node.classList.toggle('is-unknown', !wantKnown);
                 node.dataset.pct = String(ev.pct);
                 node.style.bottom = ev.pct + '%';
                 node.style.setProperty('--evt-accent', ev.accent);
                 node.title = ev.label;
                 node.setAttribute('aria-label', ev.label);
-                if (fresh || prevKnown.indexOf(ev.id) === -1) {
+                if (!wantKnown) {
+                    node.classList.remove('is-known');
+                } else if (fresh || prevKnown.indexOf(ev.id) === -1) {
                     node.classList.remove('is-known');
                     // Retrigger pop-in for newly revealed contacts.
                     void node.offsetWidth;
@@ -569,7 +579,7 @@ class LevelInfoManager {
             `</section>`;
     }
     /** Clear mission card: target icon + action/target lines + status. */
-    missionCardHtml(iconHtml, label, status, statusId) {
+    missionCardHtml(iconHtml, label, status, statusId, desc) {
         const raw = String(label || 'OBJECTIVE').replace(/:$/, '').trim();
         const parts = raw.split(/\s+/);
         const action = parts.length > 1 ? parts[0] : 'OBJECTIVE';
@@ -582,7 +592,9 @@ class LevelInfoManager {
             `<span class="gi-mission-card-action">${action}</span>` +
             `<span class="gi-mission-card-target">${target}</span>` +
             `<span class="gi-mission-card-status" title="${tip}"${idAttr}>${status}</span>` +
-            `</div></div>`;
+            `</div>` +
+            (desc ? `<div class="gi-mission-card-desc">${desc}</div>` : '') +
+            `</div>`;
     }
     /** Planet title + stage line (avoid cramming "NAME — STAGE" into one wrapping h3). */
     splitLevelTitle(d) {

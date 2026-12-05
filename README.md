@@ -11,7 +11,7 @@ war across contested galaxies, modular hulls forged in the hangar, chiptune
 lanes that remix per planet and foe, and a Home Station that keeps every scrap
 you haul back through the dark.
 
-[![Runtime: browser](https://img.shields.io/badge/runtime-browser-111111?style=flat-square&labelColor=000000&color=b0b0b0)](#boot)
+[![Runtime: desktop + browser](https://img.shields.io/badge/runtime-desktop%20%2B%20browser-111111?style=flat-square&labelColor=000000&color=b0b0b0)](#boot)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=000000&color=888888)](#credits)
 [![Creator: meierdesigns](https://img.shields.io/badge/creator-meierdesigns-111111?style=flat-square&labelColor=000000&color=3A6EA5)](#credits)
 [![Factions: 5](https://img.shields.io/badge/factions-5-111111?style=flat-square&labelColor=000000&color=C44B2F)](#factions-and-galaxies)
@@ -30,7 +30,7 @@ move galaxies, and jump again before the lane goes quiet.
 ```text
 ╭────────────────────────────── VOLTEX CHANNEL ──────────────────────────────╮
 │  SIGNAL          UGDF ARCHIVE · COMBAT SIMULATOR ONLINE                     │
-│  BUILD           1.14.19 · GAME UPDATE                                       │
+│  BUILD           1.15.2 · GAME UPDATE                                        │
 │  PILOT STATUS    CLEARED FOR LAUNCH                                         │
 │  THEATER         MILKY WAY · MARS · CONTESTED                                │
 │  LOADOUT         NOSE  M   CORE  S   AFT  M   WINGS  S/S                    │
@@ -75,6 +75,7 @@ move galaxies, and jump again before the lane goes quiet.
 - [Audio — VF Tracker and environment SFX](#audio--vf-tracker-and-environment-sfx)
 - [Screenshots](#screenshots)
 - [Features](#features)
+- [What's new in 1.15](#whats-new-in-115)
 - [Architecture](#architecture)
 - [Development waves](#development-waves)
 - [Documentation](#documentation)
@@ -84,6 +85,24 @@ move galaxies, and jump again before the lane goes quiet.
 <img src="assets/ui/readme-h-boot.svg" alt="CH.01 BOOT" width="960" />
 
 ## Boot
+
+### Windows 11 desktop app
+
+The game can run in its own Windows window without opening a browser. The installer
+bundles the runtime, so Windows does not need a separate browser or Python install.
+Install `GLXEE-<version>-x64.exe` or run the portable `GLXEE-<version>-x64.exe` build.
+Save data stays in the Windows user profile between launches.
+
+To build both Windows packages from a development checkout:
+
+```bash
+npm install
+npm run desktop:win
+```
+
+The installer and portable app are written to `release/`.
+
+For desktop development, run `npm run desktop`.
 
 Requirements: **Python 3**. There is no build step and no dependency install.
 
@@ -560,6 +579,19 @@ Combat is a vertical shooter with a readable pixel hierarchy:
 
 </div>
 
+### Reflective obstacles and perk HUD
+
+- **Reflective plates / mirrors** (`reflectsShots`, `opticalMode: mirror`) resolve hits in
+  `CollisionManager.applySurfaceReflect`: the hit point is taken into the plate's rotated frame,
+  the nearest face gives the normal, and **energy** shots (lasers, plasma, ion, nova, waves, beams)
+  leave by `v − 2(v·n)n` on their own team. **Solid** shots (missile, railgun, spike burst, spread,
+  burst, rapid) are destroyed. Each hit still costs the obstacle one health; shots stop after 6 bounces.
+- **Steerable reflectors** (`kind: reflector`: plate, wedge, gem, corner, dome, dish) keep their own
+  shape-specific bounce in `applyReflectorHit`.
+- **Perk boxes** under the weapon list (`#pickupHud`) show stored perks (Q), temp weapons (E),
+  special charges (F) and running power-ups. Frame, hull tint and key badge use the style of the
+  faction in `enemyManager.levelFactions[0]`; the perk's own colour stays on its name.
+
 ### Playfield and VOXEL combat
 
 Viewport fit is **playfield-first**: the fight canvas takes nearly full column
@@ -697,6 +729,9 @@ Short index — the full systems live in the sections above.
 - VF Tracker BGM: planet×role Hauptmelodien (ingame/map/victory/lose/shop/boss), STYLE + scene feel (difficulty/tier); faction skins, crossfade, Soundtrack Editor.
 - Coded environment SFX: sluice / hatch / warp, breaks, pickups, wall scrape.
 - Gamepad focus cursor: combat, menus, fire-to-start, end-screen confirm.
+- Windows desktop app (installer + portable); vector HUD icon set; faction-framed perk boxes.
+- Reflective obstacles: energy deflects off the hit face, solid shots are destroyed.
+- Dev Library (items), Story Purposes editor, per-ship shortcut menu.
 - Local HTTP/1.1 `npm start`; end screens restore across refresh; optional ComfyUI.
 
 ### Current build focus
@@ -721,9 +756,24 @@ PERF    ── hot-path bake ── parallax plates ── remote FPS / LOOP / h
 MAP     ── one pixel unit ── stored nebula ── posterised steps ── lighter zoom
 ```
 
-Build **1.14.19** ships the latest game, UI and economy updates, plus bezel volume STYLE/SPEED, hub/map BGM via boot-loaded
-vftrack, hangar inventory drag, equipment fire-mode unlock, and victory/embassy
-polish — on top of the 1.14.16 hangar / loot work.
+Build **1.15.2** is the current release. It builds on the 1.15 line (Windows desktop
+app, Dev Library, story step) and adds a vector HUD icon pass, faction-framed
+perk boxes, physically correct reflective obstacles, and a rebuilt warp ring.
+See [What's new in 1.15](#whats-new-in-115).
+
+### What's new in 1.15
+
+| Area | Change |
+|:-----|:-------|
+| **Desktop** | Windows 11 app (Electron): installer + portable `.exe`, local server on a fixed port so save data survives launches. `npm run desktop`, `npm run desktop:win`. |
+| **HUD icons** | Vector icon set (`VF_VECTOR_ICONS`) now covers vitals (hull, shield, energy), ship stats (speed, damage, armor), resources and categories. Under-stage bar and side vitals scale smoothly instead of `pixelated`; vitals draw vectors even in VOXEL combat. |
+| **Perk HUD** | Stored-perk / gun / special boxes under the weapon list wear the **faction colours of the enemy you are fighting** on the current planet; the key legend is gone, the per-row Q / E / F keys stay. |
+| **Reflectors** | Reflective plates and mirrors bounce **energy** shots off the face they actually hit (mirror law on that face's normal, in the plate's rotated frame, max 6 bounces); **solid** shots (missiles, railgun, spikes, pellets) are destroyed on contact. |
+| **Warp ring** | The transit warp ring uses the same themed hull faces as the sluice, a dark tube behind a pulsing energy field with streaks, and a full frame. |
+| **Stability** | Fixed an infinite recursion on boot (`getActiveProfile` ↔ weapon-roll migration) with a re-entrancy guard. |
+| **Dev Library** | One editor for every item: weapons, abilities, defense, energy, ships, resources, station upgrades; per-item RESET; overrides persist (`vf_dev_item_overrides_v1`). |
+| **Story** | Goal + first-mission story step, setup scan panel, Story Purposes dev editor. |
+| **Station UX** | Per-ship SHORTCUTS menu (fire keys / ability keys), left-drag scrolling on empty shop space, in-stage shop kiosk beside some sluice gates (credits only), trader-gated shop categories. |
 
 <img src="assets/ui/readme-h-layout.svg" alt="CH.12 ARCHITECTURE" width="960" />
 
@@ -1133,6 +1183,13 @@ be reviewed or reverted independently.
 | 75Q | Bezel Editor + packs | Shared screen-frame contract, Bezel Editor, Voidborn rim pack, Flux/comfy bezel bridge |
 | 75R | DevBar EDIT menu | Labelled VOXEL/EDIT dropdowns, clustered icon tiles, portal hit-fix for open menus |
 | 75T | Story step + purposes | Goal + first-mission story step, setup scan panel, Story Purposes dev editor |
+| 75U | Release 1.15.0 | Windows desktop app (Electron), Dev Library, item overrides, vector icons, hangar and shop polish |
+| 75V | Release 1.15.1 | Shop trader unlocks, in-stage shop, ship shortcut menu, drag scroll, difficulty and economy tuning |
+| 75W | Vector HUD icons | Under-stage bar + vitals smooth scaling; speed / damage vectors; vitals bypass the VOXEL pixel path |
+| 75X | Perk boxes by faction | Pickup HUD framed in the fought faction's colours; key legend removed |
+| 75Y | Reflector rework | Energy deflects off the hit face; solid shots destroyed; shared `applySurfaceReflect` |
+| 75Z | Warp ring + boot fix | Themed pylons, energy field and frame; profile migration recursion guard |
+| 76A | Release 1.15.2 | Deploy ZIP `.claude/GLXEE-V1.15.2.zip` — vector HUD, perk boxes, reflectors, warp ring (75U–75Z) |
 
 The wave commit convention is:
 

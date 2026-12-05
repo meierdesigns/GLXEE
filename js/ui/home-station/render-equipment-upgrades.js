@@ -167,8 +167,36 @@ extendClass(HomeStationUI, {
     /** Clear up/down marks on ship-card stat chips. */
     clearShipStatCompareMarks() {
         if (!this.overlay) return;
-        this.overlay.querySelectorAll('.hs-ship-stat.is-worse, .hs-ship-stat.is-better').forEach((el) => {
-            el.classList.remove('is-worse', 'is-better');
+        this.overlay.querySelectorAll('.hs-ship-stat.is-worse, .hs-ship-stat.is-better, .hs-ship-stat.is-affected').forEach((el) => {
+            el.classList.remove('is-worse', 'is-better', 'is-affected');
+        });
+    },
+
+    /** Ship-card stats a part influences (data-stat keys): damage, health, armor, speed, energy. */
+    affectedStatsOfPart(kind, id) {
+        const out = [];
+        if (kind === 'weapon') out.push('damage');
+        else if (kind === 'defense') out.push('armor');
+        else if (kind === 'energy') out.push('energy');
+        else if (kind === 'ability') {
+            const e = typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getAbilityStatEffect
+                ? shipLoadoutManager.getAbilityStatEffect(id) : null;
+            if (e) {
+                if (e.speedMul) out.push('speed');
+                if (e.damageMul || e.fireRateMul) out.push('damage');
+                if (e.armor) out.push('armor');
+            }
+        }
+        return out;
+    },
+
+    /** Light up the ship-card stats the hovered part affects. */
+    markAffectedStatsForPart(kind, id, scopeEl) {
+        if (!this.overlay) return;
+        this.affectedStatsOfPart(kind, id).forEach((stat) => {
+            const card = scopeEl && scopeEl.closest ? scopeEl.closest('.hs-ship-card') : null;
+            const root = card || this.overlay;
+            root.querySelectorAll(`.hs-ship-table-name .hs-ship-stat[data-stat="${stat}"]`).forEach((el) => el.classList.add('is-affected'));
         });
     },
 

@@ -155,7 +155,11 @@ extendClass(ShipLoadoutManager, {
     // remain visible and reusable when the area is enabled again.
     const baseSlots = proto.buildHangarSlots;
     proto.buildHangarSlots = function (shipId, modelClass, model) {
+        if (this.repairSlotMerges) this.repairSlotMerges(shipId);
         const res = baseSlots.call(this, shipId, modelClass, model);
+        if (res && res.slots && this.isSlotAbsorbed) {
+            res.slots = res.slots.filter((sl) => !sl || !this.isSlotAbsorbed(shipId, sl.kind, sl.index));
+        }
         return res;
     };
 
@@ -180,7 +184,14 @@ extendClass(ShipLoadoutManager, {
                 return { ok: false, reason: 'AREA_OFF', loadout: loadout };
             }
         }
-        return baseSet.call(this, shipId, kind, slotIndex, moduleId);
+        if (moduleId && this.isSlotAbsorbed && this.isSlotAbsorbed(shipId, kind, slotIndex)) {
+            return { ok: false, reason: 'SLOT MERGED', loadout: this.getLoadout(shipId) };
+        }
+        const out = baseSet.call(this, shipId, kind, slotIndex, moduleId);
+        if (moduleId && out && out.ok !== false && this.releaseSlotsForPart && this.getPartSizeLevel) {
+            this.releaseSlotsForPart(shipId, kind, Number(slotIndex) || 0, this.getPartSizeLevel(kind, moduleId) | 0);
+        }
+        return out;
     };
 })();
 

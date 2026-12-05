@@ -8,7 +8,7 @@ extendClass(WeaponConfigManager, {
             data.width != null ? Number(data.width) : 2,
             data.height != null ? Number(data.height) : 8
         );
-        const lightRadius = Math.max(8, Math.min(28, data.lightRadius != null ? Number(data.lightRadius) : 16));
+        const lightRadius = Math.max(4, Math.min(40, data.lightRadius != null ? Number(data.lightRadius) : 16));
         return {
             id: id,
             name: data.name || id.toUpperCase(),
@@ -19,6 +19,8 @@ extendClass(WeaponConfigManager, {
             speed: data.speed != null ? Number(data.speed) : 10,
             cooldown: data.cooldown != null ? Math.round(Number(data.cooldown)) : 300,
             energyCost: data.energyCost != null ? Math.max(0, Number(data.energyCost)) : 4,
+            // > 0: the weapon fires from limited AMMO (refilled each stage) instead of ship energy.
+            ammoMax: data.ammoMax != null ? Math.max(0, Math.round(Number(data.ammoMax))) : 0,
             width: dims.width,
             height: dims.height,
             bulletCount: data.bulletCount != null ? Math.round(Number(data.bulletCount)) : 1,
@@ -26,6 +28,18 @@ extendClass(WeaponConfigManager, {
             bulletSpacing: data.bulletSpacing != null ? Number(data.bulletSpacing) : 4,
             waveAmp: data.waveAmp != null ? Number(data.waveAmp) : 0,
             pierce: !!data.pierce,
+            // Upgrade traits: shots split into several, or follow heat (homing). Each can be expanded per part
+            // up to traitMaxLevel levels (0 = cannot be upgraded).
+            split: !!data.split,
+            heatFollow: !!data.heatFollow,
+            // Charge shot: hold to charge, release for a stronger shot. Burst mode: one trigger pull fires a short burst.
+            shotCharge: !!data.shotCharge,
+            shotChargeTime: data.shotChargeTime != null ? Math.max(0, Math.round(Number(data.shotChargeTime))) : 800,
+            shotChargeMult: data.shotChargeMult != null ? Math.max(1, Number(data.shotChargeMult)) : 2.5,
+            burstMode: !!data.burstMode,
+            burstCount: data.burstCount != null ? Math.max(1, Math.round(Number(data.burstCount))) : 3,
+            burstDelay: data.burstDelay != null ? Math.max(20, Math.round(Number(data.burstDelay))) : 90,
+            traitMaxLevel: Object.assign({ pierce: 3, split: 3, heatFollow: 3, shotCharge: 3, burstMode: 3 }, data.traitMaxLevel || {}),
             lightRadius: lightRadius,
             lightIntensity: data.lightIntensity != null ? Math.min(1, Number(data.lightIntensity)) : 0.75,
             lightColor: data.lightColor || '#808080',
@@ -46,10 +60,11 @@ extendClass(WeaponConfigManager, {
     /** Keep projectiles tiny relative to ships (~30px). Shot Size setting
      *  scales after spawn, so the clamp only sets the L baseline. */
     clampBulletSize(width, height) {
+        const q = (v, lo, hi, d) => { const n = Number(v); return Math.max(lo, Math.min(hi, Math.round((isFinite(n) ? n : d) * 100) / 100)); };
         return {
-            width: Math.max(1, Math.min(4, Math.round(Number(width) || 2))),
-            // Up to 16 so long, thin beams (laser) are possible.
-            height: Math.max(3, Math.min(16, Math.round(Number(height) || 7)))
+            // Fine-grained sizes (0.01 precision): thin beams down to 0.5, long ones up to 24.
+            width: q(width, 0.5, 6, 2),
+            height: q(height, 1, 24, 7)
         };
     },
 
@@ -59,10 +74,10 @@ extendClass(WeaponConfigManager, {
         cfg.width = dims.width;
         cfg.height = dims.height;
         if (cfg.damage != null) {
-            cfg.damage = Math.max(1, Math.min(28, Math.round(Number(cfg.damage) || 1)));
+            cfg.damage = Math.max(1, Math.min(28, Math.round((Number(cfg.damage) || 1) * 10) / 10));
         }
         if (cfg.lightRadius != null) {
-            cfg.lightRadius = Math.max(8, Math.min(28, Number(cfg.lightRadius) || 16));
+            cfg.lightRadius = Math.max(4, Math.min(40, Number(cfg.lightRadius) || 16));
         }
         if (!(Number(cfg.speed) > 0)) cfg.speed = 10;
         else cfg.speed = Math.max(1, Math.min(24, Number(cfg.speed)));
@@ -126,7 +141,9 @@ extendClass(WeaponConfigManager, {
             plasma: 'kronax', claw_beam: 'kronax', spike_burst: 'kronax',
             ion: 'voidborn', wave: 'voidborn', nova: 'voidborn',
             spread: 'pirate', rapid: 'pirate', burst: 'pirate',
-            missile: 'machine', pierce: 'machine'
+            missile: 'machine', pierce: 'machine',
+            spread_scatter: 'pirate', rapid_pulse: 'pirate', plasma_lance: 'kronax',
+            ion_lance: 'voidborn', wave_ripple: 'voidborn', nova_flare: 'voidborn', missile_swarm: 'machine'
         })[id] || null;
     },
 
@@ -134,6 +151,47 @@ extendClass(WeaponConfigManager, {
      * UI / shot tint per weapon: shades of the faction colour that fights
      * best with it (getFactionWeaponAffinity), distinct within the family.
      */
+    /** Weapon type (icon + color) for HUD / UI: Dev Library choice (weaponType) else derived from shot style. */
+    getWeaponTypeInfo(weaponId) {
+        const TYPES = [
+            { id: 'laser', icon: 'shotLaser', color: '#4fb3ff' }, { id: 'plasma', icon: 'shotPlasma', color: '#ff7a3c' },
+            { id: 'ion', icon: 'shotIon', color: '#b784ff' }, { id: 'missile', icon: 'shotMissile', color: '#6fe07a' },
+            { id: 'spread', icon: 'shotSpread', color: '#ffe14a' }, { id: 'rapid', icon: 'shotRapid', color: '#ffb23c' },
+            { id: 'wave', icon: 'shotWave', color: '#52e0d0' }, { id: 'burst', icon: 'shotBurst', color: '#ff6fae' },
+            { id: 'pierce', icon: 'shotPierce', color: '#e8eef2' }, { id: 'nova', icon: 'shotNova', color: '#ff5a5a' }
+        ];
+        const id = String(weaponId || '').toLowerCase().replace(/[\s-]+/g, '_');
+        try {
+            const cfg = (this.configs && this.configs[id]) || {};
+            let own = '';
+            try { own = ((JSON.parse(localStorage.getItem('vf_dev_library_meta_v1') || '{}') || {})['weapons:' + id] || {}).weaponType || ''; } catch (e) { own = ''; }
+            let t = TYPES.find((x) => x.id === own);
+            if (!t) {
+                const probe = String(cfg.bulletType || '') + ' ' + String(cfg.iconKey || '') + ' ' + id;
+                t = TYPES.find((x) => new RegExp('(^|[_\\s])' + x.id + '|shot' + x.id, 'i').test(probe));
+            }
+            return t || TYPES[0];
+        } catch (e) { return TYPES[0]; }
+    },
+
+    /** Slot size scaling (Dev Library → SIZE tab): multipliers for a weapon seated in an S (0) / M (1) / L (2) slot. */
+    getSlotSizeMul(weaponId, level) {
+        const NEUTRAL = { damage: 1, speed: 1, cooldown: 1 };
+        try {
+            const now = Date.now();
+            if (!this._sizeMulCache || now - this._sizeMulCache.t > 1500) {
+                let all = {};
+                try { all = JSON.parse(localStorage.getItem('vf_dev_library_meta_v1') || '{}') || {}; } catch (e) { all = {}; }
+                this._sizeMulCache = { t: now, all: all };
+            }
+            const m = this._sizeMulCache.all['weapons:' + String(weaponId || '').toLowerCase().replace(/[\s-]+/g, '_')];
+            const row = m && m.sizeTable && m.sizeTable['SML'.charAt(Math.max(0, Math.min(2, level | 0)))];
+            if (!row) return NEUTRAL;
+            const f = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 1);
+            return { damage: f(row.damage), speed: f(row.speed), cooldown: f(row.cooldown) };
+        } catch (e) { return NEUTRAL; }
+    },
+
     getWeaponUiColor(weaponId) {
         const id = String(weaponId || '').toLowerCase().replace(/[\s-]+/g, '_');
         return ({
@@ -155,7 +213,15 @@ extendClass(WeaponConfigManager, {
             burst: '#ffa640',
             // Machine — green
             missile: '#3dff9c',
-            pierce: '#a8ffd8'
+            pierce: '#a8ffd8',
+            // Variants: lighter shade of their type's colour
+            spread_scatter: '#ffe98a',
+            rapid_pulse: '#f6cf68',
+            plasma_lance: '#ffa274',
+            missile_swarm: '#8affc4',
+            ion_lance: '#ff9deb',
+            wave_ripple: '#e88cff',
+            nova_flare: '#ffd4f6'
         })[id] || null;
     },
 

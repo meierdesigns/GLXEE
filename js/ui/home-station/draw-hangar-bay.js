@@ -397,7 +397,7 @@ extendClass(HomeStationUI, {
                 shipLoadoutManager.applyLayoutToModel(merged, shipId);
             }
         }
-        const hangarSlots = shipLoadoutManager.buildHangarSlots(
+        const hangarSlots = shipLoadoutManager.buildOuterHangarSlots(
             shipId,
             merged && merged.modelClass,
             merged

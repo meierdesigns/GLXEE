@@ -182,6 +182,11 @@ class PlayerManager {
             return false;
         }
         if (this.invuln > 0) return false;
+        // Dodge items: a hit is evaded completely.
+        if (this.abilityDodge > 0 && Math.random() < this.abilityDodge) {
+            this.dodgedAt = Date.now();
+            return false;
+        }
 
         let hpDamage = Number(damage) || 0;
         // BARRIER power-up (power-crates.js).

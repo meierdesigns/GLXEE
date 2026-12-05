@@ -1,7 +1,74 @@
 "use strict";
 
 // RenderManager methods, split from render.js.
+// Crystal silhouettes: facet count and radius scale (of the box) per shape variant.
+const CRYSTAL_SHAPES = {
+    gem:   { facets: 0, sx: 1,    sy: 1 },
+    spire: { facets: 4, sx: 0.5,  sy: 1.05 },
+    slab:  { facets: 6, sx: 1.05, sy: 0.55 },
+    tri:   { facets: 3, sx: 1,    sy: 0.95 },
+    shard: { facets: 5, sx: 0.62, sy: 1.0 }
+};
+
 extendClass(RenderManager, {
+    /** Reflector: angled mirror in plate / wedge / gem form with a glowing reflective face. */
+    drawReflector(ctx, o) {
+        const cell = this.getCombatVoxelCell() || 2.5;
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+        const target = o.reflectAngle || 0;
+        // Eased turn so steering reads as a motion, not a snap.
+        o._visAngle = o._visAngle == null ? target : o._visAngle + (target - o._visAngle) * 0.25;
+        const th = (o._visAngle * Math.PI) / 180;
+        const cs = Math.cos(th), sn = Math.sin(th);
+        const cx = o.x + o.width / 2, cy = o.y + o.height / 2;
+        const L = Math.max(o.width, o.height) * 0.5;
+        const shape = o.reflectShape || 'plate';
+        const c0 = this.themeColor(['--color-highlight', '--color-text'], '#e8ffff');
+        const c1 = this.themeColor(['--color-accent', '--color-secondary'], '#88ddff');
+        const flash = o._steerFlash && Date.now() - o._steerFlash < 220;
+        // Local frame: u along the mirror surface, v along its normal (v < 0 = reflective front).
+        const inside = (u, v) => {
+            if (shape === 'wedge') return Math.abs(u) <= L && v >= -L * 0.12 && v <= L * 0.5 * (1 - (u + L) / (2 * L)) + L * 0.12;
+            if (shape === 'gem') return Math.abs(u) / L + Math.abs(v) / (L * 0.45) <= 1;
+            if (shape === 'corner') {
+                // Two arms meeting in a right angle (V), tip towards the back.
+                const edge = -Math.abs(u) * 0.9 + L * 0.35;
+                return Math.abs(u) <= L * 0.85 && Math.abs(v - edge) <= L * 0.16;
+            }
+            if (shape === 'dish') {
+                // Concave bowl: ring segment opening to the reflective front.
+                const dv = v + L * 0.3, d = Math.hypot(u, dv);
+                return v >= -L * 0.3 && d <= L * 0.95 && d >= L * 0.62;
+            }
+            if (shape === 'dome') return u * u + v * v <= L * L * 0.72 && v <= L * 0.2;
+            return Math.abs(u) <= L && Math.abs(v) <= L * 0.2;
+        };
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        const R = Math.ceil(L * 1.5 / cell) * cell;
+        const x0 = Math.floor((cx - R) / cell) * cell, y0 = Math.floor((cy - R) / cell) * cell;
+        for (let py = y0; py < cy + R; py += cell) {
+            for (let px = x0; px < cx + R; px += cell) {
+                const dx = px + cell / 2 - cx, dy = py + cell / 2 - cy;
+                const u = dx * cs + dy * sn, v = -dx * sn + dy * cs;
+                if (!inside(u, v)) continue;
+                const front = v < -L * 0.05;
+                ctx.globalAlpha = front ? 0.95 : 0.55;
+                ctx.fillStyle = flash || (front && Math.sin(t * 4 + u * 0.4) > 0.6) ? '#ffffff' : (front ? c0 : c1);
+                ctx.fillRect(px, py, cell, cell);
+            }
+        }
+        // Exit direction hint for a shot coming from below (player fire): reflected ray stub.
+        const nx = -sn, ny = cs;
+        const rx = 2 * ny * ny - 1, ry = -2 * nx * ny; // up-vector (0,-1) reflected
+        ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5);
+        ctx.fillStyle = c0;
+        for (let k = 1; k <= 3; k++) {
+            ctx.fillRect(Math.round((cx + rx * (L + k * cell * 1.6)) / cell) * cell, Math.round((cy + ry * (L + k * cell * 1.6)) / cell) * cell, cell, cell);
+        }
+        ctx.restore();
+    },
+
     drawCrystalObstacle(ctx, obstacle) {
         const cell = this.getCombatVoxelCell();
         if (cell != null && cell > 0) {
@@ -17,7 +84,7 @@ extendClass(RenderManager, {
         const cy = y + h / 2;
         const mode = obstacle.opticalMode || 'prism';
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
-        const rot = (obstacle.rotation || 0) + (mode === 'kaleidoscope' ? t * 0.4 : t * 0.15);
+        const rot = obstacle.rotation || 0;
 
         const c0 = this.themeColor(['--color-highlight', '--color-text'], '#e8ffff');
         const c1 = this.themeColor(['--color-accent', '--color-secondary'], '#88ddff');
@@ -28,9 +95,10 @@ extendClass(RenderManager, {
         ctx.translate(cx, cy);
         ctx.rotate(rot);
 
-        const facets = mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4);
-        const rx = w * 0.48;
-        const ry = h * 0.48;
+        const shp = CRYSTAL_SHAPES[obstacle.crystalShape] || CRYSTAL_SHAPES.gem;
+        const facets = shp.facets || (mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4));
+        const rx = w * 0.48 * shp.sx;
+        const ry = h * 0.48 * shp.sy;
 
         // Base crystal body
         ctx.beginPath();
@@ -43,7 +111,7 @@ extendClass(RenderManager, {
         }
         ctx.closePath();
         ctx.fillStyle = c1;
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.22; // see-through glass body
         ctx.fill();
 
         // Facet wedges
@@ -107,12 +175,13 @@ extendClass(RenderManager, {
         const cy = y + h / 2;
         const mode = obstacle.opticalMode || 'prism';
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
-        const rot = (obstacle.rotation || 0) + (mode === 'kaleidoscope' ? t * 0.4 : t * 0.15);
+        const rot = obstacle.rotation || 0;
         const cos = Math.cos(rot);
         const sin = Math.sin(rot);
-        const facets = mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4);
-        const rx = w * 0.48;
-        const ry = h * 0.48;
+        const shp = CRYSTAL_SHAPES[obstacle.crystalShape] || CRYSTAL_SHAPES.gem;
+        const facets = shp.facets || (mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4));
+        const rx = w * 0.48 * shp.sx;
+        const ry = h * 0.48 * shp.sy;
         const c0 = this.themeColor(['--color-highlight', '--color-text'], '#e8ffff');
         const c1 = this.themeColor(['--color-accent', '--color-secondary'], '#88ddff');
         const c2 = this.themeColor(['--color-primary', '--color-particle'], '#aaffee');
@@ -140,10 +209,15 @@ extendClass(RenderManager, {
             }
             return odd;
         };
-        const x0 = Math.floor(x / cell) * cell;
-        const y0 = Math.floor(y / cell) * cell;
-        const x1 = Math.ceil((x + w) / cell) * cell;
-        const y1 = Math.ceil((y + h) / cell) * cell;
+        // Rotation can move the crystal's corners outside its unrotated box.
+        // Rasterize the full rotated bounds so the shape stays centred instead
+        // of being clipped on one side as it turns.
+        const extentX = Math.sqrt((rx * cos) ** 2 + (ry * sin) ** 2);
+        const extentY = Math.sqrt((rx * sin) ** 2 + (ry * cos) ** 2);
+        const x0 = Math.floor((cx - extentX) / cell) * cell;
+        const y0 = Math.floor((cy - extentY) / cell) * cell;
+        const x1 = Math.ceil((cx + extentX) / cell) * cell;
+        const y1 = Math.ceil((cy + extentY) / cell) * cell;
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         for (let py = y0; py < y1; py += cell) {
@@ -158,7 +232,7 @@ extendClass(RenderManager, {
                 fi = ((fi % facets) + facets) % facets;
                 const edge = Math.hypot(dx, dy) > Math.min(rx, ry) * 0.72;
                 ctx.fillStyle = edge ? c0 : palette[fi % palette.length];
-                ctx.globalAlpha = edge ? 0.95 : 0.75;
+                ctx.globalAlpha = edge ? 0.9 : 0.24; // transparent body, bright facet rim
                 ctx.fillRect(px, py, cell, cell);
             }
         }
@@ -192,31 +266,39 @@ extendClass(RenderManager, {
         const minY = box.y;
         const maxX = box.x + box.width;
         const maxY = box.y + box.height;
-        let t0 = 0;
-        let t1 = 1;
         const dx = x2 - x1;
         const dy = y2 - y1;
-        const clips = [
-            [-dx, x1 - minX],
-            [dx, maxX - x1],
-            [-dy, y1 - minY],
-            [dy, maxY - y1]
-        ];
-        for (let i = 0; i < 4; i++) {
-            const p = clips[i][0];
-            const q = clips[i][1];
-            if (p === 0) {
-                if (q < 0) return false;
-                continue;
-            }
-            const r = q / p;
-            if (p < 0) {
-                if (r > t1) return false;
-                if (r > t0) t0 = r;
-            } else {
-                if (r < t0) return false;
-                if (r < t1) t1 = r;
-            }
+        let t0 = 0, t1 = 1, p, q, r;
+
+        // Liang–Barsky clipping, expanded inline to avoid allocating the
+        // four pair arrays for every obstacle/entity visibility check.
+        p = -dx; q = x1 - minX;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        p = dx; q = maxX - x1;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        p = -dy; q = y1 - minY;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        p = dy; q = maxY - y1;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
         }
         return t0 <= t1;
     },
@@ -236,19 +318,6 @@ extendClass(RenderManager, {
         const bx = bullet.x + bullet.width * 0.5;
         const by = bullet.y + bullet.height * 0.5;
 
-        const consider = (obj, radius, strength) => {
-            if (!obj || maxIntensity >= strength) return;
-            const dx = bx - (obj.x + obj.width * 0.5);
-            const dy = by - (obj.y + obj.height * 0.5);
-            const r2 = radius * radius;
-            const d2 = dx * dx + dy * dy;
-            if (d2 >= r2) return;
-            // Same linear falloff as before: (r - dist) / r * strength
-            const distance = Math.sqrt(d2);
-            const intensity = ((radius - distance) / radius) * strength;
-            if (intensity > maxIntensity) maxIntensity = intensity;
-        };
-
         // Cache obstacle list once per frame (getObstacles can allocate).
         const frame = (typeof game !== 'undefined' && game && game.gameState)
             ? game.gameState.frameCount : now;
@@ -263,17 +332,40 @@ extendClass(RenderManager, {
                 ? playerManager.getPosition() : null;
         }
 
-        if (this._lightEnemy) consider(this._lightEnemy, 40, 0.8);
+        let source = this._lightEnemy;
+        if (source) {
+            const dx = bx - (source.x + source.width * 0.5);
+            const dy = by - (source.y + source.height * 0.5);
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 1600) maxIntensity = ((40 - Math.sqrt(d2)) / 40) * 0.8;
+        }
 
         const obstacles = this._lightObsList;
         if (obstacles && obstacles.length && maxIntensity < 0.8) {
             for (let i = 0; i < obstacles.length; i++) {
-                consider(obstacles[i], 30, 0.6);
-                if (maxIntensity >= 0.8) break;
+                source = obstacles[i];
+                if (!source) continue;
+                if (maxIntensity >= 0.6) break;
+                const dx = bx - (source.x + source.width * 0.5);
+                const dy = by - (source.y + source.height * 0.5);
+                const d2 = dx * dx + dy * dy;
+                if (d2 < 900) {
+                    const intensity = ((30 - Math.sqrt(d2)) / 30) * 0.6;
+                    if (intensity > maxIntensity) maxIntensity = intensity;
+                }
             }
         }
 
-        if (this._lightPlayer) consider(this._lightPlayer, 35, 0.7);
+        source = this._lightPlayer;
+        if (source && maxIntensity < 0.7) {
+            const dx = bx - (source.x + source.width * 0.5);
+            const dy = by - (source.y + source.height * 0.5);
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 1225) {
+                const intensity = ((35 - Math.sqrt(d2)) / 35) * 0.7;
+                if (intensity > maxIntensity) maxIntensity = intensity;
+            }
+        }
 
         out.intensity = maxIntensity;
         out.color = lightingColor;

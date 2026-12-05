@@ -326,6 +326,22 @@ extendClass(PlanetSVGManager, {
             const featured = [];
             const mapEls = [];
             els.forEach((e) => (e.closest('.galaxy-map-svg') ? mapEls : featured).push(e));
+            // Camera moving (drag / zoom glide / flight): the map repaints every frame already — hold the spin bakes.
+            try {
+                const gm = typeof galaxyMapManager !== 'undefined' ? galaxyMapManager : null;
+                if (mapEls.length && gm && (gm._zoomAnim || gm._camAnim || gm._flight || (gm._mapDrag && gm._mapDrag.moved))) mapEls.length = 0;
+            } catch (e) { /* ignore */ }
+            // Map nodes: only the selected planet spins (plus coarse placeholders still waiting for
+            // their first fine frame) — idle planets stay still, so the selected one animates at once.
+            // Preset (PERF tab): LOW = none, BALANCED = selected, HIGH = all.
+            let spinMode = 'selected';
+            try { spinMode = galaxyMapManager.mapQualityCfg().spin; } catch (e) { /* default */ }
+            for (let i = mapEls.length - 1; i >= 0; i--) {
+                const e = mapEls[i];
+                const placeholder = e.getAttribute('data-spin-frame') === '-1';
+                const keep = spinMode === 'all' || placeholder || (spinMode === 'selected' && e.closest('.gm-node.selected'));
+                if (!keep) mapEls.splice(i, 1);
+            }
             const n = mapEls.length;
             // Placeholders (data-spin-frame=-1) get extra budget so coarse first paints upgrade fast.
             let pendingUpgrade = 0;
@@ -378,7 +394,7 @@ extendClass(PlanetSVGManager, {
                 const fk = model.uid + ':' + f;
                 // Fine grids advance slowly; coarse map icons stay on the shared period.
                 // Upgrades from the placeholder always go through immediately.
-                if (!upgrading && !isFeatured && model.n > 72 && el._spinFrame != null && el._spinFrame !== fk) {
+                if (!upgrading && !isFeatured && !(onMap && el.closest('.gm-node.selected')) && model.n > 72 && el._spinFrame != null && el._spinFrame !== fk) {
                     const nowT = performance.now();
                     if (el._lastSpinT && nowT - el._lastSpinT < 900) continue;
                     el._lastSpinT = nowT;

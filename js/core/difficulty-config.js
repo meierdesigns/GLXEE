@@ -10,8 +10,9 @@ class DifficultyConfigManager {
         this.storageKey = 'vf_difficulty_config_v2';
         this.profiles = {
             easy: {
+                playerSpeedMul: 0.5,
                 enemyDamageMul: 0.7, playerDamageMul: 1.15, enemyHealthMul: 0.8,
-                enemySpeedMul: 0.9, enemyCountMul: 0.75, enemyMaxActive: 2,
+                enemySpeedMul: 0.5, enemyCountMul: 0.75, enemyMaxActive: 2,
                 evasionMul: 0.55, predictionMul: 0.35, obstacleSpawnMul: 1.5,
                 championDamageMul: 0.75, championHealthMul: 0.85, championSpeedMul: 0.9,
                 championEvasionMul: 0.7,
@@ -21,8 +22,9 @@ class DifficultyConfigManager {
                 bossAttackRateMul: 0.85
             },
             normal: {
+                playerSpeedMul: 0.5,
                 enemyDamageMul: 1, playerDamageMul: 1, enemyHealthMul: 1,
-                enemySpeedMul: 1, enemyCountMul: 1, enemyMaxActive: 3,
+                enemySpeedMul: 0.5, enemyCountMul: 1, enemyMaxActive: 3,
                 evasionMul: 1, predictionMul: 1, obstacleSpawnMul: 1,
                 championDamageMul: 1, championHealthMul: 1, championSpeedMul: 1,
                 championEvasionMul: 1,
@@ -32,8 +34,9 @@ class DifficultyConfigManager {
                 bossAttackRateMul: 1
             },
             hard: {
+                playerSpeedMul: 0.5,
                 enemyDamageMul: 1.3, playerDamageMul: 0.9, enemyHealthMul: 1.25,
-                enemySpeedMul: 1.12, enemyCountMul: 1.3, enemyMaxActive: 5,
+                enemySpeedMul: 0.5, enemyCountMul: 1.3, enemyMaxActive: 5,
                 evasionMul: 1.35, predictionMul: 1.3, obstacleSpawnMul: 0.65,
                 championDamageMul: 1.2, championHealthMul: 1.2, championSpeedMul: 1.12,
                 championEvasionMul: 1.25,
@@ -70,6 +73,7 @@ class DifficultyConfigManager {
          */
         this.bossBehaviorKits = {
             terran: {
+                dodge: 0.05,
                 style: 'patrol',
                 label: 'LINE VOLLEY',
                 patterns: ['aimed', 'fan', 'aimed', 'sweep', 'barrage'],
@@ -84,6 +88,7 @@ class DifficultyConfigManager {
                 sweepStepMul: 1.1
             },
             pirate: {
+                dodge: 0.12,
                 style: 'erratic',
                 label: 'SCRAP STORM',
                 patterns: ['fan', 'scatter', 'sweep', 'aimed', 'fan'],
@@ -98,6 +103,7 @@ class DifficultyConfigManager {
                 sweepStepMul: 0.85
             },
             kronax: {
+                dodge: 0.1,
                 style: 'hunter',
                 label: 'CLAW RUSH',
                 patterns: ['aimed', 'dive', 'fan', 'aimed', 'sweep'],
@@ -112,6 +118,7 @@ class DifficultyConfigManager {
                 sweepStepMul: 0.95
             },
             machine: {
+                dodge: 0.04,
                 style: 'grid',
                 label: 'FORGE GRID',
                 patterns: ['salvo', 'aimed', 'fan', 'sweep', 'salvo'],
@@ -126,6 +133,7 @@ class DifficultyConfigManager {
                 sweepStepMul: 1.25
             },
             voidborn: {
+                dodge: 0.18,
                 style: 'blink',
                 label: 'VOID RIFT',
                 patterns: ['ring', 'fan', 'blink', 'aimed', 'sweep'],

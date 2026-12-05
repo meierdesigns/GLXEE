@@ -802,7 +802,9 @@ html[data-faction="voidborn"] body .game-container .game-canvas-container > .gam
 }
 .vf-bezel-editor.is-max .vf-bz-ed-foot { grid-column: 1 / -1; grid-row: 4; position: static; }
 
+html[data-vf-bz-pending] #vf-bezel .vf-fr { opacity: 0; }
 html[data-vf-bz-pending] #vf-bezel .vf-fr::after { visibility: hidden; }
+#vf-bezel .vf-fr { transition: opacity .2s ease-out; }
 
 .vf-bz-ed-toggle[data-bz="animToggle"] { min-width: 64px; font-weight: 700; letter-spacing: 0.08em; }
 .vf-bz-ed-toggle[data-bz="animToggle"]:not(.is-on) { border-color: #c9a24a; color: #ffd84a; animation: vf-anim-nudge 1.4s ease-in-out infinite; }
@@ -815,3 +817,7 @@ html[data-vf-bz-pending] #vf-bezel .vf-fr::after { visibility: hidden; }
 .vf-bz-ed-region-info span { opacity: 0.7; font-size: 10px; line-height: 1.4; }
 .vf-bz-ed-mini { width: 120px; height: 120px; flex: none; image-rendering: pixelated; border: 1px solid #3a4558; cursor: pointer; }
 .vf-bz-ed-canvas[data-bz-canvas] { cursor: crosshair; }
+
+/* Hard refresh: bezel stays hidden until the page settled (index.html), then fades in once. */
+html[data-vf-bz-boot] #vf-bezel { opacity: 0; }
+#vf-bezel { transition: opacity 0.18s ease-out; }

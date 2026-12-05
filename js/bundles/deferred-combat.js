@@ -245,6 +245,24 @@ var ObjectiveManager = class ObjectiveManager {
         }
     }
 
+    /** Plain-language "what do I have to do" sentence for the HUD mission card. */
+    getDescription() {
+        const o = this.objective;
+        if (!o) return '';
+        switch (o.type) {
+            case 'hunt': return 'Find and destroy the marked target.';
+            case 'killCount': return `Destroy ${o.count} enemies${o.enemyType ? ' of type ' + o.enemyType : ''}.`;
+            case 'surviveCount': return `Survive until ${o.count} enemies have appeared.`;
+            case 'surviveTime': return `Stay alive for ${o.seconds} seconds.`;
+            case 'reachGoal':
+                if (this.exitGate && !this.completed && this.isGateSealed()) return 'Destroy the hatch to open the way.';
+                return o.goal === 'warp'
+                    ? `Survive ${o.seconds}s, then fly into the warp ring.`
+                    : `Survive ${o.seconds}s, then fly through the sluice.`;
+            default: return '';
+        }
+    }
+
     getProgressText() {
         const o = this.objective;
         if (!o) return '';
@@ -633,17 +651,27 @@ var ObjectiveManager = class ObjectiveManager {
         }
         if (g.kind === 'warp') {
             // Two pylons with a pulsing energy field between them.
-            [[0, l], [r, W]].forEach(([x0, x1]) => {
-                ctx.fillStyle = '#05060a';
-                ctx.fillRect(x0, g.y, x1 - x0, g.h);
-                ctx.fillStyle = '#3a4a6a';
-                ctx.fillRect(x0, g.y + g.h - 4, x1 - x0, 4);
-            });
+            // Pylons are built from the same themed hull face as the sluice, not flat black slabs.
+            flank(0, g.y, l, g.h);
+            flank(r, g.y, W - r, g.h);
+            ctx.fillStyle = th.trim;
+            ctx.fillRect(0, g.y + g.h - 3, l, 3);
+            ctx.fillRect(r, g.y + g.h - 3, W - r, 3);
+            this.renderGateFace(ctx, th, 0, l, g, 0);
+            this.renderGateFace(ctx, th, r, W - r, g, 1);
+            // Energy field: dark tube behind it, pulsing glow, vertical streaks and a full frame.
+            ctx.fillStyle = '#05060a';
+            ctx.fillRect(l, g.y, g.open, g.h);
             ctx.fillStyle = 'rgba(127,232,255,' + (0.2 + pulse * 0.3) + ')';
             ctx.fillRect(l, g.y, g.open, g.h);
+            ctx.fillStyle = 'rgba(200,245,255,' + (0.18 + pulse * 0.2) + ')';
+            for (let x = l + 6; x < r - 4; x += 10) ctx.fillRect(x, g.y + 2, 2, g.h - 4);
             ctx.strokeStyle = '#7fe8ff';
             ctx.lineWidth = 2;
             ctx.strokeRect(l + 1, g.y + 1, g.open - 2, g.h - 2);
+            ctx.fillStyle = th.trim;
+            ctx.fillRect(l - 3, g.y, 3, g.h);
+            ctx.fillRect(r, g.y, 3, g.h);
         } else {
             if (g.y <= 0) {
                 flank(0, g.y, l, g.h);
@@ -791,6 +819,84 @@ var ObjectiveManager = class ObjectiveManager {
         ctx.fillRect(x, 0, w, Math.min(bottom, 40));
     }
 
+    /** Faction-specific armour on the closed dome (seams, stripes, scrap, bone, flesh) plus a dark outline. */
+    renderDomeDetail(ctx, th, g, top, d, px, half, pulse, flash) {
+        const mark = th.mark instanceof Array ? th.mark : [th.mark];
+        const dark = '#05060a';
+        const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+        const rowW = (y) => Math.max(px, Math.round(half * Math.sqrt(Math.max(0, 1 - ((y + px) / d.depth) ** 2)) / px) * px);
+        for (let y = 0; y < d.depth; y += px) {
+            const w = rowW(y), x0 = Math.round(g.cx - w), n = y / px;
+            if (!flash) {
+                switch (th.face) {
+                    case 'plates': { // steel panels: ribs from the crown, horizontal seam, rivets
+                        ctx.fillStyle = th.wall;
+                        for (let rx = -3; rx <= 3; rx++) {
+                            const cx = g.cx + rx * 10 - px / 2;
+                            if (Math.abs(cx - g.cx) < w - px) ctx.fillRect(Math.round(cx), top + y, px, px);
+                        }
+                        if (n % 6 === 0) ctx.fillRect(x0 + px, top + y, w * 2 - px * 2, px);
+                        if (n % 6 === 3) { ctx.fillStyle = th.trim; for (let rx = -3; rx <= 3; rx++) { const cx = g.cx + rx * 10 + 3; if (Math.abs(cx - g.cx) < w - px * 2) ctx.fillRect(Math.round(cx), top + y, px, px); } }
+                        break;
+                    }
+                    case 'hazard': { // amber/dark warning stripes
+                        for (let sx = x0 + px; sx < x0 + w * 2 - px; sx += px) {
+                            if ((((sx >> 1) + n) % 8) < 3) { ctx.fillStyle = mark[0]; ctx.fillRect(sx, top + y, px, px); }
+                        }
+                        if (n % 8 === 0) { ctx.fillStyle = dark; ctx.fillRect(x0, top + y, w * 2, px); }
+                        break;
+                    }
+                    case 'patch': { // welded scrap patches with rivets
+                        for (let sx = x0 + px; sx < x0 + w * 2 - px; sx += 8) {
+                            const pi = Math.floor((sx - x0) / 8), pj = Math.floor(n / 5);
+                            const hv = hash(pi, pj);
+                            ctx.fillStyle = mark[Math.floor(hv * mark.length) % mark.length];
+                            ctx.fillRect(sx, top + y, Math.min(8, x0 + w * 2 - px - sx), px);
+                            if (n % 5 === 0) { ctx.fillStyle = dark; ctx.fillRect(sx, top + y, Math.min(8, x0 + w * 2 - px - sx), px); }
+                            else if (n % 5 === 2 && hv > 0.5) { ctx.fillStyle = th.dot; ctx.fillRect(sx + 2, top + y, px, px); }
+                        }
+                        break;
+                    }
+                    case 'fangs': { // bone ribs curving over dark sinew, teeth along the base
+                        for (let rx = -2; rx <= 2; rx++) {
+                            const cx = Math.round(g.cx + rx * w * 0.45 / px) * px - (rx === 0 ? px / 2 : 0);
+                            if (Math.abs(cx - g.cx) <= w - px) { ctx.fillStyle = rx === 0 ? th.dot : mark[0]; ctx.fillRect(cx, top + y, px, px); }
+                        }
+                        if (y >= d.depth - px * 3) {
+                            ctx.fillStyle = mark[0];
+                            for (let fx = x0 + px; fx < x0 + w * 2 - px; fx += 6) ctx.fillRect(fx, top + y, px, px);
+                        }
+                        break;
+                    }
+                    case 'flesh': { // swollen folds, throbbing pores
+                        for (let sx = x0 + px; sx < x0 + w * 2 - px; sx += px) {
+                            const fold = Math.sin(sx * 0.35 + n * 0.5);
+                            if (fold > 0.7) { ctx.fillStyle = mark[0]; ctx.fillRect(sx, top + y, px, px); }
+                            else if (fold < -0.85) { ctx.fillStyle = th.trim; ctx.fillRect(sx, top + y, px, px); }
+                        }
+                        for (let k = 0; k < 4; k++) {
+                            const py = Math.floor(hash(k, 9) * (d.depth / px - 2)) * px;
+                            if (py !== y) continue;
+                            const pw = rowW(py);
+                            const pxp = Math.round(g.cx + (hash(k, 3) * 2 - 1) * (pw - px * 3));
+                            ctx.fillStyle = 'rgba(' + th.edge + ',' + (0.5 + pulse * 0.5) + ')';
+                            ctx.fillRect(pxp, top + y, px * 2, px);
+                        }
+                        break;
+                    }
+                }
+            }
+            // Dark outline hugging both flanks so the dome reads against the wall.
+            ctx.fillStyle = dark;
+            ctx.fillRect(x0 - px, top + y, px, px);
+            ctx.fillRect(x0 + w * 2, top + y, px, px);
+        }
+        // Bottom cap line.
+        const wl = rowW(d.depth - px);
+        ctx.fillStyle = dark;
+        ctx.fillRect(Math.round(g.cx - wl), top + d.depth, wl * 2, px);
+    }
+
     /** Pixel hatch dome hanging from the opening; cracks with damage, bursts into shards. */
     renderGateDome(ctx, g) {
         const d = g.dome;
@@ -839,6 +945,7 @@ var ObjectiveManager = class ObjectiveManager {
                 ctx.fillRect(x0 + px, top + y, w * 2 - px * 2, px);
             }
         }
+        this.renderDomeDetail(ctx, th, g, top, d, px, half, pulse, d.flashMs > 0);
         // Cracks grow as the hatch loses hp.
         const cracks = Math.floor((1 - ratio) * 6);
         ctx.fillStyle = th.crack;
@@ -1666,7 +1773,7 @@ extendClass(GameControlSystem, {
             const boxH = span[1] * cs - 6;
             let body = '';
             if (parsed && typeof physicalItem !== 'undefined' && physicalItem.wrap) {
-                body = physicalItem.wrap(parsed.kind, parsed.id, boxW, boxH, color, '');
+                body = physicalItem.wrap(parsed.kind, parsed.id, boxW, boxH, color, '', { plain: true });
             } else if (parsed && typeof homeStationUI !== 'undefined' && homeStationUI.moduleIconHtml) {
                 body = homeStationUI.moduleIconHtml(parsed.kind, parsed.id, Math.min(boxW, boxH) - 8, 'victory-loot-pixel', false, tint);
             } else if (typeof iconRenderer !== 'undefined') {
@@ -1737,7 +1844,7 @@ extendClass(GameControlSystem, {
     },
 
     /** Keep a found item: parts → ship bag, blueprints → station schematics. */
-    takeVictoryCargoItem(key, asBlueprint) {
+    takeVictoryCargoItem(key, asBlueprint, tile) {
         if (typeof profileManager === 'undefined') return;
         this.cancelVictoryAutoReturn();
         let res = null;
@@ -1756,6 +1863,16 @@ extendClass(GameControlSystem, {
             }
             // One cell = one unit (grid renders each found part separately).
             res = profileManager.takeCargoPartToShip(shipId, key, 1);
+            // Dropped on a free ship tile: pin the new copy exactly there (what the preview showed).
+            if (res && res.ok && tile && profileManager.setStoragePos && res.rolls && res.rolls[0]) {
+                const bp = profileManager.parseBlueprintKey ? profileManager.parseBlueprintKey(key) : null;
+                const bucket = bp ? { weapon: 'weapons', defense: 'defenses', ability: 'abilities', energy: 'energy' }[bp.kind] : '';
+                const prof = profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+                if (bucket && prof) {
+                    profileManager.setStoragePos(prof, 'ship', shipId, bucket + ':' + bp.id + '#' + res.rolls[0].unit, tile.col, tile.row);
+                    profileManager.save();
+                }
+            }
         }
         if (!res || !res.ok) {
             if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
@@ -1854,7 +1971,7 @@ extendClass(GameControlSystem, {
             })) || '';
         // Blueprints land in station inventory — show that bay so RIGHT-CLICK KEEP is visible.
         const stationGrid = (homeStationUI.renderStationStorage
-            ? homeStationUI.renderStationStorage(profile, { compactSpans: true })
+            ? homeStationUI.renderStationStorage(profile, { compactSpans: false })
             : '') || '';
         return `<div class="victory-loadout-bags">` +
             `<div class="victory-loadout-col"><h3 class="victory-loadout-col-title">SHIP</h3>${shipGrid}</div>` +
@@ -1968,6 +2085,8 @@ extendClass(GameControlSystem, {
                 const THRESH = 6;
                 let dragging = false;
                 let ghost = null;
+                let ghostO = null;
+                let ghostK = 1;
                 try {
                     if (cell.setPointerCapture) cell.setPointerCapture(downEv.pointerId);
                 } catch (err) { /* ignore */ }
@@ -1982,6 +2101,43 @@ extendClass(GameControlSystem, {
                     victoryOverlay.querySelectorAll('.hs-storage-grid.is-drag-over')
                         .forEach((g) => g.classList.remove('is-drag-over'));
                     if (ghost) { ghost.remove(); ghost = null; }
+                    if (preview) { preview.remove(); preview = null; }
+                };
+                let preview = null;
+                let dropTile = null; // { grid, col, row, free } the item would land on in the SHIP grid
+                const hs = () => (typeof homeStationUI !== 'undefined' ? homeStationUI : null);
+                // Snap preview: the item's own casing sitting in the tile it would land on.
+                const updatePreview = (ev) => {
+                    const h = hs();
+                    const grid = this.victoryShipGridAt(ev.clientX, ev.clientY);
+                    const t = grid && h && h._storageGridTarget ? h._storageGridTarget(grid, cell, ev.clientX, ev.clientY) : null;
+                    const m = t && h._storageGridMetrics ? h._storageGridMetrics(grid) : null;
+                    dropTile = null;
+                    if (!t || !m) { if (preview) preview.style.display = 'none'; ghost.style.visibility = ''; return; }
+                    const layout = h._readStorageLayout ? h._readStorageLayout(grid) : {};
+                    const free = !Object.keys(layout).some((k) => {
+                        const o = layout[k];
+                        return t.col < o.col + o.w && o.col < t.col + t.w && t.row < o.row + o.h && o.row < t.row + t.h;
+                    });
+                    dropTile = { grid, col: t.col, row: t.row, free };
+                    if (!preview) {
+                        preview = document.createElement('div');
+                        preview.className = 'hs-storage-cell hs-storage-drop-preview';
+                        preview.style.cssText = 'position:fixed;margin:0;pointer-events:none;z-index:10049;box-sizing:border-box;';
+                        const body = cell.querySelector('.hs-item-body');
+                        if (body) preview.appendChild(body.cloneNode(true));
+                        document.body.appendChild(preview);
+                    }
+                    const gcs = getComputedStyle(grid);
+                    const cs = parseFloat(gcs.getPropertyValue('--cs')) || h.STORAGE_CELL_PX || 56;
+                    const gap = parseFloat(gcs.getPropertyValue('--hs-gap')) || h.STORAGE_GAP_PX || 2;
+                    preview.style.width = (t.w * cs + (t.w - 1) * gap) + 'px';
+                    preview.style.height = (t.h * cs + (t.h - 1) * gap) + 'px';
+                    preview.style.left = ((m.originX + (t.col - 1) * m.step - ghostO.left) / ghostK) + 'px';
+                    preview.style.top = ((m.originY + (t.row - 1) * m.step - ghostO.top) / ghostK) + 'px';
+                    preview.style.opacity = free ? '0.7' : '0.35';
+                    preview.style.display = 'block';
+                    ghost.style.visibility = 'hidden';
                 };
                 const onMove = (ev) => {
                     if (!dragging) {
@@ -1993,23 +2149,33 @@ extendClass(GameControlSystem, {
                         ghost.style.cssText = 'position:fixed;pointer-events:none;z-index:10050;opacity:0.85;margin:0;';
                         ghost.style.width = cell.offsetWidth + 'px';
                         ghost.style.height = cell.offsetHeight + 'px';
+                        ghost.style.left = '0px';
+                        ghost.style.top = '0px';
                         document.body.appendChild(ghost);
+                        // The app runs in a scaled/zoomed stage: one CSS px of a fixed element is not
+                        // one viewport px. Measure the real ratio (same as the station drag ghost).
+                        ghostO = ghost.getBoundingClientRect();
+                        ghost.style.left = '100px';
+                        ghostK = (ghost.getBoundingClientRect().left - ghostO.left) / 100 || 1;
                     }
                     ev.preventDefault();
-                    ghost.style.left = (ev.clientX - cell.offsetWidth / 2) + 'px';
-                    ghost.style.top = (ev.clientY - cell.offsetHeight / 2) + 'px';
+                    ghost.style.left = ((ev.clientX - ghostO.left) / ghostK - cell.offsetWidth / 2) + 'px';
+                    ghost.style.top = ((ev.clientY - ghostO.top) / ghostK - cell.offsetHeight / 2) + 'px';
                     const overShip = this.victoryShipGridAt(ev.clientX, ev.clientY);
                     victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-grid[data-storage-target="ship"]')
                         .forEach((g) => g.classList.toggle('is-drag-over', g === overShip));
+                    updatePreview(ev);
                 };
                 const onUp = (ev) => {
+                    const tile = dragging && dropTile && dropTile.free ? dropTile : null;
                     cleanup();
                     // setPointerCapture often eats the native click; always loot on release
                     // (drop on SHIP or plain click / drag-jitter — same take-to-ship action).
                     const suppressClick = (e) => { e.preventDefault(); e.stopPropagation(); };
                     cell.addEventListener('click', suppressClick, { capture: true, once: true });
                     setTimeout(() => cell.removeEventListener('click', suppressClick, true), 0);
-                    this.takeVictoryCargoItem(cell.dataset.cargoKey, cell.dataset.cargoBlueprint === '1');
+                    const isBp = cell.dataset.cargoBlueprint === '1';
+                    this.takeVictoryCargoItem(cell.dataset.cargoKey, isBp, tile);
                 };
                 const onCancel = () => cleanup();
                 document.addEventListener('pointermove', onMove);
@@ -2702,6 +2868,11 @@ var PlayerManager = class PlayerManager {
             return false;
         }
         if (this.invuln > 0) return false;
+        // Dodge items: a hit is evaded completely.
+        if (this.abilityDodge > 0 && Math.random() < this.abilityDodge) {
+            this.dodgedAt = Date.now();
+            return false;
+        }
 
         let hpDamage = Number(damage) || 0;
         // BARRIER power-up (power-crates.js).
@@ -2844,16 +3015,36 @@ var PLAYER_REF_W = 36;
 var PLAYER_REF_H = 28;
 
 // PlayerManager methods, split from player.js.
+// Same-faction bonus: ship faction === pilot (profile) faction.
+var OWN_FACTION_BONUS = { speed: 0.08, maxHealth: 0.12, armor: 0.12, damage: 0.10 };
+
 extendClass(PlayerManager, {
+    /** { matched, faction, speed, maxHealth, armor, damage } — fractions; all 0 when the hull is of another faction. */
+    getOwnFactionBonus(shipModel) {
+        const none = { matched: false, faction: null, speed: 0, maxHealth: 0, armor: 0, damage: 0 };
+        try {
+            const profile = (typeof profileManager !== 'undefined' && profileManager.getActiveProfile) ? profileManager.getActiveProfile() : null;
+            const cfg = (shipModel && shipModel.id && typeof shipConfigManager !== 'undefined') ? shipConfigManager.getConfig(shipModel.id) : null;
+            const shipFaction = String((shipModel && shipModel.faction) || (cfg && cfg.faction) || '').toLowerCase();
+            const own = String((profile && profile.faction) || '').toLowerCase();
+            if (!shipFaction || !own || shipFaction !== own) return none;
+            return Object.assign({ matched: true, faction: own }, OWN_FACTION_BONUS);
+        } catch (e) { return none; }
+    },
+
     setShipModel(shipModel) {
         if (!shipModel) return;
 
         this.currentShipModel = shipModel;
 
-        this.player.speed = shipModel.speed || 4;
-        this.maxHealth = shipModel.maxHealth || 100;
+        // Flying a hull of your own faction grants bonuses (percent of the base stat).
+        const fb = this.getOwnFactionBonus(shipModel);
+        this.ownFactionBonus = fb;
+        this.player.speed = Math.round((shipModel.speed || 4) * (1 + fb.speed) * 100) / 100;
+        this.maxHealth = Math.round((shipModel.maxHealth || 100) * (1 + fb.maxHealth));
         this.health = this.maxHealth;
-        this.armor = Number(shipModel.armor) || 0;
+        this.armor = Math.round((Number(shipModel.armor) || 0) * (1 + fb.armor));
+        this.abilityDodge = Number(shipModel.abilityDodge) || 0;
 
         let shieldMax = Number(shipModel.shieldMax);
         let shieldRegen = Number(shipModel.shieldRegen);
@@ -3112,6 +3303,7 @@ var BulletManager = class BulletManager {
         b.speed = undefined;
         b.reflected = undefined;
         b.chainSlow = undefined;
+        b.blastLevel = undefined;
         b.reflectiveShots = undefined;
         b.wavePhase = undefined;
         b._spawnAt = undefined;
@@ -3208,6 +3400,7 @@ var BulletManager = class BulletManager {
         b.speed = undefined;
         b.reflected = undefined;
         b.chainSlow = undefined;
+        b.blastLevel = undefined;
         b.reflectiveShots = undefined;
         b.wavePhase = undefined;
         b._spawnAt = undefined;
@@ -4160,14 +4353,19 @@ extendClass(BulletManager, {
             if (playerManager.isSystemsOnline && !playerManager.isSystemsOnline()) energy = 0;
             else if (playerManager.getEnergy) energy = playerManager.getEnergy();
         }
-        const noEnergy = energyCost > 0 && energy + 1e-6 < energyCost;
+        const ammoMax = this.weaponAmmoMax ? this.weaponAmmoMax(weaponId) : 0;
+        const ammo = ammoMax > 0 ? this.getAmmo(weaponId) : null;
+        const noEnergy = ammoMax > 0 ? ammo < 1 : (energyCost > 0 && energy + 1e-6 < energyCost);
         const reloading = ready < 0.999;
-        return { ready: ready, reloading: reloading, noEnergy: noEnergy, energyCost: energyCost };
+        const systemsOffline = typeof playerManager !== 'undefined'
+            && playerManager.isSystemsOnline && !playerManager.isSystemsOnline();
+        return { ready: ready, reloading: reloading, noEnergy: noEnergy, canShoot: !systemsOffline && !noEnergy && !reloading, energyCost: ammoMax > 0 ? 0 : energyCost, ammo: ammo, ammoMax: ammoMax };
     },
     /** Dim cards + drive reload fill (--reload-pct) without rebuilding the list. */
     updateWeaponHudState() {
         const list = document.getElementById('weaponList');
         if (!list) return;
+        if (typeof pickupManager !== 'undefined' && pickupManager.updatePickupHud) pickupManager.updatePickupHud();
         const now = Date.now();
         // Cache card nodes until the list is rebuilt (renderWeaponList clears _weaponHudCards).
         let cards = this._weaponHudCards;
@@ -4179,15 +4377,28 @@ extendClass(BulletManager, {
             const id = card.dataset.weapon;
             if (!id) return;
             const st = this.getWeaponHudState(id, now);
-            const dim = st.reloading || st.noEnergy;
+            const dim = !st.canShoot;
             const pct = (st.ready * 100).toFixed(1) + '%';
+            const ammoTxt = st.ammoMax > 0 ? String(st.ammo) : '';
+            if (card._vfHudAmmo !== ammoTxt) {
+                card._vfHudAmmo = ammoTxt;
+                if (ammoTxt) card.setAttribute('data-ammo', ammoTxt); else card.removeAttribute('data-ammo');
+            }
             const title = st.noEnergy
-                ? 'NOT ENOUGH ENERGY'
+                ? (st.ammoMax > 0 ? 'OUT OF AMMO' : 'NOT ENOUGH ENERGY')
                 : (st.reloading ? ('RELOAD ' + Math.round(st.ready * 100) + '%') : '');
             // Skip identical DOM writes — this runs every combat frame.
+            const ready = !dim;
+            if (card._vfHudReady !== ready) { card._vfHudReady = ready; card.classList.toggle('is-ready', ready); }
             if (card._vfHudDim !== dim) { card._vfHudDim = dim; card.classList.toggle('is-dim', dim); }
             if (card._vfHudRel !== st.reloading) { card._vfHudRel = st.reloading; card.classList.toggle('is-reloading', st.reloading); }
             if (card._vfHudNoE !== st.noEnergy) { card._vfHudNoE = st.noEnergy; card.classList.toggle('is-no-energy', st.noEnergy); }
+            if (card._vfHudCanShoot !== st.canShoot) {
+                card._vfHudCanShoot = st.canShoot;
+                card.classList.toggle('can-shoot', st.canShoot);
+                card.setAttribute('aria-label', (card.querySelector('.weapon-card-name')?.textContent || id)
+                    + (st.canShoot ? ' — READY TO FIRE' : st.reloading ? ' — RELOADING' : ' — CANNOT FIRE'));
+            }
             if (card._vfHudPct !== pct) { card._vfHudPct = pct; card.style.setProperty('--reload-pct', pct); }
             if (card._vfHudTitle !== title) { card._vfHudTitle = title; card.title = title; }
             // Charge cells: reload progress, or the hold-to-charge level on the active weapon.
@@ -4232,6 +4443,7 @@ extendClass(BulletManager, {
                     if (!this.isCharging) stats.innerHTML = this.weaponStatsHtml(card.dataset.weapon);
                 }
             });
+            this.updateWeaponKeyBadges();
             this.updateWeaponHudState();
             return;
         }
@@ -4276,8 +4488,31 @@ extendClass(BulletManager, {
             for (let p = 0; p < 5; p++) pips.appendChild(document.createElement('i'));
             art.appendChild(pips);
 
+            // A slim state meter sits over the weapon receiver and follows the live fire state.
+            const fireState = document.createElement('i');
+            fireState.className = 'weapon-card-fire-state';
+            fireState.setAttribute('aria-hidden', 'true');
+            art.appendChild(fireState);
+
             // Name, then the weapon art; stats only on hover.
-            body.appendChild(label);
+            const head = document.createElement('div');
+            head.className = 'weapon-card-head';
+            const keyBadge = document.createElement('span');
+            keyBadge.className = 'weapon-card-key';
+            keyBadge.hidden = true;
+            // Weapon type icon before the name (type color).
+            const ti = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponTypeInfo)
+                ? weaponConfigManager.getWeaponTypeInfo(id) : null;
+            if (ti && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml) {
+                const typeEl = document.createElement('span');
+                typeEl.className = 'weapon-card-type';
+                typeEl.setAttribute('aria-hidden', 'true');
+                typeEl.innerHTML = String(iconRenderer.imgHtml(ti.icon, 16, 'hs-pixel', ti.color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '');
+                head.appendChild(typeEl);
+            }
+            head.appendChild(label);
+            head.appendChild(keyBadge);
+            body.appendChild(head);
             body.appendChild(art);
             body.appendChild(stats);
             card.appendChild(fill);
@@ -4285,7 +4520,38 @@ extendClass(BulletManager, {
             list.appendChild(card);
             this.renderWeaponArt(id, canvas, this.getShipFactionId());
         });
+        this.updateWeaponKeyBadges();
         this.updateWeaponHudState();
+    },
+    /** Show only direct A / S / D fire shortcuts on their weapon cards. */
+    updateWeaponKeyBadges() {
+        const list = document.getElementById('weaponList');
+        if (!list) return;
+        const cards = Array.from(list.querySelectorAll('.weapon-card'));
+        cards.forEach((card) => {
+            const badge = card.querySelector('.weapon-card-key');
+            if (!badge) return;
+            // Fire keys of the slots carrying this weapon (SPACE / A / S / D), then the Q/E switch hint.
+            let fire = '';
+            try {
+                const model = this.currentShipModel, L = model && model.loadout;
+                const slots = (L && (L.weaponSlots && L.weaponSlots.length ? L.weaponSlots : L.weapons)) || [];
+                const wid = String(card.dataset.weapon || '').toLowerCase();
+                const set = {};
+                let matchedSlot = false;
+                slots.forEach((sid, si) => {
+                    if (String(sid || '').toLowerCase() !== wid) return;
+                    matchedSlot = true;
+                    const ks = (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getWeaponKeySet)
+                        ? shipLoadoutManager.getWeaponKeySet(L, si) : ['space'];
+                    ks.forEach((k) => { set[String(k).toLowerCase()] = 1; });
+                });
+                const order = ['a', 's', 'd'];
+                fire = order.filter((k) => set[k]).map((k) => k.toUpperCase()).join('+');
+            } catch (e) { fire = ''; }
+            badge.textContent = fire;
+            badge.hidden = !fire;
+        });
     },
     updateWeaponDisplay() {
         const weaponElement = document.getElementById('currentWeapon');
@@ -4319,9 +4585,20 @@ extendClass(BulletManager, {
             if (playerManager.isSystemsOnline && !playerManager.isSystemsOnline()) {
                 return false;
             }
-            const shotCost = playerManager.getShotEnergyCost
+            let shotCost = playerManager.getShotEnergyCost
                 ? playerManager.getShotEnergyCost()
                 : 0;
+            // Ammo weapons don't draw ship energy: skip it when only those fire.
+            if (shotCost > 0 && this.currentShipModel && this.currentShipModel.weaponConfig && this.getWeaponFirePositions) {
+                const slots = this.getWeaponFirePositions(playerPosition) || [];
+                const fk = opts.fireKey;
+                const firing = slots.filter((s) => {
+                    const keys = s.keys || ['space'];
+                    if (fk && fk !== 'all') return keys.indexOf(fk) !== -1;
+                    return true;
+                });
+                if (firing.length && firing.every((s) => this.weaponAmmoMax(s.id) > 0)) shotCost = 0;
+            }
             if (shotCost > 0 && !playerManager.spendEnergy(shotCost)) {
                 return false;
             }
@@ -4399,7 +4676,10 @@ extendClass(BulletManager, {
             if (!weaponConfig) return;
             // Ability effects (ability-stats.js): higher fire rate = shorter cooldown.
             const abilityRate = Number(this.currentShipModel.abilityFireRateMul) || 1;
-            let cooldown = weaponConfig.cooldown * jammerMul / abilityRate;
+            // Slot size (S/M/L) scaling from the Dev Library SIZE table (neutral ×1 unless edited).
+            const sizeMul = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getSlotSizeMul)
+                ? weaponConfigManager.getSlotSizeMul(slot.id, slot.sizeLevel) : { damage: 1, speed: 1, cooldown: 1 };
+            let cooldown = weaponConfig.cooldown * jammerMul / abilityRate * sizeMul.cooldown;
             // RAPID FIRE power-up (power-crates.js).
             if (typeof pickupManager !== 'undefined' && pickupManager.getFireRateMul) cooldown *= pickupManager.getFireRateMul();
             if (opts.cooldownMul && opts.cooldownMul > 0 && opts.cooldownMul < 1) {
@@ -4408,6 +4688,14 @@ extendClass(BulletManager, {
             const lastFired = this.weaponCooldowns[slot.key] || 0;
             if (currentTime - lastFired < cooldown) return;
             if (this.bullets.length >= maxBullets) return;
+            // Ammo weapons: out of rounds = no shot (and no energy use).
+            if (!this.spendAmmo(slot.id, 1)) {
+                if (currentTime - (this._ammoEmptyAt || 0) > 900) {
+                    this._ammoEmptyAt = currentTime;
+                    if (typeof soundManager !== 'undefined' && soundManager.playHit) soundManager.playHit();
+                }
+                return;
+            }
 
             this.weaponCooldowns[slot.key] = currentTime;
             this.lastShotTime = currentTime;
@@ -4428,7 +4716,8 @@ extendClass(BulletManager, {
             const powerShot = (typeof pickupManager !== 'undefined' && pickupManager.getPowerShot)
                 ? pickupManager.getPowerShot() : null;
             const powerMul = powerShot ? powerShot.damage : 1;
-            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * powerMul));
+            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * powerMul * sizeMul.damage));
+            if (cfg.speed != null && sizeMul.speed !== 1) cfg.speed = Number(cfg.speed) * sizeMul.speed;
             if (opts.chargeMult && opts.chargeMult > 1) {
                 cfg.damage = Math.round((cfg.damage || 10) * opts.chargeMult);
                 cfg._charged = true;
@@ -4455,6 +4744,7 @@ extendClass(BulletManager, {
                 b.reflectiveShots = !!cfg.reflectiveShots;
                 // Spread-family CHAIN unlock: hits temporarily slow the target.
                 b.chainSlow = !!cfg.chainSlow;
+                b.blastLevel = Number(cfg.blastLevel) || 0;
                 // Rare beat / charge shots must read as stronger: brighter + thicker.
                 if (powerShot) b.bonusGlow = Math.max(b.bonusGlow || 0, 0.85);
                 if (cfg._charged) {
@@ -5514,6 +5804,36 @@ extendClass(BulletManager, {
 
 // BulletManager methods, split from bullets.js.
 extendClass(BulletManager, {
+    /** Max ammo of a weapon type; 0 = it runs on energy instead. */
+    weaponAmmoMax(weaponId) {
+        const w = typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeapon
+            ? weaponConfigManager.getWeapon(weaponId) : null;
+        return Math.max(0, Number(w && w.ammoMax) || 0);
+    },
+
+    getAmmo(weaponId) {
+        const max = this.weaponAmmoMax(weaponId);
+        if (!max) return Infinity;
+        if (!this.ammo) this.ammo = {};
+        return this.ammo[weaponId] == null ? max : this.ammo[weaponId];
+    },
+
+    spendAmmo(weaponId, n) {
+        const max = this.weaponAmmoMax(weaponId);
+        if (!max) return true;
+        if (typeof game !== 'undefined' && game.cheatSystem && game.cheatSystem.cheats && game.cheatSystem.cheats.infiniteAmmo) return true;
+        const cur = this.getAmmo(weaponId);
+        if (cur < (n || 1)) return false;
+        this.ammo[weaponId] = cur - (n || 1);
+        return true;
+    },
+
+    refillAmmo(weaponId, amount) {
+        const max = this.weaponAmmoMax(weaponId);
+        if (!max) return;
+        this.ammo[weaponId] = Math.min(max, this.getAmmo(weaponId) + (amount == null ? max : amount));
+    },
+
     reset() {
         // Detach from live lists first — releaseBullet refuses shells that are
         // still indexed on bullets/enemyBullets (dual-membership guard).
@@ -5524,6 +5844,7 @@ extendClass(BulletManager, {
             for (let i = 0; i < enemyShots.length; i++) this.releaseBullet(enemyShots[i]);
         }
         this.shotType = 0;
+        this.ammo = {}; // full again each stage (lazy: missing entry = full)
         this.tempWeapon = null;
         this._devWeaponCheatId = null;
         this.resetCharge();
@@ -6960,11 +7281,11 @@ extendClass(EnemyManager, {
         const canvasWidth = gameState.width || 200;
         const canvasHeight = gameState.height || 300;
         let baseSpeedMul = (deltaTime || 16.67) / 16.67;
-        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
             baseSpeedMul *= beatSyncManager.getEnemySpeedMul();
         }
         const chainMulOf = (target) => (this.getChainSlowMul ? this.getChainSlowMul(target) : 1);
-        const bobY = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+        const bobY = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
             ? beatSyncManager.getEnemyBobOffset()
             : 0;
         const mainAlive = this.enemy && !this.exploding;
@@ -7147,7 +7468,7 @@ extendClass(EnemyManager, {
                 e.arrived = true;
             } else if (e.isEscort && mainAlive && (teamWithMain || teamPending)) {
                 const formationTightness = e.flightProfile ? e.flightProfile.formationTightness : 1;
-                const formationPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+                const formationPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
                     ? beatSyncManager.getFormationPulseMul()
                     : 1;
                 const tx = clampX(this.enemy.x + this.enemy.width * 0.5
@@ -7179,7 +7500,7 @@ extendClass(EnemyManager, {
                     const freq = Number(fp.wobbleFreq) || 0.6;
                     e.wobblePhase = (e.wobblePhase || 0) + freq * ((deltaTime || 16.67) / 1000)
                         * (style === 'skitter' ? 1.6 : style === 'weave' ? 1.25 : 1);
-                    const wobbleBoost = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+                    const wobbleBoost = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
                         ? beatSyncManager.getWobbleAmpMul()
                         : 1;
                     if (amp > 0) {
@@ -7252,7 +7573,7 @@ extendClass(EnemyManager, {
                 const fireRateMul = e.flightProfile && e.flightProfile.fireRateMul
                     ? Math.max(0.45, Number(e.flightProfile.fireRateMul) || 1) : 1;
                 interval = Math.max(420, Math.round(interval / fireRateMul));
-                if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+                if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
                     const beatMs = beatSyncManager.beatDurationMs();
                     interval = Math.max(beatMs * 2, interval * 0.85);
                     if (e.shootTimer >= interval * 0.7 && beatSyncManager.justDownbeat) {
@@ -7636,7 +7957,7 @@ extendClass(EnemyManager, {
         // Calculate frame-rate independent speed multiplier
         let speedMultiplier = effectiveDeltaTime / 16.67; // 16.67ms = 60 FPS baseline
         let bobY = 0;
-        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
             speedMultiplier *= beatSyncManager.getEnemySpeedMul();
             bobY = beatSyncManager.getEnemyBobOffset() * 0.15;
         }
@@ -7654,7 +7975,7 @@ extendClass(EnemyManager, {
             this.enemy.wobblePhase = (this.enemy.wobblePhase || 0) + freq * (effectiveDeltaTime / 1000)
                 * (style === 'skitter' ? 1.6 : style === 'weave' ? 1.25 : 1);
             let wobbleBoost = 1;
-            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
                 wobbleBoost = beatSyncManager.getWobbleAmpMul();
             }
             if (amp > 0) {
@@ -7714,7 +8035,7 @@ extendClass(EnemyManager, {
             if (this.enemy && this.enemy.flightProfile && this.enemy.flightProfile.fireRateMul) {
                 shootChance *= Math.max(0.45, Number(this.enemy.flightProfile.fireRateMul) || 1);
             }
-            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
                 if (beatSyncManager.justDownbeat) shootChance = Math.max(shootChance, 0.65);
                 else if (beatSyncManager.justBeat && beatSyncManager.barBeat === 2) {
                     shootChance = Math.max(shootChance, 0.35);
@@ -8145,6 +8466,17 @@ extendClass(EnemyManager, {
     },
 
     takeDamage(damage) {
+        // Bosses use dodge systems like the player's dodge items: a hit is evaded completely.
+        const bb = this.enemy && this.enemy.isBoss && this.enemy.bossBehavior;
+        if (bb && bb.dodge > 0) {
+            const evMul = (typeof difficultyConfigManager !== 'undefined') ? (difficultyConfigManager.getProfile().evasionMul || 1) : 1;
+            if (Math.random() < Math.min(0.4, bb.dodge * evMul)) {
+                this.enemy.dodgedAt = Date.now();
+                this.enemy.hitFlashMs = Math.max(this.enemy.hitFlashMs || 0, 90);
+                this.enemy.hitSpark = 'shield';
+                return false;
+            }
+        }
         const target = {
             armor: this.armor,
             shield: this.shield,
@@ -8413,6 +8745,48 @@ extendClass(EnemyManager, {
         }
     },
 
+    /** Keeps bosses lively: minimum cruise speed, no sitting on a wall / in a corner. */
+    bossAntiStuck(e, dt) {
+        const MIN_H = 1.1;
+        const MIN_V = 0.55;
+        const g = typeof game !== 'undefined' ? game : null;
+        const cw = (g && (g.internalWidth || g.baseWidth || g.width)) || 200;
+        const minY = e.minY != null ? e.minY : 0;
+        const maxY = e.maxY != null ? e.maxY : minY;
+        // Slow doctrines / low-speed levels never drop below a readable cruise speed.
+        if (!e.bossSpecial) {
+            if (Math.abs(e.speed || 0) < MIN_H) e.speed = (Math.sign(e.speed) || 1) * MIN_H;
+            if (maxY - minY > 8 && Math.abs(e.verticalSpeed || 0) < MIN_V) {
+                e.verticalSpeed = (Math.sign(e.verticalSpeed) || 1) * MIN_V;
+            }
+        }
+        // Edge guard: heading into a wall within the last stretch -> turn back early.
+        const edge = Math.max(14, cw * 0.06);
+        if (!e.bossSpecial) {
+            if (e.x < edge && e.speed < 0) e.speed = Math.abs(e.speed);
+            else if (e.x > cw - e.width - edge && e.speed > 0) e.speed = -Math.abs(e.speed);
+        }
+        // Stuck watch: barely moved over ~1.2 s -> shove toward the open middle.
+        e.bossStuckT = (e.bossStuckT || 0) + dt;
+        if (e.bossStuckT >= 600) {
+            e.bossStuckT = 0;
+            const last = e.bossStuckPos;
+            e.bossStuckPos = { x: e.x, y: e.y };
+            if (last && !e.bossSpecial && Math.hypot(e.x - last.x, e.y - last.y) < 6) {
+                e.bossStuckN = (e.bossStuckN || 0) + 1;
+                const cx = e.x + e.width / 2;
+                const toMid = Math.sign(cw / 2 - cx) || 1;
+                e.speed = toMid * Math.max(Math.abs(e.speed || 0), MIN_H * 1.4);
+                e.x += toMid * Math.min(16, 6 + e.bossStuckN * 3);
+                const midY = (minY + maxY) / 2;
+                e.verticalSpeed = (Math.sign(midY - e.y) || 1) * Math.max(Math.abs(e.verticalSpeed || 0), MIN_V * 1.4);
+                e.y += Math.sign(midY - e.y) * Math.min(12, 4 + e.bossStuckN * 2);
+            } else if (last) {
+                e.bossStuckN = 0;
+            }
+        }
+    },
+
     updateBoss(deltaTime, gameState) {
         const e = this.enemy;
         if (!e || !e.isBoss || this.exploding) return;
@@ -8425,6 +8799,7 @@ extendClass(EnemyManager, {
         if (phase > e.bossPhase) this.enterBossPhase(phase, gameState);
 
         this.updateBossMovement(e, dt);
+        this.bossAntiStuck(e, dt);
 
         // Active special (dive / blink / salvo delay) takes the tick.
         if (e.bossSpecial) {
@@ -8787,6 +9162,12 @@ extendClass(EnemyManager, {
                 cluster: entry.cluster || this.enemy.cluster,
                 champion: !!(entry.champion != null ? entry.champion : this.enemy.champion),
                 isBoss: !!this.enemy.isBoss,
+                weaponId: this.enemy.weaponId || null,
+                // Weapons the boss actually fought with — can drop as loot.
+                bossWeaponIds: this.enemy.isBoss
+                    ? Array.from(new Set([this.enemy.weaponId].concat(Object.values(this.enemy.bossWeaponKit || {}))))
+                        .filter(Boolean)
+                    : null,
                 x: this.enemy.x + (this.enemy.width || 0) / 2,
                 y: this.enemy.y + (this.enemy.height || 0) / 2
             });
@@ -8853,7 +9234,7 @@ extendClass(EnemyManager, {
 
                 // If bullet is close, start evading (increased detection range)
                 const evasionFreqMul = this.enemy.flightProfile ? this.enemy.flightProfile.evasionFreqMul : 1;
-                const evasionBeatPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+                const evasionBeatPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
                     ? beatSyncManager.getEvasionFreqPulse()
                     : 1;
                 if (distance < 100) {
@@ -9621,8 +10002,26 @@ var ObstacleManager = class ObstacleManager {
      */
     maybeFunctionalDef() {
         const danger = this.stageDanger ? this.stageDanger() : 0;
-        if (Math.random() >= 0.12 + 0.1 * danger) return null;
-        return Math.random() < 0.5
+        const bias = this.environmentBias ? this.environmentBias() : { prism: 1, bulwark: 1, rate: 1 };
+        if (Math.random() >= (0.12 + 0.1 * danger) * bias.rate) return null;
+        // Steerable mirror: shots are deflected at its angle and each hit turns it further.
+        if (Math.random() < 0.3) {
+            // Shapes differ in how they bounce shots (see applyReflectorHit):
+            //   plate  flat mirror, each hit steers it       wedge  fixed skew mirror
+            //   gem    reflects and fans a pair of side shots  corner retro-reflector (sends shots back)
+            //   dish   focusing bowl (pulls shots to its axis) dome   convex, scatters shots
+            const shapes = ['plate', 'wedge', 'gem', 'corner', 'dish', 'dome'];
+            const shape = shapes[Math.floor(Math.random() * shapes.length)];
+            const size = ({ plate: [24, 24], wedge: [22, 22], gem: [22, 22], corner: [22, 22], dish: [24, 24], dome: [20, 20] })[shape];
+            // Some mirrors turn on their own (not the symmetric dome): the bounce direction sweeps.
+            const canSpin = shape !== 'dome' && Math.random() < 0.4;
+            const spin = canSpin ? (Math.random() < 0.5 ? -1 : 1) * (25 + Math.floor(Math.random() * 45)) : 0;
+            return { id: 'reflector', kind: 'reflector', type: 'reflector', width: size[0], height: size[1], health: 8, speed: 0.55,
+                opticalMode: 'reflector', reflectShape: shape, reflectSpin: spin,
+                reflectAngle: shape === 'wedge' ? (Math.random() < 0.5 ? -45 : 45) : ((Math.floor(Math.random() * 9) - 4) * 15 || 30),
+                collisionDamage: 10, explosionId: 'crystal_shatter' };
+        }
+        return Math.random() < bias.prism / (bias.prism + bias.bulwark)
             ? { id: 'prism', kind: 'prism', type: 'prism', width: 14, height: 14, health: 4, speed: 0.6,
                 opticalMode: 'prism', prismSplitCount: 3, prismAngleDeg: 18, collisionDamage: 12, explosionId: 'crystal_shatter' }
             : { id: 'bulwark', kind: 'bulwark', type: 'bulwark', width: 16, height: 16, speed: 0.5,
@@ -9723,7 +10122,7 @@ var ObstacleManager = class ObstacleManager {
         const height = Math.max(4, Math.min(48, Math.round(baseH * contentScale)));
         const isFog = d.kind === 'fog';
         const kind = d.kind || 'asteroid';
-        const opticalMode = isFog ? 'none' : (d.opticalMode || (kind === 'crystal' || kind === 'prism' ? 'prism' : 'none'));
+        const opticalMode = isFog ? 'none' : (kind === 'reflector' ? 'reflector' : d.opticalMode || (kind === 'crystal' || kind === 'prism' ? 'prism' : 'none'));
         const rawDmg = isFog ? 0 : Math.max(1, d.collisionDamage != null ? d.collisionDamage : 15);
         const collisionDamage = isFog ? 0 : this.scaleCollisionDamage(rawDmg, width, height);
         return {
@@ -9734,7 +10133,11 @@ var ObstacleManager = class ObstacleManager {
             horizontalSpeed: ov.horizontalSpeed != null ? ov.horizontalSpeed : speeds.horizontalSpeed,
             verticalSpeed: ov.verticalSpeed != null ? ov.verticalSpeed : speeds.verticalSpeed,
             rotation: 0,
-            rotationSpeed: isFog ? (Math.random() - 0.5) * 0.02 : 0, // solid obstacles don't spin
+            // Optical solids visibly turn; the voxel renderer and collision
+            // geometry both read this same angle (radians per second).
+            rotationSpeed: isFog ? (Math.random() - 0.5) * 0.02
+                : ((kind === 'crystal' || kind === 'prism' || kind === 'reflector' || d.reflectsShots)
+                    ? (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.24) : 0),
             type: d.type || d.kind || 'asteroid',
             kind: kind,
             cluster: d.cluster || 'alpha',
@@ -9754,6 +10157,12 @@ var ObstacleManager = class ObstacleManager {
             childFragmentChance: !isFog ? Math.max(0, Math.min(1, d.childFragmentChance != null ? d.childFragmentChance : 0)) : 0,
             collisionDamage: collisionDamage,
             opticalMode: opticalMode,
+            // Crystal silhouette variety + steerable reflector orientation.
+            crystalShape: kind === 'crystal' ? (d.crystalShape || ['gem', 'spire', 'slab', 'tri', 'shard'][Math.floor(Math.random() * 5)]) : null,
+            reflectShape: d.reflectShape || null,
+            reflectAngle: kind === 'reflector' ? (d.reflectAngle != null ? d.reflectAngle : 30) : 0,
+            reflectSpin: kind === 'reflector'
+                ? (d.reflectSpin != null ? Number(d.reflectSpin) : (Math.random() < 0.5 ? -1 : 1) * (25 + Math.floor(Math.random() * 45))) : 0,
             prismSplitCount: Math.max(2, Math.min(4, d.prismSplitCount || 3)),
             prismAngleDeg: d.prismAngleDeg != null ? d.prismAngleDeg : 25,
             // Prism obstacles fan the shot out on its own side instead of turning it against the shooter.
@@ -9766,7 +10175,7 @@ var ObstacleManager = class ObstacleManager {
             fragmentGeneration: ov.fragmentGeneration != null ? ov.fragmentGeneration : 0,
             sprite: d.sprite || (isFog ? 'fog' : kind === 'shield' ? 'shield' : kind === 'crystal' ? 'crystal' : 'obstacle'),
             opacity: d.opacity != null ? d.opacity : (isFog ? 0.4 : 1),
-            lightIntensity: kind === 'crystal' || kind === 'prism' ? 0.4 : 0,
+            lightIntensity: kind === 'crystal' || kind === 'prism' || kind === 'reflector' ? 0.4 : 0,
             lightColor: kind === 'crystal' || kind === 'prism' ? 'var(--color-highlight)' : null,
             // under = tucked behind canyon walls; over = sits on top of them
             wallDepth: ov.wallDepth || (isFog ? 'over' : (Math.random() < 0.55 ? 'under' : 'over'))
@@ -9793,6 +10202,18 @@ var ObstacleManager = class ObstacleManager {
         gameState.obstacleSpawnTimer += deltaTime;
         this.runTime = (this.runTime || 0) + deltaTime;
         this.updateDebris(deltaTime);
+        // Spinning mirrors: the surface turns continuously (deg/s), so the bounce direction sweeps.
+        if (this.obstacles) {
+            const sec = deltaTime / 1000;
+            for (let i = 0; i < this.obstacles.length; i++) {
+                const o = this.obstacles[i];
+                if (o && o.kind === 'reflector' && o.reflectSpin) {
+                    let a = (o.reflectAngle || 0) + o.reflectSpin * sec;
+                    if (a > 180) a -= 360; else if (a < -180) a += 360;
+                    o.reflectAngle = a;
+                }
+            }
+        }
         // Victory loot phase: nothing new spawns, the field only drains.
         const frozen = typeof enemyManager !== 'undefined' && enemyManager.spawnFrozen;
         const levelEnding = typeof objectiveManager !== 'undefined' && objectiveManager.isLevelEnding();
@@ -9857,7 +10278,7 @@ var ObstacleManager = class ObstacleManager {
                     if (Math.abs(obstacle.pushVy) < 0.01) obstacle.pushVy = 0;
                 }
             }
-            obstacle.rotation += obstacle.rotationSpeed;
+            obstacle.rotation = (obstacle.rotation || 0) + (obstacle.rotationSpeed || 0) * (deltaTime / 1000);
 
             this.calculateObstacleLighting(obstacle);
 
@@ -10009,7 +10430,7 @@ extendClass(ObstacleManager, {
             health: this.getObstacleHealth(obstacleType),
             maxHealth: this.getObstacleHealth(obstacleType),
             isDestructible: this.isObstacleDestructible(obstacleType),
-            reflectsShots: this.doesObstacleReflect(obstacleType),
+            reflectsShots: this.rollReflect(obstacleType),
             isFog: false,
             fragmentOnDestroy: obstacleType.startsWith('fragmented_'),
             fragmentCount: obstacleType.startsWith('fragmented_') ? 3 : 0,
@@ -10113,6 +10534,37 @@ extendClass(ObstacleManager, {
         return type.includes('shield');
     },
 
+    /** Only some shield plates are polished mirrors; the rest are dull armour that just absorbs shots. */
+    rollReflect(type) {
+        return this.doesObstacleReflect(type) && Math.random() < this.environmentBias().mirror;
+    },
+
+    /**
+     * Per-planet obstacle character (fixed by planet id): some environments are full of polished mirror
+     * plates, some of energy-splitting crystal prisms, some of heavy bulwarks – others keep them rare.
+     * mirror = share of shield plates that reflect, prism / bulwark = weight of that functional type,
+     * rate = how often functional obstacles replace plain rocks.
+     */
+    environmentBias() {
+        const level = this.getCurrentLevel ? this.getCurrentLevel() : null;
+        const pid = String((level && (level.planetId || level.background)) || 'mars');
+        if (this._biasPid === pid && this._bias) return this._bias;
+        let h = 2166136261;
+        for (let i = 0; i < pid.length; i++) h = Math.imul(h ^ pid.charCodeAt(i), 16777619);
+        const r = (k) => { let x = Math.imul(h ^ (k * 2654435761), 2246822519) >>> 0; x ^= x >>> 15; return (x % 1000) / 1000; };
+        // One dominant type per planet (about two thirds of planets), the others stay rare.
+        const focus = r(1) < 0.67 ? Math.floor(r(2) * 3) : -1; // 0 mirror, 1 prism, 2 bulwark
+        const bias = {
+            mirror: focus === 0 ? 0.85 : 0.18 + r(3) * 0.2,
+            prism: focus === 1 ? 4 : 0.6 + r(4) * 0.6,
+            bulwark: focus === 2 ? 4 : 0.6 + r(5) * 0.6,
+            rate: focus === -1 ? 1 : 2.2
+        };
+        this._biasPid = pid;
+        this._bias = bias;
+        return bias;
+    },
+
     getRandomShieldColor() {
         const colors = ['var(--gray-400)', 'var(--gray-500)', 'var(--gray-300)'];
         return colors[Math.floor(Math.random() * colors.length)];
@@ -10194,7 +10646,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType),
+                reflectsShots: this.rollReflect(obstacleType),
                 wallDepth: Math.random() < 0.55 ? 'under' : 'over'
             };
             this.obstacles.push(obstacle);
@@ -10225,7 +10677,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType),
+                reflectsShots: this.rollReflect(obstacleType),
                 wallDepth: Math.random() < 0.55 ? 'under' : 'over'
             };
             this.obstacles.push(obstacle);
@@ -10253,7 +10705,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType),
+                reflectsShots: this.rollReflect(obstacleType),
                 wallDepth: Math.random() < 0.55 ? 'under' : 'over'
             };
             this.obstacles.push(obstacle);
@@ -11304,7 +11756,7 @@ extendClass(ObstacleManager, {
                     health: this.getObstacleHealth(obstacleType),
                     maxHealth: this.getObstacleHealth(obstacleType),
                     isDestructible: this.isObstacleDestructible(obstacleType),
-                    reflectsShots: this.doesObstacleReflect(obstacleType)
+                    reflectsShots: this.rollReflect(obstacleType)
                 };
                 this.obstacles.push(obstacle);
             }
@@ -11333,7 +11785,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -11354,7 +11806,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -11381,7 +11833,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -11393,12 +11845,21 @@ extendClass(ObstacleManager, {
 
     // Lighting system methods
     updateLightingBullets() {
-        // Get bullets from bullet manager
-        if (typeof bulletManager !== 'undefined') {
-            this.lightingBullets = [
-                ...bulletManager.getBullets(),
-                ...bulletManager.getEnemyBullets()
-            ].filter(bullet => bullet.lightRadius && bullet.lightIntensity);
+        // Reuse the list: obstacles call this every simulation frame, so the
+        // previous spread/filter pipeline created two arrays and callbacks at
+        // 60 Hz even when the light sources had not changed.
+        const lights = this.lightingBullets || (this.lightingBullets = []);
+        lights.length = 0;
+        if (typeof bulletManager === 'undefined') return;
+        const playerShots = bulletManager.getBullets();
+        const enemyShots = bulletManager.getEnemyBullets();
+        for (let i = 0; i < playerShots.length; i++) {
+            const bullet = playerShots[i];
+            if (bullet && bullet.lightRadius && bullet.lightIntensity) lights.push(bullet);
+        }
+        for (let i = 0; i < enemyShots.length; i++) {
+            const bullet = enemyShots[i];
+            if (bullet && bullet.lightRadius && bullet.lightIntensity) lights.push(bullet);
         }
     },
 
@@ -11411,13 +11872,15 @@ extendClass(ObstacleManager, {
         for (const bullet of this.lightingBullets) {
             const dx = (obstacle.x + obstacle.width/2) - (bullet.x + bullet.width/2);
             const dy = (obstacle.y + obstacle.height/2) - (bullet.y + bullet.height/2);
-            const distance = Math.sqrt(dx * dx + dy * dy);
+            const radius = bullet.lightRadius;
+            const distanceSq = dx * dx + dy * dy;
 
             // If within light radius
-            if (distance <= bullet.lightRadius) {
+            if (radius > 0 && distanceSq <= radius * radius) {
+                const distance = Math.sqrt(distanceSq);
                 // Enhanced light intensity calculation with smoother falloff
-                const normalizedDistance = distance / bullet.lightRadius;
-                const falloffFactor = Math.pow(1 - normalizedDistance, 2); // Quadratic falloff for smoother transition
+                const falloff = 1 - distance / radius;
+                const falloffFactor = falloff * falloff; // Quadratic falloff for smoother transition
                 const intensity = bullet.lightIntensity * falloffFactor;
 
                 // Accumulate light from multiple sources
@@ -11452,7 +11915,7 @@ extendClass(ObstacleManager, {
                     health: this.getObstacleHealth(obstacleType),
                     maxHealth: this.getObstacleHealth(obstacleType),
                     isDestructible: this.isObstacleDestructible(obstacleType),
-                    reflectsShots: this.doesObstacleReflect(obstacleType)
+                    reflectsShots: this.rollReflect(obstacleType)
                 };
                 this.obstacles.push(obstacle);
             }
@@ -11483,7 +11946,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -11511,7 +11974,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(topObstacle);
 
@@ -11530,7 +11993,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(bottomObstacle);
         }
@@ -11899,7 +12362,16 @@ extendClass(ObstacleManager, {
     },
 
     getFogObstacles() {
-        return this.obstacles.filter((o) => o && o.isFog);
+        // Render asks once per frame. Keep a reusable view instead of
+        // allocating a fresh filtered array on every draw.
+        const fog = this._fogObstacleCache || (this._fogObstacleCache = []);
+        fog.length = 0;
+        const obstacles = this.obstacles;
+        for (let i = 0; i < obstacles.length; i++) {
+            const obstacle = obstacles[i];
+            if (obstacle && obstacle.isFog) fog.push(obstacle);
+        }
+        return fog;
     },
 
     reset() {
@@ -12429,6 +12901,9 @@ var PickupManager = class PickupManager {
     pickupIconKey(p) {
         const kind = this.pickupLootKind(p);
         if (kind === 'blueprint') return 'hsBlueprint';
+        if (kind === 'tempWeapon' && typeof bulletManager !== 'undefined' && bulletManager.getWeaponIconKey) {
+            return bulletManager.getWeaponIconKey(p.weaponId) || 'hsCraft';
+        }
         if (kind === 'part') {
             if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.resolveModuleIcon) {
                 const key = shipLoadoutManager.resolveModuleIcon({ kind: p.partKind || 'weapon', id: p.id });
@@ -12442,6 +12917,7 @@ var PickupManager = class PickupManager {
     pickupTint(p) {
         const kind = this.pickupLootKind(p);
         if (kind === 'blueprint') return '#ffd24a';
+        if (kind === 'tempWeapon') return '#ff9a3a';
         if (kind === 'part') {
             const pk = p.partKind || 'weapon';
             if (typeof iconRenderer !== 'undefined' && iconRenderer.getModuleKindColor) {
@@ -12475,6 +12951,22 @@ var PickupManager = class PickupManager {
                 size: lootKind === 'blueprint' ? 12 : 11
             }, extra));
         };
+        // Bosses always shed loot: 1–2 of their own weapons plus one part from the salvage pool.
+        if (info.isBoss) {
+            const wm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
+            const own = (info.bossWeaponIds || []).filter((id) => wm && wm.getWeapon && wm.getWeapon(id));
+            const nWeapons = Math.min(own.length, 1 + (Math.random() < 0.5 ? 1 : 0));
+            for (let i = 0; i < nWeapons; i++) {
+                const k = Math.floor(Math.random() * own.length);
+                const id = own.splice(k, 1)[0];
+                scatter('part', { id: id, partKind: 'weapon' });
+            }
+            const pool = profileManager.getEnemySalvagePool ? profileManager.getEnemySalvagePool(info) : [];
+            if (pool && pool.length) {
+                const part = pool[Math.floor(Math.random() * pool.length)];
+                scatter('part', { id: part.id, partKind: part.kind });
+            }
+        }
         if (profileManager.tryBlueprintDrop) {
             const bpKey = profileManager.tryBlueprintDrop(info);
             if (bpKey) scatter('blueprint', { id: bpKey });
@@ -12493,6 +12985,9 @@ var PickupManager = class PickupManager {
         this.lootPhase = false;
         this.powerShotUntil = 0;
         this.powerUntil = {};
+        this.weaponStock = [];
+        this.abilityStock = [];
+        this.storedPerks = [];
         if (clearCollected !== false) {
             this.collectedThisRun = {};
         }
@@ -12583,6 +13078,46 @@ var PickupManager = class PickupManager {
             });
         }
         this.spawnSalvageFromKill(info, baseX, baseY);
+        this.maybeDropEnemyWeapon(info, baseX, baseY);
+        if (!this.lootPhase && this.spawnAbilityPickup) {
+            const cls = String(info.enemyClass || '').toLowerCase();
+            const ch = info.isBoss ? 0.6 : info.champion ? 0.3 : (cls === 'elite' || cls === 'capital') ? 0.12 : 0.04;
+            if (Math.random() < ch) this.spawnAbilityPickup(baseX, baseY);
+        }
+    }
+
+    /**
+     * The weapon the wreck was fighting with can drop as a temporary gun with
+     * whatever energy (shots) the enemy had left. It hovers with a halo until
+     * the level ends (pickups are reset between levels).
+     */
+    maybeDropEnemyWeapon(info, x, y) {
+        if (!info || this.lootPhase || typeof bulletManager === 'undefined') return;
+        const ids = [info.weaponId].concat(info.bossWeaponIds || []).filter((id) =>
+            id && bulletManager.shotTypes && bulletManager.shotTypes.indexOf(id) !== -1);
+        if (!ids.length) return;
+        const cls = String(info.enemyClass || '').toLowerCase();
+        let chance = 0.18;
+        if (info.isBoss) chance = 0.9;
+        else if (info.champion) chance = 0.5;
+        else if (cls === 'elite' || cls === 'capital') chance = 0.35;
+        if (Math.random() >= chance) return;
+        const id = ids[Math.floor(Math.random() * ids.length)];
+        const shots = Math.max(6, Math.round(10 + Math.random() * 26));
+        this.pushPickup({
+            lootKind: 'tempWeapon',
+            id: id,
+            weaponId: id,
+            shots: shots,
+            amount: 1,
+            x: x + (Math.random() - 0.5) * 12,
+            y: y + (Math.random() - 0.5) * 12,
+            vx: (Math.random() - 0.5) * 1.2,
+            vy: (Math.random() - 0.5) * 1.2,
+            age: 0,
+            life: Infinity,
+            size: 12
+        });
     }
 
     /**
@@ -12711,13 +13246,13 @@ var PickupManager = class PickupManager {
         for (let i = this.pickups.length - 1; i >= 0; i--) {
             const p = this.pickups[i];
             p.age += dt;
-            if (p.age > p.life) {
+            if (p.age > p.life || (this.lootPhase && p.lootKind === 'tempWeapon')) {
                 this.pickups.splice(i, 1);
                 continue;
             }
 
             p.vx *= 0.96;
-            p.vy = p.vy * 0.96 + 0.015 * speedMul;
+            p.vy = p.vy * 0.96 + (p.lootKind === 'tempWeapon' ? 0 : 0.015 * speedMul);
             let pdx = p.vx * speedMul;
             let pdy = p.vy * speedMul;
 
@@ -12739,7 +13274,7 @@ var PickupManager = class PickupManager {
 
             // Victory scoop: pull every resource across the whole map so leftover
             // drops cannot stall the victory screen.
-            if (this.lootPhase && !p.powerUp) {
+            if (this.lootPhase && !p.powerUp && !p.abilityId && p.lootKind !== 'tempWeapon') {
                 const pull = Math.min(14, 3.2 + dist * 0.12) * speedMul;
                 pdx += (dx / dist) * pull;
                 pdy += (dy / dist) * pull;
@@ -12777,8 +13312,21 @@ var PickupManager = class PickupManager {
 
     collectOne(pickup) {
         if (!pickup) return;
-        if (pickup.powerUp) {
+        if (pickup.powerUp || pickup.abilityId) {
             if (this.collectPowerUp) this.collectPowerUp(pickup);
+            return;
+        }
+        if (pickup.lootKind === 'tempWeapon') {
+            if (this.stockTempWeapon && this.stockTempWeapon(pickup.weaponId, pickup.shots)) {
+                if (typeof soundManager !== 'undefined' && soundManager.playPickupCollect) soundManager.playPickupCollect('crystal');
+                if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                    const wt = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponTypeInfo) ? weaponConfigManager.getWeaponTypeInfo(pickup.weaponId) : null;
+                    levelInfoManager.showLootNotice('[E] ' + String(pickup.weaponId).toUpperCase() + ' · ' + pickup.shots + ' SHOTS', wt ? { icon: wt.icon, color: wt.color } : undefined);
+                }
+                if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+                    graphicsManager.createHitEffect(pickup.x, pickup.y, 4, this.pickupTint(pickup));
+                }
+            }
             return;
         }
         const lootKind = this.pickupLootKind(pickup);
@@ -12808,7 +13356,8 @@ var PickupManager = class PickupManager {
             if (typeof soundManager !== 'undefined' && soundManager.playPickupCollect) {
                 soundManager.playPickupCollect(lootKind === 'resource' ? pickup.id : 'crystal');
             }
-            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            // Resources confirm only as the rising popup at the ship (see renderPopups), no toast.
+            if (lootKind !== 'resource' && typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
                 levelInfoManager.showLootNotice('+' + granted + ' ' + this.pickupLabel(pickup));
             }
             if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
@@ -12822,7 +13371,9 @@ var PickupManager = class PickupManager {
     /** Vacuum remaining pickups into cargo (victory / end of run). */
     collectAll() {
         while (this.pickups.length) {
-            this.collectOne(this.pickups.pop());
+            const p = this.pickups.pop();
+            if (p.lootKind === 'tempWeapon') continue; // level over: temp guns are not scooped
+            this.collectOne(p);
         }
         this.flushSave();
         return this.getCollectedThisRun();
@@ -12880,12 +13431,12 @@ var PickupManager = class PickupManager {
         ctx.textBaseline = 'middle';
         this.popups.forEach((p, i) => {
             const k = p.age / p.life;
-            const rise = k < 0.3 ? 0 : (k - 0.3) / 0.7;
+            const rise = k;
             const text = p.amount > 0 ? String(p.amount) : 'MAX';
             const w = icon + 3 + ctx.measureText(text).width;
             const x = Math.round(player.x + player.width / 2 - w / 2);
-            const y = Math.round(player.y - 12 - i * (fontPx + 2) - rise * 28);
-            ctx.globalAlpha = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+            const y = Math.round(player.y - 10 - i * (fontPx + 2) - rise * 34);
+            ctx.globalAlpha = k < 0.5 ? 1 : Math.max(0, 1 - (k - 0.5) / 0.5);
             const iconKey = p.iconKey || this.resourceIconKey(p.id);
             const tint = p.tint || this.resourceColor(p.id);
             if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
@@ -12922,7 +13473,7 @@ var PickupManager = class PickupManager {
                 x = Math.round(x);
                 y = Math.round(y);
             }
-            if (p.powerUp && this.drawPowerUp) {
+            if ((p.powerUp || p.abilityId) && this.drawPowerUp) {
                 ctx.save();
                 this.drawPowerUp(ctx, p, x, y);
                 ctx.restore();
@@ -12934,16 +13485,20 @@ var PickupManager = class PickupManager {
             ctx.save();
             ctx.imageSmoothingEnabled = false;
             // Dark outline then coloured glow halo so drops read against busy backgrounds.
-            const pulse = 0.4 + 0.15 * Math.sin((t + p.age) * 0.006);
-            ctx.globalAlpha = fade * pulse;
-            ctx.fillStyle = '#05060a';
-            ctx.beginPath();
-            ctx.arc(x, y, size * 0.8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = tint;
-            ctx.beginPath();
-            ctx.arc(x, y, size * 0.65, 0, Math.PI * 2);
-            ctx.fill();
+            const pulse = (p.lootKind === 'tempWeapon' ? 0.6 : 0.4) + 0.15 * Math.sin((t + p.age) * 0.006);
+            // Keep the new resource art legible at combat scale: a wide glow
+            // used to cover most of the icon and made it read as the old dot.
+            if (p.lootKind === 'tempWeapon') {
+                ctx.globalAlpha = fade * pulse;
+                ctx.fillStyle = '#05060a';
+                ctx.beginPath();
+                ctx.arc(x, y, size * 1.05, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = tint;
+                ctx.beginPath();
+                ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.globalAlpha = fade;
             if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
                 iconRenderer.drawKey(ctx, key, x - size / 2, y - size / 2, size, tint);
@@ -13017,8 +13572,34 @@ var POWER_UPS = {
 var POWER_UP_IDS = Object.keys(POWER_UPS);
 
 /**
- * Fake crates / perks. Look like the real thing except for a flickering red
- * warning pixel. BOMB blasts on contact (shooting the crate disarms it).
+ * Special abilities (key F): picked up as temporary perks and used a limited
+ * number of times — charges depend on rarity (common 3, uncommon 2, rare 1).
+ */
+var ABILITY_RARITY = {
+    common:   { charges: 3, weight: 55, label: 'COMMON' },
+    uncommon: { charges: 2, weight: 30, label: 'UNCOMMON' },
+    rare:     { charges: 1, weight: 15, label: 'RARE' }
+};
+var ABILITY_DEFS = {
+    hull_patch:  { label: 'HULL PATCH',  rarity: 'common',   color: '#ff4a6a', light: '#ffc8d2', shape: 'circle',  glyph: 'cross' },
+    bullet_wipe: { label: 'BULLET WIPE', rarity: 'common',   color: '#5ad0ff', light: '#d0f4ff', shape: 'hex',     glyph: 'dots' },
+    aegis_dome:  { label: 'AEGIS DOME',  rarity: 'uncommon', color: '#7ec8ff', light: '#d8ecff', shape: 'circle',  glyph: 'cross' },
+    nova_blast:  { label: 'NOVA BLAST',  rarity: 'rare',     color: '#ffcf3a', light: '#fff2a8', shape: 'diamond', glyph: 'arrow' }
+};
+var ABILITY_IDS = Object.keys(ABILITY_DEFS);
+var PERK_STOCK_MAX = 3;
+var WEAPON_STOCK_MAX = 2;
+function pickAbilityId() {
+    const bag = [];
+    ABILITY_IDS.forEach((id) => {
+        const w = ABILITY_RARITY[ABILITY_DEFS[id].rarity].weight;
+        for (let i = 0; i < w; i++) bag.push(id);
+    });
+    return bag[Math.floor(Math.random() * bag.length)];
+}
+
+/**
+ * Fake crates / perks. Drawn as obviously harmful red warning triangles. BOMB blasts on contact (shooting the crate disarms it).
  * FREEZE only slows the ship — guns stay free.
  */
 var FAKE_CRATE_CHANCE = 0.25;  // share of drifting supply crates that are fake
@@ -13108,21 +13689,53 @@ extendClass(ObstacleManager, {
     },
 
     /** Pixel-art supply crate (baked once). */
+    /** Accent colour for the hostile faction in this stage. */
+    crateAccent() {
+        let v = '';
+        try {
+            const level = this.getCurrentLevel ? this.getCurrentLevel() : null;
+            const enemies = level && Array.isArray(level.enemies) ? level.enemies : [];
+            // Use the enemy roster in this stage. The champion is not always
+            // representative (transit stages can spawn several factions).
+            const factionOf = (enemy) => {
+                if (!enemy) return '';
+                if (enemy.faction) return String(enemy.faction).toLowerCase();
+                return typeof enemyConfigManager !== 'undefined' && enemyConfigManager.getDefaultFaction
+                    ? String(enemyConfigManager.getDefaultFaction(enemy.type) || '').toLowerCase() : '';
+            };
+            const enemy = enemies.find((e) => e && e.type) || null;
+            let faction = factionOf(enemy);
+            if (!faction && level && typeof planetConfigManager !== 'undefined' && planetConfigManager.getHostileFactions) {
+                const hostile = planetConfigManager.getHostileFactions(level.planetId || level.background);
+                faction = hostile && hostile[0];
+            }
+            const style = faction && typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionStyle
+                ? factionShipStyles.getFactionStyle(faction) : null;
+            v = style && (style.accent || style.hull) || '';
+        } catch (e) { v = ''; }
+        return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '#ffcf3a';
+    },
+
     crateImage() {
-        if (this._crateImg) return this._crateImg;
+        const accent = this.crateAccent();
+        if (this._crateImg && this._crateAccent === accent) return this._crateImg;
+        this._crateAccent = accent;
+        const rgb = [1, 3, 5].map((i) => parseInt(accent.substr(i, 2), 16));
+        const mix = (to, a) => '#' + rgb.map((c, i) => ('0' + Math.round(c + (to[i] - c) * a).toString(16)).slice(-2)).join('');
+        const WHITE = [255, 255, 255], BLACK = [5, 6, 10];
         const rows = [
             'OOOOOOOOOO',
             'OLLLLLLLLO',
             'OLbbAAbbDO',
-            'OLbAYYAbDO',
-            'OLAYYYYADO',
-            'OLAYYYYADO',
-            'OLbAYYAbDO',
+            'OLbAAbAYDO',
+            'OLAAbAABDO',
+            'OLAAABAYDO',
+            'OLbAAbAYDO',
             'OLbbAAbbDO',
             'ODDDDDDDDO',
             'OOOOOOOOOO'
         ];
-        const pal = { O: '#05060a', L: '#e8c878', b: '#a8783a', D: '#6a4520', A: '#ffcf3a', Y: '#fff2a8' };
+        const pal = { O: '#05060a', L: mix(WHITE, 0.45), b: mix(BLACK, 0.4), D: mix(BLACK, 0.7), A: accent, Y: mix(WHITE, 0.8) };
         const c = document.createElement('canvas');
         c.width = rows[0].length;
         c.height = rows.length;
@@ -13157,7 +13770,7 @@ extendClass(ObstacleManager, {
             y = Math.round(y);
             // Soft pulsing glow so crates read as loot, not rocks.
             ctx.globalAlpha = 0.25 + 0.15 * Math.sin(t * 0.006);
-            ctx.fillStyle = '#ffcf3a';
+            ctx.fillStyle = this.crateAccent();
             ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
             ctx.globalAlpha = 1;
         }
@@ -13188,6 +13801,10 @@ extendClass(PickupManager, {
             this.trapBlast(o.x + o.width / 2, o.y + o.height / 2);
             return;
         }
+        if (!(o && o.trap) && Math.random() < 0.3) {
+            this.spawnAbilityPickup(o.x + o.width / 2, o.y + o.height / 2);
+            return;
+        }
         const id = POWER_UP_IDS[Math.floor(Math.random() * POWER_UP_IDS.length)];
         this.pickups.push({
             id: id,
@@ -13214,11 +13831,137 @@ extendClass(PickupManager, {
         return true;
     },
 
+    /** Weapon perks bought in the in-stage shop wait in stock until the player presses F. */
+    WEAPON_PERK_IDS: ['power_shot', 'overcharge', 'focus', 'rapid_fire', 'spray'],
+    isWeaponPerk(id) { return this.WEAPON_PERK_IDS.indexOf(id) !== -1; },
+    storePerk(id, ms) {
+        if (!POWER_UPS[id]) return false;
+        if (!this.storedPerks) this.storedPerks = [];
+        this.storedPerks.push({ id: id, ms: Math.max(1000, Number(ms) || POWER_UPS[id].ms) });
+        return true;
+    },
+    getStoredPerks() { return this.storedPerks || []; },
+
+    /** Drops a special-ability pickup (F slot) at x/y. */
+    spawnAbilityPickup(x, y, abilityId) {
+        const id = abilityId || pickAbilityId();
+        this.pickups.push({
+            id: id, abilityId: id, amount: 0, x: x, y: y,
+            vx: (Math.random() - 0.5) * 0.8, vy: (Math.random() - 0.5) * 0.8,
+            age: 0, life: 14000, size: 10
+        });
+    },
+
+    /** Ability pickup collected: adds charges (by rarity) to the F stock. */
+    collectAbility(p) {
+        const def = ABILITY_DEFS[p.abilityId];
+        if (!def) return false;
+        if (!this.abilityStock) this.abilityStock = [];
+        const charges = ABILITY_RARITY[def.rarity].charges;
+        const have = this.abilityStock.find((a) => a.id === p.abilityId);
+        if (have) have.charges += charges;
+        else this.abilityStock.push({ id: p.abilityId, charges: charges, max: charges });
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice('[F] ' + def.label + ' x' + charges + ' · ' + ABILITY_RARITY[def.rarity].label, { color: def.color });
+        }
+        if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+            graphicsManager.createHitEffect(p.x, p.y, 6, def.color);
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+    getAbilityStock() { return this.abilityStock || []; },
+
+    /** F key: uses one charge of the first stocked special ability. */
+    useAbility() {
+        const st = this.getAbilityStock();
+        if (!st.length) return false;
+        const a = st[0];
+        const def = ABILITY_DEFS[a.id];
+        a.charges -= 1;
+        if (a.charges <= 0) st.shift();
+        const wipe = () => {
+            if (typeof bulletManager === 'undefined' || !bulletManager.enemyBullets) return;
+            for (let i = bulletManager.enemyBullets.length - 1; i >= 0; i--) bulletManager.removeEnemyBullet(i);
+        };
+        const pl = (typeof playerManager !== 'undefined' && playerManager.getPosition) ? playerManager.getPosition() : null;
+        if (a.id === 'hull_patch') {
+            if (typeof playerManager !== 'undefined') {
+                const maxHp = playerManager.getMaxHealth ? playerManager.getMaxHealth() : (playerManager.maxHealth || 100);
+                if (playerManager.health != null) playerManager.health = Math.min(maxHp, playerManager.health + maxHp * 0.2);
+            }
+        } else if (a.id === 'bullet_wipe') {
+            wipe();
+        } else if (a.id === 'aegis_dome') {
+            this.grantPowerUp('aegis', 4000);
+        } else if (a.id === 'nova_blast') {
+            wipe();
+            if (typeof enemyManager !== 'undefined' && enemyManager.getEnemy && enemyManager.getEnemy()
+                && !(enemyManager.isExploding && enemyManager.isExploding())) {
+                enemyManager.takeDamage(Math.max(1, (enemyManager.maxHealth || 100) * 0.3));
+            }
+        }
+        if (pl && typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+            graphicsManager.createHitEffect(pl.x + pl.width / 2, pl.y + pl.height / 2, 12, def.color);
+        }
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(def.label + (a.charges > 0 ? ' · ' + a.charges + ' LEFT' : ' · USED UP'), { color: def.color });
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+
+    /** Temp weapon picked up: waits in the E slot until E equips it. */
+    stockTempWeapon(weaponId, shots) {
+        if (!this.weaponStock) this.weaponStock = [];
+        this.weaponStock.push({ id: weaponId, shots: shots });
+        if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+        return true;
+    },
+    getWeaponStock() { return this.weaponStock || []; },
+    /** E key: equips the next stocked temp weapon. */
+    activateStockedWeapon() {
+        if (!this.weaponStock || !this.weaponStock.length || typeof bulletManager === 'undefined') return false;
+        const w = this.weaponStock.shift();
+        if (!bulletManager.equipTemporaryWeapon(w.id, w.shots)) return false;
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(String(w.id).toUpperCase() + ' · ' + w.shots + ' SHOTS');
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+    /** Q key: starts the next stored perk for its duration. */
+    activateStoredPerk() {
+        if (!this.storedPerks || !this.storedPerks.length) return false;
+        const perk = this.storedPerks.shift();
+        this.grantPowerUp(perk.id, perk.ms);
+        const def = POWER_UPS[perk.id];
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(def.label + ' ' + Math.round(perk.ms / 1000) + 's' +
+                (this.storedPerks.length ? ' · ' + this.storedPerks.length + ' LEFT' : ''), { color: def.color });
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+
     /** Returns true if the pickup was a power-up (handled here). */
     collectPowerUp(p) {
+        if (p && p.abilityId) return this.collectAbility(p);
         if (!p || !p.powerUp) return false;
         if (p.trap) {
             this.triggerTrap(p);
+            return true;
+        }
+        // Positive perks wait in the Q slot (use with Q); a full stock applies at once.
+        if (POWER_UPS[p.powerUp] && this.getStoredPerks().length < PERK_STOCK_MAX) {
+            this.storePerk(p.powerUp, POWER_UPS[p.powerUp].ms);
+            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                levelInfoManager.showLootNotice('[Q] ' + POWER_UPS[p.powerUp].label, { color: POWER_UPS[p.powerUp].color });
+            }
+            if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+                graphicsManager.createHitEffect(p.x, p.y, 6, POWER_UPS[p.powerUp].color);
+            }
+            if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
             return true;
         }
         const def = POWER_UPS[p.powerUp] || POWER_UPS.power_shot;
@@ -13232,7 +13975,7 @@ extendClass(PickupManager, {
         if (id === 'power_shot') this.powerShotUntil = this.powerUntil[id];
         if (id === 'stim') this.applyStimBurst();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-            levelInfoManager.showLootNotice(def.label + ' ' + Math.round((this.powerUntil[id] - now) / 1000) + 's');
+            levelInfoManager.showLootNotice(def.label + ' ' + Math.round((this.powerUntil[id] - now) / 1000) + 's', { color: def.color });
         }
         if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
             graphicsManager.createHitEffect(p.x, p.y, 6, def.color);
@@ -13395,7 +14138,9 @@ extendClass(PickupManager, {
     },
 
     drawPowerUp(ctx, p, x, y) {
-        const def = POWER_UPS[p.powerUp] || POWER_UPS.power_shot;
+        let def = p.abilityId ? ABILITY_DEFS[p.abilityId] : (POWER_UPS[p.powerUp] || POWER_UPS.power_shot);
+        // Fake perks look plainly harmful: red warning triangle with a "!" glyph.
+        if (p.trap) def = { color: '#c4151c', light: '#ff4a3a', shape: 'triangle', glyph: 'warn' };
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         const cv = typeof window !== 'undefined' ? window.combatVoxels : null;
         const cell = cv && cv.cell ? cv.cell() : null;
@@ -13466,6 +14211,9 @@ extendClass(PickupManager, {
             mark(x - 2 * step, y - 2 * step, step, 4 * step);
             mark(x + 2 * step, y - 2 * step, step, 4 * step);
             mark(x - step, y + step, 3 * step, step);
+        } else if (def.glyph === 'warn') {
+            mark(x, y - 2 * step, step, 3 * step);
+            mark(x, y + 2 * step, step, step);
         } else if (def.glyph === 'dots') {
             mark(x - 2 * step, y - step, 2 * step, 2 * step);
             mark(x + step, y - step, 2 * step, 2 * step);
@@ -13473,15 +14221,80 @@ extendClass(PickupManager, {
             mark(x, y - 2 * step, step, 5 * step);
             mark(x - 2 * step, y, 5 * step, step);
         }
-        // Fake perk tell: flickering red warning pixel, top right.
+        // Fake perk: pulsing red outline so it reads as a threat at a glance.
         if (p.trap && Math.floor(t / 220) % 2) {
-            if (cv && cv.fill) cv.fill(ctx, x + r - step, y - r, step, step, TRAP_WARN, 1);
-            else {
-                ctx.fillStyle = TRAP_WARN;
-                ctx.fillRect(x + r - step, y - r, step, step);
-            }
+            ctx.globalAlpha = 0.5;
+            shape(r + 2 * step, TRAP_WARN);
+            ctx.globalAlpha = 1;
         }
         ctx.restore();
+    },
+
+    /**
+     * Left HUD under the weapon list: key legend, the temporary weapon in use,
+     * stored perks (F), running power-ups and items collected this run.
+     * Called every combat frame; DOM is only rewritten when the content changes.
+     */
+    updatePickupHud() {
+        const el = document.getElementById('pickupHud');
+        if (!el) return;
+        const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const row = (key, color, name, info, cls) =>
+            '<div class="ph-row' + (cls ? ' ' + cls : '') + '" style="--ph:' + color + '">' +
+            '<span class="ph-key">' + esc(key) + '</span>' +
+            '<span class="ph-name">' + esc(name) + '</span>' +
+            '<span class="ph-info">' + esc(info) + '</span></div>';
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        let html = '';
+        // E: temp weapons (stocked, then in use)
+        const tw = bm && bm.tempWeapon;
+        if (tw && bm.currentWeapon) {
+            html += row('USE', '#ff9a3a', String(bm.currentWeapon).toUpperCase(), tw.shotsLeft + ' SHOTS', 'ph-temp');
+        }
+        this.getWeaponStock().forEach((w, i) => {
+            html += row(i === 0 ? 'E' : '·', '#ff9a3a', String(w.id).toUpperCase(), w.shots + ' SHOTS', i === 0 ? 'ph-ready' : 'ph-queued');
+        });
+        // Q: positive perks
+        this.getStoredPerks().forEach((perk, i) => {
+            const def = POWER_UPS[perk.id] || { label: perk.id, color: '#ffffff' };
+            html += row(i === 0 ? 'Q' : '·', def.color, def.label, Math.round(perk.ms / 1000) + 's', i === 0 ? 'ph-ready' : 'ph-queued');
+        });
+        // F: special abilities with limited charges
+        this.getAbilityStock().forEach((a, i) => {
+            const def = ABILITY_DEFS[a.id];
+            html += row(i === 0 ? 'F' : '·', def.color, def.label, 'x' + a.charges, i === 0 ? 'ph-ready' : 'ph-queued');
+        });
+        // Running effects
+        POWER_UP_IDS.concat('freeze').forEach((id) => {
+            const ps = this.getPowerUp(id);
+            if (!ps) return;
+            const def = POWER_UPS[id] || { label: 'FROZEN', color: '#9fdcff' };
+            html += row('ON', def.color, def.label, Math.ceil(ps.left / 1000) + 's', ps.left < 2500 ? 'ph-ending' : '');
+        });
+        const got = this.getCollectedThisRun ? this.getCollectedThisRun() : {};
+        const ids = Object.keys(got);
+        if (ids.length) {
+            html += '<div class="ph-items">' + ids.map((id) => {
+                const label = (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) ? economyConfig.getResourceLabel(id) : id;
+                return '<span class="ph-item" style="--ph:' + (this.resourceColor ? this.resourceColor(id) : '#b8b0a0') + '">' +
+                    esc(String(label).toUpperCase()) + ' ' + got[id] + '</span>';
+            }).join('') + '</div>';
+        }
+        // Frame the boxes in the colours of the faction fought on this planet.
+        try {
+            const lf = (typeof enemyManager !== 'undefined' && enemyManager.levelFactions && enemyManager.levelFactions[0]) || null;
+            const fs = (lf && typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionStyle) ? factionShipStyles.getFactionStyle(String(lf).toLowerCase()) : null;
+            if (fs) {
+                el.style.setProperty('--pf', fs.accent || fs.hull || '');
+                el.style.setProperty('--pf-hull', fs.hull || fs.accent || '');
+                el.style.setProperty('--pf-edge', fs.edge || '#05060a');
+                el.dataset.faction = String(lf).toLowerCase();
+            }
+        } catch (e) { /* keep default colours */ }
+        if (html !== this._pickupHudHtml) {
+            this._pickupHudHtml = html;
+            el.innerHTML = html;
+        }
     },
 
     /** Remaining power-up times as thin bars under the player, one per type in its colour. */
@@ -13776,6 +14589,7 @@ var CollisionManager = class CollisionManager {
                         enemyManager.applyChainSlow(sides[j]);
                     }
                     bulletManager.removeBullet(i);
+                    this.rocketBlast(bullet, hitX, hitY, sides[j]);
                     const killedByHit = enemyManager.damageSideEnemy
                         ? enemyManager.damageSideEnemy(sides[j], damage)
                         : ((sides[j].health -= damage), sides[j].health <= 0);
@@ -13910,6 +14724,7 @@ var CollisionManager = class CollisionManager {
 
                 // Remove bullet after reading damage
                 bulletManager.removeBullet(i);
+                this.rocketBlast(bullet, hitX, hitY, enemy);
 
                 const enemyDefeated = enemyManager.takeDamage(damage);
 
@@ -14285,6 +15100,13 @@ extendClass(CollisionManager, {
                     break;
                 }
 
+                // Supply crate: collecting it never hurts (a BOMB trap still blasts via spawnPowerUp).
+                if (obs.isCrate) {
+                    obstacleManager.removeObstacle(i);
+                    if (typeof soundManager !== 'undefined' && soundManager.playObstacleBreak) soundManager.playObstacleBreak(obs);
+                    break;
+                }
+
                 // Remove obstacle
                 obstacleManager.removeObstacle(i);
 
@@ -14419,6 +15241,13 @@ extendClass(CollisionManager, {
      */
     confirmShotHit(shotBounds, hull) {
         if (!hull || !shotBounds) return true;
+        // Optical obstacles use a rotated silhouette, so their broadphase
+        // bounds are intentionally larger than the visible crystal/mirror.
+        // Refine shots against that same silhouette instead of accepting the
+        // expanded AABB as a hitbox.
+        if (this.isOpticalObstacle && this.isOpticalObstacle(hull)) {
+            return this.opticalOverlap(hull, shotBounds);
+        }
         const spr = this.getCollisionSprite(hull);
         // Sparse / tiny masks used to reject real visual hits — only trust a
         // silhouette that has enough solid coverage; otherwise use the hull AABB.
@@ -14438,6 +15267,31 @@ extendClass(CollisionManager, {
             && shotBounds.x + shotBounds.width > tight.x
             && shotBounds.y < tight.y + tight.height
             && shotBounds.y + shotBounds.height > tight.y;
+    },
+
+    /** Sample the shot's motion segment so fast energy bolts cannot tunnel through a mirror. */
+    sweptShotHitsObstacle(shot, obstacle, currentBounds) {
+        const sx = Number(shot && shot._sweepDx) || 0;
+        const sy = Number(shot && shot._sweepDy) || 0;
+        if (!sx && !sy) return false;
+        const cell = typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell
+            ? renderManager.getCombatVoxelCell() : null;
+        const step = Math.max(1, Math.min(3, Number(cell) || 2));
+        const count = Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / step));
+        const bounds = currentBounds || this.getCollisionBounds(shot, { x: 0, y: 0, width: 0, height: 0 }, {
+            matchVoxelDraw: false
+        });
+        for (let i = 0; i <= count; i++) {
+            const t = i / count;
+            const sample = {
+                x: bounds.x - sx * t,
+                y: bounds.y - sy * t,
+                width: bounds.width,
+                height: bounds.height
+            };
+            if (this.confirmShotHit(sample, obstacle)) return true;
+        }
+        return false;
     },
 
     /** True when the hull mask has enough solid pixels to safely reject misses. */
@@ -14482,6 +15336,15 @@ extendClass(CollisionManager, {
             ignoreInsets: anyShot && !shot2,
             matchVoxelDraw: false
         });
+        const expandOpticalBounds = (obj, bounds) => {
+            if (!this.isOpticalObstacle(obj)) return;
+            const r = Math.hypot((obj.width || 0) / 2, (obj.height || 0) / 2);
+            const cx = obj.x + obj.width / 2, cy = obj.y + obj.height / 2;
+            bounds.x = cx - r; bounds.y = cy - r;
+            bounds.width = bounds.height = r * 2;
+        };
+        expandOpticalBounds(obj1, b1);
+        expandOpticalBounds(obj2, b2);
         // Shot vs hull/obstacle: tip only — full beam AABB killed trailing
         // autofire shots while their tip was still behind the lead shot.
         if (!(shot1 && shot2)) {
@@ -14506,12 +15369,9 @@ extendClass(CollisionManager, {
                                b1.y + b1.height > b2.y;
 
         if (!basicCollision) {
-            // Swept path vs obstacles grazes wide AABBs — only the live position counts.
-            if (anyShot) {
-                if (shot1 && shot2) return false;
-                if (shot1 && this.isObstacleEntity(obj2)) return false;
-                if (shot2 && this.isObstacleEntity(obj1)) return false;
-            }
+            if (shot1 && shot2) return false;
+            if (shot1 && this.isObstacleEntity(obj2)) return this.sweptShotHitsObstacle(obj1, obj2, b1);
+            if (shot2 && this.isObstacleEntity(obj1)) return this.sweptShotHitsObstacle(obj2, obj1, b2);
             // Fast shots: also test the strip swept since last frame so they cannot jump over a target.
             const sx = obj1 && obj1._sweepDx, sy = obj1 && obj1._sweepDy;
             if (!(sx || sy)) return false;
@@ -14534,6 +15394,14 @@ extendClass(CollisionManager, {
                 return this.confirmShotHit(shot1 ? swept : b2, shot1 ? obj2 : obj1);
             }
             return true;
+        }
+        // Optical obstacles are polygonal and rotate independently of their
+        // rectangular broadphase bounds. Sample the shared overlap against
+        // the same local silhouettes used by their renderers.
+        const optical1 = this.isOpticalObstacle(obj1);
+        const optical2 = this.isOpticalObstacle(obj2);
+        if ((optical1 && !anyShot) || (optical2 && !anyShot)) {
+            return this.opticalOverlap(optical1 ? obj1 : obj2, optical1 ? obj2 : obj1);
         }
         // Carved boulders: only their remaining pixels are solid.
         if (typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect) {
@@ -14560,6 +15428,68 @@ extendClass(CollisionManager, {
         }
 
         return true;
+    },
+
+    isOpticalObstacle(o) {
+        return !!o && (o.kind === 'reflector' || o.kind === 'crystal' || o.kind === 'prism'
+            || !!o.reflectsShots
+            || o.opticalMode === 'mirror' || o.opticalMode === 'prism'
+            || o.opticalMode === 'kaleidoscope');
+    },
+
+    opticalOverlap(obstacle, other) {
+        const left = Math.max(obstacle.x, other.x), right = Math.min(obstacle.x + obstacle.width, other.x + other.width);
+        const top = Math.max(obstacle.y, other.y), bottom = Math.min(obstacle.y + obstacle.height, other.y + other.height);
+        if (left >= right || top >= bottom) return false;
+        const cell = typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell
+            ? renderManager.getCombatVoxelCell() : null;
+        const step = Math.max(0.5, Math.min(2, cell || 1));
+        const cx = obstacle.x + obstacle.width / 2, cy = obstacle.y + obstacle.height / 2;
+        const angle = obstacle.kind === 'reflector'
+            ? (Number(obstacle._visAngle != null ? obstacle._visAngle : obstacle.reflectAngle) || 0) * Math.PI / 180
+            : Number(obstacle.rotation) || 0;
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const shape = obstacle.kind === 'reflector' ? (obstacle.reflectShape || 'plate') : '';
+        const L = Math.max(obstacle.width, obstacle.height) * 0.5;
+        const rx = obstacle.width * 0.48 * ({ spire: 0.5, shard: 0.62, slab: 1.05 }[obstacle.crystalShape] || 1);
+        const ry = obstacle.height * 0.48 * ({ spire: 1.05, shard: 1, slab: 0.55, tri: 0.95 }[obstacle.crystalShape] || 1);
+        const n = obstacle.crystalShape === 'tri' ? 3 : obstacle.crystalShape === 'slab' ? 6
+            : obstacle.crystalShape === 'spire' ? 4 : obstacle.crystalShape === 'shard' ? 5
+                : obstacle.opticalMode === 'kaleidoscope' ? 6 : obstacle.opticalMode === 'prism' ? 5 : 4;
+        const solidAt = (x, y) => {
+            const dx = x - cx, dy = y - cy;
+            const u = dx * c + dy * s, v = -dx * s + dy * c;
+            if (obstacle.kind === 'reflector') {
+                if (shape === 'wedge') return Math.abs(u) <= L && v >= -L * 0.12 && v <= L * 0.5 * (1 - (u + L) / (2 * L)) + L * 0.12;
+                if (shape === 'gem') return Math.abs(u) / L + Math.abs(v) / (L * 0.45) <= 1;
+                if (shape === 'corner') return Math.abs(u) <= L * 0.85 && Math.abs(v - (-Math.abs(u) * 0.9 + L * 0.35)) <= L * 0.16;
+                if (shape === 'dish') { const d = Math.hypot(u, v + L * 0.3); return v >= -L * 0.3 && d <= L * 0.95 && d >= L * 0.62; }
+                if (shape === 'dome') return u * u + v * v <= L * L * 0.72 && v <= L * 0.2;
+                return Math.abs(u) <= L && Math.abs(v) <= L * 0.2;
+            }
+            // Reflective shield plates are rendered as a rotated rectangle.
+            if (obstacle.reflectsShots && obstacle.opticalMode === 'none') {
+                return Math.abs(u) <= obstacle.width / 2 && Math.abs(v) <= obstacle.height / 2;
+            }
+            let inside = false;
+            for (let i = 0, j = n - 1; i < n; j = i++) {
+                const ai = (Math.PI * 2 * i) / n - Math.PI / 2;
+                const aj = (Math.PI * 2 * j) / n - Math.PI / 2;
+                const xi = Math.cos(ai) * rx, yi = Math.sin(ai) * ry;
+                const xj = Math.cos(aj) * rx, yj = Math.sin(aj) * ry;
+                if (((yi > v) !== (yj > v)) && (u < (xj - xi) * (v - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+            }
+            return inside;
+        };
+        for (let y = top + step / 2; y < bottom; y += step) {
+            for (let x = left + step / 2; x < right; x += step) {
+                if (!solidAt(x, y)) continue;
+                if (this.hasSprite(other)) {
+                    if (this.isSpriteSolidAt(other, null, x, y)) return true;
+                } else return true;
+            }
+        }
+        return false;
     },
 
     getCollisionBounds(obj, out, opts) {
@@ -14816,7 +15746,7 @@ extendClass(CollisionManager, {
                     const bulletY = tip.y;
                     const explosionId = obstacle.explosionId || 'asteroid_burst';
                     const optical = obstacle.opticalMode || 'none';
-                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope') {
+                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope' || optical === 'reflector') {
                         const handled = this.applyOpticalBulletHit(bullet, obstacle, 'player', i, j);
                         if (handled) break;
                     }
@@ -14828,16 +15758,9 @@ extendClass(CollisionManager, {
                     }
 
                     if (obstacle.reflectsShots) {
-                        this.reassignShotTeam(i, 'player', true, obstacle);
-                        if (typeof soundManager !== 'undefined') soundManager.playReflect();
-                        obstacle.health--;
-                        if (obstacle.health <= 0) {
-                            obstacleManager.removeObstacle(j);
-                            this.createDetailedHitEffect(bulletX, bulletY, 'destroy', explosionId, obstacle);
-                            if (typeof soundManager !== 'undefined') soundManager.playExplosion(0.8);
-                        } else {
-                            this.createDetailedHitEffect(bulletX, bulletY, 'reflect');
-                        }
+                        // Energy bounces off the hit face, solid shots are destroyed.
+                        this.applySurfaceReflect(bullet, obstacle, 'player', i, j, bulletX, bulletY, explosionId);
+                        break;
                     } else if (obstacle.isDestructible) {
                         const hx = bulletX;
                         const hy = bulletY;
@@ -14899,7 +15822,7 @@ extendClass(CollisionManager, {
                     const explosionId = obstacle.explosionId || 'asteroid_burst';
                     const optical = obstacle.opticalMode || 'none';
 
-                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope') {
+                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope' || optical === 'reflector') {
                         const handled = this.applyOpticalBulletHit(bullet, obstacle, 'enemy', i, j);
                         if (handled) break;
                     }
@@ -14911,16 +15834,9 @@ extendClass(CollisionManager, {
                     }
 
                     if (obstacle.reflectsShots) {
-                        this.reassignShotTeam(i, 'enemy', false, obstacle);
-                        if (typeof soundManager !== 'undefined') soundManager.playReflect();
-                        obstacle.health--;
-                        if (obstacle.health <= 0) {
-                            obstacleManager.removeObstacle(j);
-                            this.createDetailedHitEffect(bulletX, bulletY, 'destroy', explosionId, obstacle);
-                            if (typeof soundManager !== 'undefined') soundManager.playExplosion(0.8);
-                        } else {
-                            this.createDetailedHitEffect(bulletX, bulletY, 'reflect');
-                        }
+                        // Energy bounces off the hit face, solid shots are destroyed.
+                        this.applySurfaceReflect(bullet, obstacle, 'enemy', i, j, bulletX, bulletY, explosionId);
+                        break;
                     } else if (obstacle.isDestructible) {
                         const hx = bulletX;
                         const hy = bulletY;
@@ -14977,12 +15893,19 @@ extendClass(CollisionManager, {
         const cy = tip.y;
         const explosionId = obstacle.explosionId || 'crystal_shatter';
 
+        if (mode === 'reflector') {
+            return this.applyReflectorHit(bullet, obstacle, sourceSide, bulletIndex, obstacleIndex, cx, cy, explosionId);
+        }
+
         if (mode === 'mirror') {
-            // Straight team flip — same path as shield reflects (no mid-air park).
-            const asEnemy = sourceSide === 'player';
-            this.reassignShotTeam(bulletIndex, sourceSide, asEnemy, obstacle);
-            if (typeof soundManager !== 'undefined') soundManager.playReflect();
-            this.damageObstacleOptical(obstacle, obstacleIndex, cx, cy, explosionId, 'reflect');
+            return this.applySurfaceReflect(bullet, obstacle, sourceSide, bulletIndex, obstacleIndex, cx, cy, explosionId);
+        }
+
+        // Only energy shots refract. Solid projectiles (missiles, slugs, spikes, pellets) just chip the crystal.
+        if (!this.isEnergyShot(bullet)) {
+            if (sourceSide === 'player') bulletManager.removeBullet(bulletIndex);
+            else bulletManager.removeEnemyBullet(bulletIndex);
+            this.damageObstacleOptical(obstacle, obstacleIndex, cx, cy, explosionId, 'damage');
             return true;
         }
 
@@ -15060,6 +15983,145 @@ extendClass(CollisionManager, {
         return true;
     },
 
+    /**
+     * Steerable reflector: the shot keeps its team but leaves along the mirror's
+     * angle (v - 2(v·n)n). Every hit then turns the mirror a step — a shot on
+     * the left half turns it one way, on the right half the other.
+     */
+    applyReflectorHit(bullet, obstacle, sourceSide, bulletIndex, obstacleIndex, cx, cy, explosionId) {
+        const asEnemy = sourceSide !== 'player';
+        const list = asEnemy ? bulletManager.getEnemyBullets() : bulletManager.getBullets();
+        const spd = Math.max(1, Math.abs(Number(bullet.speed) || Number(bullet.moveSpeed) || (asEnemy ? 5 : 6)));
+        let vx = Number(bullet.vx) || 0;
+        let vy = Number(bullet.vy);
+        if (!isFinite(vy) || (vx === 0 && vy === 0)) vy = asEnemy ? spd : -spd;
+        // Bounce off the orientation currently visible on screen. The target
+        // angle can be ahead while the reflector eases into its turn.
+        const hitAngle = obstacle._visAngle != null ? obstacle._visAngle : obstacle.reflectAngle;
+        const th = ((hitAngle || 0) * Math.PI) / 180;
+        const nx = -Math.sin(th), ny = Math.cos(th);
+        const dot = vx * nx + vy * ny;
+        let rx = vx - 2 * dot * nx, ry = vy - 2 * dot * ny;
+        const shape = obstacle.reflectShape || 'plate';
+        const ocx = obstacle.x + obstacle.width / 2;
+        const half = Math.max(4, obstacle.width / 2);
+        const rot = (x, y, deg) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [x * c - y * s, x * s + y * c]; };
+        const extra = []; // additional outgoing directions (gem fan)
+        if (shape === 'corner') {
+            // Retro-reflector: the shot comes straight back where it was fired from (small jitter).
+            [rx, ry] = rot(-vx, -vy, (Math.random() - 0.5) * 12);
+        } else if (shape === 'dome') {
+            // Convex dome: scatters the bounce.
+            [rx, ry] = rot(rx, ry, (Math.random() - 0.5) * 70);
+        } else if (shape === 'dish') {
+            // Focusing dish: the further off-centre the hit, the more the bounce bends back to the axis.
+            const off = Math.max(-1, Math.min(1, (cx - ocx) / half));
+            [rx, ry] = rot(rx, ry, -off * 40);
+        } else if (shape === 'gem') {
+            // Faceted gem: the mirror bounce plus a pair of side shots.
+            extra.push(rot(rx, ry, 24), rot(rx, ry, -24));
+        }
+        const norm = (x, y) => { const l = Math.hypot(x, y) || 1; return [(x / l) * spd, (y / l) * spd]; };
+        [rx, ry] = norm(rx, ry);
+        const count = (Number(bullet._reflectCount) || 0) + 1;
+        // Steer: only the flat plate turns by the hit side (wedge is fixed, spinners turn on their own).
+        if (shape === 'plate' && !obstacle.reflectSpin) {
+            const turn = cx < ocx ? -1 : 1;
+            obstacle.reflectAngle = Math.max(-75, Math.min(75, (obstacle.reflectAngle || 0) + turn * 15));
+        }
+        obstacle._steerFlash = Date.now();
+        const b = bulletManager.detachBullet ? bulletManager.detachBullet(list, bulletIndex) : null;
+        if (b) {
+            if (count > 6) {
+                if (bulletManager.releaseBullet) bulletManager.releaseBullet(b);
+            } else {
+                const out = Object.assign({}, b);
+                out.vx = rx;
+                out.vy = ry;
+                out.speed = spd;
+                out.moveSpeed = spd;
+                out.angle = undefined;
+                out.reflected = true;
+                out._reflectCount = count;
+                out._ignoreObstacle = obstacle;
+                out.x = cx - (out.width || 2) / 2 + (rx / spd) * 4;
+                out.y = cy - (out.height || 6) / 2 + (ry / spd) * 4;
+                const emit = (o2) => { if (bulletManager.pushBullet) bulletManager.pushBullet(list, o2); else list.push(o2); };
+                extra.forEach((v) => {
+                    const [ex, ey] = norm(v[0], v[1]);
+                    emit(Object.assign({}, out, { vx: ex, vy: ey, x: cx - (out.width || 2) / 2 + (ex / spd) * 4, y: cy - (out.height || 6) / 2 + (ey / spd) * 4 }));
+                });
+                if (bulletManager.pushBullet) {
+                    bulletManager.pushBullet(list, out);
+                    if (bulletManager.releaseBullet) bulletManager.releaseBullet(b);
+                } else {
+                    list.push(out);
+                }
+            }
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playReflect) soundManager.playReflect();
+        this.damageObstacleOptical(obstacle, obstacleIndex, cx, cy, explosionId, 'reflect');
+        return true;
+    },
+
+    /**
+     * Reflective plate / mirror surface: energy shots bounce off the face they actually hit
+     * (mirror law on that face's normal, in the plate's rotated frame); solid shots are destroyed.
+     */
+    applySurfaceReflect(bullet, obstacle, sourceSide, bulletIndex, obstacleIndex, cx, cy, explosionId) {
+        const asEnemy = sourceSide !== 'player';
+        const list = asEnemy ? bulletManager.getEnemyBullets() : bulletManager.getBullets();
+        if (!this.isEnergyShot(bullet)) {
+            if (asEnemy) bulletManager.removeEnemyBullet(bulletIndex); else bulletManager.removeBullet(bulletIndex);
+            this.damageObstacleOptical(obstacle, obstacleIndex, cx, cy, explosionId, 'damage');
+            return true;
+        }
+        const spd = Math.max(1, Math.abs(Number(bullet.speed) || Number(bullet.moveSpeed) || (asEnemy ? 5 : 6)));
+        let vx = Number(bullet.vx) || 0;
+        let vy = Number(bullet.vy);
+        if (!isFinite(vy) || (vx === 0 && vy === 0)) vy = asEnemy ? spd : -spd;
+        // Which face was hit: hit point in the plate's local frame, nearest face by normalised distance.
+        const ang = Number(obstacle.rotation) || 0;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const dx = cx - (obstacle.x + obstacle.width / 2), dy = cy - (obstacle.y + obstacle.height / 2);
+        const u = dx * c + dy * s, v = -dx * s + dy * c;
+        const hw = Math.max(1, obstacle.width / 2), hh = Math.max(1, obstacle.height / 2);
+        let lx = 0, ly = 0;
+        if (Math.abs(v) / hh >= Math.abs(u) / hw) ly = v >= 0 ? 1 : -1; else lx = u >= 0 ? 1 : -1;
+        let nx = lx * c - ly * s, ny = lx * s + ly * c;
+        if (nx * vx + ny * vy > 0) { nx = -nx; ny = -ny; } // normal faces the incoming shot
+        const dot = vx * nx + vy * ny;
+        let rx = vx - 2 * dot * nx, ry = vy - 2 * dot * ny;
+        const len = Math.hypot(rx, ry) || 1;
+        rx = (rx / len) * spd; ry = (ry / len) * spd;
+        const count = (Number(bullet._reflectCount) || 0) + 1;
+        const b = bulletManager.detachBullet ? bulletManager.detachBullet(list, bulletIndex) : null;
+        if (b && count <= 6) {
+            const out = Object.assign({}, b);
+            out.vx = rx; out.vy = ry; out.speed = spd; out.moveSpeed = spd;
+            out.angle = undefined; out.reflected = true; out._reflectCount = count;
+            out._ignoreObstacle = obstacle;
+            out.x = cx - (out.width || 2) / 2 + (rx / spd) * 4;
+            out.y = cy - (out.height || 6) / 2 + (ry / spd) * 4;
+            if (bulletManager.pushBullet) {
+                bulletManager.pushBullet(list, out);
+                if (bulletManager.releaseBullet) bulletManager.releaseBullet(b);
+            } else list.push(out);
+        } else if (b && bulletManager.releaseBullet) {
+            bulletManager.releaseBullet(b);
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playReflect) soundManager.playReflect();
+        this.damageObstacleOptical(obstacle, obstacleIndex, cx, cy, explosionId, 'reflect');
+        return true;
+    },
+
+    /** Energy = lasers, plasma, ion, nova, waves, pierce beams. Solid = missiles, railgun slugs, spikes, spread/burst/rapid pellets. */
+    isEnergyShot(bullet) {
+        const kinetic = ['missile', 'missile_swarm', 'railgun', 'spike_burst', 'spread', 'spread_scatter', 'burst', 'rapid'];
+        const id = String((bullet && (bullet.weaponId || bullet.type)) || '').toLowerCase().replace(/_shot$/, '');
+        return kinetic.indexOf(id) === -1;
+    },
+
     damageObstacleOptical(obstacle, obstacleIndex, x, y, explosionId, hitFx) {
         obstacle.health--;
         if (obstacle.health <= 0) {
@@ -15069,6 +16131,43 @@ extendClass(CollisionManager, {
             if (typeof game !== 'undefined') game.score += 12;
         } else {
             this.createDetailedHitEffect(x, y, hitFx || 'damage');
+        }
+    },
+
+    /**
+     * Rockets (missile shots) explode on impact: splash damage + a visible blast around the hit.
+     * Radius and damage grow with the weapon's BLAST upgrade (bullet.blastLevel, 0..5).
+     */
+    rocketBlast(bullet, x, y, skipEnemy) {
+        if (!bullet || !(bullet.weaponId === 'missile' || bullet.type === 'missile_shot')) return;
+        const lv = Math.max(0, Math.min(5, Number(bullet.blastLevel) || 0));
+        const radius = 34 + lv * 12;
+        const dmg = Math.max(1, Math.round((Number(bullet.damage) || 10) * (0.4 + lv * 0.12)));
+        if (typeof explosionSystem !== 'undefined' && explosionSystem.play) {
+            try {
+                explosionSystem.play('small_pop', x, y, { width: radius * 1.6, height: radius * 1.6, silent: true, scale: 0.8 + lv * 0.18 });
+            } catch (err) { /* optional fx */ }
+        }
+        if (typeof enemyManager !== 'undefined') {
+            const near = (e) => {
+                const cx = e.x + e.width / 2, cy = e.y + e.height / 2;
+                return Math.hypot(cx - x, cy - y) <= radius + Math.max(e.width, e.height) / 2;
+            };
+            if (enemyManager.getSideEnemies && enemyManager.damageSideEnemy) {
+                const sides = enemyManager.getSideEnemies();
+                for (let j = sides.length - 1; j >= 0; j--) {
+                    const e = sides[j];
+                    if (!e || e === skipEnemy || e.entering || !near(e)) continue;
+                    if (enemyManager.damageSideEnemy(e, dmg) && this.destroySideEnemy) this.destroySideEnemy(sides, j);
+                }
+            }
+            const champ = enemyManager.getEnemy ? enemyManager.getEnemy() : null;
+            if (champ && champ !== skipEnemy && !(enemyManager.isExploding && enemyManager.isExploding()) && near(champ)) {
+                enemyManager.takeDamage(dmg);
+            }
+        }
+        if (typeof obstacleManager !== 'undefined' && obstacleManager.splashObstacles) {
+            obstacleManager.splashObstacles(x, y, radius, dmg);
         }
     },
 
@@ -15161,6 +16260,72 @@ var RenderManager = class RenderManager {
     constructor() {
         // Empty constructor
     }
+    /** Visible feedback of equipped ability effects (armor ring, speed streaks, damage glow, dodge ghost). */
+    drawAbilityAura(ctx, player) {
+        if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
+        const model = playerManager.getCurrentShipModel();
+        const m = model && model.abilityStatMods;
+        if (!m) return;
+        const now = Date.now();
+        const cx = player.x + player.width / 2, cy = player.y + player.height / 2;
+        const r = Math.max(player.width, player.height) * 0.62;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (m.armor > 0) {
+            const a = Math.min(1, 0.25 + m.armor * 0.1);
+            ctx.strokeStyle = 'rgba(150,190,255,' + a.toFixed(2) + ')';
+            ctx.lineWidth = 2;
+            const sides = 6, rot = now / 4000;
+            ctx.beginPath();
+            for (let k = 0; k <= sides; k++) {
+                const ang = rot + k * Math.PI * 2 / sides;
+                const px = cx + Math.cos(ang) * r * 1.05, py = cy + Math.sin(ang) * r * 1.05;
+                if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+            }
+            ctx.stroke();
+        }
+        if (m.speedMul > 1.01) {
+            const n = Math.min(6, Math.round((m.speedMul - 1) * 30) + 2);
+            ctx.strokeStyle = 'rgba(120,255,230,0.55)';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < n; k++) {
+                const ox = (k / (n - 1 || 1) - 0.5) * player.width * 0.9;
+                const ph = ((now / 260) + k * 0.37) % 1;
+                const y0 = cy + player.height * 0.35 + ph * player.height * 0.7;
+                ctx.globalAlpha = (1 - ph) * 0.8;
+                ctx.beginPath();
+                ctx.moveTo(cx + ox, y0);
+                ctx.lineTo(cx + ox, y0 + 12 + ph * 10);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+        if (m.damageMul > 1.01 || m.fireRateMul > 1.01) {
+            const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+            const gy = cy - player.height * 0.35;
+            const g = ctx.createRadialGradient(cx, gy, 2, cx, gy, r * 0.9);
+            g.addColorStop(0, 'rgba(255,120,70,' + (0.25 + 0.2 * pulse).toFixed(2) + ')');
+            g.addColorStop(1, 'rgba(255,120,70,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(cx - r, gy - r, r * 2, r * 2);
+        }
+        const dAge = now - (playerManager.dodgedAt || 0);
+        if (m.dodge > 0 && dAge < 450) {
+            const t = dAge / 450;
+            ctx.globalAlpha = (1 - t) * 0.7;
+            ctx.strokeStyle = '#c9a8ff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r * (1 + t * 0.7), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#e6d6ff';
+            ctx.font = 'bold 12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DODGE', cx, cy - r * 1.2 - t * 14);
+        }
+        ctx.restore();
+    }
+
     /** Canvas cannot use CSS variables — resolve to hex/rgb. */
     resolveCss(color, fallback) {
         const fb = fallback || '#ffffff';
@@ -15561,6 +16726,8 @@ var RenderManager = class RenderManager {
         // Get dimensions if not provided
         if (!width) width = ctx.canvas.width;
         if (!height) height = ctx.canvas.height;
+        this._fieldW = width;
+        this._fieldH = height;
 
         // Clear canvas
         ctx.clearRect(0, 0, width, height);
@@ -15576,7 +16743,6 @@ var RenderManager = class RenderManager {
             } finally {
                 parallaxManager.globalLayerOpacity = prevBg;
             }
-            this._fieldW = width || 240; // scenery pixel sizes follow the planet
             this.drawOrbitPlanet(ctx, width, height);
             this.drawScrollTerrain(ctx, width, height);
         }
@@ -15589,6 +16755,7 @@ var RenderManager = class RenderManager {
         // Obstacles tagged wallDepth:'under' sit under the canyon walls.
         this.drawSolidObstacles(ctx, fogList, player, 'under');
         if (this.drawScrollTerrainWalls) this.drawScrollTerrainWalls(ctx);
+        if (this.drawEnvironmentLife) this.drawEnvironmentLife(ctx, width, height);
 
         // Fog / nebula first (always drawn)
         fogList.forEach((fog) => this.drawObstacleSprite(ctx, fog));
@@ -15729,7 +16896,7 @@ var RenderManager = class RenderManager {
                 ctx.clip();
             }
             // Spawn invincibility: fast blink so it reads as temporary immunity.
-            const invulnBlink = (typeof playerManager !== 'undefined' && playerManager.invuln > 0
+            const invulnBlink = (!enterFx && typeof playerManager !== 'undefined' && playerManager.invuln > 0
                 && Math.floor(playerManager.invuln / 90) % 2 === 0) ? 0.35 : 1;
             if (enterFx) {
                 const pcx = player.x + player.width / 2, pcy = player.y + player.height / 2;
@@ -15749,6 +16916,7 @@ var RenderManager = class RenderManager {
                 graphicsManager.renderPlayerShip(ctx, player, 1);
             }
             if (occ) ctx.restore();
+            if (!enterFx) this.drawAbilityAura(ctx, player);
             if (bulletManager.drawMuzzleFlashes) bulletManager.drawMuzzleFlashes(ctx, player);
             if (playerManager.shieldMax > 0 && playerManager.shield > 0
                 && graphicsManager.drawShieldHull) {
@@ -15800,18 +16968,34 @@ extendClass(RenderManager, {
     drawSolidObstacles(ctx, fogList, player, depth) {
         if (typeof obstacleManager === 'undefined' || !obstacleManager.getObstacles) return;
         const wantUnder = depth === 'under';
-        obstacleManager.getObstacles().forEach((obstacle) => {
-            if (!obstacle || obstacle.isFog) return;
+        const obstacles = obstacleManager.getObstacles();
+        for (let i = 0; i < obstacles.length; i++) {
+            const obstacle = obstacles[i];
+            if (!obstacle || obstacle.isFog) continue;
             const under = obstacle.wallDepth === 'under';
-            if (wantUnder ? !under : under) return;
-            if (this.isOccludedByFog(player, obstacle, fogList)) return;
+            if (wantUnder ? !under : under) continue;
+            if (this.isOccludedByFog(player, obstacle, fogList)) continue;
             this.drawObstacleSprite(ctx, obstacle);
-        });
+        }
     },
     drawObstacleSprite(ctx, obstacle) {
         if (!obstacle || typeof graphicsManager === 'undefined') return;
+        // Avoid baking/drawing scenery that is wholly outside the playfield.
+        // This is especially useful for voxel crystals, whose sprite path
+        // rasterizes each lattice cell every frame.
+        const fw = this._fieldW || (ctx.canvas && ctx.canvas.width) || 240;
+        const fh = this._fieldH || (ctx.canvas && ctx.canvas.height) || 300;
+        const margin = obstacle.isFog
+            ? Math.max(12, Math.max(obstacle.width || 0, obstacle.height || 0) * 0.15 + 4)
+            : 12;
+        if (obstacle.x + obstacle.width < -margin || obstacle.x > fw + margin
+            || obstacle.y + obstacle.height < -margin || obstacle.y > fh + margin) return;
         if (obstacle.isCrate && obstacleManager.drawCrate) {
             obstacleManager.drawCrate(ctx, obstacle);
+            return;
+        }
+        if (obstacle.kind === 'reflector' && this.drawReflector) {
+            this.drawReflector(ctx, obstacle);
             return;
         }
         // Functional obstacles get their own baked look (see bakeObstacleImage).
@@ -15841,8 +17025,8 @@ extendClass(RenderManager, {
             // Every solid obstacle (incl. planet-specific sprite names) gets
             // the same hi-res look so nothing renders as chunky pixels.
             this.drawHiResObstacle(ctx, obstacle,
-                obstacle.kind === 'shield' || !!obstacle.reflectsShots || spriteName === 'shield');
-        } else if (sprite && spriteName !== 'crystal') {
+                !!obstacle.reflectsShots);
+        } else if (!isCrystal && sprite && spriteName !== 'crystal') {
             graphicsManager.drawSprite(
                 ctx, sprite,
                 obstacle.x, obstacle.y, obstacle.width, obstacle.height,
@@ -15890,14 +17074,55 @@ extendClass(RenderManager, {
         }
         ctx.save();
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, x, y, dw, dh);
+        const glass = obstacle.kind === 'prism';
+        if (glass) ctx.globalAlpha = 0.5; // prisms are see-through crystal
+        const rotating = !!obstacle.reflectsShots || obstacle.kind === 'prism' || obstacle.kind === 'bulwark';
+        if (rotating) {
+            ctx.save();
+            ctx.translate(x + dw / 2, y + dh / 2);
+            ctx.rotate(obstacle.rotation || 0);
+            ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+            ctx.restore();
+        } else ctx.drawImage(img, x, y, dw, dh);
+        if (glass) ctx.globalAlpha = 1;
+        if (isShield && obstacle.reflectsShots) {
+            // Polished mirror plate: a bright glint sweeps across it.
+            const ph = (((performance.now ? performance.now() : Date.now()) / 1600) + (obstacle.x + obstacle.y) * 0.013) % 1.6;
+            ctx.save();
+            ctx.translate(x + dw / 2, y + dh / 2);
+            ctx.rotate(obstacle.rotation || 0);
+            ctx.beginPath();
+            ctx.rect(-dw / 2, -dh / 2, dw, dh);
+            ctx.clip();
+            ctx.globalCompositeOperation = 'lighter';
+            const gx = -dw * 0.5 + ph * dw * 1.6;
+            const g = ctx.createLinearGradient(gx, -dh / 2, gx + dw * 0.35, dh / 2);
+            g.addColorStop(0, 'rgba(255,255,255,0)');
+            g.addColorStop(0.5, 'rgba(255,255,255,0.75)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(-dw / 2, -dh / 2, dw, dh);
+            ctx.strokeStyle = 'rgba(220,245,255,0.8)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-dw / 2 + 0.5, -dh / 2 + 0.5, dw - 1, dh - 1);
+            ctx.restore();
+        }
         const li = obstacle.lightIntensity || 0;
         if (li > 0) {
             // Bullet light tints the rock's own pixels.
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = Math.min(0.6, li * 0.45);
-            ctx.drawImage(this.tintedObstacleImage(img, this.resolveCss(obstacle.lightColor, '#88ffcc')),
-                x, y, dw, dh);
+            if (rotating) {
+                ctx.save();
+                ctx.translate(x + dw / 2, y + dh / 2);
+                ctx.rotate(obstacle.rotation || 0);
+                ctx.drawImage(this.tintedObstacleImage(img, this.resolveCss(obstacle.lightColor, '#88ffcc')),
+                    -dw / 2, -dh / 2, dw, dh);
+                ctx.restore();
+            } else {
+                ctx.drawImage(this.tintedObstacleImage(img, this.resolveCss(obstacle.lightColor, '#88ffcc')),
+                    x, y, dw, dh);
+            }
         }
         ctx.restore();
     },
@@ -15941,7 +17166,74 @@ extendClass(RenderManager, {
 "use strict";
 
 // RenderManager methods, split from render.js.
+// Crystal silhouettes: facet count and radius scale (of the box) per shape variant.
+var CRYSTAL_SHAPES = {
+    gem:   { facets: 0, sx: 1,    sy: 1 },
+    spire: { facets: 4, sx: 0.5,  sy: 1.05 },
+    slab:  { facets: 6, sx: 1.05, sy: 0.55 },
+    tri:   { facets: 3, sx: 1,    sy: 0.95 },
+    shard: { facets: 5, sx: 0.62, sy: 1.0 }
+};
+
 extendClass(RenderManager, {
+    /** Reflector: angled mirror in plate / wedge / gem form with a glowing reflective face. */
+    drawReflector(ctx, o) {
+        const cell = this.getCombatVoxelCell() || 2.5;
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+        const target = o.reflectAngle || 0;
+        // Eased turn so steering reads as a motion, not a snap.
+        o._visAngle = o._visAngle == null ? target : o._visAngle + (target - o._visAngle) * 0.25;
+        const th = (o._visAngle * Math.PI) / 180;
+        const cs = Math.cos(th), sn = Math.sin(th);
+        const cx = o.x + o.width / 2, cy = o.y + o.height / 2;
+        const L = Math.max(o.width, o.height) * 0.5;
+        const shape = o.reflectShape || 'plate';
+        const c0 = this.themeColor(['--color-highlight', '--color-text'], '#e8ffff');
+        const c1 = this.themeColor(['--color-accent', '--color-secondary'], '#88ddff');
+        const flash = o._steerFlash && Date.now() - o._steerFlash < 220;
+        // Local frame: u along the mirror surface, v along its normal (v < 0 = reflective front).
+        const inside = (u, v) => {
+            if (shape === 'wedge') return Math.abs(u) <= L && v >= -L * 0.12 && v <= L * 0.5 * (1 - (u + L) / (2 * L)) + L * 0.12;
+            if (shape === 'gem') return Math.abs(u) / L + Math.abs(v) / (L * 0.45) <= 1;
+            if (shape === 'corner') {
+                // Two arms meeting in a right angle (V), tip towards the back.
+                const edge = -Math.abs(u) * 0.9 + L * 0.35;
+                return Math.abs(u) <= L * 0.85 && Math.abs(v - edge) <= L * 0.16;
+            }
+            if (shape === 'dish') {
+                // Concave bowl: ring segment opening to the reflective front.
+                const dv = v + L * 0.3, d = Math.hypot(u, dv);
+                return v >= -L * 0.3 && d <= L * 0.95 && d >= L * 0.62;
+            }
+            if (shape === 'dome') return u * u + v * v <= L * L * 0.72 && v <= L * 0.2;
+            return Math.abs(u) <= L && Math.abs(v) <= L * 0.2;
+        };
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        const R = Math.ceil(L * 1.5 / cell) * cell;
+        const x0 = Math.floor((cx - R) / cell) * cell, y0 = Math.floor((cy - R) / cell) * cell;
+        for (let py = y0; py < cy + R; py += cell) {
+            for (let px = x0; px < cx + R; px += cell) {
+                const dx = px + cell / 2 - cx, dy = py + cell / 2 - cy;
+                const u = dx * cs + dy * sn, v = -dx * sn + dy * cs;
+                if (!inside(u, v)) continue;
+                const front = v < -L * 0.05;
+                ctx.globalAlpha = front ? 0.95 : 0.55;
+                ctx.fillStyle = flash || (front && Math.sin(t * 4 + u * 0.4) > 0.6) ? '#ffffff' : (front ? c0 : c1);
+                ctx.fillRect(px, py, cell, cell);
+            }
+        }
+        // Exit direction hint for a shot coming from below (player fire): reflected ray stub.
+        const nx = -sn, ny = cs;
+        const rx = 2 * ny * ny - 1, ry = -2 * nx * ny; // up-vector (0,-1) reflected
+        ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5);
+        ctx.fillStyle = c0;
+        for (let k = 1; k <= 3; k++) {
+            ctx.fillRect(Math.round((cx + rx * (L + k * cell * 1.6)) / cell) * cell, Math.round((cy + ry * (L + k * cell * 1.6)) / cell) * cell, cell, cell);
+        }
+        ctx.restore();
+    },
+
     drawCrystalObstacle(ctx, obstacle) {
         const cell = this.getCombatVoxelCell();
         if (cell != null && cell > 0) {
@@ -15957,7 +17249,7 @@ extendClass(RenderManager, {
         const cy = y + h / 2;
         const mode = obstacle.opticalMode || 'prism';
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
-        const rot = (obstacle.rotation || 0) + (mode === 'kaleidoscope' ? t * 0.4 : t * 0.15);
+        const rot = obstacle.rotation || 0;
 
         const c0 = this.themeColor(['--color-highlight', '--color-text'], '#e8ffff');
         const c1 = this.themeColor(['--color-accent', '--color-secondary'], '#88ddff');
@@ -15968,9 +17260,10 @@ extendClass(RenderManager, {
         ctx.translate(cx, cy);
         ctx.rotate(rot);
 
-        const facets = mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4);
-        const rx = w * 0.48;
-        const ry = h * 0.48;
+        const shp = CRYSTAL_SHAPES[obstacle.crystalShape] || CRYSTAL_SHAPES.gem;
+        const facets = shp.facets || (mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4));
+        const rx = w * 0.48 * shp.sx;
+        const ry = h * 0.48 * shp.sy;
 
         // Base crystal body
         ctx.beginPath();
@@ -15983,7 +17276,7 @@ extendClass(RenderManager, {
         }
         ctx.closePath();
         ctx.fillStyle = c1;
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.22; // see-through glass body
         ctx.fill();
 
         // Facet wedges
@@ -16047,12 +17340,13 @@ extendClass(RenderManager, {
         const cy = y + h / 2;
         const mode = obstacle.opticalMode || 'prism';
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
-        const rot = (obstacle.rotation || 0) + (mode === 'kaleidoscope' ? t * 0.4 : t * 0.15);
+        const rot = obstacle.rotation || 0;
         const cos = Math.cos(rot);
         const sin = Math.sin(rot);
-        const facets = mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4);
-        const rx = w * 0.48;
-        const ry = h * 0.48;
+        const shp = CRYSTAL_SHAPES[obstacle.crystalShape] || CRYSTAL_SHAPES.gem;
+        const facets = shp.facets || (mode === 'kaleidoscope' ? 6 : (mode === 'prism' ? 5 : 4));
+        const rx = w * 0.48 * shp.sx;
+        const ry = h * 0.48 * shp.sy;
         const c0 = this.themeColor(['--color-highlight', '--color-text'], '#e8ffff');
         const c1 = this.themeColor(['--color-accent', '--color-secondary'], '#88ddff');
         const c2 = this.themeColor(['--color-primary', '--color-particle'], '#aaffee');
@@ -16080,10 +17374,15 @@ extendClass(RenderManager, {
             }
             return odd;
         };
-        const x0 = Math.floor(x / cell) * cell;
-        const y0 = Math.floor(y / cell) * cell;
-        const x1 = Math.ceil((x + w) / cell) * cell;
-        const y1 = Math.ceil((y + h) / cell) * cell;
+        // Rotation can move the crystal's corners outside its unrotated box.
+        // Rasterize the full rotated bounds so the shape stays centred instead
+        // of being clipped on one side as it turns.
+        const extentX = Math.sqrt((rx * cos) ** 2 + (ry * sin) ** 2);
+        const extentY = Math.sqrt((rx * sin) ** 2 + (ry * cos) ** 2);
+        const x0 = Math.floor((cx - extentX) / cell) * cell;
+        const y0 = Math.floor((cy - extentY) / cell) * cell;
+        const x1 = Math.ceil((cx + extentX) / cell) * cell;
+        const y1 = Math.ceil((cy + extentY) / cell) * cell;
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         for (let py = y0; py < y1; py += cell) {
@@ -16098,7 +17397,7 @@ extendClass(RenderManager, {
                 fi = ((fi % facets) + facets) % facets;
                 const edge = Math.hypot(dx, dy) > Math.min(rx, ry) * 0.72;
                 ctx.fillStyle = edge ? c0 : palette[fi % palette.length];
-                ctx.globalAlpha = edge ? 0.95 : 0.75;
+                ctx.globalAlpha = edge ? 0.9 : 0.24; // transparent body, bright facet rim
                 ctx.fillRect(px, py, cell, cell);
             }
         }
@@ -16132,31 +17431,39 @@ extendClass(RenderManager, {
         const minY = box.y;
         const maxX = box.x + box.width;
         const maxY = box.y + box.height;
-        let t0 = 0;
-        let t1 = 1;
         const dx = x2 - x1;
         const dy = y2 - y1;
-        const clips = [
-            [-dx, x1 - minX],
-            [dx, maxX - x1],
-            [-dy, y1 - minY],
-            [dy, maxY - y1]
-        ];
-        for (let i = 0; i < 4; i++) {
-            const p = clips[i][0];
-            const q = clips[i][1];
-            if (p === 0) {
-                if (q < 0) return false;
-                continue;
-            }
-            const r = q / p;
-            if (p < 0) {
-                if (r > t1) return false;
-                if (r > t0) t0 = r;
-            } else {
-                if (r < t0) return false;
-                if (r < t1) t1 = r;
-            }
+        let t0 = 0, t1 = 1, p, q, r;
+
+        // Liang–Barsky clipping, expanded inline to avoid allocating the
+        // four pair arrays for every obstacle/entity visibility check.
+        p = -dx; q = x1 - minX;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        p = dx; q = maxX - x1;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        p = -dy; q = y1 - minY;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+        }
+        p = dy; q = maxY - y1;
+        if (p === 0) { if (q < 0) return false; }
+        else {
+            r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
         }
         return t0 <= t1;
     },
@@ -16176,19 +17483,6 @@ extendClass(RenderManager, {
         const bx = bullet.x + bullet.width * 0.5;
         const by = bullet.y + bullet.height * 0.5;
 
-        const consider = (obj, radius, strength) => {
-            if (!obj || maxIntensity >= strength) return;
-            const dx = bx - (obj.x + obj.width * 0.5);
-            const dy = by - (obj.y + obj.height * 0.5);
-            const r2 = radius * radius;
-            const d2 = dx * dx + dy * dy;
-            if (d2 >= r2) return;
-            // Same linear falloff as before: (r - dist) / r * strength
-            const distance = Math.sqrt(d2);
-            const intensity = ((radius - distance) / radius) * strength;
-            if (intensity > maxIntensity) maxIntensity = intensity;
-        };
-
         // Cache obstacle list once per frame (getObstacles can allocate).
         const frame = (typeof game !== 'undefined' && game && game.gameState)
             ? game.gameState.frameCount : now;
@@ -16203,17 +17497,40 @@ extendClass(RenderManager, {
                 ? playerManager.getPosition() : null;
         }
 
-        if (this._lightEnemy) consider(this._lightEnemy, 40, 0.8);
+        let source = this._lightEnemy;
+        if (source) {
+            const dx = bx - (source.x + source.width * 0.5);
+            const dy = by - (source.y + source.height * 0.5);
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 1600) maxIntensity = ((40 - Math.sqrt(d2)) / 40) * 0.8;
+        }
 
         const obstacles = this._lightObsList;
         if (obstacles && obstacles.length && maxIntensity < 0.8) {
             for (let i = 0; i < obstacles.length; i++) {
-                consider(obstacles[i], 30, 0.6);
-                if (maxIntensity >= 0.8) break;
+                source = obstacles[i];
+                if (!source) continue;
+                if (maxIntensity >= 0.6) break;
+                const dx = bx - (source.x + source.width * 0.5);
+                const dy = by - (source.y + source.height * 0.5);
+                const d2 = dx * dx + dy * dy;
+                if (d2 < 900) {
+                    const intensity = ((30 - Math.sqrt(d2)) / 30) * 0.6;
+                    if (intensity > maxIntensity) maxIntensity = intensity;
+                }
             }
         }
 
-        if (this._lightPlayer) consider(this._lightPlayer, 35, 0.7);
+        source = this._lightPlayer;
+        if (source && maxIntensity < 0.7) {
+            const dx = bx - (source.x + source.width * 0.5);
+            const dy = by - (source.y + source.height * 0.5);
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 1225) {
+                const intensity = ((35 - Math.sqrt(d2)) / 35) * 0.7;
+                if (intensity > maxIntensity) maxIntensity = intensity;
+            }
+        }
 
         out.intensity = maxIntensity;
         out.color = lightingColor;
@@ -17296,6 +18613,83 @@ extendClass(RenderManager, {
                 return pal.accent;
         }
     },
+    /**
+     * Living environment on top of the canyon walls: tendrils / fronds that
+     * sway out of the rock and drift with the scroll, plus ambient particles
+     * (embers, spores, flakes, wisps or dust by planet surface). Organic
+     * factions get more and longer growth. Purely visual, drawn in cell steps.
+     */
+    drawEnvironmentLife(ctx, width, height) {
+        if (typeof obstacleManager === 'undefined' || !obstacleManager.hasTerrain || !obstacleManager.hasTerrain()
+            || !obstacleManager.terrainWallsAtY) return;
+        const env = this.getCombatEnvironment();
+        const W = width || this._fieldW || 240;
+        const H = height || 300;
+        const cell = obstacleManager.terrainCell ? obstacleManager.terrainCell() : 2.5;
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+        const off = obstacleManager.terrainOffset || 0;
+        const organic = env.style === 'organic' || env.planetStyle === 'organic';
+        const surf = env.surface || '';
+        const accent = this.shadeColor(env.accent || '#8B6914', 0.25);
+        const tipCol = this.shadeColor(env.accent || '#8B6914', 0.7);
+        const stem = this.mixColor(env.base || '#7a7f88', '#05060a', 0.45);
+        const mote = { lava: '#ff9a3a', ice: '#e8f6ff', toxic: '#a8e04a', void: '#b784ff' }[surf]
+            || (organic ? accent : this.shadeColor(env.base || '#7a7f88', 0.5));
+        const rising = surf === 'lava';
+        const px = (x, y, w, h, c, a) => {
+            ctx.globalAlpha = a == null ? 1 : a;
+            ctx.fillStyle = c;
+            ctx.fillRect(Math.round(x / cell) * cell, Math.round(y / cell) * cell, w * cell, h * cell);
+        };
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        // Fronds: fixed world spacing so they scroll with the walls.
+        const spacing = organic ? 34 : 70;
+        // World slot idx sits at screen y = idx * spacing + off, so identities stay stable while scrolling.
+        const first = Math.floor((-spacing - off) / spacing);
+        const last = Math.ceil((H - off) / spacing);
+        for (let idx = first; idx <= last; idx++) {
+            const ay = idx * spacing + off;
+            const walls = obstacleManager.terrainWallsAtY(Math.max(0, Math.min(H - 1, ay)), W);
+            if (!walls) continue;
+            for (let side = 0; side < 2; side++) {
+                const h = this.envHash(idx * 2 + side + 301, 17);
+                if (h > (organic ? 0.8 : 0.4)) continue;
+                const dir = side ? -1 : 1;
+                const ax = side ? walls.right : walls.left;
+                const segs = (organic ? 6 : 4) + Math.floor(h * 4);
+                const ph = h * 40;
+                for (let i = 0; i < segs; i++) {
+                    const f = i / segs;
+                    const sway = Math.sin(t * 1.3 + ph + i * 0.7) * (1 + i * 0.55);
+                    const x = ax + dir * (i * cell * 1.1) - (side ? cell : 0);
+                    const y2 = ay + sway * cell * 0.8 + Math.sin(i * 0.9 + ph) * cell * 0.5;
+                    if (i === segs - 1) {
+                        const pulse = 0.55 + 0.45 * Math.sin(t * 3 + ph);
+                        px(x - dir * cell, y2 - cell, 3, 3, accent, 0.35 * pulse);
+                        px(x, y2, 1, 1, tipCol, 0.7 + 0.3 * pulse);
+                    } else {
+                        px(x, y2, 1, 1, f < 0.5 ? stem : accent, 0.95);
+                    }
+                }
+            }
+        }
+        // Ambient particles drifting through the corridor (parallax 0.7).
+        const count = organic ? 22 : 14;
+        for (let i = 0; i < count; i++) {
+            const sx = this.envHash(i + 55, 3) * W;
+            const speed = 6 + this.envHash(i + 9, 71) * 10;
+            const dirY = rising ? -1 : 1;
+            let y = (this.envHash(i + 21, 5) * H + dirY * (t * speed + off * 0.7)) % H;
+            if (y < 0) y += H;
+            const x = sx + Math.sin(t * 0.9 + i * 1.7) * 6;
+            const walls = obstacleManager.terrainWallsAtY(Math.min(H - 1, y), W);
+            if (!walls || x < walls.left + cell || x > walls.right - cell) continue;
+            const tw = 0.35 + 0.35 * Math.sin(t * 2.2 + i);
+            px(x, y, 1, 1, mote, Math.max(0.15, tw));
+        }
+        ctx.restore();
+    },
     drawAnimatedFog(ctx, o) {
         const W = this._fieldW || 240;
         const shared = (typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell)
@@ -17477,7 +18871,12 @@ extendClass(RenderManager, {
      * direction (up for the player, down for enemies).
      */
     drawTypedBullet(ctx, bullet, color, x, y, w, h) {
-        const id = String(bullet.weaponId);
+        // Variants without their own silhouette take their weapon TYPE's shape (plasma_lance → plasma …).
+        const SHAPES = ['plasma', 'nova', 'missile', 'wave', 'ion', 'spread', 'spike_burst', 'rapid', 'burst', 'pierce', 'railgun', 'claw_beam', 'laser'];
+        let id = String(bullet.weaponId).toLowerCase();
+        if (SHAPES.indexOf(id) === -1 && typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponTypeInfo) {
+            id = weaponConfigManager.getWeaponTypeInfo(id).id;
+        }
         const down = !!(bullet.isEnemyShot || String(bullet.type || '').indexOf('enemy') === 0);
         const cx = x + w / 2;
         const lead = down ? y + h : y;           // tip end
@@ -17505,7 +18904,8 @@ extendClass(RenderManager, {
             case 'plasma':
             case 'nova': {
                 // Orb: round body, bright centre (nova adds star spikes).
-                const r = Math.max(1, Math.min(w, h) / 2);
+                // Drawn larger than the hitbox so the orb reads clearly (hitbox unchanged).
+                const r = Math.max(2.5, Math.max(w, h) * 0.7);
                 const cy = y + h / 2;
                 rect(cx - r, cy - r / 2, r * 2, r, color);
                 rect(cx - r / 2, cy - r, r, r * 2, color);
@@ -17598,6 +18998,17 @@ extendClass(RenderManager, {
                     paintTip(Math.max(4, tipLen + 1), Math.max(1, w + 1));
                     if (!cell) rect(cx - (w + 2) / 2, tipY(2), w + 2, 2, hot, 0.55);
                 }
+            }
+        }
+        // Fading trail behind the shot (away from the travel direction) — reads as speed, in the weapon's colour.
+        if (!cell && id !== 'missile' && h >= 4) {
+            const tl = Math.min(14, Math.round(h * 1.1));
+            const tail = down ? y - tl : y + h;
+            const tw = Math.max(1, Math.round(w * 0.6));
+            for (let i = 0; i < 3; i++) {
+                const seg = Math.max(1, Math.round(tl / 3));
+                const ty = down ? tail + seg * (2 - i) : tail + seg * i;
+                rect(cx - tw / 2, ty, tw, seg, color, 0.28 - i * 0.08);
             }
         }
         ctx.globalAlpha = 1;
@@ -18903,6 +20314,7 @@ var LevelInfoManager = class LevelInfoManager {
         if (!el.querySelector('.gi-transit-track') || !el.querySelector('.gi-transit-icons')) {
             el.innerHTML = '<div class="gi-transit-track">' +
                 '<div class="gi-transit-gate">GATE</div>' +
+                '<div class="gi-transit-goal" title="Goal"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h12l-3 4 3 4H6"/></svg></div>' +
                 '<div class="gi-transit-fill"></div>' +
                 '<div class="gi-transit-ship"></div>' +
                 '</div>' +
@@ -18932,11 +20344,12 @@ var LevelInfoManager = class LevelInfoManager {
             }
             track.appendChild(frag);
         }
-        const knownEvents = events.filter((e) => e.known);
-        const iconSig = knownEvents.map((e) => e.id + '@' + e.pct + ':' + e.role).join('|');
+        // Every scheduled contact gets a station on the rail from the start (dim = not yet announced).
+        const knownEvents = events;
+        const iconSig = knownEvents.map((e) => e.id + '@' + e.pct + ':' + e.role + (e.known ? '!' : '?')).join('|');
         if (iconRail && iconSig !== this._transitIconSig) {
             const prevKnown = this._transitIconSig
-                ? this._transitIconSig.split('|').map((s) => s.split('@')[0])
+                ? this._transitIconSig.split('|').filter((s) => /!$/.test(s)).map((s) => s.split('@')[0])
                 : [];
             this._transitIconSig = iconSig;
             const keep = {};
@@ -18951,17 +20364,25 @@ var LevelInfoManager = class LevelInfoManager {
                     node = document.createElement('div');
                     node.className = 'gi-transit-icon';
                     node.dataset.id = ev.id;
-                    node.innerHTML = ev.type
-                        ? this.enemyIconHtml(ev.type, ev.label)
-                        : this.iconHtml('menuEnemies', 14, ev.label);
                     iconRail.appendChild(node);
                 }
+                // Unannounced stations show a generic contact icon; the real enemy appears once it is known.
+                const wantKnown = !!ev.known;
+                if (node.dataset.shown !== (wantKnown ? 'k' : 'u')) {
+                    node.dataset.shown = wantKnown ? 'k' : 'u';
+                    node.innerHTML = (wantKnown && ev.type)
+                        ? this.enemyIconHtml(ev.type, ev.label)
+                        : this.iconHtml('menuEnemies', 14, ev.label);
+                }
+                node.classList.toggle('is-unknown', !wantKnown);
                 node.dataset.pct = String(ev.pct);
                 node.style.bottom = ev.pct + '%';
                 node.style.setProperty('--evt-accent', ev.accent);
                 node.title = ev.label;
                 node.setAttribute('aria-label', ev.label);
-                if (fresh || prevKnown.indexOf(ev.id) === -1) {
+                if (!wantKnown) {
+                    node.classList.remove('is-known');
+                } else if (fresh || prevKnown.indexOf(ev.id) === -1) {
                     node.classList.remove('is-known');
                     // Retrigger pop-in for newly revealed contacts.
                     void node.offsetWidth;
@@ -19254,7 +20675,7 @@ var LevelInfoManager = class LevelInfoManager {
             `</section>`;
     }
     /** Clear mission card: target icon + action/target lines + status. */
-    missionCardHtml(iconHtml, label, status, statusId) {
+    missionCardHtml(iconHtml, label, status, statusId, desc) {
         const raw = String(label || 'OBJECTIVE').replace(/:$/, '').trim();
         const parts = raw.split(/\s+/);
         const action = parts.length > 1 ? parts[0] : 'OBJECTIVE';
@@ -19267,7 +20688,9 @@ var LevelInfoManager = class LevelInfoManager {
             `<span class="gi-mission-card-action">${action}</span>` +
             `<span class="gi-mission-card-target">${target}</span>` +
             `<span class="gi-mission-card-status" title="${tip}"${idAttr}>${status}</span>` +
-            `</div></div>`;
+            `</div>` +
+            (desc ? `<div class="gi-mission-card-desc">${desc}</div>` : '') +
+            `</div>`;
     }
     /** Planet title + stage line (avoid cramming "NAME — STAGE" into one wrapping h3). */
     splitLevelTitle(d) {
@@ -19451,7 +20874,8 @@ extendClass(LevelInfoManager, {
             : (huntTarget
                 ? this.enemyIconHtml(huntTarget.type, missionLabel)
                 : this.iconHtml('menuEnemies', 28, missionLabel));
-        const objCard = this.missionCardHtml(missionIcon, missionLabel, missionProgress, 'objectiveHudValue');
+        const objCard = this.missionCardHtml(missionIcon, missionLabel, missionProgress, 'objectiveHudValue',
+            (typeof objectiveManager !== 'undefined' && objectiveManager.getDescription) ? objectiveManager.getDescription() : '');
         const dailyRow = daily.active
             ? this.countRowHtml(this.enemyIconHtml(daily.enemyType, 'DAILY ' + daily.enemyType), 'DAILY', daily.progress, 'dailyHudValue')
             : '';
@@ -19707,9 +21131,24 @@ extendClass(LevelInfoManager, {
         return levelData;
     },
 
-    showLootNotice(text) {
+    /** Icon key for a toast, from its text (fallback when the caller passes none). */
+    lootNoticeIcon(msg) {
+        const t = String(msg).toUpperCase();
+        const rules = [
+            [/AEGIS|BARRIER|SHIELD|ARMOR|DOME/, 'statArmor'], [/REPAIR|HULL|STIM|PATCH/, 'statArmor'],
+            [/RAPID|SPRAY|TURBO|AFTERBURNER|SPEED/, 'shotRapid'], [/POWER SHOT|OVERCHARGE|FOCUS|NOVA/, 'shotNova'],
+            [/MAGNET|SCRAPPER|LOOT|SOLD|CREDIT|COLLECT|STORED|BOUNTY/, 'hsStores'], [/BOMB|FAKE|WIPE/, 'statAbilities'],
+            [/SHOTS|WEAPON/, 'statWeapon'], [/ENERGY/, 'statEnergy']
+        ];
+        const hit = rules.find((r) => r[0].test(t));
+        return hit ? hit[1] : 'statAbilities';
+    },
+
+    showLootNotice(text, opts) {
         const msg = String(text || '').trim();
         if (!msg) return;
+        const o = opts || {};
+        const color = o.color || '#b8f0c0';
         let el = document.getElementById('vfLootNotice');
         if (!el) {
             el = document.createElement('div');
@@ -19720,18 +21159,40 @@ extendClass(LevelInfoManager, {
                 'left:50%',
                 'transform:translateX(-50%)',
                 'z-index:9999',
-                'padding:8px 14px',
-                'background:rgba(0,0,0,0.75)',
+                'padding:10px 18px',
+                'background:rgba(0,0,0,0.85)',
                 'color:#b8f0c0',
+                'font-weight:bold',
+                'text-shadow:0 0 6px #b8f0c0',
                 'font-family:monospace',
                 'font-size:var(--font-text)',
                 'letter-spacing:0.04em',
                 'pointer-events:none',
-                'border:var(--ui-border-width) solid rgba(184,240,192,0.4)'
+                'border:calc(var(--ui-border-width) * 2) solid rgba(184,240,192,0.85)'
             ].join(';');
             document.body.appendChild(el);
         }
-        el.textContent = msg;
+        const key = o.icon || this.lootNoticeIcon(msg);
+        const icon = (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml)
+            ? String(iconRenderer.imgHtml(key, 16, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+        el.style.display = 'flex';
+        el.style.alignItems = 'center';
+        el.style.gap = '10px';
+        el.style.color = color;
+        el.style.textShadow = '0 0 6px ' + color;
+        el.style.borderColor = color;
+        el.textContent = '';
+        if (icon) {
+            const ic = document.createElement('span');
+            ic.style.cssText = 'display:inline-flex;width:20px;height:20px;flex:0 0 auto;image-rendering:pixelated;filter:drop-shadow(0 0 1px #05060a)';
+            ic.innerHTML = icon;
+            const im = ic.firstElementChild;
+            if (im) { im.style.width = '20px'; im.style.height = '20px'; }
+            el.appendChild(ic);
+        }
+        const tx = document.createElement('span');
+        tx.textContent = msg;
+        el.appendChild(tx);
         el.style.opacity = '1';
         clearTimeout(this._lootNoticeTimer);
         this._lootNoticeTimer = setTimeout(() => {
@@ -19744,7 +21205,7 @@ extendClass(LevelInfoManager, {
         if (!msg) return;
         const opts = options || {};
         const accent = opts.accent || '#e8c060';
-        const holdMs = Math.max(800, Math.round(Number(opts.holdMs != null ? opts.holdMs : 2200)));
+        const holdMs = Math.max(2000, Math.round(Number(opts.holdMs != null ? opts.holdMs : 2600)));
         let el = document.getElementById('vfEventAnnounce');
         if (!el) {
             el = document.createElement('div');
@@ -19753,10 +21214,23 @@ extendClass(LevelInfoManager, {
             document.body.appendChild(el);
         }
         el.textContent = msg;
-        el.style.borderColor = accent;
-        el.style.color = accent;
+        el.style.setProperty('--ev', accent);
         el.style.opacity = '1';
+        // Restart the pop-in animation on every announce.
+        el.classList.remove('vf-event-announce-pulse');
+        void el.offsetWidth;
         el.classList.add('vf-event-announce-pulse');
+        let flash = document.getElementById('vfEventFlash');
+        if (!flash) {
+            flash = document.createElement('div');
+            flash.id = 'vfEventFlash';
+            flash.className = 'vf-event-flash';
+            document.body.appendChild(flash);
+        }
+        flash.style.setProperty('--ev', accent);
+        flash.classList.remove('vf-event-flash-go');
+        void flash.offsetWidth;
+        flash.classList.add('vf-event-flash-go');
         clearTimeout(this._eventAnnounceTimer);
         this._eventAnnounceTimer = setTimeout(() => {
             if (el) {

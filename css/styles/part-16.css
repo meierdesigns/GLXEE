@@ -1547,3 +1547,14 @@ html body #victoryOverlay .victory-button:is(.selected, :hover, :focus-visible) 
     0%, 100% { filter: drop-shadow(0 0 1px #05060a) drop-shadow(0 0 1px #ffcf3a); }
     50% { filter: drop-shadow(0 0 1px #05060a) drop-shadow(0 0 5px #ffcf3a) brightness(1.3); }
 }
+
+/* Weapon chips: smaller icon, label tight beside it. */
+:is(.game-info-panel, .gi-loadout-side) .gi-chip.gi-chip-weapon {
+    gap: 3px;
+    justify-content: center;
+}
+:is(.game-info-panel, .gi-loadout-side) .gi-chip.gi-chip-weapon :is(.ui-weapon-tilt, .gi-icon, img) {
+    width: 16px !important;
+    height: 16px !important;
+    flex: 0 0 auto;
+}

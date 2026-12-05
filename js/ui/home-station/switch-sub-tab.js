@@ -165,6 +165,37 @@ extendClass(HomeStationUI, {
         return parts.join(' · ') || 'ACTIVE';
     },
 
+    /** Effect of a node level as icon chips: [{icon, text}] (same facts as formatUpgradeEffect). */
+    upgradeEffectChips(node, level) {
+        if (!node || typeof node.effect !== 'function' || level <= 0) return [];
+        if (node.grantsWeapon) return [{ icon: 'statWeapon', text: String(node.grantsWeapon).replace(/_/g, ' ').toUpperCase() }];
+        const b = node.effect(level) || {};
+        const out = [];
+        const add = (icon, text) => out.push({ icon, text });
+        if (b.resourceCap) add('hsStores', '+' + b.resourceCap + ' STORE');
+        if (b.storageSlots) add('hsHangar', '+' + b.storageSlots + ' BAY');
+        if (b.cargoCap) add('hsCargo', '+' + b.cargoCap + ' CARGO');
+        if (b.shipSlots) add('hsShip', '+' + b.shipSlots + ' SHIP SLOT' + (b.shipSlots > 1 ? 'S' : ''));
+        if (b.craftDiscount) add('hsCraft', '-' + Math.round(b.craftDiscount * 100) + '% CRAFT');
+        if (b.dropBonus) add('hsBlueprint', '+' + Math.round(b.dropBonus * 1000) / 10 + '% BP DROP');
+        if (b.impulseDrive) add('hsUpgrade', 'IMPULSE READY');
+        if (b.warpDrive) add('hsUpgrade', 'WARP ' + b.warpDrive);
+        if (b.exploreBudget) add('hsExplore', '+' + b.exploreBudget + ' EXPLORE');
+        if (b.repGainMul && b.repGainMul > 1) add('hsUpgrade', '+' + Math.round((b.repGainMul - 1) * 100) + '% REP');
+        if (b.tradeBonus) add('hsShop', '+' + Math.round(b.tradeBonus * 100) + '% TRADE');
+        if (b.contractRepBonus) add('hsUpgrade', '+' + b.contractRepBonus + ' CONTRACT REP');
+        if (b.contractPayMul && b.contractPayMul > 1) add('hsShop', '+' + Math.round((b.contractPayMul - 1) * 100) + '% CONTRACT PAY');
+        return out;
+    },
+
+    upgradeEffectChipsHtml(node, level) {
+        const chips = this.upgradeEffectChips(node, level);
+        if (!chips.length) return `<span class="hs-upg-tip-val">${this.formatUpgradeEffect(node, level)}</span>`;
+        return `<span class="hs-upg-tip-chips">` + chips.map((c) =>
+            `<span class="hs-upg-tip-chip"><span class="hs-upg-tip-ico">${this.iconHtml(c.icon, 16, 'hs-pixel')}</span>${c.text}</span>`
+        ).join('') + `</span>`;
+    },
+
     buildUpgradeSlotBadges(level, maxLevel) {
         const max = Math.max(1, Math.round(Number(maxLevel) || 1));
         const filled = Math.max(0, Math.min(max, Math.round(Number(level) || 0)));
@@ -186,24 +217,27 @@ extendClass(HomeStationUI, {
     },
 
     buildUpgradeTooltip(node, level, maxed, locked, check, cost, tipBelow) {
-        const price = cost ? this.formatBagMap(cost) : '';
+        const profile = this.getProfile();
+        const row = (label, body, cls) => `<div class="hs-upg-tip-row hs-upg-tip-line${cls ? ' ' + cls : ''}">` +
+            `<span class="hs-upg-tip-key">${label}</span><span class="hs-upg-tip-body">${body}</span></div>`;
+        const costHtml = cost ? this.renderCostGrid(cost, (profile && profile.resources) || {}, profile) : '';
         let statusLine = '';
         if (maxed) {
-            statusLine = '<div class="hs-upg-tip-row">STATUS · MAX</div>';
+            statusLine = row('STATUS', '<span class="hs-upg-tip-val">MAX LEVEL</span>');
         } else if (locked) {
             const req = economyConfig.getStationUpgradeNode(node.requires);
             const reqName = req ? req.label : String(node.requires || '').toUpperCase();
-            statusLine = `<div class="hs-upg-tip-row">REQ · ${reqName} ${node.requireLevel || 1}</div>`;
+            statusLine = row('LOCKED', `<span class="hs-upg-tip-val">BUILD ${reqName} L${node.requireLevel || 1} FIRST</span>`, 'hs-upg-tip-lock');
         } else if (check && check.ok) {
-            statusLine = `<div class="hs-upg-tip-row hs-upg-tip-ok">UPGRADE · ${price}</div>`;
+            statusLine = row('UPGRADE', costHtml || '<span class="hs-upg-tip-val">—</span>', 'hs-upg-tip-ok');
         } else {
-            statusLine = `<div class="hs-upg-tip-row">NEED · ${price || (check && check.reason) || '—'}</div>`;
+            statusLine = row('NEED', costHtml || `<span class="hs-upg-tip-val">${(check && check.reason) || '—'}</span>`);
         }
         return `<div class="hs-upg-tip${tipBelow ? ' below' : ''}" role="tooltip">` +
             `<div class="hs-upg-tip-title">${node.label} · ${level}/${node.maxLevel}</div>` +
             `<div class="hs-upg-tip-desc">${node.desc || ''}</div>` +
-            `<div class="hs-upg-tip-row">${level > 0 ? 'NOW · ' + this.formatUpgradeEffect(node, level) : 'NOT BUILT'}</div>` +
-            (!maxed ? `<div class="hs-upg-tip-row">NEXT · ${this.formatUpgradeEffect(node, level + 1)}</div>` : '') +
+            row('NOW', level > 0 ? this.upgradeEffectChipsHtml(node, level) : '<span class="hs-upg-tip-val">NOT BUILT</span>') +
+            (!maxed ? row('NEXT', this.upgradeEffectChipsHtml(node, level + 1)) : '') +
             statusLine +
             `</div>`;
     },

@@ -1,7 +1,11 @@
 "use strict";
 
 // Stations / checkpoints stop refining past this zoom detail (perf).
+// Map level of detail (LOD): ONE detail scale for every piece of map art. getMapDetail() (1..GM_ART_DETAIL_MAX)
+// follows the zoom (or Global Pixel Size) and is what stars, nebula, lines, stations, labels and ship use;
+// planets multiply it by their size class and may go finer up to GM_PLANET_DETAIL_MAX (spin models).
 const GM_ART_DETAIL_MAX = 4;
+const GM_PLANET_DETAIL_MAX = 8;
 // Map units per art pixel at zoom detail 1: the single pixel size every map object is built from.
 const GM_PIXEL_U0 = 32 / 18;
 
@@ -14,8 +18,10 @@ const NEB_SCALE = 0.0038;
 const NEB_PIXEL_BUDGET = 160000;
 // Time per compute slice: the fine patch (rebuilt while zooming / panning) takes small bites so frames keep running;
 // the coarse field is built once and may take bigger ones.
-const NEB_SLICE_FINE_MS = 8;
-const NEB_SLICE_COARSE_MS = 12;
+const NEB_SLICE_FINE_MS = 5;
+const NEB_SLICE_COARSE_MS = 6;
+// Pause between nebula slices: leaves the main thread free for frames (was back-to-back).
+const NEB_SLICE_GAP_MS = 12;
 // How steeply nebula density drops with distance from the suns (higher = faster).
 const NEB_SUN_FALLOFF = 2.2;
 // Free-floating static vortices in the nebula: one candidate per cell of this size.

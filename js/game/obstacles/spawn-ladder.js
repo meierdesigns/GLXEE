@@ -25,7 +25,7 @@ extendClass(ObstacleManager, {
                     health: this.getObstacleHealth(obstacleType),
                     maxHealth: this.getObstacleHealth(obstacleType),
                     isDestructible: this.isObstacleDestructible(obstacleType),
-                    reflectsShots: this.doesObstacleReflect(obstacleType)
+                    reflectsShots: this.rollReflect(obstacleType)
                 };
                 this.obstacles.push(obstacle);
             }
@@ -54,7 +54,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -75,7 +75,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -102,7 +102,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -114,12 +114,21 @@ extendClass(ObstacleManager, {
 
     // Lighting system methods
     updateLightingBullets() {
-        // Get bullets from bullet manager
-        if (typeof bulletManager !== 'undefined') {
-            this.lightingBullets = [
-                ...bulletManager.getBullets(),
-                ...bulletManager.getEnemyBullets()
-            ].filter(bullet => bullet.lightRadius && bullet.lightIntensity);
+        // Reuse the list: obstacles call this every simulation frame, so the
+        // previous spread/filter pipeline created two arrays and callbacks at
+        // 60 Hz even when the light sources had not changed.
+        const lights = this.lightingBullets || (this.lightingBullets = []);
+        lights.length = 0;
+        if (typeof bulletManager === 'undefined') return;
+        const playerShots = bulletManager.getBullets();
+        const enemyShots = bulletManager.getEnemyBullets();
+        for (let i = 0; i < playerShots.length; i++) {
+            const bullet = playerShots[i];
+            if (bullet && bullet.lightRadius && bullet.lightIntensity) lights.push(bullet);
+        }
+        for (let i = 0; i < enemyShots.length; i++) {
+            const bullet = enemyShots[i];
+            if (bullet && bullet.lightRadius && bullet.lightIntensity) lights.push(bullet);
         }
     },
 
@@ -132,13 +141,15 @@ extendClass(ObstacleManager, {
         for (const bullet of this.lightingBullets) {
             const dx = (obstacle.x + obstacle.width/2) - (bullet.x + bullet.width/2);
             const dy = (obstacle.y + obstacle.height/2) - (bullet.y + bullet.height/2);
-            const distance = Math.sqrt(dx * dx + dy * dy);
+            const radius = bullet.lightRadius;
+            const distanceSq = dx * dx + dy * dy;
 
             // If within light radius
-            if (distance <= bullet.lightRadius) {
+            if (radius > 0 && distanceSq <= radius * radius) {
+                const distance = Math.sqrt(distanceSq);
                 // Enhanced light intensity calculation with smoother falloff
-                const normalizedDistance = distance / bullet.lightRadius;
-                const falloffFactor = Math.pow(1 - normalizedDistance, 2); // Quadratic falloff for smoother transition
+                const falloff = 1 - distance / radius;
+                const falloffFactor = falloff * falloff; // Quadratic falloff for smoother transition
                 const intensity = bullet.lightIntensity * falloffFactor;
 
                 // Accumulate light from multiple sources
@@ -173,7 +184,7 @@ extendClass(ObstacleManager, {
                     health: this.getObstacleHealth(obstacleType),
                     maxHealth: this.getObstacleHealth(obstacleType),
                     isDestructible: this.isObstacleDestructible(obstacleType),
-                    reflectsShots: this.doesObstacleReflect(obstacleType)
+                    reflectsShots: this.rollReflect(obstacleType)
                 };
                 this.obstacles.push(obstacle);
             }
@@ -204,7 +215,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(obstacle);
         }
@@ -232,7 +243,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(topObstacle);
 
@@ -251,7 +262,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType)
+                reflectsShots: this.rollReflect(obstacleType)
             };
             this.obstacles.push(bottomObstacle);
         }

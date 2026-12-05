@@ -348,7 +348,16 @@ extendClass(ObstacleManager, {
     },
 
     getFogObstacles() {
-        return this.obstacles.filter((o) => o && o.isFog);
+        // Render asks once per frame. Keep a reusable view instead of
+        // allocating a fresh filtered array on every draw.
+        const fog = this._fogObstacleCache || (this._fogObstacleCache = []);
+        fog.length = 0;
+        const obstacles = this.obstacles;
+        for (let i = 0; i < obstacles.length; i++) {
+            const obstacle = obstacles[i];
+            if (obstacle && obstacle.isFog) fog.push(obstacle);
+        }
+        return fog;
     },
 
     reset() {

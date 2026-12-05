@@ -163,13 +163,14 @@ extendClass(HomeStationUI, {
                 }))
             )}</div>` +
             `<label class="hs-floating-style-select-label"><span>VOXEL SIZE</span>
-                <input type="range" data-voxel-scale min="0.2" max="1.5" step="0.01" value="${this.getVoxelScaleValue(shipId)}">
+                <input type="range" data-voxel-scale min="0.2" max="1.5" step="0.01" value="${(1.7 - this.getVoxelScaleValue(shipId)).toFixed(2)}">
             </label>` +
             (isWing ? `<div class="hs-floating-area-crop">
                 <label><span>ROTATION</span><input type="range" data-wing-rotation min="-180" max="180" step="1" value="${this.getWingRotationValue(shipId)}"></label>
             </div>
             <button type="button" class="hs-floating-panel-link" data-open-connection>EDIT CONNECTION →</button>`
-                : `<button type="button" class="hs-floating-panel-link" data-open-spine>EDIT CONNECTION →</button>`);
+                : `<button type="button" class="hs-floating-panel-link" data-open-spine>EDIT CONNECTION →</button>`) +
+            `<button type="button" class="hs-floating-panel-link hs-floating-reset" data-reset-panel="area">⟲ RESET TO DEFAULT</button>`;
         panel.querySelectorAll('[data-show-joint]').forEach((input) => {
             input.addEventListener('change', () => {
                 shipLoadoutManager.setConnectionHidden(shipId, joint, !input.checked);
@@ -207,11 +208,18 @@ extendClass(HomeStationUI, {
                 if (this.panHangarToSelection) this.panHangarToSelection();
             });
         });
+        panel.querySelectorAll('[data-reset-panel]').forEach((button) => {
+            button.addEventListener('click', () => {
+                this.resetAnatomyPanel('area', shipId);
+                this.showFloatingAreaStyle(area);
+            });
+        });
         panel.querySelectorAll('[data-voxel-scale]').forEach((input) => {
             input.addEventListener('input', () => {
                 if (typeof shipLoadoutManager === 'undefined'
                     || !shipLoadoutManager.setVoxelScale) return;
-                shipLoadoutManager.setVoxelScale(shipId, Number(input.value));
+                // Slider is mirrored: left = coarse (big voxels), right = finer resolution.
+                shipLoadoutManager.setVoxelScale(shipId, Math.round((1.7 - Number(input.value)) * 100) / 100);
                 this.drawHangarBay();
             });
         });
@@ -267,6 +275,7 @@ extendClass(HomeStationUI, {
                 <label class="hs-connection-link-ends"><input type="checkbox" data-link-ends${Number(shipLoadoutManager.getLoadout(shipId).wingConnectionWidthEnd) ? '' : ' checked'}> <span>SAME BOTH ENDS</span></label>
                 <label><span>HULL HEIGHT</span><input type="range" data-wing-connection min="-1" max="1" step="0.01" value="${this.getWingConnectionValue(shipId)}"></label>
             </div>
+            <button type="button" class="hs-floating-panel-link hs-floating-reset" data-reset-panel="wing">⟲ RESET TO DEFAULT</button>
             <button type="button" class="hs-floating-panel-link" data-open-wing>← BACK TO WING</button>`;
 
         panel.querySelectorAll('[data-wing-connection]').forEach((input) => {
@@ -295,6 +304,12 @@ extendClass(HomeStationUI, {
         });
         panel.querySelectorAll('[data-open-wing]').forEach((button) => {
             button.addEventListener('click', () => this.showFloatingAreaStyle(area));
+        });
+        panel.querySelectorAll('[data-reset-panel]').forEach((button) => {
+            button.addEventListener('click', () => {
+                this.resetAnatomyPanel('wing', shipId);
+                this.showFloatingConnectionStyle(area);
+            });
         });
         stage.appendChild(panel);
     },
@@ -339,6 +354,7 @@ extendClass(HomeStationUI, {
                 <label><span>OFFSET</span><input type="range" data-spine-offset min="-1" max="1" step="0.01" value="${settings.x}"></label>
             </div>
             <span class="hs-floating-preview-caption">DRAG THE JOINT'S CORNERS OR SIDES TO SCALE</span>
+            <button type="button" class="hs-floating-panel-link hs-floating-reset" data-reset-panel="spine">⟲ RESET TO DEFAULT</button>
             <button type="button" class="hs-floating-panel-link" data-open-area>← BACK TO AREA</button>`;
 
         panel.querySelectorAll('[data-spine-style-select]').forEach((select) => {
@@ -362,7 +378,49 @@ extendClass(HomeStationUI, {
         panel.querySelectorAll('[data-open-area]').forEach((button) => {
             button.addEventListener('click', () => this.showFloatingAreaStyle(area));
         });
+        panel.querySelectorAll('[data-reset-panel]').forEach((button) => {
+            button.addEventListener('click', () => {
+                this.resetAnatomyPanel('spine', shipId, joint);
+                this.showFloatingSpineConnectionStyle(area, joint);
+            });
+        });
         stage.appendChild(panel);
+    },
+
+    /**
+     * RESET TO DEFAULT of one anatomy panel: only that panel's fields go back to the bare-frame
+     * values, then the faction's stock anatomy (if any) is layered over just those fields.
+     */
+    resetAnatomyPanel(scope, shipId, joint) {
+        if (typeof shipLoadoutManager === 'undefined') return;
+        const L = shipLoadoutManager.getLoadout(shipId);
+        const keys = [];
+        const set = (k, v) => { L[k] = v; keys.push(k); };
+        if (scope === 'wing') {
+            set('wingConnectionY', 0); set('wingConnectionYEnd', 0); set('wingConnectionWidth', 0.1);
+            set('wingConnectionWidthEnd', 0); set('wingConnectionVoxelScale', 0); set('wingConnectionStyle', 'strut');
+            set('wingJointSides', null); set('hideWingConnection', false);
+        } else if (scope === 'spine') {
+            if (joint === 'spineFront' || joint === 'spineBack') {
+                const joints = Object.assign({}, L.spineJoints || {});
+                delete joints[joint];
+                set('spineJoints', Object.keys(joints).length ? joints : null);
+                set(joint === 'spineFront' ? 'hideSpineFront' : 'hideSpineBack', false);
+            } else {
+                set('spineJoints', null);
+            }
+            set('spineConnectionStyle', 'strut'); set('spineConnectionWidth', 0.18);
+            set('spineConnectionWidthEnd', 0); set('spineConnectionX', 0);
+        } else {
+            set('voxelScale', 0.5); set('wingRotation', 0);
+        }
+        const d = shipLoadoutManager.getFactionLayoutDefaults
+            ? shipLoadoutManager.getFactionLayoutDefaults(typeof factionShipStyles !== 'undefined' && factionShipStyles.resolveActiveFaction
+                ? factionShipStyles.resolveActiveFaction() : null)
+            : null;
+        if (d) keys.forEach((k) => { if (d[k] !== undefined) L[k] = d[k]; });
+        shipLoadoutManager.setLoadout(shipId, L);
+        this.drawHangarBay();
     },
 
     /** Strength slider with a live % readout and fine −/+ steps. */

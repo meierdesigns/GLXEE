@@ -249,7 +249,7 @@ extendClass(ProfileManager, {
         // Bay capacity is the station's storageSlots (from vault upgrades). A move that would
         // push occupied cells past the budget is refused — the item stays filed on the ship.
         const stats = this.getStationStats(profile);
-        const cap = Math.max(8, Math.round((stats && stats.storageSlots) || 12));
+        const configuredCap = Math.max(8, Math.round((stats && stats.storageSlots) || 12));
         let used = 0;
         const spanOf = (b, itemId) => {
             // Match HomeStationUI._storageItemSpan sizing when the UI is available.
@@ -272,6 +272,11 @@ extendClass(ProfileManager, {
             });
         });
         const add = spanOf(bucket, defId) * move;
+        // Match the visible station bay: an odd capacity gets one final physical
+        // tile from the rectangular grid, and a free tile remains usable.
+        const stationGrid = typeof homeStationUI !== 'undefined' && homeStationUI._stationStorageGrid
+            ? homeStationUI._stationStorageGrid(profile, used) : null;
+        const cap = stationGrid ? stationGrid.slots : configuredCap;
         if (used + add > cap) return { ok: false, reason: 'BAY FULL' };
         if (materialize) {
             if (!profile.parts || typeof profile.parts !== 'object') profile.parts = {};

@@ -72,7 +72,11 @@ extendClass(ProfileManager, {
         const base = economyConfig.getPartDropChance
             ? economyConfig.getPartDropChance(killInfo)
             : 0.012;
-        const chance = Math.min(0.35, base + (stats.dropBonus || 0) * 0.5);
+        let chance = Math.min(0.35, base + (stats.dropBonus || 0) * 0.5);
+        // Pirates are scavengers: they carry loose gear, so their wrecks shed parts far more often.
+        if (killInfo && String(killInfo.faction || '').toLowerCase() === 'pirate') {
+            chance = Math.min(0.5, Math.max(chance * 3, 0.15));
+        }
         if (Math.random() > chance) return null;
         const pool = this.getEnemySalvagePool(killInfo);
         if (!pool.length) return null;
@@ -98,7 +102,7 @@ extendClass(ProfileManager, {
         Object.keys(profile.cargo.resources).forEach((id) => {
             const n = profile.cargo.resources[id] || 0;
             if (n <= 0) return;
-            const applied = this.applyResourceCap(profile.resources[id], n, stats.resourceCap);
+            const applied = this.applyResourceCap(profile.resources[id], n, this.getResourceCap(profile, id, stats));
             if (applied.granted > 0) {
                 profile.resources[id] = applied.next;
                 moved = true;
@@ -160,7 +164,7 @@ extendClass(ProfileManager, {
         Object.keys(profile.cargo.resources).forEach((id) => {
             const n = profile.cargo.resources[id] || 0;
             if (n <= 0) return;
-            const applied = this.applyResourceCap(profile.resources[id], n, stats.resourceCap);
+            const applied = this.applyResourceCap(profile.resources[id], n, this.getResourceCap(profile, id, stats));
             if (applied.granted > 0) {
                 profile.resources[id] = applied.next;
                 moved = true;
@@ -357,6 +361,38 @@ extendClass(ProfileManager, {
         return p.resources;
     },
 
+    /** Station cap of ONE chamber: global cap + that chamber's own upgrades. */
+    getResourceCap(profile, id, stats) {
+        const st = stats || this.getStationStats(profile);
+        return st.resourceCap + this.getChamberLevel(profile, id) * this.CHAMBER_STEP;
+    },
+
+    CHAMBER_STEP: 20,
+    CHAMBER_MAX: 10,
+
+    getChamberLevel(profile, id) {
+        const lv = profile && profile.homeStation && profile.homeStation.chamberLevels;
+        return Math.max(0, Math.min(this.CHAMBER_MAX, Math.round(Number(lv && lv[id]) || 0)));
+    },
+
+    getChamberUpgradeCost(profile, id) {
+        return 50 * (this.getChamberLevel(profile, id) + 1);
+    },
+
+    /** Upgrade only this chamber (+20 cap), paid in credits. */
+    buyChamberUpgrade(id) {
+        const p = this.getActiveProfile();
+        if (!p) return { ok: false, reason: 'NO PROFILE' };
+        const lv = this.getChamberLevel(p, id);
+        if (lv >= this.CHAMBER_MAX) return { ok: false, reason: 'MAX LEVEL' };
+        if (!this.spendCredits(this.getChamberUpgradeCost(p, id))) return { ok: false, reason: 'CREDITS' };
+        if (!p.homeStation) p.homeStation = {};
+        if (!p.homeStation.chamberLevels) p.homeStation.chamberLevels = {};
+        p.homeStation.chamberLevels[id] = lv + 1;
+        this.save();
+        return { ok: true, level: lv + 1 };
+    },
+
     getResourceBagCap(bag, profile) {
         const stats = this.getStationStats(profile);
         return String(bag || 'station').toLowerCase() === 'cargo'
@@ -382,7 +418,7 @@ extendClass(ProfileManager, {
         }
         const bagMap = this.getResourceBag(bagKind, profile);
         const cap = this.getResourceBagCap(bagKind, profile);
-        const applied = this.applyResourceCap(bagMap[id], n, cap);
+        const applied = this.applyResourceCap(bagMap[id], n, bagKind === 'cargo' ? cap : this.getResourceCap(profile, id));
         if (applied.granted <= 0) {
             return { ok: false, reason: bagKind === 'cargo' ? 'CARGO FULL' : 'STATION FULL' };
         }
@@ -445,7 +481,7 @@ extendClass(ProfileManager, {
         return profile.unlockedShopIds.indexOf(String(shipId || '')) !== -1;
     },
 
-    buyShip(shipId) {
+    buyShip(shipId, shopFactionOverride) {
         const profile = this.getActiveProfile();
         if (!profile || typeof economyConfig === 'undefined' || typeof shipConfigManager === 'undefined') {
             return { ok: false, reason: 'NO PROFILE' };
@@ -465,7 +501,7 @@ extendClass(ProfileManager, {
         if (!cfg || cfg.custom) {
             return { ok: false, reason: 'INVALID' };
         }
-        if (!this.isShipAvailableInShop(id, profile)) {
+        if (!this.isShipAvailableInShop(id, profile, shopFactionOverride)) {
             return { ok: false, reason: 'WRONG GALAXY' };
         }
         const cost = economyConfig.getShopCost(cfg);

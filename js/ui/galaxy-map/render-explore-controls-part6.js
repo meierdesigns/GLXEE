@@ -63,7 +63,10 @@ extendClass(GalaxyMapManager, {
                 const size = Number(node.getAttribute('data-size')) || 48;
                 const lit = node.querySelector('.gm-planet-lit');
                 const dir = lit ? this.planetLightDir(+lit.getAttribute('data-lit-x'), +lit.getAttribute('data-lit-y')) : null;
-                if (pid && icon) icon.innerHTML = this.planetIconHtml(pid, size, true, dir, true);
+                // Skip the rebuild when this planet's baked art would come out identical (same grid detail,
+                // size and light) — a detail step often leaves most planets unchanged.
+                const artKey = this.planetArtDetail(String(pid || '').toLowerCase(), size, true) + '|' + size + '|' + dir + '|' + (this.mapGlobalPx() || 0);
+                if (pid && icon && node._artKey !== artKey) { node._artKey = artKey; icon.innerHTML = this.planetIconHtml(pid, size, true, dir, true); }
                 // Faction emblems follow the zoom detail (finer art).
                 const facs = node.querySelector('.gm-node-factions');
                 if (pid && facs) {
@@ -77,9 +80,14 @@ extendClass(GalaxyMapManager, {
             cur.querySelectorAll('.gm-post-node[data-post]').forEach((node) => {
                 const art = node.querySelector('.gm-post-art');
                 const post = art && this.getTradingPosts().find((p) => p.id === node.getAttribute('data-post'));
-                if (post) art.innerHTML = this.stationArtImage(post, detail, node.classList.contains('open'));
+                const open = node.classList.contains('open');
+                const sKey = detail + '|' + open + '|' + (this.mapGlobalPx() || 0);
+                if (post && node._artKey !== sKey) { node._artKey = sKey; art.innerHTML = this.stationArtImage(post, detail, open); }
             });
-            applyShip();
+            // Re-baking the ship marker (canvas render + outline + PNG encode + a forced layout for the outline width)
+            // on every zoom step made the marker stutter: do it once the zoom has settled.
+            clearTimeout(this._shipTimer);
+            this._shipTimer = setTimeout(() => { if (mapLive()) applyShip(); }, 180);
             this.snapMapPlanets();
         };
         // Zoom glide: only the viewBox moves. Selection frames, --gm-px, snap,
@@ -90,8 +98,17 @@ extendClass(GalaxyMapManager, {
             if (!cur) return;
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
-            // Off-screen ship marker follows the pan live (cheap: one rect read, no re-render).
-            if (this.syncLocateShipButton) this.syncLocateShipButton();
+        };
+        // Pointer events can arrive faster than the display refresh. Coalesce
+        // them so map bounds, viewBox math, and SVG writes happen at most once
+        // per painted frame while preserving the latest drag position.
+        let cameraRaf = 0;
+        const queueCamera = () => {
+            if (cameraRaf) return;
+            cameraRaf = requestAnimationFrame(() => {
+                cameraRaf = 0;
+                applyCamera();
+            });
         };
         let apply = (src) => {
             if (!mapLive()) return;
@@ -113,7 +130,7 @@ extendClass(GalaxyMapManager, {
             }
             cur.classList.toggle('gm-close-view', (this.mapZoom || 1) >= 2.5);
             // Only the camera moves: set the viewBox directly (no re-render).
-            if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0
+            if (this.mapGlobalPx() > 0
                 && uiAppearanceManager.ensureMapPxFilter) {
                 const area = (cur.closest && cur.closest('#gmMapArea')) || document.getElementById('gmMapArea') || cur;
                 uiAppearanceManager.ensureMapPxFilter(uiAppearanceManager.getGlobalPixelPx(), area);
@@ -133,11 +150,11 @@ extendClass(GalaxyMapManager, {
             }
             const stageK = (this.getMapObjectScale() * this.stageTextScale()).toFixed(4);
             cur.querySelectorAll('.gm-stage-anchor').forEach((g) => g.setAttribute('transform', `translate(0,${g.getAttribute('data-r')}) scale(${stageK})`));
+            this.syncMissionMarkers(cur);
             // Global Pixel Size: the pixel unit follows the live zoom, but the detail steps are coarse.
             // Once the zoom settles, rebuild lines + nebula if their baked cell size drifted, so all
             // layers share one on-screen pixel size again.
-            if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-                && uiAppearanceManager.getGlobalPixelPx() > 0) {
+            if (this.mapGlobalPx() > 0) {
                 clearTimeout(this._pxSyncTimer);
                 this._pxSyncTimer = setTimeout(() => {
                     if (!mapLive()) return;
@@ -199,8 +216,7 @@ extendClass(GalaxyMapManager, {
         this._mapArtSKey = this.getMapScaleKey();
         // Global Pixel Size: seat the lattice once after first layout — not on every bindMapZoom.
         if (!this._pxLatticeSeated
-            && typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-            && uiAppearanceManager.getGlobalPixelPx() > 0) {
+            && this.mapGlobalPx() > 0) {
             this._pxLatticeSeated = true;
             clearTimeout(this._detailTimer);
             this._detailTimer = setTimeout(() => { this._mapArtSKey = null; swapDetail(); }, 450);
@@ -228,6 +244,18 @@ extendClass(GalaxyMapManager, {
                 this._detailTimer = setTimeout(() => {
                     try { if (this._swapMapDetail) this._swapMapDetail(); } catch (e) { /* map not mounted */ }
                     try { this.updateSelectionFrames(); } catch (e) { /* map not mounted */ }
+                }, 60);
+            });
+        }
+        if (!this._mqEvtBound) {
+            this._mqEvtBound = true;
+            // PERF preset changed: re-bake the map art with the new budget (the open map only).
+            window.addEventListener('vf:mapquality', () => {
+                this._mapArtDetail = -1;
+                clearTimeout(this._detailTimer);
+                this._detailTimer = setTimeout(() => {
+                    try { if (this._swapMapDetail) this._swapMapDetail(); } catch (e) { /* map not mounted */ }
+                    try { if (this.refreshNebulaInPlace) this.refreshNebulaInPlace(); } catch (e) { /* ignore */ }
                 }, 60);
             });
         }
@@ -286,6 +314,9 @@ extendClass(GalaxyMapManager, {
             zoomStep(before, next, a.pt);
             if (done) {
                 this._zoomAnim = null;
+                // Persist once after the glide; mapZoom's setter intentionally
+                // skips storage work on intermediate animation frames.
+                this.mapZoom = a.target;
                 clearTimeout(this._detailTimer);
                 clearTimeout(this._lineTimer);
                 clearTimeout(this._nebTimer);
@@ -293,6 +324,7 @@ extendClass(GalaxyMapManager, {
                 // One full sync after the glide — never mid-frame.
                 apply();
                 swapDetail();
+                if (this.syncLocateShipButton) this.syncLocateShipButton();
                 return;
             }
             requestAnimationFrame(runZoom);
@@ -469,7 +501,7 @@ extendClass(GalaxyMapManager, {
             drag.x = e.clientX;
             drag.y = e.clientY;
             // Pan: camera only (same as zoom glide) — full apply was H3 stutter.
-            applyCamera();
+            queueCamera();
             // Debounced refine: only rebuild nebula when the view leaves the fine patch.
             clearTimeout(this._nebPanTimer);
             this._nebPanTimer = setTimeout(() => {
@@ -514,6 +546,7 @@ extendClass(GalaxyMapManager, {
             if (mapArea.clientWidth === lastW && mapArea.clientHeight === lastH) return;
             lastW = mapArea.clientWidth;
             lastH = mapArea.clientHeight;
+            this._mapAreaAspect = lastW / lastH;
             // A resize during a flight / zoom / camera glide (e.g. the map settling right after the intro)
             // used to be dropped, leaving a stale view-box aspect: the first wheel zoom then jumped.
             // Re-try until the animation is over instead.

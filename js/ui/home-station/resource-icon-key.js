@@ -13,10 +13,11 @@ extendClass(HomeStationUI, {
         return map[id] || 'resScrap';
     },
 
-    panelTitle(iconKey, label) {
+    panelTitle(iconKey, label, extraHtml) {
         return `<h3 class="hs-panel-title">` +
             `<span class="hs-panel-icon">${this.iconHtml(iconKey, 32, 'hs-pixel')}</span>` +
             `<span class="hs-panel-label">${label}</span>` +
+            (extraHtml || '') +
             `<span class="hs-panel-scan" aria-hidden="true"></span>` +
             `</h3>`;
     },
@@ -31,9 +32,129 @@ extendClass(HomeStationUI, {
         return this._stationLayoutSideBySide;
     },
 
+    /** Capsule slots: click spreads, right-click folds. Overlay-level + idempotent, so every tab that shows slot grids can call it. */
+    bindCapsuleEvents() {
+        if (!this.overlay) return;
+        if (!this.overlay._capsuleBound) {
+            this.overlay._capsuleBound = true;
+            const slotInfo = (e) => {
+                const c = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot.is-empty[data-capsule]');
+                if (!c || typeof shipLoadoutManager === 'undefined') return null;
+                const g = c.closest('.hs-storage-grid');
+                return {
+                    cell: c,
+                    ship: c.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship')),
+                    kind: c.getAttribute('data-part-kind'),
+                    idx: Number(c.getAttribute('data-slot-index'))
+                };
+            };
+            // Click a packed single slot: unpack it back into its slot.
+            this.overlay.addEventListener('click', (e) => {
+                const c = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot[data-packed]');
+                if (!c || typeof shipLoadoutManager === 'undefined') return;
+                e.preventDefault(); e.stopPropagation();
+                const g = c.closest('.hs-storage-grid');
+                const kind = c.getAttribute('data-part-kind'), idx = Number(c.getAttribute('data-slot-index'));
+                shipLoadoutManager.setSlotPacked(c.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship')), kind, idx, false);
+                if (this.showStatusToast) this.showStatusToast('CAPSULE UNPACKED');
+                this._capFx = 'open'; this._capFxKey = 'slot:' + kind + ':' + idx; this.createUI(); setTimeout(() => { this._capFx = null; }, 700);
+            }, true);
+            // Click a closed capsule: spread it into its single slots (capture: beat the equip click).
+            this.overlay.addEventListener('click', (e) => {
+                const i = slotInfo(e);
+                if (!i || i.cell.getAttribute('data-capsule') !== 'closed') return;
+                e.preventDefault(); e.stopPropagation();
+                physicalItem.unpackOneFromStack(this, i.cell);
+            }, true);
+            // Right-click any slot of a spread capsule: fold it back.
+            const fold = (e) => {
+                // Plain empty slot: pack JUST this slot into a one-cell capsule (nothing else is pulled in).
+                const plain = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot.is-empty:not([data-capsule]):not([data-packed])');
+                if (plain && typeof shipLoadoutManager !== 'undefined' && (e.type === 'contextmenu' || e.button === 2)) {
+                    e.preventDefault(); e.stopPropagation();
+                    if (this._capStackT && performance.now() - this._capStackT < 600) return; // pointerdown + contextmenu = one gesture
+                    this._capStackT = performance.now();
+                    const g = plain.closest('.hs-storage-grid');
+                    const kind = plain.getAttribute('data-part-kind'), idx = Number(plain.getAttribute('data-slot-index'));
+                    const r = shipLoadoutManager.packIntoStack(plain.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship')), kind, idx);
+                    if (this.showStatusToast) this.showStatusToast(r.ok ? (r.stacked ? 'ADDED TO STACK ×' + r.n : 'SLOT PACKED INTO A CAPSULE') : r.reason);
+                    if (r.ok) { this._capFx = 'close'; this._capFxKey = 'slot:' + kind + ':' + idx; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
+                    return;
+                }
+                // Packed single slot: right-click does nothing (and must not hit the slot that shifts under the cursor).
+                if (e.target.closest && e.target.closest('.hs-storage-cell[data-packed]')) { e.preventDefault(); e.stopPropagation(); return; }
+                const i = slotInfo(e);
+                if (!i || i.cell.getAttribute('data-capsule') !== 'open') return;
+                if (e.type === 'pointerdown' && e.button !== 2) return;
+                e.preventDefault(); e.stopPropagation();
+                // One right-click = one capsule: the re-render after pointerdown puts ANOTHER capsule under the
+                // cursor, and the trailing contextmenu event would fold that one too.
+                if (this._capStackT && performance.now() - this._capStackT < 600) return;
+                // (A canvas can sit under the pointer at pointerdown; the contextmenu event still targets the cell, so fold on either.)
+                this._capStackT = performance.now();
+                const r = shipLoadoutManager.packSlotFromCapsule(i.ship, i.kind, i.idx);
+                if (this.showStatusToast) this.showStatusToast(r.ok ? 'SLOT PACKED' : r.reason);
+                this._capFxKey = 'slot:' + i.kind + ':' + i.idx;
+                if (r.ok) { this._capFx = 'close'; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
+            };
+            this.overlay.addEventListener('pointerdown', fold, true);
+            this.overlay.addEventListener('contextmenu', fold, true);
+        }
+    },
+
     /** Binds the stacked/side-by-side layout switch on the station stack panel. */
     bindStationPanelToggles() {
         if (!this.overlay) return;
+        this.overlay.querySelectorAll('[data-ship-tab]').forEach((b) => {
+            b.addEventListener('click', () => {
+                this._ownedShipTab = b.getAttribute('data-ship-tab');
+                this.createUI();
+            });
+        });
+        if (!this.overlay._chamberUpBound) {
+            this.overlay._chamberUpBound = true;
+            this.overlay.addEventListener('click', (e) => {
+                const b = e.target.closest && e.target.closest('[data-chamber-up]');
+                if (!b || b.disabled) return;
+                const res = profileManager.buyChamberUpgrade(b.getAttribute('data-chamber-up'));
+                if (this.showStatusToast) this.showStatusToast(res.ok ? 'CHAMBER UPGRADED · L' + res.level : (res.reason === 'CREDITS' ? 'NOT ENOUGH CREDITS' : res.reason));
+                if (res.ok) {
+                    const host = this.overlay.querySelector('.hs-res-chambers');
+                    const prof = this.getProfile();
+                    if (host && host.parentNode && prof) host.parentNode.innerHTML = this.renderResourceChambers(prof);
+                }
+            });
+        }
+        this.bindCapsuleEvents();
+        if (!this.overlay._slotHoverBound) {
+            this.overlay._slotHoverBound = true;
+            const clear = () => {
+                this.overlay.querySelectorAll('.is-slot-fit').forEach((n) => n.classList.remove('is-slot-fit'));
+                this.overlay.classList.remove('is-slot-hover');
+            };
+            this.overlay.addEventListener('mouseover', (e) => {
+                const c = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot.is-empty');
+                if (!c) return;
+                if (c._fitOn) return;
+                clear();
+                const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+                if (!slm) return;
+                const g = c.closest('.hs-storage-grid');
+                const ship = c.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship'));
+                const kind = c.getAttribute('data-part-kind');
+                const idx = Number(c.getAttribute('data-slot-index'));
+                const fn = slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel;
+                let lv = 2;
+                try { lv = fn.call(slm, ship, kind, idx) | 0; } catch (err) { /* keep L */ }
+                this.overlay.classList.add('is-slot-hover');
+                this.overlay.querySelectorAll('.hs-storage-cell[data-part-kind="' + kind + '"][data-part-id]:not(.is-ship-slot), .hs-pick-cell[data-part-kind="' + kind + '"][data-part-id]:not(.is-ship-slot)').forEach((n) => {
+                    const pl = slm.getPartSizeLevel ? (slm.getPartSizeLevel(kind, n.getAttribute('data-part-id')) | 0) : 0;
+                    if (pl <= lv) n.classList.add('is-slot-fit');
+                });
+                c._fitOn = true;
+                c.addEventListener('mouseleave', () => { c._fitOn = false; clear(); }, { once: true });
+            });
+        }
         const layoutBtn = this.overlay.querySelector('[data-station-layout-toggle]');
         if (layoutBtn) {
             layoutBtn.addEventListener('click', () => {

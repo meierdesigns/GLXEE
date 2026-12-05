@@ -285,6 +285,17 @@ extendClass(EnemyManager, {
     },
 
     takeDamage(damage) {
+        // Bosses use dodge systems like the player's dodge items: a hit is evaded completely.
+        const bb = this.enemy && this.enemy.isBoss && this.enemy.bossBehavior;
+        if (bb && bb.dodge > 0) {
+            const evMul = (typeof difficultyConfigManager !== 'undefined') ? (difficultyConfigManager.getProfile().evasionMul || 1) : 1;
+            if (Math.random() < Math.min(0.4, bb.dodge * evMul)) {
+                this.enemy.dodgedAt = Date.now();
+                this.enemy.hitFlashMs = Math.max(this.enemy.hitFlashMs || 0, 90);
+                this.enemy.hitSpark = 'shield';
+                return false;
+            }
+        }
         const target = {
             armor: this.armor,
             shield: this.shield,

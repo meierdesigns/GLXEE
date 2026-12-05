@@ -144,7 +144,7 @@ extendClass(CollisionManager, {
                     const bulletY = tip.y;
                     const explosionId = obstacle.explosionId || 'asteroid_burst';
                     const optical = obstacle.opticalMode || 'none';
-                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope') {
+                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope' || optical === 'reflector') {
                         const handled = this.applyOpticalBulletHit(bullet, obstacle, 'player', i, j);
                         if (handled) break;
                     }
@@ -156,16 +156,9 @@ extendClass(CollisionManager, {
                     }
 
                     if (obstacle.reflectsShots) {
-                        this.reassignShotTeam(i, 'player', true, obstacle);
-                        if (typeof soundManager !== 'undefined') soundManager.playReflect();
-                        obstacle.health--;
-                        if (obstacle.health <= 0) {
-                            obstacleManager.removeObstacle(j);
-                            this.createDetailedHitEffect(bulletX, bulletY, 'destroy', explosionId, obstacle);
-                            if (typeof soundManager !== 'undefined') soundManager.playExplosion(0.8);
-                        } else {
-                            this.createDetailedHitEffect(bulletX, bulletY, 'reflect');
-                        }
+                        // Energy bounces off the hit face, solid shots are destroyed.
+                        this.applySurfaceReflect(bullet, obstacle, 'player', i, j, bulletX, bulletY, explosionId);
+                        break;
                     } else if (obstacle.isDestructible) {
                         const hx = bulletX;
                         const hy = bulletY;
@@ -227,7 +220,7 @@ extendClass(CollisionManager, {
                     const explosionId = obstacle.explosionId || 'asteroid_burst';
                     const optical = obstacle.opticalMode || 'none';
 
-                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope') {
+                    if (optical === 'mirror' || optical === 'prism' || optical === 'kaleidoscope' || optical === 'reflector') {
                         const handled = this.applyOpticalBulletHit(bullet, obstacle, 'enemy', i, j);
                         if (handled) break;
                     }
@@ -239,16 +232,9 @@ extendClass(CollisionManager, {
                     }
 
                     if (obstacle.reflectsShots) {
-                        this.reassignShotTeam(i, 'enemy', false, obstacle);
-                        if (typeof soundManager !== 'undefined') soundManager.playReflect();
-                        obstacle.health--;
-                        if (obstacle.health <= 0) {
-                            obstacleManager.removeObstacle(j);
-                            this.createDetailedHitEffect(bulletX, bulletY, 'destroy', explosionId, obstacle);
-                            if (typeof soundManager !== 'undefined') soundManager.playExplosion(0.8);
-                        } else {
-                            this.createDetailedHitEffect(bulletX, bulletY, 'reflect');
-                        }
+                        // Energy bounces off the hit face, solid shots are destroyed.
+                        this.applySurfaceReflect(bullet, obstacle, 'enemy', i, j, bulletX, bulletY, explosionId);
+                        break;
                     } else if (obstacle.isDestructible) {
                         const hx = bulletX;
                         const hy = bulletY;

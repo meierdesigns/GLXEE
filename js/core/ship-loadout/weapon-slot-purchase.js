@@ -105,4 +105,65 @@
         caps.weapons = baseMounts + 2 * bought + areaBonus;
         return caps;
     };
+
+    // ---- Extra defense / ability / energy slots (all profiles) ----
+    //   profile.shipUpgrades[shipId].extraSlots = { defense: n, ability: n, energy: n }
+    const EXTRA_KINDS = { defense: 'defenses', ability: 'abilities', energy: 'energy' };
+    const MAX_EXTRA_OTHER = 3;
+
+    pm.getExtraSlotsBought = function (shipId, kind, profile) {
+        const p = profile || this.getActiveProfile();
+        const entry = p && p.shipUpgrades && p.shipUpgrades[String(shipId || '')];
+        return Math.max(0, Math.round(Number(entry && entry.extraSlots && entry.extraSlots[kind]) || 0));
+    };
+
+    pm.getExtraSlotCost = function (bought) {
+        const n = Math.max(0, Number(bought) || 0) + 1;
+        const cost = { scrap: 100 * n, ore: 30 * n };
+        if (n >= 2) cost.crystal = 12 * (n - 1);
+        return cost;
+    };
+
+    /** Generic slot purchase check for any kind (weapon keeps its own model). */
+    pm.canPurchaseSlot = function (shipId, kind, profile) {
+        if (kind === 'weapon') return this.canPurchaseWeaponSlot(shipId, profile);
+        const p = profile || this.getActiveProfile();
+        if (!EXTRA_KINDS[kind]) return { ok: false, reason: 'N/A' };
+        if (!p || typeof economyConfig === 'undefined') return { ok: false, reason: 'NO PROFILE' };
+        this.ensureEconomyDefaults(p);
+        const id = String(shipId || '');
+        if (!this.ownsShip(id, p)) return { ok: false, reason: 'NOT OWNED' };
+        const bought = this.getExtraSlotsBought(id, kind, p);
+        if (bought >= MAX_EXTRA_OTHER) return { ok: false, reason: 'MAX SLOTS', bought: bought };
+        const cost = this.getExtraSlotCost(bought);
+        if (!economyConfig.canAfford(p.resources, cost)) return { ok: false, reason: 'RESOURCES', cost: cost, bought: bought };
+        return { ok: true, cost: cost, bought: bought };
+    };
+
+    pm.purchaseSlot = function (shipId, kind) {
+        if (kind === 'weapon') return this.purchaseWeaponSlot(shipId);
+        const p = this.getActiveProfile();
+        const id = String(shipId || '');
+        const check = this.canPurchaseSlot(id, kind, p);
+        if (!check.ok) return check;
+        if (!this.spendResources(check.cost)) return { ok: false, reason: 'RESOURCES' };
+        if (!p.shipUpgrades) p.shipUpgrades = {};
+        if (!p.shipUpgrades[id]) p.shipUpgrades[id] = { frameLevel: 0 };
+        const up = p.shipUpgrades[id];
+        up.extraSlots = up.extraSlots || {};
+        up.extraSlots[kind] = check.bought + 1;
+        this.save();
+        return { ok: true, bought: check.bought + 1 };
+    };
+
+    const capsWithWeapons = slm.getSlotCaps;
+    slm.getSlotCaps = function (shipId, modelClass) {
+        const caps = capsWithWeapons.call(this, shipId, modelClass);
+        if (typeof profileManager === 'undefined' || !profileManager.getExtraSlotsBought) return caps;
+        Object.keys(EXTRA_KINDS).forEach((kind) => {
+            const n = profileManager.getExtraSlotsBought(shipId, kind);
+            if (n > 0) caps[EXTRA_KINDS[kind]] = (Number(caps[EXTRA_KINDS[kind]]) || 0) + n;
+        });
+        return caps;
+    };
 })();

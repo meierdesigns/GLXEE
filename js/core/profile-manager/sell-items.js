@@ -107,6 +107,30 @@ extendClass(ProfileManager, {
         delete upBag[defId + '#' + (ownedBefore - 1)];
     },
 
+    /**
+     * Pinned storage tiles are keyed per instance (`bucket:defId#unit`). Selling unit u renumbers the
+     * higher copies down by one, so their pins must follow — otherwise the next copy slides into the
+     * sold copy's tile ("replaces" it) instead of the sold tile simply becoming empty.
+     */
+    _compactStoragePosAfterSell(profile, bucket, defId, unit, ownedBefore) {
+        if (!profile || !profile.storagePos || ownedBefore <= 0) return;
+        const from = unit != null ? Math.max(0, Math.round(Number(unit) || 0)) : (ownedBefore - 1);
+        const base = bucket + ':' + defId;
+        Object.keys(profile.storagePos).forEach((scope) => {
+            const map = profile.storagePos[scope];
+            if (!map || typeof map !== 'object') return;
+            delete map[base + '#' + from];
+            if (ownedBefore <= 1) delete map[base];
+            for (let i = from + 1; i < ownedBefore; i++) {
+                const src = base + '#' + i;
+                const dst = base + '#' + (i - 1);
+                if (map[src]) { map[dst] = map[src]; delete map[src]; }
+                else delete map[dst];
+            }
+            delete map[base + '#' + (ownedBefore - 1)];
+        });
+    },
+
     /** Sells one stored part. Equipping depends on discovery, not the count.
      *  Accepts bare defIds or instance ids (`defId#unit`) from shop inventory cells. */
     sellPart(kind, partId) {
@@ -129,6 +153,7 @@ extendClass(ProfileManager, {
         bag[id] -= 1;
         if (bag[id] <= 0) delete bag[id];
         this._compactPartInstanceUpgradesAfterSell(profile, bucket, id, parsed.unit, ownedBefore);
+        this._compactStoragePosAfterSell(profile, bucket, id, parsed.unit, ownedBefore);
         this.addCredits(credits, true);
         this.save();
         return { ok: true, credits: credits };

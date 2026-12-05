@@ -2406,3 +2406,29 @@ html body .home-station-overlay .home-station-content .hs-factions .hs-faction-t
     .gm-unlock-flash, .gm-unlock-ring, .gm-unlock-scan, .gm-unlock-tip, .gm-unlock-tip-scan { animation: none; }
     .gm-unlock-tip-row { animation: none; opacity: 1; }
 }
+
+/* PERF tab: stat tiles, stacked option rows, full-width preset buttons */
+.vf-bezel-fx .vf-perf { display: flex; flex-direction: column; gap: 6px; }
+.vf-bezel-fx .vf-perf .vf-fx-title { margin-top: 6px; }
+.vf-bezel-fx .vf-perf-presets .vf-fx-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.vf-bezel-fx .vf-perf-presets .vf-fx-seg button { min-width: 0; padding-left: 2px; padding-right: 2px; font-size: 10px; }
+.vf-bezel-fx .vf-perf-note { font-size: 9px; line-height: 1.3; opacity: 0.6; }
+.vf-bezel-fx .vf-perf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.vf-bezel-fx .vf-perf-grid-1 { grid-template-columns: 1fr; }
+.vf-bezel-fx .vf-perf-stat {
+    display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4px 6px;
+    background: rgba(0, 0, 0, 0.28); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.5);
+}
+.vf-bezel-fx .vf-perf-grid-1 .vf-perf-stat { flex-direction: row; justify-content: space-between; align-items: baseline; }
+.vf-bezel-fx .vf-perf-stat > span { font-size: 8px; letter-spacing: 0.06em; opacity: 0.65; white-space: nowrap; }
+.vf-bezel-fx .vf-perf-stat > output {
+    font-size: 11px; color: #fff; text-align: left; min-width: 0; width: auto; max-width: 100%; flex: none;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vf-bezel-fx .vf-perf-grid-1 .vf-perf-stat > output { text-align: right; }
+.vf-bezel-fx .vf-perf-opt { display: flex; flex-direction: column; gap: 3px; }
+.vf-bezel-fx .vf-perf-opt > span { font-size: 10px; letter-spacing: 0.05em; display: flex; flex-direction: column; gap: 1px; }
+.vf-bezel-fx .vf-perf-opt > span em { font-style: normal; font-size: 8px; opacity: 0.55; letter-spacing: 0; }
+.vf-bezel-fx .vf-perf-opt .vf-fx-seg { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.vf-bezel-fx .vf-perf-stat:has([data-pf-entities]),
+.vf-bezel-fx .vf-perf-stat:has([data-pf-heap]) { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; }

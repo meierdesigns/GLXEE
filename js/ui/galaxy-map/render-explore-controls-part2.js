@@ -111,7 +111,7 @@ extendClass(GalaxyMapManager, {
             const open = profileManager.isTradingPostUnlocked(post);
             // Fixed map footprint (same as planets/ship). Under GP, screen cells stay gp via
             // vfMapPx — do not scale stations by live zoom (that made cells grow on zoom-out).
-            const pp = this.planetPixelSize(post.planetId) * this.getMapObjectScale();
+            const pp = this.objectPixel();
             const half = 2.6 * pp;
             const stDetail = this.getMapDetail();
             const ppt = this.latticeMapPt ? this.latticeMapPt(x, y) : { x: x, y: y };
@@ -147,8 +147,7 @@ extendClass(GalaxyMapManager, {
             const box = this.shipIconBox();
             const k = box.w / 11;
             const shipPt = this.latticeShipPt ? this.latticeShipPt(x, y) : { x: x, y: y };
-            const gpOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-                && uiAppearanceManager.getGlobalPixelPx() > 0;
+            const gpOn = this.mapGlobalPx() > 0;
             const shipSvg = icon
                 ? `<image href="${icon}" ${box.attrs} class="gm-ship-marker-img"/>`
                 : `<path d="M0 -7 L6 6 L0 3 L-6 6 Z" class="gm-ship-marker-body" transform="scale(${k})"/>`;

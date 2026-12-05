@@ -39,6 +39,10 @@ var GalaxyMapManager = class GalaxyMapManager {
             set: (v) => {
                 if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return;
                 zoom = Math.max(0.35, Math.min(12, v));
+                // The wheel animation updates zoom once per frame. Persist only
+                // its final value; repeatedly arming storage timers during the
+                // glide adds avoidable main-thread work.
+                if (this._zoomAnim) return;
                 clearTimeout(this._zoomSaveTimer);
                 this._zoomSaveTimer = setTimeout(() => {
                     try { localStorage.setItem(zoomStorageKey, String(zoom)); } catch (e) {}
@@ -1159,48 +1163,7 @@ extendClass(GalaxyMapManager, {
             // Large views get a finer grid instead of an upscaled icon.
             // Map nodes follow the zoom (shared with the ship, getMapDetail);
             // big views (sector card) always get a fine grid.
-            const zoomDetail = this.getMapDetail ? this.getMapDetail() : 1;
-            // Map nodes: cap detail for spin cost (≤8). Slightly coarser on purpose
-            // so the galaxy map stays smooth; sector-card previews stay finer.
-            let detail;
-            if (mapNode && this.planetDetailMul) {
-                detail = zoomDetail * this.planetDetailMul(sid);
-                try {
-                    const svgEl = typeof document !== 'undefined' ? document.querySelector('.galaxy-map-svg') : null;
-                    const vb = this.getMapViewBox
-                        ? this.getMapViewBox(
-                            typeof GM_MAP_W !== 'undefined' ? GM_MAP_W : 640,
-                            typeof GM_MAP_H !== 'undefined' ? GM_MAP_H : 320,
-                            typeof GM_MAP_PAD !== 'undefined' ? GM_MAP_PAD : 48
-                        )
-                        : null;
-                    if (svgEl && vb && vb[2] > 0) {
-                        const screenPx = px * (svgEl.clientWidth / vb[2]);
-                        const cells = this.planetGridCells ? this.planetGridCells(sid) : 18;
-                        // ~2.5 CSS px per art cell — a bit coarser, much cheaper to spin.
-                        const need = Math.ceil(screenPx / Math.max(8, cells * 2.5));
-                        if (need > detail) detail = need;
-                        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-                            ? uiAppearanceManager.getGlobalPixelPx() : 0;
-                        // Global Pixel Size: one art cell == gp screen px.
-                        if (gp > 0) {
-                            const live = this.mapScreenScale ? this.mapScreenScale() : 0;
-                            if (live > 0) detail = Math.max(1, Math.ceil(px * live / (cells * gp) - 0.05)); // round up; snapPixelImg trims to the exact grid
-                        }
-                    }
-                } catch (e) { /* zoom detail only */ }
-                detail = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0) ? Math.min(8, detail) : Math.min(8, detail);
-                if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0) detail = Math.max(1, Math.min(8, detail));
-            } else {
-                detail = px >= 160 ? Math.max(8, zoomDetail) : (px >= 80 ? Math.max(2, zoomDetail) : zoomDetail);
-                const gp2 = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-                    ? uiAppearanceManager.getGlobalPixelPx() : 0;
-                // Global Pixel Size: big non-node views (selected planet, sector card): one art cell == gp px.
-                if (gp2 > 0) {
-                    const cells2 = this.planetGridCells ? this.planetGridCells(sid) : 18;
-                    detail = Math.max(1, Math.min(8, Math.round(px / (cells2 * gp2))));
-                }
-            }
+            const detail = this.planetArtDetail(sid, px, mapNode);
             // Current rotation frame, so zoom re-renders don't jump.
             // First paint: if the target model isn't ready yet, use a medium stand-in
             // (detail 2 — still readable) and let the spin timer upgrade (data-spin-frame -1).
@@ -1238,7 +1201,7 @@ extendClass(GalaxyMapManager, {
                 // Attribute carries the TARGET detail (not the placeholder's 1), so the
                 // spin timer can upgrade the coarse first paint to the fine globe.
                 return `<span class="gm-planet-icon gm-planet-icon-img" data-planet-spin="${sid}|${detail}${lightDir == null ? '' : '|' + lightDir}" data-planet-px="${px}"${spinModel ? ` data-spin-frame="${spinFrame}"` : ''}>` +
-                    `<img class="gm-planet-img" src="${conv.url}" alt="" draggable="false" style="width:${big}px;height:${big}px;left:${off}px;top:${off}px"></span>`;
+                    `<img class="gm-planet-img" decoding="async" src="${conv.url}" alt="" draggable="false" style="width:${big}px;height:${big}px;left:${off}px;top:${off}px"></span>`;
             }
             if (svg) {
                 const uid = 'gm_' + sid + '_' + Math.random().toString(36).slice(2, 7);
@@ -1764,7 +1727,11 @@ extendClass(GalaxyMapManager, {
 "use strict";
 
 // Stations / checkpoints stop refining past this zoom detail (perf).
+// Map level of detail (LOD): ONE detail scale for every piece of map art. getMapDetail() (1..GM_ART_DETAIL_MAX)
+// follows the zoom (or Global Pixel Size) and is what stars, nebula, lines, stations, labels and ship use;
+// planets multiply it by their size class and may go finer up to GM_PLANET_DETAIL_MAX (spin models).
 var GM_ART_DETAIL_MAX = 4;
+var GM_PLANET_DETAIL_MAX = 8;
 // Map units per art pixel at zoom detail 1: the single pixel size every map object is built from.
 var GM_PIXEL_U0 = 32 / 18;
 
@@ -1777,8 +1744,10 @@ var NEB_SCALE = 0.0038;
 var NEB_PIXEL_BUDGET = 160000;
 // Time per compute slice: the fine patch (rebuilt while zooming / panning) takes small bites so frames keep running;
 // the coarse field is built once and may take bigger ones.
-var NEB_SLICE_FINE_MS = 8;
-var NEB_SLICE_COARSE_MS = 12;
+var NEB_SLICE_FINE_MS = 5;
+var NEB_SLICE_COARSE_MS = 6;
+// Pause between nebula slices: leaves the main thread free for frames (was back-to-back).
+var NEB_SLICE_GAP_MS = 12;
 // How steeply nebula density drops with distance from the suns (higher = faster).
 var NEB_SUN_FALLOFF = 2.2;
 // Free-floating static vortices in the nebula: one candidate per cell of this size.
@@ -2216,7 +2185,7 @@ extendClass(GalaxyMapManager, {
             const open = profileManager.isTradingPostUnlocked(post);
             // Fixed map footprint (same as planets/ship). Under GP, screen cells stay gp via
             // vfMapPx — do not scale stations by live zoom (that made cells grow on zoom-out).
-            const pp = this.planetPixelSize(post.planetId) * this.getMapObjectScale();
+            const pp = this.objectPixel();
             const half = 2.6 * pp;
             const stDetail = this.getMapDetail();
             const ppt = this.latticeMapPt ? this.latticeMapPt(x, y) : { x: x, y: y };
@@ -2252,8 +2221,7 @@ extendClass(GalaxyMapManager, {
             const box = this.shipIconBox();
             const k = box.w / 11;
             const shipPt = this.latticeShipPt ? this.latticeShipPt(x, y) : { x: x, y: y };
-            const gpOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-                && uiAppearanceManager.getGlobalPixelPx() > 0;
+            const gpOn = this.mapGlobalPx() > 0;
             const shipSvg = icon
                 ? `<image href="${icon}" ${box.attrs} class="gm-ship-marker-img"/>`
                 : `<path d="M0 -7 L6 6 L0 3 L-6 6 Z" class="gm-ship-marker-body" transform="scale(${k})"/>`;
@@ -2505,6 +2473,7 @@ extendClass(GalaxyMapManager, {
             // Empty href stays opacity:0 — an opaque fine patch with no pixels was
             // painting as a black rectangle over the coarse nebula on some engines.
             const tag = (href) => `<image data-neb-key="${jobKey}"${href ? ` href="${href}"` : ''} x="${bx}" y="${by}" width="${cols * cell}" height="${rows * cell}" preserveAspectRatio="none" style="image-rendering:pixelated;image-rendering:crisp-edges${href ? '' : ';opacity:0'}"/>`;
+            if (opaque && !this.mapQualityCfg().nebulaFine) return '';
             if (this._nebUrls[jobKey]) return tag(this._nebUrls[jobKey]);
             // The finished coarse field is kept across reloads (keyed by everything that shapes it).
             const storeKey = opaque ? null : 'vf-neb:' + jobKey + ':' + nebSig;
@@ -2535,7 +2504,7 @@ extendClass(GalaxyMapManager, {
                 if (job.cancel) { delete this._nebJobs[jobKey]; return; }
                 const until = performance.now() + (opaque ? NEB_SLICE_FINE_MS : NEB_SLICE_COARSE_MS);
                 for (; r < rows && performance.now() < until; r++) paintRow(r);
-                if (r < rows) { setTimeout(slice, 0); return; }
+                if (r < rows) { setTimeout(slice, NEB_SLICE_GAP_MS); return; }
                 ctx.putImageData(img, 0, 0);
                 // Stored (coarse) copies need a data URL; fine patches use an async blob URL instead of a
                 // synchronous PNG encode + base64 string, which stalled a frame.
@@ -2810,8 +2779,7 @@ extendClass(GalaxyMapManager, {
             // to screen pixels); the pixel budget below caps the cost.
             // Target: about 2 screen pixels per cell, as fine as the budget allows.
             const unit = this.mapPixelUnitGlobal();
-            const gpOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-                && uiAppearanceManager.getGlobalPixelPx() > 0;
+            const gpOn = this.mapGlobalPx() > 0;
             // Global Pixel Size: keep nebula cells at mapPixelUnitGlobal (gp screen px).
             // Budget coarsening made nebula blocks look larger than planet/ship cells.
             const want = gpOn ? unit : Math.max(unit, Math.sqrt(fine.w * fine.h / NEB_PIXEL_BUDGET));
@@ -3388,7 +3356,7 @@ extendClass(GalaxyMapManager, {
                 const ux = dx / dist, uy = dy / dist;
                 const planetR = this.planetSurfaceRadius(pid) * this.nodeObjScale() * 0.88;
                 // Station art: 18×18 cells centred on 0, scaled by planetPixelSize * 0.42.
-                const pp = (this.planetPixelSize ? this.planetPixelSize(pid) : 2) * this.nodeObjScale();
+                const pp = (this.objectPixel ? this.objectPixel() : 2) * this.nodeObjScale();
                 const stationR = Math.max(4, 9 * pp * 0.42 * 0.92);
                 if (dist <= planetR + stationR + 1) return;
                 const p = [
@@ -3532,20 +3500,33 @@ extendClass(GalaxyMapManager, {
         const icoX = twin ? -20 : 0;
         const tipX = twin ? -3 : 0;
         // Small gap under the icon (rounded tip shouldn't kiss the glyph).
-        const y0 = -(f + lift - 9);
-        const y1 = -f;
+        // Local units (scaled by missionMarkerK so the sign keeps one on-screen size at every zoom).
+        const y0 = -(lift - 9);
+        const y1 = 0;
         const icon = (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml)
             ? iconRenderer.imgHtml('navScroll', 12, 'gm-mission-mark-ico', frame, false)
             : '';
         return `<g class="gm-mission-mark" style="--fac:${frame};color:${frame}">` +
-            `<g class="gm-mission-sign" transform="translate(${icoX},${-(f + lift)})">` +
+            `<g class="gm-mission-anchor" data-f="${f.toFixed(2)}" transform="translate(0,${-f.toFixed(2)}) scale(${this.missionMarkerK().toFixed(4)})">` +
+            `<g class="gm-mission-sign" transform="translate(${icoX},${-lift})">` +
             `<foreignObject class="gm-mission-sign-fo" x="-7" y="-7" width="14" height="14">` +
             `<div xmlns="http://www.w3.org/1999/xhtml" class="gm-mission-sign-icon"` +
             ` data-ui-tip-head="${esc(tipHead)}" data-ui-tip="${esc(tipBody)}"` +
             ` aria-label="${esc(tipHead)}">${icon}</div></foreignObject>` +
             `</g>` +
             this.pinPoleSvg('gm-mission-pin-line', icoX, tipX, y0, y1) +
-            `</g>`;
+            `</g></g>`;
+    },
+    /** Scale of the mission sign: constant on-screen size (the map zoom only moves it). */
+    missionMarkerK() {
+        const live = (this.mapScreenScale && this.mapScreenScale()) || this._pxScreenScale || 0;
+        return live > 0 ? Math.max(0.1, Math.min(8, 1.4 / live)) : 1;
+    },
+    syncMissionMarkers(svg) {
+        const k = this.missionMarkerK().toFixed(4);
+        (svg || document).querySelectorAll('.gm-mission-anchor').forEach((g) => {
+            g.setAttribute('transform', `translate(0,${-(+g.getAttribute('data-f'))}) scale(${k})`);
+        });
     },
 
     /** Invasion pin: corner squares + stem — sits beside the mission pin when both are on. */
@@ -3657,8 +3638,7 @@ extendClass(GalaxyMapManager, {
         // Global Pixel Size: thin with lattice (GM_PIXEL_U0 / uL) so baked width
         // stays ~N screen cells as zoom changes — returning 1 froze map-unit
         // thickness and made routes chunky when zoomed in.
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         if (gp > 0) {
             const uL = this.mapPxLatticeUnit ? this.mapPxLatticeUnit() : 0;
             if (uL > 0) {
@@ -3677,8 +3657,7 @@ extendClass(GalaxyMapManager, {
             const u = this.mapPxLatticeUnit();
             if (u > 0) return u;
         }
-        const gpS = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpS = this.mapGlobalPx();
         if (gpS > 0) {
             const live = (this.mapScreenScale && this.mapScreenScale()) || this._pxScreenScale || 0;
             if (live > 0) return gpS / live;
@@ -3689,8 +3668,16 @@ extendClass(GalaxyMapManager, {
     },
     /** Screen px per map unit right now (zoom included), read from the live SVG; 0 if unavailable. */
     mapScreenScale() {
-        const svgEl = document.querySelector('.galaxy-map-svg');
-        if (!svgEl || !svgEl.clientWidth) return 0;
+        const svgEl = this._scaleSvg && this._scaleSvg.isConnected ? this._scaleSvg : document.querySelector('.galaxy-map-svg');
+        if (!svgEl) return 0;
+        // Cache: getScreenCTM / clientWidth force a layout, and this runs dozens of times per render.
+        // Key = everything that can change the result without touching layout.
+        const ck = svgEl.getAttribute('viewBox') + '|' + window.innerWidth + 'x' + window.innerHeight + '|' + document.body.style.transform
+            + '|' + (document.documentElement.style.getPropertyValue('--vf-dock-w') || '');
+        if (this._scaleCache && this._scaleCache.el === svgEl && this._scaleCache.k === ck
+            && performance.now() - this._scaleCache.t < 250) return this._scaleCache.v;
+        this._scaleSvg = svgEl;
+        if (!svgEl.clientWidth) return 0;
         let live = 0;
         // Exact px per user unit (viewBox + preserveAspectRatio letterboxing included).
         try {
@@ -3704,6 +3691,7 @@ extendClass(GalaxyMapManager, {
         }
         // Cache for mapPixelUnitGlobal during bake (before CTM is ready on remount).
         if (live > 0) this._pxScreenScale = live;
+        this._scaleCache = { el: svgEl, k: ck, t: performance.now(), v: live };
         return live;
     },
     /** Map units per Global Pixel cell (same cell CSS size as vfMapPx). */
@@ -3736,7 +3724,7 @@ extendClass(GalaxyMapManager, {
     snapMapEmblems() {
         const svg = document.querySelector('.galaxy-map-svg');
         if (!svg) return;
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx) ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         const live = gp > 0 ? this.mapScreenScale() : 0;
         const on = gp > 0 && live > 0;
         // Cells across the sprite: 16 at normal size, fewer when zoomed out so the crest shrinks with its planet.
@@ -3784,7 +3772,7 @@ extendClass(GalaxyMapManager, {
     /** Global Pixel Size: snap every planet image on the map to the global pixel grid. */
     snapMapPlanets() {
         const svg = document.querySelector('.galaxy-map-svg');
-        const gp0 = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx) ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp0 = this.mapGlobalPx();
         this.snapMapEmblems();
         if (gp0 > 0 && uiAppearanceManager.ensureMapPxFilter) {
             const area = (svg && svg.closest && svg.closest('#gmMapArea')) || document.getElementById('gmMapArea') || svg;
@@ -3809,6 +3797,64 @@ extendClass(GalaxyMapManager, {
             if (raw && px > 0) planetSVGManager.snapPixelImg(im, raw, w * live, gp0 > 0 ? null : { live: live, size: px });
         });
     },
+    /** Global Pixel Size in screen px (0 = off): the single lookup every map LOD decision goes through. */
+    mapGlobalPx() {
+        return (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
+            ? (uiAppearanceManager.getGlobalPixelPx() || 0) : 0;
+    },
+    /** Text detail level shared by every map label: 0 = 3x5 font, 1 = 5x7, 2 = 7x9 (Global Pixel Size = always 1). */
+    mapTextLevel() {
+        if (this.mapGlobalPx() > 0) return 1;
+        const d = this.getMapDetail ? this.getMapDetail() : 1;
+        return d >= GM_ART_DETAIL_MAX ? 2 : (d >= 2 ? 1 : 0);
+    },
+    /**
+     * Pixel-art grid detail (1..GM_PLANET_DETAIL_MAX) of a planet icon of CSS size `px`.
+     * mapNode: node on the galaxy map (follows the shared map detail, times its size class);
+     * otherwise a big view (selected planet, sector card) that always gets a fine grid.
+     */
+    planetArtDetail(sid, px, mapNode) {
+        const MAXD = this.mapQualityCfg().planetMax;
+        const zoomDetail = this.getMapDetail ? this.getMapDetail() : 1;
+        const gp = this.mapGlobalPx();
+        if (!(mapNode && this.planetDetailMul)) {
+            let detail = px >= 160 ? Math.max(MAXD, zoomDetail) : (px >= 80 ? Math.max(2, zoomDetail) : zoomDetail);
+            // Global Pixel Size: one art cell == gp px.
+            if (gp > 0) {
+                const cells = this.planetGridCells ? this.planetGridCells(sid) : 18;
+                detail = Math.max(1, Math.min(MAXD, Math.round(px / (cells * gp))));
+            }
+            return detail;
+        }
+        // Map nodes: capped for spin cost, slightly coarser on purpose so the galaxy map stays smooth.
+        let detail = zoomDetail * this.planetDetailMul(sid);
+        try {
+            const svgEl = typeof document !== 'undefined' ? document.querySelector('.galaxy-map-svg') : null;
+            const vb = this.getMapViewBox
+                ? this.getMapViewBox(
+                    typeof GM_MAP_W !== 'undefined' ? GM_MAP_W : 640,
+                    typeof GM_MAP_H !== 'undefined' ? GM_MAP_H : 320,
+                    typeof GM_MAP_PAD !== 'undefined' ? GM_MAP_PAD : 48
+                )
+                : null;
+            if (svgEl && vb && vb[2] > 0) {
+                // Cached scale (one layout per frame, not one per planet).
+                const sc = this.mapScreenScale ? this.mapScreenScale() : 0;
+                const screenPx = px * (sc > 0 ? sc : svgEl.clientWidth / vb[2]);
+                const cells = this.planetGridCells ? this.planetGridCells(sid) : 18;
+                // ~2.5 CSS px per art cell: coarser than 1:1 and much cheaper to spin.
+                const need = Math.ceil(screenPx / Math.max(8, cells * 2.5));
+                if (need > detail) detail = need;
+                // Global Pixel Size: one art cell == gp screen px (round up; snapPixelImg trims to the exact grid).
+                if (gp > 0) {
+                    const live = this.mapScreenScale ? this.mapScreenScale() : 0;
+                    if (live > 0) detail = Math.max(1, Math.ceil(px * live / (cells * gp) - 0.05));
+                }
+            }
+        } catch (e) { /* zoom detail only */ }
+        detail = Math.min(MAXD, detail);
+        return gp > 0 ? Math.max(1, detail) : detail;
+    },
     /** Scale bucket for art re-bake. Always 0: zoom-driven re-bake coarsened GP pixels on zoom-out. */
     getMapScaleKey() {
         return 0;
@@ -3817,14 +3863,13 @@ extendClass(GalaxyMapManager, {
     _zoomDetailCurve(z) {
         const zc = Math.max(0.35, Math.min(12, Number(z) || 1));
         // Gentler than before (was *2.2 → detail 8): 1→2→3→4 without hammering spin.
-        return Math.max(1, Math.min(4, 1 + Math.log2(Math.max(1, zc)) * 1.35));
+        return Math.max(1, Math.min(GM_ART_DETAIL_MAX, 1 + Math.log2(Math.max(1, zc)) * 1.35));
     },
     /** Continuous map detail (no rounding) — drives --gm-px every zoom frame. */
     getMapDetailFloat() {
         const z = (typeof this.mapZoom === 'number' && Number.isFinite(this.mapZoom)) ? this.mapZoom : 1;
         const zoomCurve = this._zoomDetailCurve(z);
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         if (gp > 0) {
             // Ratchet: refine when zooming in, never coarsen on zoom-out (pixels stay gp-sized).
             // gp 1/2 hit detail 4 almost immediately (GM_PIXEL_U0·s/gp) and rebuilt stars/lines/
@@ -3842,9 +3887,19 @@ extendClass(GalaxyMapManager, {
         }
         return zoomCurve;
     },
+    /**
+     * Map budget from the PERF preset (window.vfPerf.map): art detail cap, planet grid cap,
+     * which planets spin ('none' | 'selected' | 'all') and whether the fine nebula patch is computed.
+     */
+    mapQualityCfg() {
+        const q = (typeof window !== 'undefined' && window.vfPerf && window.vfPerf.map) || 'BALANCED';
+        if (q === 'LOW') return { artMax: 2, planetMax: 3, spin: 'none', nebulaFine: false };
+        if (q === 'HIGH') return { artMax: GM_ART_DETAIL_MAX, planetMax: GM_PLANET_DETAIL_MAX, spin: 'all', nebulaFine: true };
+        return { artMax: GM_ART_DETAIL_MAX, planetMax: 6, spin: 'selected', nebulaFine: true };
+    },
     getMapDetail() {
         // Integer detail for art rebuilds; CSS pixel size uses getMapDetailFloat.
-        return Math.max(1, Math.min(4, Math.round(this.getMapDetailFloat())));
+        return Math.max(1, Math.min(this.mapQualityCfg().artMax, Math.round(this.getMapDetailFloat())));
     },
     /** Reset GP detail ratchet when Pixel Size changes. */
     resetPixelSizeDetailPeak() {
@@ -3884,8 +3939,7 @@ extendClass(GalaxyMapManager, {
      * so ship and planet pixels always match at every zoom.
      */
     shipIconBox() {
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         // Global Pixel Size: fixed map footprint so zoom does not grow/shrink ship cells;
         // screen pixel size is gp via vfMapPx (or live scale). Bake detail still follows getMapDetail.
         if (gp > 0) {
@@ -3909,8 +3963,7 @@ extendClass(GalaxyMapManager, {
         const key = (model.id || model.name || 'ship') + '|' + (model.layout ? JSON.stringify(model.layout).length : 0);
         this._shipIcons = this._shipIcons && this._shipIconsKey === key ? this._shipIcons : {};
         this._shipIconsKey = key;
-        const gpx = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpx = this.mapGlobalPx();
         const cacheKey = dk + '|' + outlinePx + '|' + gpx;
         if (this._shipIcons[cacheKey]) return this._shipIcons[cacheKey];
         let url = null;
@@ -4019,8 +4072,7 @@ extendClass(GalaxyMapManager, {
             this.syncLocateShipButton();
             return;
         }
-        const gpf = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpf = this.mapGlobalPx();
         const sx = gpf > 0 ? this.mapScreenScale() : 0;
         const u = (gpf > 0 && sx > 0) ? (gpf / sx) : 0;
         // GP: sizes in whole lattice cells. Off: screen-px → map units.
@@ -4051,6 +4103,7 @@ extendClass(GalaxyMapManager, {
             }
             slot.innerHTML = this.selectionFrameSvg(f, arm, thick, fy);
         });
+        this.syncMissionMarkers(svg);
         // Stage labels: keep glyph scale = one lattice cell under GP.
         if (u > 0 && this.stageTextScale) {
             const kS = (this.getMapObjectScale() * this.stageTextScale()).toFixed(4);
@@ -4069,8 +4122,7 @@ extendClass(GalaxyMapManager, {
     },
     selectionFrameSvg(f, L, t, fy) {
         const faction = this.getCursorFaction();
-        const gpf = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpf = this.mapGlobalPx();
         const live = gpf > 0 ? (this.mapScreenScale() || this._pxScreenScale || 0) : 0;
         const u = (gpf > 0 && live > 0) ? (gpf / live) : 0;
         const snap = (v) => (u > 0 ? Math.round(v / u) * u : v);
@@ -4211,34 +4263,44 @@ extendClass(GalaxyMapManager, {
      * applies the player's wheel zoom / drag pan kept in this.mapZoom/mapPan.
      */
     getMapViewBox(W, H, pad) {
-        const pts = (this.map.nodes || []).concat(this.getTradingPosts())
-            .map(n => [
-                W / 2 + (n.x - 0.5) * (W - pad * 2) * 2.0,
-                H / 2 + (n.y - 0.5) * (H - pad * 2) * 2.0
-            ]);
+        // This runs for every coalesced pan frame. Keep bounds as scalars:
+        // building/mapping point arrays and spreading into Math.min/max
+        // created short lived garbage on each pointer update.
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const nodes = this.map && this.map.nodes || [];
+        const posts = this.getTradingPosts();
+        const addPoint = (n) => {
+            const x = W / 2 + (n.x - 0.5) * (W - pad * 2) * 2.0;
+            const y = H / 2 + (n.y - 0.5) * (H - pad * 2) * 2.0;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        };
+        for (let i = 0; i < nodes.length; i++) addPoint(nodes[i]);
+        for (let i = 0; i < posts.length; i++) addPoint(posts[i]);
         const suns = typeof planetConfigManager !== 'undefined' && planetConfigManager.getGalaxySuns
             ? planetConfigManager.getGalaxySuns(this.galaxyId) || [] : [];
-        suns.forEach((s) => {
-            pts.push([
-                W / 2 + (s.x - 0.5) * (W - pad * 2) * 2.0,
-                H / 2 + (s.y - 0.5) * (H - pad * 2) * 2.0
-            ]);
-        });
+        for (let i = 0; i < suns.length; i++) addPoint(suns[i]);
         let x0 = 0, y0 = 0, x1 = W, y1 = H;
-        if (pts.length) {
+        if (minX !== Infinity) {
             // Room for the faction emblems above each planet, the stage
             // label below, and the galaxy badges in the top-right corner.
             // Keep a generous orbit around the nodes so the galaxy does not
             // look cramped when the map opens.
-            x0 = Math.min(...pts.map(p => p[0])) - 150;
-            x1 = Math.max(...pts.map(p => p[0])) + 190;
-            y0 = Math.min(...pts.map(p => p[1])) - 140;
-            y1 = Math.max(...pts.map(p => p[1])) + 120;
+            x0 = minX - 150;
+            x1 = maxX + 190;
+            y0 = minY - 140;
+            y1 = maxY + 120;
         }
         // Match the on-screen area's aspect so meet-scaling fills it.
         const area = this.overlay && this.overlay.querySelector('#gmMapArea');
-        const aspect = area && area.clientWidth > 0 && area.clientHeight > 0
-            ? area.clientWidth / area.clientHeight : W / H;
+        let aspect = this._mapAreaAspect;
+        if (!(aspect > 0)) {
+            aspect = area && area.clientWidth > 0 && area.clientHeight > 0
+                ? area.clientWidth / area.clientHeight : W / H;
+            this._mapAreaAspect = aspect;
+        }
         let w = x1 - x0, h = y1 - y0;
         if (w / h < aspect) w = h * aspect; else h = w / aspect;
         const baseW = w;
@@ -5052,7 +5114,10 @@ extendClass(GalaxyMapManager, {
                 const size = Number(node.getAttribute('data-size')) || 48;
                 const lit = node.querySelector('.gm-planet-lit');
                 const dir = lit ? this.planetLightDir(+lit.getAttribute('data-lit-x'), +lit.getAttribute('data-lit-y')) : null;
-                if (pid && icon) icon.innerHTML = this.planetIconHtml(pid, size, true, dir, true);
+                // Skip the rebuild when this planet's baked art would come out identical (same grid detail,
+                // size and light) — a detail step often leaves most planets unchanged.
+                const artKey = this.planetArtDetail(String(pid || '').toLowerCase(), size, true) + '|' + size + '|' + dir + '|' + (this.mapGlobalPx() || 0);
+                if (pid && icon && node._artKey !== artKey) { node._artKey = artKey; icon.innerHTML = this.planetIconHtml(pid, size, true, dir, true); }
                 // Faction emblems follow the zoom detail (finer art).
                 const facs = node.querySelector('.gm-node-factions');
                 if (pid && facs) {
@@ -5066,9 +5131,14 @@ extendClass(GalaxyMapManager, {
             cur.querySelectorAll('.gm-post-node[data-post]').forEach((node) => {
                 const art = node.querySelector('.gm-post-art');
                 const post = art && this.getTradingPosts().find((p) => p.id === node.getAttribute('data-post'));
-                if (post) art.innerHTML = this.stationArtImage(post, detail, node.classList.contains('open'));
+                const open = node.classList.contains('open');
+                const sKey = detail + '|' + open + '|' + (this.mapGlobalPx() || 0);
+                if (post && node._artKey !== sKey) { node._artKey = sKey; art.innerHTML = this.stationArtImage(post, detail, open); }
             });
-            applyShip();
+            // Re-baking the ship marker (canvas render + outline + PNG encode + a forced layout for the outline width)
+            // on every zoom step made the marker stutter: do it once the zoom has settled.
+            clearTimeout(this._shipTimer);
+            this._shipTimer = setTimeout(() => { if (mapLive()) applyShip(); }, 180);
             this.snapMapPlanets();
         };
         // Zoom glide: only the viewBox moves. Selection frames, --gm-px, snap,
@@ -5079,8 +5149,17 @@ extendClass(GalaxyMapManager, {
             if (!cur) return;
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
-            // Off-screen ship marker follows the pan live (cheap: one rect read, no re-render).
-            if (this.syncLocateShipButton) this.syncLocateShipButton();
+        };
+        // Pointer events can arrive faster than the display refresh. Coalesce
+        // them so map bounds, viewBox math, and SVG writes happen at most once
+        // per painted frame while preserving the latest drag position.
+        let cameraRaf = 0;
+        const queueCamera = () => {
+            if (cameraRaf) return;
+            cameraRaf = requestAnimationFrame(() => {
+                cameraRaf = 0;
+                applyCamera();
+            });
         };
         let apply = (src) => {
             if (!mapLive()) return;
@@ -5102,7 +5181,7 @@ extendClass(GalaxyMapManager, {
             }
             cur.classList.toggle('gm-close-view', (this.mapZoom || 1) >= 2.5);
             // Only the camera moves: set the viewBox directly (no re-render).
-            if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0
+            if (this.mapGlobalPx() > 0
                 && uiAppearanceManager.ensureMapPxFilter) {
                 const area = (cur.closest && cur.closest('#gmMapArea')) || document.getElementById('gmMapArea') || cur;
                 uiAppearanceManager.ensureMapPxFilter(uiAppearanceManager.getGlobalPixelPx(), area);
@@ -5122,11 +5201,11 @@ extendClass(GalaxyMapManager, {
             }
             const stageK = (this.getMapObjectScale() * this.stageTextScale()).toFixed(4);
             cur.querySelectorAll('.gm-stage-anchor').forEach((g) => g.setAttribute('transform', `translate(0,${g.getAttribute('data-r')}) scale(${stageK})`));
+            this.syncMissionMarkers(cur);
             // Global Pixel Size: the pixel unit follows the live zoom, but the detail steps are coarse.
             // Once the zoom settles, rebuild lines + nebula if their baked cell size drifted, so all
             // layers share one on-screen pixel size again.
-            if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-                && uiAppearanceManager.getGlobalPixelPx() > 0) {
+            if (this.mapGlobalPx() > 0) {
                 clearTimeout(this._pxSyncTimer);
                 this._pxSyncTimer = setTimeout(() => {
                     if (!mapLive()) return;
@@ -5188,8 +5267,7 @@ extendClass(GalaxyMapManager, {
         this._mapArtSKey = this.getMapScaleKey();
         // Global Pixel Size: seat the lattice once after first layout — not on every bindMapZoom.
         if (!this._pxLatticeSeated
-            && typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
-            && uiAppearanceManager.getGlobalPixelPx() > 0) {
+            && this.mapGlobalPx() > 0) {
             this._pxLatticeSeated = true;
             clearTimeout(this._detailTimer);
             this._detailTimer = setTimeout(() => { this._mapArtSKey = null; swapDetail(); }, 450);
@@ -5217,6 +5295,18 @@ extendClass(GalaxyMapManager, {
                 this._detailTimer = setTimeout(() => {
                     try { if (this._swapMapDetail) this._swapMapDetail(); } catch (e) { /* map not mounted */ }
                     try { this.updateSelectionFrames(); } catch (e) { /* map not mounted */ }
+                }, 60);
+            });
+        }
+        if (!this._mqEvtBound) {
+            this._mqEvtBound = true;
+            // PERF preset changed: re-bake the map art with the new budget (the open map only).
+            window.addEventListener('vf:mapquality', () => {
+                this._mapArtDetail = -1;
+                clearTimeout(this._detailTimer);
+                this._detailTimer = setTimeout(() => {
+                    try { if (this._swapMapDetail) this._swapMapDetail(); } catch (e) { /* map not mounted */ }
+                    try { if (this.refreshNebulaInPlace) this.refreshNebulaInPlace(); } catch (e) { /* ignore */ }
                 }, 60);
             });
         }
@@ -5275,6 +5365,9 @@ extendClass(GalaxyMapManager, {
             zoomStep(before, next, a.pt);
             if (done) {
                 this._zoomAnim = null;
+                // Persist once after the glide; mapZoom's setter intentionally
+                // skips storage work on intermediate animation frames.
+                this.mapZoom = a.target;
                 clearTimeout(this._detailTimer);
                 clearTimeout(this._lineTimer);
                 clearTimeout(this._nebTimer);
@@ -5282,6 +5375,7 @@ extendClass(GalaxyMapManager, {
                 // One full sync after the glide — never mid-frame.
                 apply();
                 swapDetail();
+                if (this.syncLocateShipButton) this.syncLocateShipButton();
                 return;
             }
             requestAnimationFrame(runZoom);
@@ -5458,7 +5552,7 @@ extendClass(GalaxyMapManager, {
             drag.x = e.clientX;
             drag.y = e.clientY;
             // Pan: camera only (same as zoom glide) — full apply was H3 stutter.
-            applyCamera();
+            queueCamera();
             // Debounced refine: only rebuild nebula when the view leaves the fine patch.
             clearTimeout(this._nebPanTimer);
             this._nebPanTimer = setTimeout(() => {
@@ -5503,6 +5597,7 @@ extendClass(GalaxyMapManager, {
             if (mapArea.clientWidth === lastW && mapArea.clientHeight === lastH) return;
             lastW = mapArea.clientWidth;
             lastH = mapArea.clientHeight;
+            this._mapAreaAspect = lastW / lastH;
             // A resize during a flight / zoom / camera glide (e.g. the map settling right after the intro)
             // used to be dropped, leaving a stale view-box aspect: the first wheel zoom then jumped.
             // Re-try until the animation is over instead.
@@ -5799,8 +5894,7 @@ extendClass(GalaxyMapManager, {
             const u = this.mapPxLatticeUnit();
             if (u > 0) return u;
         }
-        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gp = this.mapGlobalPx();
         if (gp > 0) {
             const live = (this.mapScreenScale && this.mapScreenScale()) || this._pxScreenScale || 0;
             if (live > 0) return gp / live;
@@ -5814,6 +5908,14 @@ extendClass(GalaxyMapManager, {
      */
     mapPixelUnit() {
         return this.mapPixelUnitGlobal();
+    },
+    /**
+     * The ONE object pixel: map units per art pixel for every kind of map object (planet size class,
+     * station, battle FX …), independent of which planet it belongs to. Size classes change the cell COUNT,
+     * never the pixel.
+     */
+    objectPixel() {
+        return GM_PIXEL_U0 * this.getMapObjectScale();
     },
     /** Map units per art pixel of a planet (grid 16 + margin; 22 with rings). */
     planetPixelSize(planetId) {
@@ -5853,11 +5955,9 @@ extendClass(GalaxyMapManager, {
     pixelTextSvg(str, x, y, anchor, px) {
         // Global Pixel Size: glyph cell = 1 local unit; .gm-stage-anchor scales by stageTextScale()
         // (= one lattice cell). Integer local coords → same axis-aligned grid as planets/markers.
-        const gpT = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-            ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        const gpT = this.mapGlobalPx();
         const P = px || 1.5;
-        const detail = this.getMapDetail ? this.getMapDetail() : 1;
-        const lvl = gpT > 0 ? 1 : (detail >= 4 ? 2 : (detail >= 2 ? 1 : 0));
+        const lvl = this.mapTextLevel();
         const text = String(str).split('');
         let glyphs, gw, gh;
         if (lvl === 0) {

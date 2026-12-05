@@ -9,6 +9,7 @@ extendClass(ProfileManager, {
         const faction = this.normalizeFactionId(factionId);
         const profile = {
             id: this.createId(),
+            itemEditorRollMigrationV1: true,
             name: trimmed,
             faction: faction,
             createdAt: Date.now(),

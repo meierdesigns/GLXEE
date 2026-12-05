@@ -302,6 +302,12 @@ extendClass(StartScreenManager, {
             }
             return;
         }
+        if (item.action === 'devLibraryEditor') {
+            const openDl = () => { if (typeof devLibraryEditorUI !== 'undefined') devLibraryEditorUI.show(); };
+            if (typeof devLibraryEditorUI === 'undefined' && typeof window.ensureVfEditors === 'function') window.ensureVfEditors(openDl);
+            else openDl();
+            return;
+        }
         if (item.action === 'storyPurposeEditor') {
             const openSp = () => { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); };
             if (typeof storyPurposeEditorUI === 'undefined' && typeof window.ensureVfEditors === 'function') window.ensureVfEditors(openSp);

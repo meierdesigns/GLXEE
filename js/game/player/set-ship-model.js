@@ -11,16 +11,36 @@ const PLAYER_REF_W = 36;
 const PLAYER_REF_H = 28;
 
 // PlayerManager methods, split from player.js.
+// Same-faction bonus: ship faction === pilot (profile) faction.
+const OWN_FACTION_BONUS = { speed: 0.08, maxHealth: 0.12, armor: 0.12, damage: 0.10 };
+
 extendClass(PlayerManager, {
+    /** { matched, faction, speed, maxHealth, armor, damage } — fractions; all 0 when the hull is of another faction. */
+    getOwnFactionBonus(shipModel) {
+        const none = { matched: false, faction: null, speed: 0, maxHealth: 0, armor: 0, damage: 0 };
+        try {
+            const profile = (typeof profileManager !== 'undefined' && profileManager.getActiveProfile) ? profileManager.getActiveProfile() : null;
+            const cfg = (shipModel && shipModel.id && typeof shipConfigManager !== 'undefined') ? shipConfigManager.getConfig(shipModel.id) : null;
+            const shipFaction = String((shipModel && shipModel.faction) || (cfg && cfg.faction) || '').toLowerCase();
+            const own = String((profile && profile.faction) || '').toLowerCase();
+            if (!shipFaction || !own || shipFaction !== own) return none;
+            return Object.assign({ matched: true, faction: own }, OWN_FACTION_BONUS);
+        } catch (e) { return none; }
+    },
+
     setShipModel(shipModel) {
         if (!shipModel) return;
 
         this.currentShipModel = shipModel;
 
-        this.player.speed = shipModel.speed || 4;
-        this.maxHealth = shipModel.maxHealth || 100;
+        // Flying a hull of your own faction grants bonuses (percent of the base stat).
+        const fb = this.getOwnFactionBonus(shipModel);
+        this.ownFactionBonus = fb;
+        this.player.speed = Math.round((shipModel.speed || 4) * (1 + fb.speed) * 100) / 100;
+        this.maxHealth = Math.round((shipModel.maxHealth || 100) * (1 + fb.maxHealth));
         this.health = this.maxHealth;
-        this.armor = Number(shipModel.armor) || 0;
+        this.armor = Math.round((Number(shipModel.armor) || 0) * (1 + fb.armor));
+        this.abilityDodge = Number(shipModel.abilityDodge) || 0;
 
         let shieldMax = Number(shipModel.shieldMax);
         let shieldRegen = Number(shipModel.shieldRegen);

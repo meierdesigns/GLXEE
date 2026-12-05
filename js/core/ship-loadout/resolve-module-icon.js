@@ -276,6 +276,17 @@ extendClass(ShipLoadoutManager, {
             drainMul = Math.max(0.4, Number(b.energyDrainMul) || 1);
             capBonus = Math.max(0, Number(b.energyCapacityBonus) || 0);
             regenBonus = Math.max(0, Number(b.energyRegenBonus) || 0);
+            // Per-item EQUIPMENT tracks of the installed energy cores. Track keys are kept for old
+            // saves: cooldown = EFFICIENCY (less drain), potency = CAPACITY, duration = RECHARGE.
+            if (profileManager.getItemUpgradeBonuses) {
+                (L.energy || []).forEach((id) => {
+                    if (!id || !this.isEnergyId(id)) return;
+                    const ib = profileManager.getItemUpgradeBonuses('energy', id);
+                    drainMul = Math.max(0.4, drainMul * (Number(ib.cooldownMul) || 1));
+                    capBonus += Math.round(((Number(ib.potencyMul) || 1) - 1) * 350);
+                    regenBonus += Math.round(((Number(ib.durationMul) || 1) - 1) * 45);
+                });
+            }
         }
 
         if (!hasCore) {
@@ -293,6 +304,14 @@ extendClass(ShipLoadoutManager, {
             };
         }
 
+        // The installed core defines the pool, recharge and efficiency (see energyStats on the ability config).
+        let coreCap = 100, coreRegen = 20, coreEff = 1;
+        try {
+            const coreId = (L.energy || []).find((id) => id && this.isEnergyId(id));
+            const cc = coreId && typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(String(coreId).replace(/#\d+$/, '')) : null;
+            if (cc && cc.energyStats) { coreCap = cc.energyStats.capacity; coreRegen = cc.energyStats.regen; coreEff = cc.energyStats.efficiency; }
+        } catch (e) { /* defaults */ }
+        drainMul = Math.max(0.4, drainMul * coreEff);
         const budget = this.computePowerBudget(L);
         const primaryWeapon = (L.weapons && L.weapons[0]) || 'laser';
         const hasDrive = (L.abilities || []).indexOf('charge_drive') !== -1;
@@ -302,8 +321,8 @@ extendClass(ShipLoadoutManager, {
 
         return {
             hasCore: true,
-            maxEnergy: 100 + capBonus,
-            regen: 20 + regenBonus,
+            maxEnergy: coreCap + capBonus,
+            regen: coreRegen + regenBonus,
             idleDraw: budget.idleDraw,
             drainMul: drainMul,
             // A volley fires every mounted gun, so it costs all of them: nose

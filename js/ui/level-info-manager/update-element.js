@@ -212,9 +212,24 @@ extendClass(LevelInfoManager, {
         return levelData;
     },
 
-    showLootNotice(text) {
+    /** Icon key for a toast, from its text (fallback when the caller passes none). */
+    lootNoticeIcon(msg) {
+        const t = String(msg).toUpperCase();
+        const rules = [
+            [/AEGIS|BARRIER|SHIELD|ARMOR|DOME/, 'statArmor'], [/REPAIR|HULL|STIM|PATCH/, 'statArmor'],
+            [/RAPID|SPRAY|TURBO|AFTERBURNER|SPEED/, 'shotRapid'], [/POWER SHOT|OVERCHARGE|FOCUS|NOVA/, 'shotNova'],
+            [/MAGNET|SCRAPPER|LOOT|SOLD|CREDIT|COLLECT|STORED|BOUNTY/, 'hsStores'], [/BOMB|FAKE|WIPE/, 'statAbilities'],
+            [/SHOTS|WEAPON/, 'statWeapon'], [/ENERGY/, 'statEnergy']
+        ];
+        const hit = rules.find((r) => r[0].test(t));
+        return hit ? hit[1] : 'statAbilities';
+    },
+
+    showLootNotice(text, opts) {
         const msg = String(text || '').trim();
         if (!msg) return;
+        const o = opts || {};
+        const color = o.color || '#b8f0c0';
         let el = document.getElementById('vfLootNotice');
         if (!el) {
             el = document.createElement('div');
@@ -225,18 +240,40 @@ extendClass(LevelInfoManager, {
                 'left:50%',
                 'transform:translateX(-50%)',
                 'z-index:9999',
-                'padding:8px 14px',
-                'background:rgba(0,0,0,0.75)',
+                'padding:10px 18px',
+                'background:rgba(0,0,0,0.85)',
                 'color:#b8f0c0',
+                'font-weight:bold',
+                'text-shadow:0 0 6px #b8f0c0',
                 'font-family:monospace',
                 'font-size:var(--font-text)',
                 'letter-spacing:0.04em',
                 'pointer-events:none',
-                'border:var(--ui-border-width) solid rgba(184,240,192,0.4)'
+                'border:calc(var(--ui-border-width) * 2) solid rgba(184,240,192,0.85)'
             ].join(';');
             document.body.appendChild(el);
         }
-        el.textContent = msg;
+        const key = o.icon || this.lootNoticeIcon(msg);
+        const icon = (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml)
+            ? String(iconRenderer.imgHtml(key, 16, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+        el.style.display = 'flex';
+        el.style.alignItems = 'center';
+        el.style.gap = '10px';
+        el.style.color = color;
+        el.style.textShadow = '0 0 6px ' + color;
+        el.style.borderColor = color;
+        el.textContent = '';
+        if (icon) {
+            const ic = document.createElement('span');
+            ic.style.cssText = 'display:inline-flex;width:20px;height:20px;flex:0 0 auto;image-rendering:pixelated;filter:drop-shadow(0 0 1px #05060a)';
+            ic.innerHTML = icon;
+            const im = ic.firstElementChild;
+            if (im) { im.style.width = '20px'; im.style.height = '20px'; }
+            el.appendChild(ic);
+        }
+        const tx = document.createElement('span');
+        tx.textContent = msg;
+        el.appendChild(tx);
         el.style.opacity = '1';
         clearTimeout(this._lootNoticeTimer);
         this._lootNoticeTimer = setTimeout(() => {
@@ -249,7 +286,7 @@ extendClass(LevelInfoManager, {
         if (!msg) return;
         const opts = options || {};
         const accent = opts.accent || '#e8c060';
-        const holdMs = Math.max(800, Math.round(Number(opts.holdMs != null ? opts.holdMs : 2200)));
+        const holdMs = Math.max(2000, Math.round(Number(opts.holdMs != null ? opts.holdMs : 2600)));
         let el = document.getElementById('vfEventAnnounce');
         if (!el) {
             el = document.createElement('div');
@@ -258,10 +295,23 @@ extendClass(LevelInfoManager, {
             document.body.appendChild(el);
         }
         el.textContent = msg;
-        el.style.borderColor = accent;
-        el.style.color = accent;
+        el.style.setProperty('--ev', accent);
         el.style.opacity = '1';
+        // Restart the pop-in animation on every announce.
+        el.classList.remove('vf-event-announce-pulse');
+        void el.offsetWidth;
         el.classList.add('vf-event-announce-pulse');
+        let flash = document.getElementById('vfEventFlash');
+        if (!flash) {
+            flash = document.createElement('div');
+            flash.id = 'vfEventFlash';
+            flash.className = 'vf-event-flash';
+            document.body.appendChild(flash);
+        }
+        flash.style.setProperty('--ev', accent);
+        flash.classList.remove('vf-event-flash-go');
+        void flash.offsetWidth;
+        flash.classList.add('vf-event-flash-go');
         clearTimeout(this._eventAnnounceTimer);
         this._eventAnnounceTimer = setTimeout(() => {
             if (el) {

@@ -3,23 +3,25 @@
 // HomeStationUI: weapon slot buy dialog, hover move handle and area helpers of the hangar bay.
 extendClass(HomeStationUI, {
     /** Confirm dialog for buying the next weapon slot (reuses the area-upgrade modal look). */
-    openWeaponSlotBuyModal(shipId) {
+    openWeaponSlotBuyModal(shipId, kind) {
+        kind = kind || 'weapon';
+        const KL = { weapon: 'WEAPON', defense: 'DEFENSE', ability: 'ABILITY', energy: 'ENERGY' }[kind] || 'WEAPON';
         const root = this.overlay && this.overlay.querySelector('.home-station-content');
         if (!root) return;
         this.closeAreaUpgradeModal();
         const profile = this.getProfile();
-        const check = profileManager.canPurchaseWeaponSlot(shipId);
+        const check = profileManager.canPurchaseSlot(shipId, kind);
         if (!check || check.reason === 'MAX SLOTS' || check.reason === 'N/A') return;
         const short = !check.ok;
         const modal = document.createElement('div');
         modal.className = 'hs-res-buy-modal hs-area-modal';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
-        modal.setAttribute('aria-label', 'Buy weapon slot');
+        modal.setAttribute('aria-label', 'Buy ' + KL.toLowerCase() + ' slot');
         modal.innerHTML = `<div class="hs-res-buy-dialog">` +
-            `<div class="hs-res-buy-head"><h3>BUY WEAPON SLOT</h3>` +
+            `<div class="hs-res-buy-head"><h3>BUY ${KL} SLOT</h3>` +
             `<p class="hs-res-buy-sub">${this.shipName(shipId)}</p></div>` +
-            `<ul class="hs-area-modal-list"><li>Adds <strong>+1 weapon slot</strong> — drag it onto the ship afterwards</li></ul>` +
+            `<ul class="hs-area-modal-list"><li>Adds <strong>+1 ${KL.toLowerCase()} slot</strong>${kind === 'weapon' ? ' — drag it onto the ship afterwards' : ' — equip a part in it afterwards'}</li></ul>` +
             `<div class="hs-res-buy-cost">${check.cost ? this.renderCostGrid(check.cost, (profile && profile.resources) || {}, profile) : ''}</div>` +
             (short ? `<p class="hs-area-modal-short">NOT ENOUGH RESOURCES</p>` : '') +
             `<div class="hs-res-buy-actions">` +
@@ -33,9 +35,10 @@ extendClass(HomeStationUI, {
         modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
         confirmBtn.addEventListener('click', () => {
             close();
-            const res = profileManager.purchaseWeaponSlot(shipId);
-            this.setStatus(res.ok ? 'WEAPON SLOT BOUGHT — DRAG IT ONTO THE SHIP'
-                : (res.reason === 'RESOURCES' ? 'NOT ENOUGH RESOURCES FOR A WEAPON SLOT' : 'CANNOT BUY SLOT: ' + res.reason));
+            const res = profileManager.purchaseSlot(shipId, kind);
+            this.setStatus(res.ok ? KL + ' SLOT BOUGHT'
+                : (res.reason === 'RESOURCES' ? 'NOT ENOUGH RESOURCES FOR A ' + KL + ' SLOT' : 'CANNOT BUY SLOT: ' + res.reason));
+            if (res.ok) this.createUI();
         });
         this._areaModalKeys = (e) => {
             if (e.key === 'Escape' || e.key === 'Backspace') close();

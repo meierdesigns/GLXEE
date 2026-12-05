@@ -9,18 +9,34 @@ extendClass(RenderManager, {
     drawSolidObstacles(ctx, fogList, player, depth) {
         if (typeof obstacleManager === 'undefined' || !obstacleManager.getObstacles) return;
         const wantUnder = depth === 'under';
-        obstacleManager.getObstacles().forEach((obstacle) => {
-            if (!obstacle || obstacle.isFog) return;
+        const obstacles = obstacleManager.getObstacles();
+        for (let i = 0; i < obstacles.length; i++) {
+            const obstacle = obstacles[i];
+            if (!obstacle || obstacle.isFog) continue;
             const under = obstacle.wallDepth === 'under';
-            if (wantUnder ? !under : under) return;
-            if (this.isOccludedByFog(player, obstacle, fogList)) return;
+            if (wantUnder ? !under : under) continue;
+            if (this.isOccludedByFog(player, obstacle, fogList)) continue;
             this.drawObstacleSprite(ctx, obstacle);
-        });
+        }
     },
     drawObstacleSprite(ctx, obstacle) {
         if (!obstacle || typeof graphicsManager === 'undefined') return;
+        // Avoid baking/drawing scenery that is wholly outside the playfield.
+        // This is especially useful for voxel crystals, whose sprite path
+        // rasterizes each lattice cell every frame.
+        const fw = this._fieldW || (ctx.canvas && ctx.canvas.width) || 240;
+        const fh = this._fieldH || (ctx.canvas && ctx.canvas.height) || 300;
+        const margin = obstacle.isFog
+            ? Math.max(12, Math.max(obstacle.width || 0, obstacle.height || 0) * 0.15 + 4)
+            : 12;
+        if (obstacle.x + obstacle.width < -margin || obstacle.x > fw + margin
+            || obstacle.y + obstacle.height < -margin || obstacle.y > fh + margin) return;
         if (obstacle.isCrate && obstacleManager.drawCrate) {
             obstacleManager.drawCrate(ctx, obstacle);
+            return;
+        }
+        if (obstacle.kind === 'reflector' && this.drawReflector) {
+            this.drawReflector(ctx, obstacle);
             return;
         }
         // Functional obstacles get their own baked look (see bakeObstacleImage).
@@ -50,8 +66,8 @@ extendClass(RenderManager, {
             // Every solid obstacle (incl. planet-specific sprite names) gets
             // the same hi-res look so nothing renders as chunky pixels.
             this.drawHiResObstacle(ctx, obstacle,
-                obstacle.kind === 'shield' || !!obstacle.reflectsShots || spriteName === 'shield');
-        } else if (sprite && spriteName !== 'crystal') {
+                !!obstacle.reflectsShots);
+        } else if (!isCrystal && sprite && spriteName !== 'crystal') {
             graphicsManager.drawSprite(
                 ctx, sprite,
                 obstacle.x, obstacle.y, obstacle.width, obstacle.height,
@@ -99,14 +115,55 @@ extendClass(RenderManager, {
         }
         ctx.save();
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, x, y, dw, dh);
+        const glass = obstacle.kind === 'prism';
+        if (glass) ctx.globalAlpha = 0.5; // prisms are see-through crystal
+        const rotating = !!obstacle.reflectsShots || obstacle.kind === 'prism' || obstacle.kind === 'bulwark';
+        if (rotating) {
+            ctx.save();
+            ctx.translate(x + dw / 2, y + dh / 2);
+            ctx.rotate(obstacle.rotation || 0);
+            ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+            ctx.restore();
+        } else ctx.drawImage(img, x, y, dw, dh);
+        if (glass) ctx.globalAlpha = 1;
+        if (isShield && obstacle.reflectsShots) {
+            // Polished mirror plate: a bright glint sweeps across it.
+            const ph = (((performance.now ? performance.now() : Date.now()) / 1600) + (obstacle.x + obstacle.y) * 0.013) % 1.6;
+            ctx.save();
+            ctx.translate(x + dw / 2, y + dh / 2);
+            ctx.rotate(obstacle.rotation || 0);
+            ctx.beginPath();
+            ctx.rect(-dw / 2, -dh / 2, dw, dh);
+            ctx.clip();
+            ctx.globalCompositeOperation = 'lighter';
+            const gx = -dw * 0.5 + ph * dw * 1.6;
+            const g = ctx.createLinearGradient(gx, -dh / 2, gx + dw * 0.35, dh / 2);
+            g.addColorStop(0, 'rgba(255,255,255,0)');
+            g.addColorStop(0.5, 'rgba(255,255,255,0.75)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(-dw / 2, -dh / 2, dw, dh);
+            ctx.strokeStyle = 'rgba(220,245,255,0.8)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-dw / 2 + 0.5, -dh / 2 + 0.5, dw - 1, dh - 1);
+            ctx.restore();
+        }
         const li = obstacle.lightIntensity || 0;
         if (li > 0) {
             // Bullet light tints the rock's own pixels.
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = Math.min(0.6, li * 0.45);
-            ctx.drawImage(this.tintedObstacleImage(img, this.resolveCss(obstacle.lightColor, '#88ffcc')),
-                x, y, dw, dh);
+            if (rotating) {
+                ctx.save();
+                ctx.translate(x + dw / 2, y + dh / 2);
+                ctx.rotate(obstacle.rotation || 0);
+                ctx.drawImage(this.tintedObstacleImage(img, this.resolveCss(obstacle.lightColor, '#88ffcc')),
+                    -dw / 2, -dh / 2, dw, dh);
+                ctx.restore();
+            } else {
+                ctx.drawImage(this.tintedObstacleImage(img, this.resolveCss(obstacle.lightColor, '#88ffcc')),
+                    x, y, dw, dh);
+            }
         }
         ctx.restore();
     },

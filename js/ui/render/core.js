@@ -8,6 +8,72 @@ class RenderManager {
     constructor() {
         // Empty constructor
     }
+    /** Visible feedback of equipped ability effects (armor ring, speed streaks, damage glow, dodge ghost). */
+    drawAbilityAura(ctx, player) {
+        if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
+        const model = playerManager.getCurrentShipModel();
+        const m = model && model.abilityStatMods;
+        if (!m) return;
+        const now = Date.now();
+        const cx = player.x + player.width / 2, cy = player.y + player.height / 2;
+        const r = Math.max(player.width, player.height) * 0.62;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (m.armor > 0) {
+            const a = Math.min(1, 0.25 + m.armor * 0.1);
+            ctx.strokeStyle = 'rgba(150,190,255,' + a.toFixed(2) + ')';
+            ctx.lineWidth = 2;
+            const sides = 6, rot = now / 4000;
+            ctx.beginPath();
+            for (let k = 0; k <= sides; k++) {
+                const ang = rot + k * Math.PI * 2 / sides;
+                const px = cx + Math.cos(ang) * r * 1.05, py = cy + Math.sin(ang) * r * 1.05;
+                if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+            }
+            ctx.stroke();
+        }
+        if (m.speedMul > 1.01) {
+            const n = Math.min(6, Math.round((m.speedMul - 1) * 30) + 2);
+            ctx.strokeStyle = 'rgba(120,255,230,0.55)';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < n; k++) {
+                const ox = (k / (n - 1 || 1) - 0.5) * player.width * 0.9;
+                const ph = ((now / 260) + k * 0.37) % 1;
+                const y0 = cy + player.height * 0.35 + ph * player.height * 0.7;
+                ctx.globalAlpha = (1 - ph) * 0.8;
+                ctx.beginPath();
+                ctx.moveTo(cx + ox, y0);
+                ctx.lineTo(cx + ox, y0 + 12 + ph * 10);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+        if (m.damageMul > 1.01 || m.fireRateMul > 1.01) {
+            const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+            const gy = cy - player.height * 0.35;
+            const g = ctx.createRadialGradient(cx, gy, 2, cx, gy, r * 0.9);
+            g.addColorStop(0, 'rgba(255,120,70,' + (0.25 + 0.2 * pulse).toFixed(2) + ')');
+            g.addColorStop(1, 'rgba(255,120,70,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(cx - r, gy - r, r * 2, r * 2);
+        }
+        const dAge = now - (playerManager.dodgedAt || 0);
+        if (m.dodge > 0 && dAge < 450) {
+            const t = dAge / 450;
+            ctx.globalAlpha = (1 - t) * 0.7;
+            ctx.strokeStyle = '#c9a8ff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r * (1 + t * 0.7), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#e6d6ff';
+            ctx.font = 'bold 12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DODGE', cx, cy - r * 1.2 - t * 14);
+        }
+        ctx.restore();
+    }
+
     /** Canvas cannot use CSS variables — resolve to hex/rgb. */
     resolveCss(color, fallback) {
         const fb = fallback || '#ffffff';
@@ -408,6 +474,8 @@ class RenderManager {
         // Get dimensions if not provided
         if (!width) width = ctx.canvas.width;
         if (!height) height = ctx.canvas.height;
+        this._fieldW = width;
+        this._fieldH = height;
 
         // Clear canvas
         ctx.clearRect(0, 0, width, height);
@@ -423,7 +491,6 @@ class RenderManager {
             } finally {
                 parallaxManager.globalLayerOpacity = prevBg;
             }
-            this._fieldW = width || 240; // scenery pixel sizes follow the planet
             this.drawOrbitPlanet(ctx, width, height);
             this.drawScrollTerrain(ctx, width, height);
         }
@@ -436,6 +503,7 @@ class RenderManager {
         // Obstacles tagged wallDepth:'under' sit under the canyon walls.
         this.drawSolidObstacles(ctx, fogList, player, 'under');
         if (this.drawScrollTerrainWalls) this.drawScrollTerrainWalls(ctx);
+        if (this.drawEnvironmentLife) this.drawEnvironmentLife(ctx, width, height);
 
         // Fog / nebula first (always drawn)
         fogList.forEach((fog) => this.drawObstacleSprite(ctx, fog));
@@ -576,7 +644,7 @@ class RenderManager {
                 ctx.clip();
             }
             // Spawn invincibility: fast blink so it reads as temporary immunity.
-            const invulnBlink = (typeof playerManager !== 'undefined' && playerManager.invuln > 0
+            const invulnBlink = (!enterFx && typeof playerManager !== 'undefined' && playerManager.invuln > 0
                 && Math.floor(playerManager.invuln / 90) % 2 === 0) ? 0.35 : 1;
             if (enterFx) {
                 const pcx = player.x + player.width / 2, pcy = player.y + player.height / 2;
@@ -596,6 +664,7 @@ class RenderManager {
                 graphicsManager.renderPlayerShip(ctx, player, 1);
             }
             if (occ) ctx.restore();
+            if (!enterFx) this.drawAbilityAura(ctx, player);
             if (bulletManager.drawMuzzleFlashes) bulletManager.drawMuzzleFlashes(ctx, player);
             if (playerManager.shieldMax > 0 && playerManager.shield > 0
                 && graphicsManager.drawShieldHull) {

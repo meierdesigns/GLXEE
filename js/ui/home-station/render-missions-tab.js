@@ -11,6 +11,7 @@ extendClass(HomeStationUI, {
         const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         const done = Number(profile.missionsCompleted) || 0;
         const active = log.active;
+        const pending = active && active.completed ? active : null;
         const kindTag = (k) => {
             const map = { planet: 'PLANET', find_planet: 'LOCATE', station: 'STATION', find_galaxy: 'GALAXY' };
             return map[k] || 'TARGET';
@@ -111,10 +112,12 @@ extendClass(HomeStationUI, {
             `<div class="hs-mission-list">${offerRows || this.emptyHtml('navScroll', 'NO OFFERS HERE')}</div>` +
             `</section>`;
 
+        const canClaim = !!(loc && loc.kind === 'post');
+        const pendingHtml = pending ? `<section class="hs-log-block hs-log-pending"><header class="hs-log-head"><span class="hs-log-badge">COMPLETED</span><strong class="hs-log-title">REWARD READY</strong></header><p class="hs-muted">${esc(pending.name || pending.type || 'MISSION')} — ${canClaim ? 'collect your reward at this station.' : 'return to a station to collect your reward.'}</p><span class="hs-mission-reward">${rewardHtml(pending.reward)}</span>${canClaim ? '<button type="button" class="action-button" data-log-claim-reward data-nav-item>CLAIM REWARD</button>' : ''}</section>` : '';
         return `<div class="hs-section hs-panel hs-missions-root hs-mission-log">` +
             `${this.panelTitle('hsExplore', 'MISSIONS')}` +
             `<p class="hs-muted hs-hint">Main quest from your start profile · sidequests at stations &amp; planets · ${done} completed.</p>` +
-            `<div class="hs-tab-fill hs-log-body">${mainHtml}${sideHtml}${offersHtml}</div>` +
+            `<div class="hs-tab-fill hs-log-body">${pendingHtml}${mainHtml}${sideHtml}${offersHtml}</div>` +
             `</div>`;
     },
 
@@ -130,6 +133,25 @@ extendClass(HomeStationUI, {
     bindMissionEvents() {
         if (!this.overlay || typeof profileManager === 'undefined') return;
         const pm = profileManager;
+        this.overlay.querySelectorAll('[data-log-claim-reward]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const profile = pm.getActiveProfile();
+                const location = profile && pm.getShipLocation(pm.getCurrentGalaxyId(profile), profile);
+                if (!location || location.kind !== 'post') {
+                    this.playButtonResult(btn, false, 'DOCK AT A STATION');
+                    return;
+                }
+                const active = pm.getMissionLog().active;
+                const result = active && (active.main || active.side || active.story)
+                    ? pm.claimMissionLogReward() : pm.claimMissionReward();
+                if (!result) {
+                    this.playButtonResult(btn, false, 'NO REWARD READY');
+                    return;
+                }
+                this.statusMsg = 'MISSION REWARD CLAIMED';
+                this.createUI();
+            });
+        });
         this.overlay.querySelectorAll('[data-log-accept]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const res = pm.acceptSideQuest(btn.getAttribute('data-log-accept'));

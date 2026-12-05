@@ -54,7 +54,8 @@ extendClass(LevelInfoManager, {
             : (huntTarget
                 ? this.enemyIconHtml(huntTarget.type, missionLabel)
                 : this.iconHtml('menuEnemies', 28, missionLabel));
-        const objCard = this.missionCardHtml(missionIcon, missionLabel, missionProgress, 'objectiveHudValue');
+        const objCard = this.missionCardHtml(missionIcon, missionLabel, missionProgress, 'objectiveHudValue',
+            (typeof objectiveManager !== 'undefined' && objectiveManager.getDescription) ? objectiveManager.getDescription() : '');
         const dailyRow = daily.active
             ? this.countRowHtml(this.enemyIconHtml(daily.enemyType, 'DAILY ' + daily.enemyType), 'DAILY', daily.progress, 'dailyHudValue')
             : '';

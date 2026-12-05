@@ -223,7 +223,22 @@ extendClass(ProfileManager, {
     },
 
     getActiveProfile() {
-        return this.getProfile(this.activeProfileId);
+        const active = this.getProfile(this.activeProfileId);
+        // The profile manager loads before its extension methods are attached. Run
+        // the one-time backfill on the first normal profile access, once all item
+        // config and Item Editor range helpers are available.
+        // Re-entrancy guard: the migration itself reads the active profile (via loadouts).
+        if (active && this.migrateExistingWeaponStatRolls && !this._migratingStatRolls) {
+            this._migratingStatRolls = true;
+            try {
+                let changed = false;
+                this.profiles.forEach((p) => { if (this.migrateExistingWeaponStatRolls(p)) changed = true; });
+                if (changed) this.save();
+            } finally {
+                this._migratingStatRolls = false;
+            }
+        }
+        return active;
     },
 
     hasActiveProfile() {

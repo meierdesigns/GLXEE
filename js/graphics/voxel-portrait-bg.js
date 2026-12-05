@@ -174,6 +174,34 @@ VXP.background = (() => {
         }
     };
 
+    // Steaming / smoking backdrops: about a third of the variants of EVERY faction get rising vapour, each in its own
+    // flavour (terran coolant steam, kronax soot smoke, voidborn violet mist, pirate pipe haze, machine coolant fog).
+    const VAPOR = {
+        terran: { col: [214, 232, 250], a: 0.42, n: 7, rise: 0.9 },
+        kronax: { col: [46, 36, 34], a: 0.6, n: 9, rise: 1.1 },
+        voidborn: { col: [150, 96, 210], a: 0.4, n: 8, rise: 0.6 },
+        pirate: { col: [186, 176, 156], a: 0.4, n: 8, rise: 0.75 },
+        machine: { col: [110, 255, 226], a: 0.34, n: 8, rise: 1.0 }
+    };
+    const vapor = (out, faction, t, vv) => {
+        const v = VAPOR[faction];
+        if (!v || vv % 3 !== 0) return;
+        for (let k = 0; k < v.n; k++) {
+            const seed = hash(k * 11 + vv, 77), x0 = 4 + hash(k, vv + 5) * (W - 8);
+            const life = 7 + hash(k, 3) * 5, p = ((t * v.rise / life) + seed) % 1;
+            const cy = H + 2 - p * (H + 6), cx = x0 + Math.sin(t * 0.7 + seed * 6.28) * 3 + p * 6 * (seed - 0.5);
+            const r = 2 + p * 6.5, al = v.a * Math.min(1, p * 5) * (1 - p);
+            for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+                if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                const d = Math.hypot(x - cx, (y - cy) * 1.1);
+                if (d >= r) continue;
+                const a = al * (1 - d / r) * (0.7 + 0.3 * hash(x + (t * 3 | 0), y));
+                const o = (y * W + x) * 4;
+                out[o] += (v.col[0] - out[o]) * a; out[o + 1] += (v.col[1] - out[o + 1]) * a; out[o + 2] += (v.col[2] - out[o + 2]) * a;
+            }
+        }
+    };
+
     return function background(faction, t, accent, variant) {
         const vv = variant | 0;
         rv = (n) => { const h = hash(vv * 7 + n * 131, vv + n); return h - Math.floor(h); };   // VXP.hash can come out negative: fold into 0..1
@@ -187,6 +215,7 @@ VXP.background = (() => {
             out[o + 3] = 255;
         };
         (painters[faction] || painters.terran)(put, t, accent);
+        vapor(out, faction, t, vv);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, k = y % 2 ? 1.28 : 1.18; out[o] = clamp(out[o] * k); out[o + 1] = clamp(out[o + 1] * k); out[o + 2] = clamp(out[o + 2] * k); }   // brighter world, light scanlines
         for (let i = 3; i < out.length; i += 4) out[i] = 255;
         return out;

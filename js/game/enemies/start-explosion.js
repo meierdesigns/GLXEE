@@ -31,6 +31,12 @@ extendClass(EnemyManager, {
                 cluster: entry.cluster || this.enemy.cluster,
                 champion: !!(entry.champion != null ? entry.champion : this.enemy.champion),
                 isBoss: !!this.enemy.isBoss,
+                weaponId: this.enemy.weaponId || null,
+                // Weapons the boss actually fought with — can drop as loot.
+                bossWeaponIds: this.enemy.isBoss
+                    ? Array.from(new Set([this.enemy.weaponId].concat(Object.values(this.enemy.bossWeaponKit || {}))))
+                        .filter(Boolean)
+                    : null,
                 x: this.enemy.x + (this.enemy.width || 0) / 2,
                 y: this.enemy.y + (this.enemy.height || 0) / 2
             });
@@ -97,7 +103,7 @@ extendClass(EnemyManager, {
 
                 // If bullet is close, start evading (increased detection range)
                 const evasionFreqMul = this.enemy.flightProfile ? this.enemy.flightProfile.evasionFreqMul : 1;
-                const evasionBeatPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+                const evasionBeatPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
                     ? beatSyncManager.getEvasionFreqPulse()
                     : 1;
                 if (distance < 100) {

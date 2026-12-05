@@ -251,7 +251,10 @@ extendClass(ShipAssetLoader, {
         const anchor = this._shipVoxelAnchor;
         if (!anchor || !(cell >= 1 / this.getDeviceScale())) return this.devicePx(v);
         const a = anchor[axis];
-        return a + Math.round((v - a) / cell) * cell;
+        // Sign-symmetric rounding: Math.round(-2.5) = -2 but Math.round(2.5) = 3, which made
+        // mirrored parts land one cell apart on exact ties.
+        const t = (v - a) / cell;
+        return a + (t < 0 ? -Math.round(-t) : Math.round(t)) * cell;
     },
 
     /** Scale an indexed pixel grid (sprite[row][col] -> colors[index]) into any target rect, regenerating cell sizes each call. */

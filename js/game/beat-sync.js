@@ -12,6 +12,7 @@ class BeatSyncManager {
         this.startMs = 0;
         this.offsetMs = 0;
         this.planetId = null;
+        this.gameplayEnabled = false;
 
         this.beatIndex = 0;
         this.barBeat = 0;
@@ -181,6 +182,15 @@ class BeatSyncManager {
 
     isActive() {
         return this.active;
+    }
+
+    /**
+     * Whether the music tempo may steer gameplay (enemy speed, bob, wobble, fire timing).
+     * Off: enemies and player run at their own stats regardless of the soundtrack BPM;
+     * the beat clock still drives purely visual pulses.
+     */
+    drivesGameplay() {
+        return this.active && this.gameplayEnabled === true;
     }
 }
 

@@ -277,12 +277,21 @@ extendClass(ProfileManager, {
     resolveMissionCompletion(planetId, profile) {
         const p = profile || this.getActiveProfile();
         const m = p && p.activeMission;
-        if (!m || !(m.main || m.side || m.story)) return null;
+        if (!m || m.completed || !(m.main || m.side || m.story)) return null;
         const pid = String(planetId || '').toLowerCase();
         // Station quests complete on their anchor planet.
         const targetPid = String(m.planetId || '').toLowerCase();
         if (!targetPid || targetPid !== pid) return null;
 
+        m.completed = true;
+        this.save();
+        return m;
+    },
+
+    claimMissionLogReward(profile) {
+        const p = profile || this.getActiveProfile();
+        const m = p && p.activeMission;
+        if (!p || !m || !m.completed || !(m.main || m.side || m.story)) return null;
         if (!p.resources || typeof p.resources !== 'object') p.resources = {};
         Object.keys(m.reward || {}).forEach((id) => {
             const n = Number(m.reward[id]) || 0;
@@ -294,7 +303,6 @@ extendClass(ProfileManager, {
             } else if (id === 'credits') p.credits = Math.max(0, Math.round(Number(p.credits) || 0) + n);
             else p.resources[id] = (Number(p.resources[id]) || 0) + n;
         });
-
         const log = this.ensureMissionLog(p);
         if ((m.main || m.story) && log.main && log.main.missions) {
             const idx = Math.max(0, Number(log.main.missionIndex) || 0);
@@ -306,19 +314,15 @@ extendClass(ProfileManager, {
             if (next < log.main.missions.length) {
                 log.main.missionIndex = next;
                 log.main.missions[next].status = 'active';
-                // Resolve find_galaxy targets now that the pilot may have arrived.
                 this.materializeMainTarget(log.main.missions[next], p);
                 this.focusMission(log.main.missions[next], { main: true }, p);
-            } else {
-                p.activeMission = null;
-            }
+            } else p.activeMission = null;
         } else if (m.side && m.sideId) {
             log.side = (log.side || []).filter((s) => s.id !== m.sideId);
             const cur = this.getMissionLog(p).currentMain;
             if (cur && !cur.done) this.focusMission(cur, { main: true }, p);
             else p.activeMission = null;
-        }
-
+        } else p.activeMission = null;
         p.missionSeed = (Number(p.missionSeed) || 0) + 1;
         p.missionsCompleted = (Number(p.missionsCompleted) || 0) + 1;
         this.save();

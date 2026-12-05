@@ -643,7 +643,7 @@ class StartStationBackdrop {
         // A rotation can be ~500 frames of 300KB SVG each: rasterising a new one every ~120ms (and re-rasterising
         // the SVG on every drawImage) was the idle CPU cost of this screen. Step the spin so one rotation is at most
         // 128 frames, and keep every frame as a bitmap — after the first lap nothing is regenerated.
-        const step = Math.max(1, Math.ceil(model.count / 128));
+        const step = Math.max(1, Math.ceil(model.count / 48));
         const f = (Math.floor(planetSVGManager.getPlanetSpinIndex(id, model) / step) * step) % model.count;
         const cached = this._planetFrameCache[f];
         if (cached) {

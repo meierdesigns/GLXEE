@@ -40,11 +40,11 @@ extendClass(ProfileManager, {
         return f === String(shopFaction || '').toLowerCase();
     },
 
-    isShipAvailableInShop(shipId, profile) {
+    isShipAvailableInShop(shipId, profile, shopFactionOverride) {
         if (typeof shipConfigManager === 'undefined') return true;
         const cfg = shipConfigManager.getConfig(shipId);
         if (!cfg || cfg.custom) return false;
-        return this.isShopFactionMatch(cfg.faction, this.getShopFaction(profile));
+        return this.isShopFactionMatch(cfg.faction, shopFactionOverride || this.getShopFaction(profile));
     },
 
     isPartAvailableInShop(kind, partId, profile) {

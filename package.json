@@ -1,12 +1,14 @@
 {
   "name": "glxee",
-  "version": "1.14.19",
-  "description": "GLXEE \u2014 Game Boy\u2013shell space shooter. Five doctrines. Living galaxies. Next jump.",
-  "main": "index.html",
+  "version": "1.15.2",
+  "description": "GLXEE — Game Boy–shell space shooter. Five doctrines. Living galaxies. Next jump.",
+  "main": "desktop/main.cjs",
   "scripts": {
     "start": "python3 tools/dev-server.py ${PORT:-3000}",
     "dev": "python3 tools/dev-server.py ${PORT:-3000}",
     "serve": "python3 tools/dev-server.py ${PORT:-3000}",
+    "desktop": "electron .",
+    "desktop:win": "electron-builder --win nsis portable --x64",
     "build:bundle": "python3 tools/build-deferred-bundle.py --update-index",
     "ship:audit": "python3 tools/ship-audit.py",
     "comfy": "bash tools/comfyui/start.sh",
@@ -26,6 +28,46 @@
   "author": "meierdesigns <https://github.com/meierdesigns>",
   "license": "MIT",
   "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0",
     "playwright": "^1.64.1"
+  },
+  "build": {
+    "appId": "com.meierdesigns.glxee",
+    "productName": "GLXEE",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**",
+      "index.html",
+      "README.md",
+      "LICENSE*",
+      "assets/**",
+      "css/**",
+      "js/**",
+      "!**/*.map",
+      "!assets/_generated/**"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "GLXEE-${version}-${arch}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "GLXEE-${version}-${arch}-Portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "allowScripts": {
+    "electron@39.8.10": true,
+    "electron-winstaller@5.4.0": true
   }
 }

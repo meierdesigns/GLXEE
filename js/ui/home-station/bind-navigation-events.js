@@ -251,13 +251,13 @@ extendClass(HomeStationUI, {
             btn.addEventListener('click', () => {
                 const [bucket, id] = (btn.getAttribute('data-item-tune-unlock') || '').split(':');
                 const act = { type: 'item-tune-unlock', bucket: bucket, id: id };
-                const title = this._storageItemMeta(bucket, id).label + ' · FINE TUNE';
+                const title = this._storageItemMeta(bucket, id).label + ' · TUNING SLIDER';
                 let res = profileManager.purchaseItemTuneUnlock(bucket, id);
                 if (!res.ok && res.reason === 'RESOURCES' && btn.hasAttribute('data-short')) {
                     const cost = res.cost;
                     res = this.buyMissingThenAct(cost, act);
                     if (res.ok) {
-                        this.playButtonResult(btn, true, 'BOUGHT · FINE TUNE UNLOCKED');
+                        this.playButtonResult(btn, true, 'BOUGHT · TUNING SLIDER UNLOCKED');
                         this.createUI();
                         return;
                     }
@@ -268,7 +268,7 @@ extendClass(HomeStationUI, {
                     return;
                 }
                 if (res.ok) {
-                    this.playButtonResult(btn, true, 'FINE TUNE UNLOCKED');
+                    this.playButtonResult(btn, true, 'TUNING SLIDER UNLOCKED');
                     this.createUI();
                 } else if (res.reason === 'RESOURCES') {
                     this.openResourceBuyModal({ title: title, cost: res.cost, action: act });

@@ -52,8 +52,34 @@ const POWER_UPS = {
 const POWER_UP_IDS = Object.keys(POWER_UPS);
 
 /**
- * Fake crates / perks. Look like the real thing except for a flickering red
- * warning pixel. BOMB blasts on contact (shooting the crate disarms it).
+ * Special abilities (key F): picked up as temporary perks and used a limited
+ * number of times — charges depend on rarity (common 3, uncommon 2, rare 1).
+ */
+const ABILITY_RARITY = {
+    common:   { charges: 3, weight: 55, label: 'COMMON' },
+    uncommon: { charges: 2, weight: 30, label: 'UNCOMMON' },
+    rare:     { charges: 1, weight: 15, label: 'RARE' }
+};
+const ABILITY_DEFS = {
+    hull_patch:  { label: 'HULL PATCH',  rarity: 'common',   color: '#ff4a6a', light: '#ffc8d2', shape: 'circle',  glyph: 'cross' },
+    bullet_wipe: { label: 'BULLET WIPE', rarity: 'common',   color: '#5ad0ff', light: '#d0f4ff', shape: 'hex',     glyph: 'dots' },
+    aegis_dome:  { label: 'AEGIS DOME',  rarity: 'uncommon', color: '#7ec8ff', light: '#d8ecff', shape: 'circle',  glyph: 'cross' },
+    nova_blast:  { label: 'NOVA BLAST',  rarity: 'rare',     color: '#ffcf3a', light: '#fff2a8', shape: 'diamond', glyph: 'arrow' }
+};
+const ABILITY_IDS = Object.keys(ABILITY_DEFS);
+const PERK_STOCK_MAX = 3;
+const WEAPON_STOCK_MAX = 2;
+function pickAbilityId() {
+    const bag = [];
+    ABILITY_IDS.forEach((id) => {
+        const w = ABILITY_RARITY[ABILITY_DEFS[id].rarity].weight;
+        for (let i = 0; i < w; i++) bag.push(id);
+    });
+    return bag[Math.floor(Math.random() * bag.length)];
+}
+
+/**
+ * Fake crates / perks. Drawn as obviously harmful red warning triangles. BOMB blasts on contact (shooting the crate disarms it).
  * FREEZE only slows the ship — guns stay free.
  */
 const FAKE_CRATE_CHANCE = 0.25;  // share of drifting supply crates that are fake
@@ -143,21 +169,53 @@ extendClass(ObstacleManager, {
     },
 
     /** Pixel-art supply crate (baked once). */
+    /** Accent colour for the hostile faction in this stage. */
+    crateAccent() {
+        let v = '';
+        try {
+            const level = this.getCurrentLevel ? this.getCurrentLevel() : null;
+            const enemies = level && Array.isArray(level.enemies) ? level.enemies : [];
+            // Use the enemy roster in this stage. The champion is not always
+            // representative (transit stages can spawn several factions).
+            const factionOf = (enemy) => {
+                if (!enemy) return '';
+                if (enemy.faction) return String(enemy.faction).toLowerCase();
+                return typeof enemyConfigManager !== 'undefined' && enemyConfigManager.getDefaultFaction
+                    ? String(enemyConfigManager.getDefaultFaction(enemy.type) || '').toLowerCase() : '';
+            };
+            const enemy = enemies.find((e) => e && e.type) || null;
+            let faction = factionOf(enemy);
+            if (!faction && level && typeof planetConfigManager !== 'undefined' && planetConfigManager.getHostileFactions) {
+                const hostile = planetConfigManager.getHostileFactions(level.planetId || level.background);
+                faction = hostile && hostile[0];
+            }
+            const style = faction && typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionStyle
+                ? factionShipStyles.getFactionStyle(faction) : null;
+            v = style && (style.accent || style.hull) || '';
+        } catch (e) { v = ''; }
+        return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '#ffcf3a';
+    },
+
     crateImage() {
-        if (this._crateImg) return this._crateImg;
+        const accent = this.crateAccent();
+        if (this._crateImg && this._crateAccent === accent) return this._crateImg;
+        this._crateAccent = accent;
+        const rgb = [1, 3, 5].map((i) => parseInt(accent.substr(i, 2), 16));
+        const mix = (to, a) => '#' + rgb.map((c, i) => ('0' + Math.round(c + (to[i] - c) * a).toString(16)).slice(-2)).join('');
+        const WHITE = [255, 255, 255], BLACK = [5, 6, 10];
         const rows = [
             'OOOOOOOOOO',
             'OLLLLLLLLO',
             'OLbbAAbbDO',
-            'OLbAYYAbDO',
-            'OLAYYYYADO',
-            'OLAYYYYADO',
-            'OLbAYYAbDO',
+            'OLbAAbAYDO',
+            'OLAAbAABDO',
+            'OLAAABAYDO',
+            'OLbAAbAYDO',
             'OLbbAAbbDO',
             'ODDDDDDDDO',
             'OOOOOOOOOO'
         ];
-        const pal = { O: '#05060a', L: '#e8c878', b: '#a8783a', D: '#6a4520', A: '#ffcf3a', Y: '#fff2a8' };
+        const pal = { O: '#05060a', L: mix(WHITE, 0.45), b: mix(BLACK, 0.4), D: mix(BLACK, 0.7), A: accent, Y: mix(WHITE, 0.8) };
         const c = document.createElement('canvas');
         c.width = rows[0].length;
         c.height = rows.length;
@@ -192,7 +250,7 @@ extendClass(ObstacleManager, {
             y = Math.round(y);
             // Soft pulsing glow so crates read as loot, not rocks.
             ctx.globalAlpha = 0.25 + 0.15 * Math.sin(t * 0.006);
-            ctx.fillStyle = '#ffcf3a';
+            ctx.fillStyle = this.crateAccent();
             ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
             ctx.globalAlpha = 1;
         }
@@ -223,6 +281,10 @@ extendClass(PickupManager, {
             this.trapBlast(o.x + o.width / 2, o.y + o.height / 2);
             return;
         }
+        if (!(o && o.trap) && Math.random() < 0.3) {
+            this.spawnAbilityPickup(o.x + o.width / 2, o.y + o.height / 2);
+            return;
+        }
         const id = POWER_UP_IDS[Math.floor(Math.random() * POWER_UP_IDS.length)];
         this.pickups.push({
             id: id,
@@ -249,11 +311,137 @@ extendClass(PickupManager, {
         return true;
     },
 
+    /** Weapon perks bought in the in-stage shop wait in stock until the player presses F. */
+    WEAPON_PERK_IDS: ['power_shot', 'overcharge', 'focus', 'rapid_fire', 'spray'],
+    isWeaponPerk(id) { return this.WEAPON_PERK_IDS.indexOf(id) !== -1; },
+    storePerk(id, ms) {
+        if (!POWER_UPS[id]) return false;
+        if (!this.storedPerks) this.storedPerks = [];
+        this.storedPerks.push({ id: id, ms: Math.max(1000, Number(ms) || POWER_UPS[id].ms) });
+        return true;
+    },
+    getStoredPerks() { return this.storedPerks || []; },
+
+    /** Drops a special-ability pickup (F slot) at x/y. */
+    spawnAbilityPickup(x, y, abilityId) {
+        const id = abilityId || pickAbilityId();
+        this.pickups.push({
+            id: id, abilityId: id, amount: 0, x: x, y: y,
+            vx: (Math.random() - 0.5) * 0.8, vy: (Math.random() - 0.5) * 0.8,
+            age: 0, life: 14000, size: 10
+        });
+    },
+
+    /** Ability pickup collected: adds charges (by rarity) to the F stock. */
+    collectAbility(p) {
+        const def = ABILITY_DEFS[p.abilityId];
+        if (!def) return false;
+        if (!this.abilityStock) this.abilityStock = [];
+        const charges = ABILITY_RARITY[def.rarity].charges;
+        const have = this.abilityStock.find((a) => a.id === p.abilityId);
+        if (have) have.charges += charges;
+        else this.abilityStock.push({ id: p.abilityId, charges: charges, max: charges });
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice('[F] ' + def.label + ' x' + charges + ' · ' + ABILITY_RARITY[def.rarity].label, { color: def.color });
+        }
+        if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+            graphicsManager.createHitEffect(p.x, p.y, 6, def.color);
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+    getAbilityStock() { return this.abilityStock || []; },
+
+    /** F key: uses one charge of the first stocked special ability. */
+    useAbility() {
+        const st = this.getAbilityStock();
+        if (!st.length) return false;
+        const a = st[0];
+        const def = ABILITY_DEFS[a.id];
+        a.charges -= 1;
+        if (a.charges <= 0) st.shift();
+        const wipe = () => {
+            if (typeof bulletManager === 'undefined' || !bulletManager.enemyBullets) return;
+            for (let i = bulletManager.enemyBullets.length - 1; i >= 0; i--) bulletManager.removeEnemyBullet(i);
+        };
+        const pl = (typeof playerManager !== 'undefined' && playerManager.getPosition) ? playerManager.getPosition() : null;
+        if (a.id === 'hull_patch') {
+            if (typeof playerManager !== 'undefined') {
+                const maxHp = playerManager.getMaxHealth ? playerManager.getMaxHealth() : (playerManager.maxHealth || 100);
+                if (playerManager.health != null) playerManager.health = Math.min(maxHp, playerManager.health + maxHp * 0.2);
+            }
+        } else if (a.id === 'bullet_wipe') {
+            wipe();
+        } else if (a.id === 'aegis_dome') {
+            this.grantPowerUp('aegis', 4000);
+        } else if (a.id === 'nova_blast') {
+            wipe();
+            if (typeof enemyManager !== 'undefined' && enemyManager.getEnemy && enemyManager.getEnemy()
+                && !(enemyManager.isExploding && enemyManager.isExploding())) {
+                enemyManager.takeDamage(Math.max(1, (enemyManager.maxHealth || 100) * 0.3));
+            }
+        }
+        if (pl && typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+            graphicsManager.createHitEffect(pl.x + pl.width / 2, pl.y + pl.height / 2, 12, def.color);
+        }
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(def.label + (a.charges > 0 ? ' · ' + a.charges + ' LEFT' : ' · USED UP'), { color: def.color });
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+
+    /** Temp weapon picked up: waits in the E slot until E equips it. */
+    stockTempWeapon(weaponId, shots) {
+        if (!this.weaponStock) this.weaponStock = [];
+        this.weaponStock.push({ id: weaponId, shots: shots });
+        if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+        return true;
+    },
+    getWeaponStock() { return this.weaponStock || []; },
+    /** E key: equips the next stocked temp weapon. */
+    activateStockedWeapon() {
+        if (!this.weaponStock || !this.weaponStock.length || typeof bulletManager === 'undefined') return false;
+        const w = this.weaponStock.shift();
+        if (!bulletManager.equipTemporaryWeapon(w.id, w.shots)) return false;
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(String(w.id).toUpperCase() + ' · ' + w.shots + ' SHOTS');
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+    /** Q key: starts the next stored perk for its duration. */
+    activateStoredPerk() {
+        if (!this.storedPerks || !this.storedPerks.length) return false;
+        const perk = this.storedPerks.shift();
+        this.grantPowerUp(perk.id, perk.ms);
+        const def = POWER_UPS[perk.id];
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(def.label + ' ' + Math.round(perk.ms / 1000) + 's' +
+                (this.storedPerks.length ? ' · ' + this.storedPerks.length + ' LEFT' : ''), { color: def.color });
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+
     /** Returns true if the pickup was a power-up (handled here). */
     collectPowerUp(p) {
+        if (p && p.abilityId) return this.collectAbility(p);
         if (!p || !p.powerUp) return false;
         if (p.trap) {
             this.triggerTrap(p);
+            return true;
+        }
+        // Positive perks wait in the Q slot (use with Q); a full stock applies at once.
+        if (POWER_UPS[p.powerUp] && this.getStoredPerks().length < PERK_STOCK_MAX) {
+            this.storePerk(p.powerUp, POWER_UPS[p.powerUp].ms);
+            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                levelInfoManager.showLootNotice('[Q] ' + POWER_UPS[p.powerUp].label, { color: POWER_UPS[p.powerUp].color });
+            }
+            if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+                graphicsManager.createHitEffect(p.x, p.y, 6, POWER_UPS[p.powerUp].color);
+            }
+            if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
             return true;
         }
         const def = POWER_UPS[p.powerUp] || POWER_UPS.power_shot;
@@ -267,7 +455,7 @@ extendClass(PickupManager, {
         if (id === 'power_shot') this.powerShotUntil = this.powerUntil[id];
         if (id === 'stim') this.applyStimBurst();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-            levelInfoManager.showLootNotice(def.label + ' ' + Math.round((this.powerUntil[id] - now) / 1000) + 's');
+            levelInfoManager.showLootNotice(def.label + ' ' + Math.round((this.powerUntil[id] - now) / 1000) + 's', { color: def.color });
         }
         if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
             graphicsManager.createHitEffect(p.x, p.y, 6, def.color);
@@ -430,7 +618,9 @@ extendClass(PickupManager, {
     },
 
     drawPowerUp(ctx, p, x, y) {
-        const def = POWER_UPS[p.powerUp] || POWER_UPS.power_shot;
+        let def = p.abilityId ? ABILITY_DEFS[p.abilityId] : (POWER_UPS[p.powerUp] || POWER_UPS.power_shot);
+        // Fake perks look plainly harmful: red warning triangle with a "!" glyph.
+        if (p.trap) def = { color: '#c4151c', light: '#ff4a3a', shape: 'triangle', glyph: 'warn' };
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         const cv = typeof window !== 'undefined' ? window.combatVoxels : null;
         const cell = cv && cv.cell ? cv.cell() : null;
@@ -501,6 +691,9 @@ extendClass(PickupManager, {
             mark(x - 2 * step, y - 2 * step, step, 4 * step);
             mark(x + 2 * step, y - 2 * step, step, 4 * step);
             mark(x - step, y + step, 3 * step, step);
+        } else if (def.glyph === 'warn') {
+            mark(x, y - 2 * step, step, 3 * step);
+            mark(x, y + 2 * step, step, step);
         } else if (def.glyph === 'dots') {
             mark(x - 2 * step, y - step, 2 * step, 2 * step);
             mark(x + step, y - step, 2 * step, 2 * step);
@@ -508,15 +701,80 @@ extendClass(PickupManager, {
             mark(x, y - 2 * step, step, 5 * step);
             mark(x - 2 * step, y, 5 * step, step);
         }
-        // Fake perk tell: flickering red warning pixel, top right.
+        // Fake perk: pulsing red outline so it reads as a threat at a glance.
         if (p.trap && Math.floor(t / 220) % 2) {
-            if (cv && cv.fill) cv.fill(ctx, x + r - step, y - r, step, step, TRAP_WARN, 1);
-            else {
-                ctx.fillStyle = TRAP_WARN;
-                ctx.fillRect(x + r - step, y - r, step, step);
-            }
+            ctx.globalAlpha = 0.5;
+            shape(r + 2 * step, TRAP_WARN);
+            ctx.globalAlpha = 1;
         }
         ctx.restore();
+    },
+
+    /**
+     * Left HUD under the weapon list: key legend, the temporary weapon in use,
+     * stored perks (F), running power-ups and items collected this run.
+     * Called every combat frame; DOM is only rewritten when the content changes.
+     */
+    updatePickupHud() {
+        const el = document.getElementById('pickupHud');
+        if (!el) return;
+        const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const row = (key, color, name, info, cls) =>
+            '<div class="ph-row' + (cls ? ' ' + cls : '') + '" style="--ph:' + color + '">' +
+            '<span class="ph-key">' + esc(key) + '</span>' +
+            '<span class="ph-name">' + esc(name) + '</span>' +
+            '<span class="ph-info">' + esc(info) + '</span></div>';
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        let html = '';
+        // E: temp weapons (stocked, then in use)
+        const tw = bm && bm.tempWeapon;
+        if (tw && bm.currentWeapon) {
+            html += row('USE', '#ff9a3a', String(bm.currentWeapon).toUpperCase(), tw.shotsLeft + ' SHOTS', 'ph-temp');
+        }
+        this.getWeaponStock().forEach((w, i) => {
+            html += row(i === 0 ? 'E' : '·', '#ff9a3a', String(w.id).toUpperCase(), w.shots + ' SHOTS', i === 0 ? 'ph-ready' : 'ph-queued');
+        });
+        // Q: positive perks
+        this.getStoredPerks().forEach((perk, i) => {
+            const def = POWER_UPS[perk.id] || { label: perk.id, color: '#ffffff' };
+            html += row(i === 0 ? 'Q' : '·', def.color, def.label, Math.round(perk.ms / 1000) + 's', i === 0 ? 'ph-ready' : 'ph-queued');
+        });
+        // F: special abilities with limited charges
+        this.getAbilityStock().forEach((a, i) => {
+            const def = ABILITY_DEFS[a.id];
+            html += row(i === 0 ? 'F' : '·', def.color, def.label, 'x' + a.charges, i === 0 ? 'ph-ready' : 'ph-queued');
+        });
+        // Running effects
+        POWER_UP_IDS.concat('freeze').forEach((id) => {
+            const ps = this.getPowerUp(id);
+            if (!ps) return;
+            const def = POWER_UPS[id] || { label: 'FROZEN', color: '#9fdcff' };
+            html += row('ON', def.color, def.label, Math.ceil(ps.left / 1000) + 's', ps.left < 2500 ? 'ph-ending' : '');
+        });
+        const got = this.getCollectedThisRun ? this.getCollectedThisRun() : {};
+        const ids = Object.keys(got);
+        if (ids.length) {
+            html += '<div class="ph-items">' + ids.map((id) => {
+                const label = (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) ? economyConfig.getResourceLabel(id) : id;
+                return '<span class="ph-item" style="--ph:' + (this.resourceColor ? this.resourceColor(id) : '#b8b0a0') + '">' +
+                    esc(String(label).toUpperCase()) + ' ' + got[id] + '</span>';
+            }).join('') + '</div>';
+        }
+        // Frame the boxes in the colours of the faction fought on this planet.
+        try {
+            const lf = (typeof enemyManager !== 'undefined' && enemyManager.levelFactions && enemyManager.levelFactions[0]) || null;
+            const fs = (lf && typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionStyle) ? factionShipStyles.getFactionStyle(String(lf).toLowerCase()) : null;
+            if (fs) {
+                el.style.setProperty('--pf', fs.accent || fs.hull || '');
+                el.style.setProperty('--pf-hull', fs.hull || fs.accent || '');
+                el.style.setProperty('--pf-edge', fs.edge || '#05060a');
+                el.dataset.faction = String(lf).toLowerCase();
+            }
+        } catch (e) { /* keep default colours */ }
+        if (html !== this._pickupHudHtml) {
+            this._pickupHudHtml = html;
+            el.innerHTML = html;
+        }
     },
 
     /** Remaining power-up times as thin bars under the player, one per type in its colour. */

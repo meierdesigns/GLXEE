@@ -88,6 +88,14 @@ extendClass(HomeStationUI, {
             sel.addEventListener('click', (e) => e.stopPropagation());
         });
 
+        this.overlay.querySelectorAll('[data-buy-slot]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.openWeaponSlotBuyModal(this.hangarShipId, btn.getAttribute('data-buy-slot'));
+            });
+        });
+
         // Shortcut dropdowns on weapon / executable-ability rows.
         this.overlay.querySelectorAll('select[data-hangar-key]').forEach((sel) => {
             ['click', 'pointerdown', 'mousedown', 'keydown', 'keyup'].forEach((t) => {

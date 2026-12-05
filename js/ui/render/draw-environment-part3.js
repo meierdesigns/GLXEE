@@ -24,6 +24,83 @@ extendClass(RenderManager, {
                 return pal.accent;
         }
     },
+    /**
+     * Living environment on top of the canyon walls: tendrils / fronds that
+     * sway out of the rock and drift with the scroll, plus ambient particles
+     * (embers, spores, flakes, wisps or dust by planet surface). Organic
+     * factions get more and longer growth. Purely visual, drawn in cell steps.
+     */
+    drawEnvironmentLife(ctx, width, height) {
+        if (typeof obstacleManager === 'undefined' || !obstacleManager.hasTerrain || !obstacleManager.hasTerrain()
+            || !obstacleManager.terrainWallsAtY) return;
+        const env = this.getCombatEnvironment();
+        const W = width || this._fieldW || 240;
+        const H = height || 300;
+        const cell = obstacleManager.terrainCell ? obstacleManager.terrainCell() : 2.5;
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+        const off = obstacleManager.terrainOffset || 0;
+        const organic = env.style === 'organic' || env.planetStyle === 'organic';
+        const surf = env.surface || '';
+        const accent = this.shadeColor(env.accent || '#8B6914', 0.25);
+        const tipCol = this.shadeColor(env.accent || '#8B6914', 0.7);
+        const stem = this.mixColor(env.base || '#7a7f88', '#05060a', 0.45);
+        const mote = { lava: '#ff9a3a', ice: '#e8f6ff', toxic: '#a8e04a', void: '#b784ff' }[surf]
+            || (organic ? accent : this.shadeColor(env.base || '#7a7f88', 0.5));
+        const rising = surf === 'lava';
+        const px = (x, y, w, h, c, a) => {
+            ctx.globalAlpha = a == null ? 1 : a;
+            ctx.fillStyle = c;
+            ctx.fillRect(Math.round(x / cell) * cell, Math.round(y / cell) * cell, w * cell, h * cell);
+        };
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        // Fronds: fixed world spacing so they scroll with the walls.
+        const spacing = organic ? 34 : 70;
+        // World slot idx sits at screen y = idx * spacing + off, so identities stay stable while scrolling.
+        const first = Math.floor((-spacing - off) / spacing);
+        const last = Math.ceil((H - off) / spacing);
+        for (let idx = first; idx <= last; idx++) {
+            const ay = idx * spacing + off;
+            const walls = obstacleManager.terrainWallsAtY(Math.max(0, Math.min(H - 1, ay)), W);
+            if (!walls) continue;
+            for (let side = 0; side < 2; side++) {
+                const h = this.envHash(idx * 2 + side + 301, 17);
+                if (h > (organic ? 0.8 : 0.4)) continue;
+                const dir = side ? -1 : 1;
+                const ax = side ? walls.right : walls.left;
+                const segs = (organic ? 6 : 4) + Math.floor(h * 4);
+                const ph = h * 40;
+                for (let i = 0; i < segs; i++) {
+                    const f = i / segs;
+                    const sway = Math.sin(t * 1.3 + ph + i * 0.7) * (1 + i * 0.55);
+                    const x = ax + dir * (i * cell * 1.1) - (side ? cell : 0);
+                    const y2 = ay + sway * cell * 0.8 + Math.sin(i * 0.9 + ph) * cell * 0.5;
+                    if (i === segs - 1) {
+                        const pulse = 0.55 + 0.45 * Math.sin(t * 3 + ph);
+                        px(x - dir * cell, y2 - cell, 3, 3, accent, 0.35 * pulse);
+                        px(x, y2, 1, 1, tipCol, 0.7 + 0.3 * pulse);
+                    } else {
+                        px(x, y2, 1, 1, f < 0.5 ? stem : accent, 0.95);
+                    }
+                }
+            }
+        }
+        // Ambient particles drifting through the corridor (parallax 0.7).
+        const count = organic ? 22 : 14;
+        for (let i = 0; i < count; i++) {
+            const sx = this.envHash(i + 55, 3) * W;
+            const speed = 6 + this.envHash(i + 9, 71) * 10;
+            const dirY = rising ? -1 : 1;
+            let y = (this.envHash(i + 21, 5) * H + dirY * (t * speed + off * 0.7)) % H;
+            if (y < 0) y += H;
+            const x = sx + Math.sin(t * 0.9 + i * 1.7) * 6;
+            const walls = obstacleManager.terrainWallsAtY(Math.min(H - 1, y), W);
+            if (!walls || x < walls.left + cell || x > walls.right - cell) continue;
+            const tw = 0.35 + 0.35 * Math.sin(t * 2.2 + i);
+            px(x, y, 1, 1, mote, Math.max(0.15, tw));
+        }
+        ctx.restore();
+    },
     drawAnimatedFog(ctx, o) {
         const W = this._fieldW || 240;
         const shared = (typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell)

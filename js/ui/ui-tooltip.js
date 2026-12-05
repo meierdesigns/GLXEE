@@ -335,11 +335,14 @@ class UiTooltipManager {
                         if (sm) {
                             const delta = this._weaponStatDeltas(anchor, sm);
                             return [
-                                ['statDamage', sm[1], '#ff6a4a', delta[0]],
-                                ['statSpeed', sm[2], '#4ad8ff', delta[1]],
-                                sm[3] ? ['shotRapid', sm[3], '#ffa04a', delta[2]] : null
+                                ['statDamage', sm[1], '#ff6a4a', delta[0], 'DAMAGE'],
+                                ['statSpeed', sm[2], '#4ad8ff', delta[1], 'SHOT SPEED'],
+                                sm[3] ? ['shotRapid', sm[3], '#ffa04a', delta[2], 'FIRE RATE'] : null
                             ].filter(Boolean);
                         }
+                        // Weapon energy use per shot "ENERGY 4".
+                        const en = line.match(/^ENERGY (\S+)$/);
+                        if (en) return [['statEnergy', en[1], '#ffd24a', null, 'ENERGY COST']];
                         // Weapon fire mode "MODE AUTO" / "MODE CHARGE".
                         const mm = line.match(/^MODE (AUTO|CHARGE)$/);
                         if (mm) {
@@ -371,15 +374,16 @@ class UiTooltipManager {
                     })();
                     if (chips && ir) {
                         row.className = 'ui-tooltip-stats';
-                        row.style.cssText = 'display:flex;gap:' + (compact ? '8px' : '14px') + ';align-items:center;flex-wrap:nowrap';
-                        chips.forEach(([key, val, col, delta]) => {
+                        row.style.cssText = 'display:flex;gap:' + (compact ? '8px' : '14px') + ';align-items:center;flex-wrap:' + (chips.some((c) => c[4]) ? 'wrap' : 'nowrap');
+                        chips.forEach(([key, val, col, delta, lbl]) => {
                             const s = document.createElement('span');
                             s.className = 'ui-tooltip-stat' + (delta === 'down' ? ' is-bad' : (delta === 'up' ? ' is-good' : ''));
                             s.style.cssText = 'display:inline-flex;gap:4px;align-items:center;white-space:nowrap';
                             const mark = delta === 'down' ? '<span class="hs-stat-worse">▼</span>'
                                 : (delta === 'up' ? '<span class="hs-stat-better">▲</span>' : '');
                             s.innerHTML = String(ir.imgHtml(key, 16, 'hs-pixel', col, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
-                                + '<b class="hs-stat-num">' + val + '</b>' + mark;
+                                + '<b class="hs-stat-num">' + val + '</b>' + mark
+                                + (lbl ? '<span class="hs-stat-lbl" style="font-size:9px;letter-spacing:1px;opacity:0.65">' + lbl + '</span>' : '');
                             row.appendChild(s);
                         });
                     } else {

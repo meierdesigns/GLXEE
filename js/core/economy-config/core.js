@@ -177,34 +177,43 @@ class EconomyConfig {
         /** Per-item upgrade tracks (EQUIPMENT tab detail panel) — one item, several independently leveled stats instead of a single combined level. */
         this.itemUpgradeTrackDefs = {
             weapons: {
-                dmg: { label: 'DAMAGE', desc: '+Damage', maxLevel: 5, costMul: 1.15 },
-                rof: { label: 'ROF', desc: '−Cooldown (rate of fire)', maxLevel: 5, costMul: 1.0 },
-                range: { label: 'RANGE', desc: '+Projectile speed', maxLevel: 5, costMul: 0.9 },
+                dmg: { label: 'DAMAGE', desc: '+Damage per shot', maxLevel: 5, costMul: 1.15 },
+                rof: { label: 'FIRE RATE', desc: 'Shoots faster (−cooldown)', maxLevel: 5, costMul: 1.0 },
+                range: { label: 'SHOT SPEED', desc: '+Projectile speed (reach)', maxLevel: 5, costMul: 0.9 },
                 // Binary unlock: player shots from this weapon clash/redirect vs enemy shots.
-                reflect: { label: 'REFLECT', desc: 'Reflective shots (clash with enemy fire)', maxLevel: 1, costMul: 1.6 },
+                reflect: { label: 'DEFLECT SHOTS', desc: 'Shots clash with and redirect enemy fire', maxLevel: 1, costMul: 1.6 },
                 // Pirate spread-family unlock: chain links cling to hulls and drag them down briefly.
+                // Rockets: bigger, harder explosion per level (every rocket explodes on impact).
+                blast: {
+                    label: 'BLAST',
+                    desc: 'Bigger, harder rocket explosion',
+                    maxLevel: 5,
+                    costMul: 1.2,
+                    weaponIds: ['missile']
+                },
                 chain: {
-                    label: 'CHAIN',
-                    desc: 'Chain shot: temporarily slows hit enemies',
+                    label: 'SLOWING SHOTS',
+                    desc: 'Hit enemies are slowed for a moment',
                     maxLevel: 1,
                     costMul: 1.55,
                     weaponIds: ['spread', 'burst']
                 }
             },
             defenses: {
-                capacity: { label: 'CAPACITY', desc: '+Shield / armor value', maxLevel: 5, costMul: 1.1 },
-                harden: { label: 'HARDEN', desc: 'Damage reduction', maxLevel: 5, costMul: 1.3 },
-                regen: { label: 'REGEN', desc: '+Regen', maxLevel: 5, costMul: 0.95 }
+                capacity: { label: 'SHIELD POWER', desc: '+Shield / armor points', maxLevel: 5, costMul: 1.1 },
+                harden: { label: 'DAMAGE CUT', desc: 'Takes less damage per hit', maxLevel: 5, costMul: 1.3 },
+                regen: { label: 'SELF-REPAIR', desc: '+Shield / armor regeneration', maxLevel: 5, costMul: 0.95 }
             },
             abilities: {
-                cooldown: { label: 'COOLDOWN', desc: '−Cooldown', maxLevel: 5, costMul: 1.05 },
-                potency: { label: 'POTENCY', desc: '+Effect strength', maxLevel: 5, costMul: 1.25 },
-                duration: { label: 'DURATION', desc: '+Duration', maxLevel: 5, costMul: 1.1 }
+                cooldown: { label: 'RECHARGE TIME', desc: 'Ability is ready sooner', maxLevel: 5, costMul: 1.05 },
+                potency: { label: 'EFFECT POWER', desc: 'Stronger effect', maxLevel: 5, costMul: 1.25 },
+                duration: { label: 'ACTIVE TIME', desc: 'Effect lasts longer', maxLevel: 5, costMul: 1.1 }
             },
+            // Energy cores: keys kept for saved upgrades; labels match what they now do.
             energy: {
-                cooldown: { label: 'COOLDOWN', desc: '−Cooldown', maxLevel: 5, costMul: 1.05 },
-                potency: { label: 'POTENCY', desc: '+Effect strength', maxLevel: 5, costMul: 1.25 },
-                duration: { label: 'DURATION', desc: '+Duration', maxLevel: 5, costMul: 1.1 }
+                cooldown: { label: 'LOW DRAIN', desc: 'Systems use less energy', maxLevel: 5, costMul: 1.05 },
+                potency: { label: 'ENERGY POOL', desc: 'Bigger energy reserve', maxLevel: 5, costMul: 1.25 },
+                duration: { label: 'RECHARGE RATE', desc: 'Refills energy faster', maxLevel: 5, costMul: 1.1 }
             }
         };
         /** Weapon fire modes (EQUIPMENT tab, weapons only) — free to switch once unlocked by the named track level. */
@@ -215,10 +224,10 @@ class EconomyConfig {
         };
         /** Fine-tune slider unlock (every part bucket) — one-time purchase per item. */
         this.itemTuneUnlock = {
-            weapons: { costMul: 1.35, labels: ['RATE OF FIRE', 'DAMAGE'] },
-            defenses: { costMul: 1.25, labels: ['REGEN', 'CAPACITY'] },
-            abilities: { costMul: 1.3, labels: ['COOLDOWN', 'POTENCY'] },
-            energy: { costMul: 1.3, labels: ['COOLDOWN', 'POTENCY'] }
+            weapons: { costMul: 1.35, labels: ['FIRE RATE', 'DAMAGE'] },
+            defenses: { costMul: 1.25, labels: ['SELF-REPAIR', 'SHIELD POWER'] },
+            abilities: { costMul: 1.3, labels: ['RECHARGE TIME', 'EFFECT POWER'] },
+            energy: { costMul: 1.3, labels: ['LOW DRAIN', 'RECHARGE RATE'] }
         };
         /** Base pixel radius for collecting mission resource pickups. */
         this.collectBaseRadius = 32;
@@ -374,9 +383,29 @@ class EconomyConfig {
 
     /** Cost to raise one specific item's track (weapons/defenses/abilities/energy) to nextLevel. */
     /** Whether an EQUIPMENT track applies to this item (weapon-family gates like CHAIN). */
+    /** Dev Library overrides for one part's upgrade track (enabled / maxLevel / costMul). */
+    getItemTrackOverride(bucket, itemId, track) {
+        try {
+            const cat = { weapons: 'weapons', defenses: 'defense', abilities: 'abilities', energy: 'energy' }[bucket];
+            if (!cat) return null;
+            const raw = String(itemId || '');
+            const defId = (typeof profileManager !== 'undefined' && profileManager.partDefId) ? profileManager.partDefId(raw) : raw.replace(/#\d+$/, '');
+            const now = Date.now();
+            if (!this._upOvCache || now - this._upOvCache.t > 1500) {
+                let all = {};
+                try { all = JSON.parse(localStorage.getItem('vf_dev_library_meta_v1') || '{}') || {}; } catch (e) { all = {}; }
+                this._upOvCache = { t: now, all: all };
+            }
+            const m = this._upOvCache.all[cat + ':' + defId];
+            return (m && m.upgrades && m.upgrades[track]) || null;
+        } catch (e) { return null; }
+    }
+
     itemTrackApplies(bucket, itemId, track) {
         const def = this.itemUpgradeTrackDefs[bucket] && this.itemUpgradeTrackDefs[bucket][track];
         if (!def) return false;
+        const ov0 = this.getItemTrackOverride(bucket, itemId, track);
+        if (ov0 && ov0.enabled === false) return false;
         if (!def.weaponIds || !def.weaponIds.length) return true;
         const raw = String(itemId || '');
         const defId = (typeof profileManager !== 'undefined' && profileManager.partDefId)
@@ -391,8 +420,10 @@ class EconomyConfig {
         if (!def || !base) return null;
         if (!this.itemTrackApplies(bucket, itemId, track)) return null;
         const lv = Math.max(1, Math.round(Number(nextLevel) || 1));
-        if (lv > def.maxLevel) return null;
-        const trackMul = Number(def.costMul) || 1;
+        const ov = this.getItemTrackOverride(bucket, itemId, track) || {};
+        const maxLv = ov.maxLevel != null ? Number(ov.maxLevel) : def.maxLevel;
+        if (lv > maxLv) return null;
+        const trackMul = Number(ov.costMul != null ? ov.costMul : def.costMul) || 1;
         const prog = Math.pow(lv, 1.65);
         const cost = {
             scrap: Math.max(1, Math.round(base.scrap * trackMul * prog)),

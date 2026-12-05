@@ -36,7 +36,7 @@ extendClass(ObstacleManager, {
             health: this.getObstacleHealth(obstacleType),
             maxHealth: this.getObstacleHealth(obstacleType),
             isDestructible: this.isObstacleDestructible(obstacleType),
-            reflectsShots: this.doesObstacleReflect(obstacleType),
+            reflectsShots: this.rollReflect(obstacleType),
             isFog: false,
             fragmentOnDestroy: obstacleType.startsWith('fragmented_'),
             fragmentCount: obstacleType.startsWith('fragmented_') ? 3 : 0,
@@ -140,6 +140,37 @@ extendClass(ObstacleManager, {
         return type.includes('shield');
     },
 
+    /** Only some shield plates are polished mirrors; the rest are dull armour that just absorbs shots. */
+    rollReflect(type) {
+        return this.doesObstacleReflect(type) && Math.random() < this.environmentBias().mirror;
+    },
+
+    /**
+     * Per-planet obstacle character (fixed by planet id): some environments are full of polished mirror
+     * plates, some of energy-splitting crystal prisms, some of heavy bulwarks – others keep them rare.
+     * mirror = share of shield plates that reflect, prism / bulwark = weight of that functional type,
+     * rate = how often functional obstacles replace plain rocks.
+     */
+    environmentBias() {
+        const level = this.getCurrentLevel ? this.getCurrentLevel() : null;
+        const pid = String((level && (level.planetId || level.background)) || 'mars');
+        if (this._biasPid === pid && this._bias) return this._bias;
+        let h = 2166136261;
+        for (let i = 0; i < pid.length; i++) h = Math.imul(h ^ pid.charCodeAt(i), 16777619);
+        const r = (k) => { let x = Math.imul(h ^ (k * 2654435761), 2246822519) >>> 0; x ^= x >>> 15; return (x % 1000) / 1000; };
+        // One dominant type per planet (about two thirds of planets), the others stay rare.
+        const focus = r(1) < 0.67 ? Math.floor(r(2) * 3) : -1; // 0 mirror, 1 prism, 2 bulwark
+        const bias = {
+            mirror: focus === 0 ? 0.85 : 0.18 + r(3) * 0.2,
+            prism: focus === 1 ? 4 : 0.6 + r(4) * 0.6,
+            bulwark: focus === 2 ? 4 : 0.6 + r(5) * 0.6,
+            rate: focus === -1 ? 1 : 2.2
+        };
+        this._biasPid = pid;
+        this._bias = bias;
+        return bias;
+    },
+
     getRandomShieldColor() {
         const colors = ['var(--gray-400)', 'var(--gray-500)', 'var(--gray-300)'];
         return colors[Math.floor(Math.random() * colors.length)];
@@ -221,7 +252,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType),
+                reflectsShots: this.rollReflect(obstacleType),
                 wallDepth: Math.random() < 0.55 ? 'under' : 'over'
             };
             this.obstacles.push(obstacle);
@@ -252,7 +283,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType),
+                reflectsShots: this.rollReflect(obstacleType),
                 wallDepth: Math.random() < 0.55 ? 'under' : 'over'
             };
             this.obstacles.push(obstacle);
@@ -280,7 +311,7 @@ extendClass(ObstacleManager, {
                 health: this.getObstacleHealth(obstacleType),
                 maxHealth: this.getObstacleHealth(obstacleType),
                 isDestructible: this.isObstacleDestructible(obstacleType),
-                reflectsShots: this.doesObstacleReflect(obstacleType),
+                reflectsShots: this.rollReflect(obstacleType),
                 wallDepth: Math.random() < 0.55 ? 'under' : 'over'
             };
             this.obstacles.push(obstacle);

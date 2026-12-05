@@ -107,17 +107,21 @@ extendClass(HomeStationUI, {
     /** Station resources as vertical fill-level chambers (replaces the flat chip row).
      *  The chamber grows with the station's resource-cap upgrade level, not just the fill amount. */
     renderResourceChambers(profile) {
+        this.startChamberWatch();
         const ids = (typeof economyConfig !== 'undefined') ? economyConfig.resourceIds : Object.keys((profile && profile.resources) || {});
         const stats = (typeof profileManager !== 'undefined' && profile) ? profileManager.getStationStats(profile) : { resourceCap: 80 };
-        const cap = Math.max(1, stats.resourceCap || 80);
         const baseCap = (typeof economyConfig !== 'undefined' && economyConfig.stationBaseStats && economyConfig.stationBaseStats.resourceCap) || 80;
-        const upgradeScale = Math.max(1, cap / baseCap);
-        const width = Math.round(Math.min(95, 80 * Math.min(1.5, Math.sqrt(upgradeScale))));
         const map = (profile && profile.resources) || {};
         const cells = ids.map((id) => {
             const n = map[id] || 0;
-            const pct = Math.max(0, Math.min(100, Math.round(n / cap * 100)));
             const label = (typeof economyConfig !== 'undefined') ? economyConfig.getResourceLabel(id) : id.toUpperCase();
+            const cap = Math.max(1, profileManager.getResourceCap(profile, id, stats) || 80);
+            const width = Math.round(Math.min(95, 80 * Math.min(1.5, Math.sqrt(Math.max(1, cap / baseCap)))));
+            const clv = profileManager.getChamberLevel(profile, id);
+            const cmax = clv >= profileManager.CHAMBER_MAX;
+            const ccost = profileManager.getChamberUpgradeCost(profile, id);
+            const upBtn = `<button type="button" class="hs-chamber-up action-button" data-chamber-up="${id}"${cmax ? ' disabled' : ''} data-ui-tip="${label} STORE L${clv}/${profileManager.CHAMBER_MAX} · +${profileManager.CHAMBER_STEP} CAPACITY">${cmax ? 'MAX' : this.iconHtml('hsUpgrade', 14, 'hs-pixel hs-pixel-12', false) + '<b>' + ccost + '</b>' + this.iconHtml(this.resourceIconKey('credits'), 14, 'hs-pixel hs-pixel-12', false)}</button>`;
+            const pct = Math.max(0, Math.min(100, Math.round(n / cap * 100)));
             const color = (typeof economyConfig !== 'undefined' && economyConfig.resourceColors && economyConfig.resourceColors[id]) || 'var(--color-primary)';
             const full = n >= cap ? ' is-full' : '';
             const empty = n <= 0 ? ' is-empty' : '';
@@ -134,9 +138,55 @@ extendClass(HomeStationUI, {
                 `</span>` +
                 `<span class="hs-res-chamber-tube" style="--tube-w:${width}%">${casing}</span>` +
                 `<span class="hs-res-chamber-value">${n}<span class="hs-res-chamber-cap">/${cap}</span></span>` +
+                upBtn +
                 `</div>`;
         });
         return `<div class="hs-res-chambers">${cells.join('')}</div>`;
+    },
+
+    /**
+     * Upgrade buttons under the chambers — the skill-tree nodes that raise the store cap, bought
+     * through the same data-upgrade / data-upgrade-node handlers as the UPGRADE tab.
+     */
+    renderStoreUpgrades(profile) {
+        return `<div class="hs-store-upgrades"><button type="button" class="hs-store-upg-tree action-button" data-tab="upgrade">OPEN SKILL TREE ›</button></div>`;
+    },
+
+    /** Signature of everything the chambers show (amounts + cap) — cheap change detection. */
+    _chamberSignature() {
+        const profile = this.getProfile && this.getProfile();
+        if (!profile || typeof profileManager === 'undefined') return '';
+        const stats = profileManager.getStationStats(profile);
+        const ids = (typeof economyConfig !== 'undefined') ? economyConfig.resourceIds : Object.keys(profile.resources || {});
+        return (stats.resourceCap || 0) + '|' + this._storeUpgSig(profile) + '|' + JSON.stringify((profile.homeStation && profile.homeStation.chamberLevels) || {}) + '|' + ids.map((id) => (profile.resources && profile.resources[id]) || 0).join(',');
+    },
+
+    /**
+     * The chambers are drawn once with the station body, so spending (upgrades, crafting, shop)
+     * left them stale while the top bar updated. Watch the stores and repaint just the chamber
+     * panel when they change — works for every spend path without hooking each one.
+     */
+    _storeUpgSig(profile) {
+        const lv = (profile && profile.homeStation && profile.homeStation.upgrades) || {};
+        return Object.keys(lv).sort().map((k) => k + lv[k]).join(',');
+    },
+
+    startChamberWatch() {
+        this._chamberSig = this._chamberSignature();
+        if (this._chamberTimer) return;
+        this._chamberTimer = setInterval(() => {
+            const host = document.querySelector('.hs-panel-chambers .hs-row');
+            if (!host || !host.isConnected) {
+                clearInterval(this._chamberTimer);
+                this._chamberTimer = null;
+                return;
+            }
+            const sig = this._chamberSignature();
+            if (sig === this._chamberSig) return;
+            this._chamberSig = sig;
+            const profile = this.getProfile && this.getProfile();
+            if (profile) host.innerHTML = this.renderResourceChambers(profile);
+        }, 300);
     },
 
     /** Apply the player's manually-arranged drag order (ProfileManager.getStorageOrderList) to a
@@ -280,7 +330,7 @@ extendClass(HomeStationUI, {
     /** Title suffix like "3/12" for the station bay panel. */
     stationStorageLabel(profile) {
         const used = this._stationStorageUsed(profile);
-        const cap = this._stationStorageSlots(profile);
+        const cap = this._stationStorageGrid(profile, used).slots;
         return used + '/' + cap;
     },
 
@@ -291,7 +341,8 @@ extendClass(HomeStationUI, {
         const defId = this._storageDefId ? this._storageDefId(id) : String(id || '');
         const span = this._storageItemSpan(bucket, defId);
         const add = Math.max(1, (span[0] || 1) * (span[1] || 1));
-        return this._stationStorageUsed(profile) + add > this._stationStorageSlots(profile);
+        const used = this._stationStorageUsed(profile);
+        return used + add > this._stationStorageGrid(profile, used).slots;
     },
 
     /** True when `shipId` has no free, fitting mount left for this part (equip would refuse). */
@@ -308,33 +359,24 @@ extendClass(HomeStationUI, {
         if (list.indexOf(partId) !== -1) return false; // already equipped — unequip still works
         const fits = (i) => !slm.partFitsSlot || slm.partFitsSlot(shipId, kind, partId, i).ok;
         for (let i = 0; i < cap; i++) {
-            if (!(list[i] || null) && fits(i)) return false;
+            if (!(list[i] || null) && fits(i) && !(slm.isSlotAbsorbed && slm.isSlotAbsorbed(shipId, kind, i))) return false;
         }
         return true;
     },
 
-    /** Turn a slot budget into a compact cols×rows bay (grows wider first, then taller). */
+    /** Turn station capacity into a fixed rectangular bay. */
     _stationStorageGrid(profile, usedCells, opts) {
-        const budget = Math.max(this._stationStorageSlots(profile), usedCells | 0);
-        let cols;
-        let rows;
-        if (budget <= 12) { cols = 6; rows = 2; }
-        else if (budget <= 16) { cols = 8; rows = 2; }
-        else if (budget <= 20) { cols = 10; rows = 2; }
-        else if (budget <= 28) { cols = 14; rows = 2; }
-        else if (budget <= 42) { cols = 14; rows = 3; }
-        else {
-            cols = this.STATION_STORAGE_COLS;
-            rows = Math.max(4, Math.ceil(budget / cols));
-        }
+        const budget = this._stationStorageSlots(profile);
+        let cols = Math.min(this.STATION_STORAGE_COLS, Math.max(1, Math.ceil(budget / 2)));
+        let rows = Math.max(1, Math.ceil(budget / cols));
         const maxCols = opts && opts.maxCols != null ? Math.max(1, opts.maxCols | 0) : 0;
         if (maxCols && cols > maxCols) {
             cols = maxCols;
-            rows = Math.max(rows, Math.ceil(budget / cols));
+            rows = Math.ceil(budget / cols);
         }
-        // If items overfill the budget, grow rows so nothing is clipped.
-        if (usedCells > cols * rows) rows = Math.ceil(usedCells / cols);
-        return { cols, rows, slots: budget };
+        // The extra cell in an odd-sized rectangular bay is a real usable tile.
+        // Contents never add rows or columns; upgrades alone change the footprint.
+        return { cols, rows, slots: cols * rows };
     },
 
     /** Shared square slot size for every station/ship storage bay (px, target before snap). */
@@ -390,12 +432,9 @@ extendClass(HomeStationUI, {
      *  render so the layout never overlaps — the item just falls back to auto-placement. */
     _storageGridHtml(cellSpecs, grid, targetAttrs, extraClass) {
         const usedCells = cellSpecs.reduce((n, c) => n + c.span[0] * c.span[1], 0);
-        // Never clip an item: a part that no longer fits the grid used to render outside the
-        // fixed-height box and looked deleted (e.g. a weapon right-click-unslotted into a full
-        // ship storage). Grow extra rows so every stored part stays visible and reachable.
-        if (usedCells > grid.cols * grid.rows) {
-            grid = { cols: grid.cols, rows: Math.ceil(usedCells / Math.max(1, grid.cols)) };
-        }
+        // Grid dimensions are ship/station capacity. Contents must never silently
+        // enlarge the inventory by adding rows; transfers are validated against
+        // these declared bounds before their positions are saved.
         const capacity = grid.cols * grid.rows;
         const used = usedCells;
         const pad = Math.max(0, capacity - used);
@@ -418,7 +457,7 @@ extendClass(HomeStationUI, {
         const layout = this._storageLayoutPx();
         const cs = layout.cell;
         const gap = layout.gap;
-        return `<div class="hs-storage-grid${extraClass ? ' ' + extraClass : ''}" ${targetAttrs || ''} data-inv-cols="${grid.cols}" data-inv-rows="${grid.rows}" style="--cs:${cs}px; --hs-gap:${gap}px; --inv-cols:${grid.cols}; --inv-rows:${grid.rows}; grid-auto-flow: column dense; grid-template-columns: repeat(${grid.cols}, ${cs}px); grid-template-rows: repeat(${grid.rows}, ${cs}px); width: calc(${grid.cols} * ${cs}px + ${grid.cols - 1} * ${gap}px); height: calc(${grid.rows} * ${cs}px + ${grid.rows - 1} * ${gap}px)">` +
+        return `<div class="hs-storage-grid${extraClass ? ' ' + extraClass : ''}" ${targetAttrs || ''} data-inv-cols="${grid.cols}" data-inv-rows="${grid.rows}" style="--cs:${cs}px; --hs-gap:${gap}px; --inv-cols:${grid.cols}; --inv-rows:${grid.rows}; grid-auto-flow: column dense; grid-auto-rows:${cs}px; overflow:hidden; grid-template-columns: repeat(${grid.cols}, ${cs}px); grid-template-rows: repeat(${grid.rows}, ${cs}px); width: calc(${grid.cols} * ${cs}px + ${grid.cols - 1} * ${gap}px); height: calc(${grid.rows} * ${cs}px + ${grid.rows - 1} * ${gap}px)">` +
             cells.join('') + this._emptyStorageCells(pad) + `</div>`;
     },
 
@@ -720,7 +759,9 @@ extendClass(HomeStationUI, {
             ? economyConfig.starterShipId
             : 'player_scrap';
         const profile = this.getProfile();
-        const shopFaction = this.getShopFaction(profile);
+        // A faction trading station in space sells the hulls of its own faction.
+        const post = (typeof this.getVisitedTradingPost === 'function') ? this.getVisitedTradingPost() : null;
+        const shopFaction = (post && post.factionStation && post.faction) ? post.faction : this.getShopFaction(profile);
         if (typeof shipConfigManager === 'undefined') {
             return ['player', 'player_interceptor', 'player_assault', 'player_heavy'];
         }

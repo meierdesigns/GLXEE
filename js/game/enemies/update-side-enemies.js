@@ -28,11 +28,11 @@ extendClass(EnemyManager, {
         const canvasWidth = gameState.width || 200;
         const canvasHeight = gameState.height || 300;
         let baseSpeedMul = (deltaTime || 16.67) / 16.67;
-        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
             baseSpeedMul *= beatSyncManager.getEnemySpeedMul();
         }
         const chainMulOf = (target) => (this.getChainSlowMul ? this.getChainSlowMul(target) : 1);
-        const bobY = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+        const bobY = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
             ? beatSyncManager.getEnemyBobOffset()
             : 0;
         const mainAlive = this.enemy && !this.exploding;
@@ -215,7 +215,7 @@ extendClass(EnemyManager, {
                 e.arrived = true;
             } else if (e.isEscort && mainAlive && (teamWithMain || teamPending)) {
                 const formationTightness = e.flightProfile ? e.flightProfile.formationTightness : 1;
-                const formationPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+                const formationPulse = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
                     ? beatSyncManager.getFormationPulseMul()
                     : 1;
                 const tx = clampX(this.enemy.x + this.enemy.width * 0.5
@@ -247,7 +247,7 @@ extendClass(EnemyManager, {
                     const freq = Number(fp.wobbleFreq) || 0.6;
                     e.wobblePhase = (e.wobblePhase || 0) + freq * ((deltaTime || 16.67) / 1000)
                         * (style === 'skitter' ? 1.6 : style === 'weave' ? 1.25 : 1);
-                    const wobbleBoost = (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive())
+                    const wobbleBoost = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
                         ? beatSyncManager.getWobbleAmpMul()
                         : 1;
                     if (amp > 0) {
@@ -320,7 +320,7 @@ extendClass(EnemyManager, {
                 const fireRateMul = e.flightProfile && e.flightProfile.fireRateMul
                     ? Math.max(0.45, Number(e.flightProfile.fireRateMul) || 1) : 1;
                 interval = Math.max(420, Math.round(interval / fireRateMul));
-                if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+                if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
                     const beatMs = beatSyncManager.beatDurationMs();
                     interval = Math.max(beatMs * 2, interval * 0.85);
                     if (e.shootTimer >= interval * 0.7 && beatSyncManager.justDownbeat) {

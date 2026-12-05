@@ -505,7 +505,7 @@ extendClass(HomeStationUI, {
             inner = `<span class="hs-storage-cell-icon">${iconRenderer.weaponImgHtml(id, Math.max(18, Math.floor(box * 0.42)), 'vf-iss-icon', false)}</span>`;
         }
         if (typeof physicalItem !== 'undefined' && physicalItem.wrap) {
-            return physicalItem.wrap(physKind, id, boxW, boxH, color, inner);
+            return physicalItem.wrap(physKind, id, boxW, boxH, color, inner, { plain: true });
         }
         return inner || this.iconHtml('hsShop', Math.floor(box * 0.55), 'vf-iss-icon', null, color);
     },

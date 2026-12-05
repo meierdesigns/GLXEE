@@ -30,7 +30,7 @@ extendClass(HomeStationUI, {
         const modelClass = this.shipModelClass
             ? this.shipModelClass(shipId, typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null)
             : null;
-        const hangarSlots = shipLoadoutManager.buildHangarSlots(shipId, modelClass, merged);
+        const hangarSlots = shipLoadoutManager.buildOuterHangarSlots(shipId, modelClass, merged);
         const loadout = shipLoadoutManager.getLoadout(shipId) || {};
         const inventory = shipLoadoutManager.getInventory
             ? shipLoadoutManager.getInventory(shipId) : loadout;
@@ -49,6 +49,7 @@ extendClass(HomeStationUI, {
             `<div class="hs-anatomy-modal">` +
             `<div class="hs-anatomy-modal-head">` +
             `<span class="hs-anatomy-modal-title">${this.shipName(shipId)} · ANATOMY</span>` +
+            `<button type="button" class="hs-anatomy-modal-reset action-button" data-anatomy-modal-reset title="Reset the whole anatomy to its defaults">RESET ANATOMY</button>` +
             `<button type="button" class="hs-anatomy-modal-close" data-anatomy-modal-close aria-label="Close">✕</button>` +
             `</div>` +
             `<div class="hs-hangar-bay-stage is-anatomy-modal" id="hsHangarBayStage">` +
@@ -134,6 +135,14 @@ extendClass(HomeStationUI, {
         if (closeBtn) closeBtn.addEventListener('click', () => this.closeShipAnatomyModal());
         modal.addEventListener('click', (e) => {
             if (e.target === modal) this.closeShipAnatomyModal();
+        });
+        const resetBtn = modal.querySelector('[data-anatomy-modal-reset]');
+        if (resetBtn) resetBtn.addEventListener('click', () => {
+            const sid = this._anatomyModalShipId || this.hangarShipId;
+            if (!sid || !window.confirm('Reset the whole anatomy of this ship to its defaults?')) return;
+            ['area', 'wing', 'spine'].forEach((scope) => this.resetAnatomyPanel(scope, sid));
+            this.overlay.querySelectorAll('.hs-floating-area-style, .hs-floating-connection-style').forEach((el) => el.remove());
+            if (this.showStatusToast) this.showStatusToast('ANATOMY RESET');
         });
         const fitBtn = modal.querySelector('[data-bay-zoom="fit"]');
         if (fitBtn) fitBtn.addEventListener('click', () => this.hangarBayZoomStep('fit'));

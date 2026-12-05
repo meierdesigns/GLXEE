@@ -331,10 +331,27 @@ class InputHandler {
             }
         }
 
-        // Switch shot type with Q and E (DevMode: cycle all weapons into every slot)
+        // F: special ability (limited charges, picked up as temporary perk).
+        if ((event.key === 'f' || event.key === 'F') && !event.repeat
+            && typeof pickupManager !== 'undefined' && pickupManager.useAbility) {
+            pickupManager.useAbility();
+        }
+
+        // Q: stored positive perk, otherwise previous weapon.
+        // E: stocked temporary gun, otherwise next weapon (DevMode: cycle all weapons into every slot).
         if (event.key === 'q' || event.key === 'Q' || event.key === 'e' || event.key === 'E') {
-            if (typeof bulletManager !== 'undefined') {
-                const dir = (event.key === 'q' || event.key === 'Q') ? -1 : 1;
+            const isQ = event.key === 'q' || event.key === 'Q';
+            const pm = typeof pickupManager !== 'undefined' ? pickupManager : null;
+            let handled = false;
+            if (pm && !event.repeat) {
+                handled = isQ
+                    ? !!(pm.activateStoredPerk && pm.activateStoredPerk())
+                    : !!(pm.activateStockedWeapon && pm.activateStockedWeapon());
+            }
+            // While a temp gun is equipped the normal weapon cycle stays locked.
+            const tempOn = typeof bulletManager !== 'undefined' && !!bulletManager.tempWeapon;
+            if (!handled && !tempOn && typeof bulletManager !== 'undefined') {
+                const dir = isQ ? -1 : 1;
                 const devOn = typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode;
                 const newType = (devOn && bulletManager.devCycleWeaponCheat)
                     ? bulletManager.devCycleWeaponCheat(dir)

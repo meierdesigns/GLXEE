@@ -25,7 +25,7 @@ extendClass(HomeStationUI, {
             ? shipLoadoutManager.getInventory(shipId)
             : loadout;
         const hangarSlots = (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.buildHangarSlots)
-            ? shipLoadoutManager.buildHangarSlots(shipId, modelClass, merged)
+            ? shipLoadoutManager.buildOuterHangarSlots(shipId, modelClass, merged)
             : { slots: [], caps: { weapons: 2, defenses: 1, abilities: 1, energy: 1 }, layout: { width: 0, height: 0 }, width: 0, height: 0 };
         const caps = hangarSlots.caps || { weapons: 2, defenses: 1, abilities: 1, energy: 1 };
         const layout = hangarSlots.layout || { width: hangarSlots.width || 0, height: hangarSlots.height || 0 };

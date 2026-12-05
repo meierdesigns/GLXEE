@@ -525,48 +525,7 @@ extendClass(GalaxyMapManager, {
             // Large views get a finer grid instead of an upscaled icon.
             // Map nodes follow the zoom (shared with the ship, getMapDetail);
             // big views (sector card) always get a fine grid.
-            const zoomDetail = this.getMapDetail ? this.getMapDetail() : 1;
-            // Map nodes: cap detail for spin cost (≤8). Slightly coarser on purpose
-            // so the galaxy map stays smooth; sector-card previews stay finer.
-            let detail;
-            if (mapNode && this.planetDetailMul) {
-                detail = zoomDetail * this.planetDetailMul(sid);
-                try {
-                    const svgEl = typeof document !== 'undefined' ? document.querySelector('.galaxy-map-svg') : null;
-                    const vb = this.getMapViewBox
-                        ? this.getMapViewBox(
-                            typeof GM_MAP_W !== 'undefined' ? GM_MAP_W : 640,
-                            typeof GM_MAP_H !== 'undefined' ? GM_MAP_H : 320,
-                            typeof GM_MAP_PAD !== 'undefined' ? GM_MAP_PAD : 48
-                        )
-                        : null;
-                    if (svgEl && vb && vb[2] > 0) {
-                        const screenPx = px * (svgEl.clientWidth / vb[2]);
-                        const cells = this.planetGridCells ? this.planetGridCells(sid) : 18;
-                        // ~2.5 CSS px per art cell — a bit coarser, much cheaper to spin.
-                        const need = Math.ceil(screenPx / Math.max(8, cells * 2.5));
-                        if (need > detail) detail = need;
-                        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-                            ? uiAppearanceManager.getGlobalPixelPx() : 0;
-                        // Global Pixel Size: one art cell == gp screen px.
-                        if (gp > 0) {
-                            const live = this.mapScreenScale ? this.mapScreenScale() : 0;
-                            if (live > 0) detail = Math.max(1, Math.ceil(px * live / (cells * gp) - 0.05)); // round up; snapPixelImg trims to the exact grid
-                        }
-                    }
-                } catch (e) { /* zoom detail only */ }
-                detail = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0) ? Math.min(8, detail) : Math.min(8, detail);
-                if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0) detail = Math.max(1, Math.min(8, detail));
-            } else {
-                detail = px >= 160 ? Math.max(8, zoomDetail) : (px >= 80 ? Math.max(2, zoomDetail) : zoomDetail);
-                const gp2 = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx)
-                    ? uiAppearanceManager.getGlobalPixelPx() : 0;
-                // Global Pixel Size: big non-node views (selected planet, sector card): one art cell == gp px.
-                if (gp2 > 0) {
-                    const cells2 = this.planetGridCells ? this.planetGridCells(sid) : 18;
-                    detail = Math.max(1, Math.min(8, Math.round(px / (cells2 * gp2))));
-                }
-            }
+            const detail = this.planetArtDetail(sid, px, mapNode);
             // Current rotation frame, so zoom re-renders don't jump.
             // First paint: if the target model isn't ready yet, use a medium stand-in
             // (detail 2 — still readable) and let the spin timer upgrade (data-spin-frame -1).
@@ -604,7 +563,7 @@ extendClass(GalaxyMapManager, {
                 // Attribute carries the TARGET detail (not the placeholder's 1), so the
                 // spin timer can upgrade the coarse first paint to the fine globe.
                 return `<span class="gm-planet-icon gm-planet-icon-img" data-planet-spin="${sid}|${detail}${lightDir == null ? '' : '|' + lightDir}" data-planet-px="${px}"${spinModel ? ` data-spin-frame="${spinFrame}"` : ''}>` +
-                    `<img class="gm-planet-img" src="${conv.url}" alt="" draggable="false" style="width:${big}px;height:${big}px;left:${off}px;top:${off}px"></span>`;
+                    `<img class="gm-planet-img" decoding="async" src="${conv.url}" alt="" draggable="false" style="width:${big}px;height:${big}px;left:${off}px;top:${off}px"></span>`;
             }
             if (svg) {
                 const uid = 'gm_' + sid + '_' + Math.random().toString(36).slice(2, 7);

@@ -158,9 +158,50 @@
         try { syncDevBadge(); } catch (e) { /* ignore */ }
     }, 2000);
 
-    // Dev key bar: drag by its grip; position cached as percent of the bezel.
+    // Dev key bar: drag by its grip. In the bezel its position is cached as percent of the bezel; pulled out of the
+    // bezel it floats over the page (fixed px) inside a host that carries the bezel's classes, so it keeps its look
+    // and is not clipped by the stage. Dropped back onto the bezel it is re-seated.
     const DEVBAR_POS_KEY = 'vf-bezel-devbar-pos';
+    function floatHost() {
+        let h = document.getElementById('vf-devbar-float');
+        if (!h) {
+            h = document.createElement('div');
+            h.id = 'vf-devbar-float';
+            h.className = 'vf-bezel vf-bezel-floathost';
+            document.documentElement.appendChild(h);
+        }
+        return h;
+    }
     function applyDevBarPos(frame, bar, pos) {
+        if (pos && pos.fx != null) {
+            const h = floatHost();
+            // Same on-screen size as in the bezel: measure the bezel's unit (it is fitted to the stage, not the window).
+            // Only when the bar enters the host or the bezel changed size — never on every pointer move.
+            if (bar.parentNode !== h || h._unitFor == null) try {
+                h._unitFor = 1;
+                const pr = document.createElement('i');
+                pr.style.cssText = 'position:absolute;visibility:hidden;width:calc(100 * var(--bz-u));height:0';
+                frame.appendChild(pr);
+                const w = pr.getBoundingClientRect().width / 100;
+                pr.remove();
+                if (w > 0.05) h.style.setProperty('--bz-u', w.toFixed(4) + 'px');
+            } catch (e) { /* keep default */ }
+            if (bar.parentNode !== h) h.appendChild(bar);
+            bar.style.right = 'auto';
+            bar.style.bottom = 'auto';
+            // Window-relative when cached (survives window / zoom changes); always kept fully on screen.
+            const bwid = bar.offsetWidth * (bar.getBoundingClientRect().width / Math.max(1, bar.offsetWidth) || 1);
+            const bhei = bar.offsetHeight * (bar.getBoundingClientRect().height / Math.max(1, bar.offsetHeight) || 1);
+            let fxp = pos.rx != null ? pos.rx * innerWidth : pos.fx;
+            let fyp = pos.ry != null ? pos.ry * innerHeight : pos.fy;
+            fxp = Math.max(0, Math.min(Math.max(0, innerWidth - bwid), fxp));
+            fyp = Math.max(0, Math.min(Math.max(0, innerHeight - bhei), fyp));
+            const lx = Math.round(fxp) + 'px', ly = Math.round(fyp) + 'px';
+            if (bar.style.left !== lx) bar.style.left = lx;
+            if (bar.style.top !== ly) bar.style.top = ly;
+            return;
+        }
+        if (bar.parentNode !== frame) frame.appendChild(bar);
         if (!pos) {
             bar.style.left = ''; bar.style.top = ''; bar.style.right = ''; bar.style.bottom = '';
             return;
@@ -170,10 +211,36 @@
         bar.style.left = pos.l + '%';
         bar.style.top = pos.t + '%';
     }
+    /** Re-seat the cached position for the current window size (called on resize / after the bar changed size). */
+    function refitDevBar(frame, bar) {
+        if (!frame || !bar || bar.hidden || bar.classList.contains('is-docked') || bar.classList.contains('is-dragging')) return;
+        let raw = null, saved = null;
+        try { raw = localStorage.getItem(DEVBAR_POS_KEY); saved = JSON.parse(raw || 'null'); } catch (e) { /* ignore */ }
+        if (!saved) return;
+        // Only re-seat when something that matters changed: refitting on every tick made the bar twitch.
+        const fk = [innerWidth, innerHeight, Math.round(frame.getBoundingClientRect().width), bar.offsetWidth, bar.offsetHeight, bar.parentNode && bar.parentNode.id, raw].join('|');
+        if (bar._fitKey === fk) return;
+        bar._fitKey = fk;
+        if (saved.fx != null) { const h = document.getElementById('vf-devbar-float'); if (h) h._unitFor = null; applyDevBarPos(frame, bar, saved); return; }
+        if (saved.l == null || saved.t == null) return;
+        // In the bezel: keep it fully inside for the bar's current size.
+        const fr = frame.getBoundingClientRect(), br = bar.getBoundingClientRect();
+        if (!fr.width || !br.width) return;
+        const l = (Math.max(0, Math.min(100 - (br.width / fr.width) * 100, saved.l))).toFixed(2) + '%';
+        const t = (Math.max(0, Math.min(100 - (br.height / fr.height) * 100, saved.t))).toFixed(2) + '%';
+        if (bar.style.left !== l) bar.style.left = l;
+        if (bar.style.top !== t) bar.style.top = t;
+    }
+    NS.refitDevBar = refitDevBar;
     function bindDevBarDrag(frame, bar) {
+        let rf = 0;
+        window.addEventListener('resize', function () {
+            if (rf) return;
+            rf = requestAnimationFrame(function () { rf = 0; refitDevBar(frame, bar); });
+        });
         try {
             const saved = JSON.parse(localStorage.getItem(DEVBAR_POS_KEY) || 'null');
-            if (saved && isFinite(saved.l) && isFinite(saved.t)) applyDevBarPos(frame, bar, saved);
+            if (saved && ((isFinite(saved.l) && isFinite(saved.t)) || (isFinite(saved.fx) && isFinite(saved.fy)))) { applyDevBarPos(frame, bar, saved); requestAnimationFrame(function () { refitDevBar(frame, bar); }); }
         } catch (e) { /* ignore */ }
         const grip = bar.querySelector('.vf-devbar-grip');
         grip.addEventListener('dblclick', function (e) {
@@ -185,27 +252,37 @@
             if (e.button !== 0) return;
             e.preventDefault();
             e.stopPropagation();
-            const fr = frame.getBoundingClientRect();
             const br = bar.getBoundingClientRect();
             const offX = e.clientX - br.left;
             const offY = e.clientY - br.top;
-            const wPct = (br.width / fr.width) * 100;
-            const hPct = (br.height / fr.height) * 100;
             let cur = null;
             bar.classList.add('is-dragging');
             try { grip.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-            const move = function (m) {
-                const l = Math.max(0, Math.min(100 - wPct, ((m.clientX - offX - fr.left) / fr.width) * 100));
-                const t = Math.max(0, Math.min(100 - hPct, ((m.clientY - offY - fr.top) / fr.height) * 100));
-                cur = { l: Math.round(l * 100) / 100, t: Math.round(t * 100) / 100 };
+            const fr = frame.getBoundingClientRect();
+            const bw = { width: br.width, height: br.height };
+            let raf = 0, last = null;
+            const step = function () {
+                raf = 0;
+                const m = last;
+                if (!m) return;
+                const x = Math.max(0, Math.min(innerWidth - bw.width, m.clientX - offX));
+                const y = Math.max(0, Math.min(innerHeight - bw.height, m.clientY - offY));
+                const cx = x + bw.width / 2, cy = y + bw.height / 2;
+                const inside = cx >= fr.left && cx <= fr.right && cy >= fr.top && cy <= fr.bottom;
+                cur = inside
+                    ? { l: Math.round(((x - fr.left) / fr.width) * 10000) / 100, t: Math.round(((y - fr.top) / fr.height) * 10000) / 100 }
+                    : { fx: Math.round(x), fy: Math.round(y), rx: Math.round(x / innerWidth * 10000) / 10000, ry: Math.round(y / innerHeight * 10000) / 10000 };
                 applyDevBarPos(frame, bar, cur);
             };
+            const move = function (m) { last = m; if (!raf) raf = requestAnimationFrame(step); };
             const up = function () {
                 grip.removeEventListener('pointermove', move);
                 grip.removeEventListener('pointerup', up);
                 grip.removeEventListener('pointercancel', up);
+                if (raf) { cancelAnimationFrame(raf); raf = 0; step(); }
                 bar.classList.remove('is-dragging');
                 if (cur) { try { localStorage.setItem(DEVBAR_POS_KEY, JSON.stringify(cur)); } catch (err) { /* ignore */ } }
+                bar._fitKey = null;
             };
             grip.addEventListener('pointermove', move);
             grip.addEventListener('pointerup', up);
@@ -323,7 +400,7 @@
         }
         // Dev-mode key bar: its own overlay bar (never widens the main strip), draggable by its grip,
         // position cached per machine (percent of the bezel, so it survives resizes / zoom).
-        let devBar = frame.querySelector('.vf-bezel-devbar');
+        let devBar = frame.querySelector('.vf-bezel-devbar') || document.querySelector('.vf-bezel-devbar'); // may live in the docked sidebar
         if (!devBar) {
             devBar = document.createElement('div');
             devBar.className = 'vf-bezel-tools vf-bezel-devbar';
@@ -334,6 +411,7 @@
             bindDevBarDrag(frame, devBar);
         }
         const tq = function (sel) { return tools.querySelector(sel) || devBar.querySelector(sel); };
+        requestAnimationFrame(function () { refitDevBar(frame, devBar); });
         // Older saves / markup without the HUD key: inject it after layout.
         if (!tq('[data-tool="hud"]') && meta.hud) {
             const hudBtn = document.createElement('button');
@@ -596,7 +674,8 @@
                 componentEditor: edSvg('<rect x="3" y="3" width="4" height="4"/><rect x="9" y="3" width="4" height="4"/><rect x="3" y="9" width="4" height="4"/><path d="M10 10h3v3"/>'),
                 assetGen: edSvg('<path d="M3 12V5l5-3 5 3v7l-5 3z"/><path d="M8 2v13M3 5l5 3 5-3"/>'),
                 assetGenFaction: edSvg('<path d="M8 2l2 4h4l-3 3 1 4-4-2-4 2 1-4-3-3h4z"/>'),
-                assetGenFactionShips: edSvg('<path d="M2 11l3-7h2l3 7M9 11l2-5h2l2 5"/><path d="M3 11h12"/>')
+                assetGenFactionShips: edSvg('<path d="M2 11l3-7h2l3 7M9 11l2-5h2l2 5"/><path d="M3 11h12"/>'),
+                devLibraryEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 6h6M5 9h6M5 12h4"/>')
             };
             const EDITOR_CLUSTERS = [
                 ['SHELL', [
@@ -630,7 +709,8 @@
                 ['GEN', [
                     ['assetGen', 'ASSETS'],
                     ['assetGenFaction', 'EMBLEMS'],
-                    ['assetGenFactionShips', 'SHIPS']
+                    ['assetGenFactionShips', 'SHIPS'],
+                    ['devLibraryEditor', 'ITEM']
                 ]]
             ];
             const clusterHtml = EDITOR_CLUSTERS.map(function (cl) {
@@ -669,6 +749,140 @@
         } else {
             wireBezelDdToggle(edLab);
         }
+        // EDIT remote: PIN docks the clustered editor list as a left sidebar; opened editors sit to its right.
+        {
+            const DOCK_KEY = 'vf-edit-dock';
+            const DOCK_W_KEY = 'vf-edit-dock-w';
+            const DOCK_SIDE_KEY = 'vf-edit-dock-side';
+            const COLL_KEY = 'vf-edit-dock-collapsed';
+            const isColl = function () { try { return localStorage.getItem(COLL_KEY) === '1'; } catch (err) { return false; } };
+            const dockW = function () {
+                if (isColl()) return 52;
+                let w = 176;
+                try { w = parseInt(localStorage.getItem(DOCK_W_KEY), 10) || 176; } catch (err) { /* default */ }
+                return Math.max(120, Math.min(480, w));
+            };
+            const dockSide = function () { try { return localStorage.getItem(DOCK_SIDE_KEY) === 'right' ? 'right' : 'left'; } catch (err) { return 'left'; } };
+            const devOnNow = function () { return typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode; };
+            const isDocked = function () { try { return localStorage.getItem(DOCK_KEY) === '1'; } catch (err) { return false; } };
+            const buildDock = function () {
+                let dock = document.getElementById('vf-edit-dock');
+                if (dock) return dock;
+                const menu = bezelDdMenu(edLab);
+                const clusters = menu && menu.querySelector('.vf-bezel-dd-clusters');
+                if (!clusters) return null;
+                dock = document.createElement('aside');
+                dock.id = 'vf-edit-dock';
+                dock.innerHTML = '<header class="vf-edit-dock-head"><em>EDIT</em><span class="vf-edit-dock-current" id="vfEditDockCurrent">CHOOSE EDITOR</span>' +
+                    '<span class="vf-edit-dock-btns"><button type="button" class="vf-edit-dock-coll" title="Collapse to icons" aria-label="Collapse">&#9664;</button><button type="button" class="vf-edit-dock-side" title="Switch side" aria-label="Switch side">&#8644;</button>' +
+                    '<button type="button" class="vf-edit-dock-unpin" title="Unpin sidebar" aria-label="Unpin">UNPIN</button></span></header>' +
+                                        '<div class="vf-edit-dock-body">' + clusters.outerHTML + '</div>' +
+                    '<div class="vf-edit-dock-grip" title="Drag to resize"></div>';
+                const grip = dock.querySelector('.vf-edit-dock-grip');
+                grip.addEventListener('pointerdown', function (e) {
+                    if (e.button !== 0 || isColl()) return;
+                    e.preventDefault();
+                    try { grip.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+                    let raf = 0;
+                    const move = function (m) {
+                        const w = Math.max(120, Math.min(480, dockSide() === 'right' ? window.innerWidth - m.clientX : m.clientX));
+                        document.documentElement.style.setProperty('--vf-dock-w', w + 'px');
+                        try { localStorage.setItem(DOCK_W_KEY, String(Math.round(w))); } catch (err) { /* optional */ }
+                        if (!raf) raf = requestAnimationFrame(function () { raf = 0; window.dispatchEvent(new Event('resize')); });
+                    };
+                    const up = function () {
+                        grip.removeEventListener('pointermove', move);
+                        grip.removeEventListener('pointerup', up);
+                        grip.removeEventListener('pointercancel', up);
+                        document.documentElement.classList.remove('vf-dock-resizing');
+                    };
+                    document.documentElement.classList.add('vf-dock-resizing');
+                    grip.addEventListener('pointermove', move);
+                    grip.addEventListener('pointerup', up);
+                    grip.addEventListener('pointercancel', up);
+                });
+                dock.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (e.target.closest('.vf-edit-dock-unpin')) { setDock(false); return; }
+                    if (e.target.closest('.vf-edit-dock-coll')) {
+                        try { localStorage.setItem(COLL_KEY, isColl() ? '0' : '1'); } catch (err) { /* optional */ }
+                        syncDock();
+                        return;
+                    }
+                    if (e.target.closest('.vf-edit-dock-side')) {
+                        try { localStorage.setItem(DOCK_SIDE_KEY, dockSide() === 'right' ? 'left' : 'right'); } catch (err) { /* optional */ }
+                        syncDock();
+                        return;
+                    }
+                    const item = e.target.closest('[data-tools-action]');
+                    if (item && typeof NS.runToolsAction === 'function') {
+                        dock.querySelectorAll('.is-active').forEach(function (n) { n.classList.remove('is-active'); });
+                        item.classList.add('is-active');
+                        NS.runToolsAction(item.getAttribute('data-tools-action'));
+                    }
+                });
+                ['pointerdown', 'mousedown', 'keydown', 'keyup'].forEach(function (t) { dock.addEventListener(t, function (e) { e.stopPropagation(); }); });
+                document.documentElement.appendChild(dock); // outside the scaled stage
+                return dock;
+            };
+            const setDock = function (on) {
+                try { localStorage.setItem(DOCK_KEY, on ? '1' : '0'); } catch (err) { /* optional */ }
+                syncDock();
+            };
+            const syncDock = function () {
+                const on = isDocked() && devOnNow();
+                const dock = document.getElementById('vf-edit-dock');
+                document.documentElement.classList.toggle('vf-edit-docked', on);
+                document.documentElement.style.setProperty('--vf-dock-w', dockW() + 'px');
+                document.documentElement.classList.toggle('vf-edit-dock-right', on && dockSide() === 'right');
+                if (dock) dock.classList.toggle('is-collapsed', isColl());
+                if (dock) dock.classList.toggle('is-right', dockSide() === 'right');
+                if (on) { const d2 = buildDock(); if (d2) { d2.classList.toggle('is-right', dockSide() === 'right'); d2.classList.toggle('is-collapsed', isColl()); } }
+                else if (dock) {
+                    dock.remove();
+                }
+                // The stage re-fits into the space beside the sidebar - only when the layout really changed
+                // (syncBezelTools runs on every resize: an unconditional event here loops forever).
+                const sig = (on ? '1' : '0') + dockSide() + dockW();
+                if (NS._dockSig !== sig) {
+                    const first = NS._dockSig === undefined;
+                    NS._dockSig = sig;
+                    if (!(first && !on)) window.dispatchEvent(new Event('resize'));
+                }
+            };
+            NS.syncEditDock = syncDock;
+            if (edLab && !edLab.dataset.dockWired) {
+                edLab.dataset.dockWired = '1';
+                // Docked: the EDIT button just unpins; the dropdown stays closed.
+                edLab.addEventListener('click', function (e) {
+                    if (!document.documentElement.classList.contains('vf-edit-docked')) return;
+                    if (e.target.closest('.vf-bezel-dd-btn')) { e.stopPropagation(); e.preventDefault(); setDock(false); }
+                }, true);
+                // Maximize: opens the editors as the docked sidebar in one click.
+                if (!devBar.querySelector('.vf-dock-max')) {
+                    const mx = document.createElement('button');
+                    mx.type = 'button';
+                    mx.className = 'vf-dock-max';
+                    mx.title = 'Open editors as sidebar';
+                    mx.setAttribute('aria-label', 'Open editors as sidebar');
+                    mx.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M2 2h12v12H2z"/><path d="M6 2v12"/></svg>';
+                    mx.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); closeBezelDd(); setDock(true); });
+                    ['pointerdown', 'mousedown'].forEach(function (t) { mx.addEventListener(t, function (e) { e.stopPropagation(); }); });
+                    edLab.insertAdjacentElement('afterend', mx); // own tool key beside EDIT, same size as the others
+                }
+                const head = edLab.querySelector('.vf-bezel-dd-head');
+                if (head && !head.querySelector('.vf-dd-pin')) {
+                    const pin = document.createElement('button');
+                    pin.type = 'button';
+                    pin.className = 'vf-dd-pin';
+                    pin.textContent = 'PIN';
+                    pin.title = 'Keep as sidebar (remote)';
+                    pin.addEventListener('click', function (e) { e.stopPropagation(); closeBezelDd(); setDock(true); });
+                    head.insertBefore(pin, head.lastElementChild);
+                }
+            }
+            syncDock();
+        }
         // Dev keys live in the overlay DevBar (voxel, editors, layout, HUD, frame, ctx, music).
         ['.vf-bezel-voxel', '.vf-bezel-editors', '[data-tool="save"]', '[data-tool="reset"]', '[data-tool="layout"]', '[data-tool="hud"]',
             '[data-tool="frameEdit"]', '[data-tool="ctxMenu"]', '[data-tool="soundtrack"]'].forEach(function (sel) {
@@ -678,6 +892,10 @@
         // Keep EDIT next to VOXEL (after grip).
         if (edLab && voxelLab && edLab.parentNode === devBar && voxelLab.parentNode === devBar) {
             voxelLab.insertAdjacentElement('afterend', edLab);
+        }
+        {
+            const mx2 = devBar.querySelector('.vf-dock-max');
+            if (mx2 && edLab && edLab.parentNode === devBar && edLab.nextElementSibling !== mx2) edLab.insertAdjacentElement('afterend', mx2);
         }
         if (devBar.dataset.wired !== '1') devBar.dataset.wired = '0';
         if (tools.dataset.wired !== '1') {
@@ -892,6 +1110,11 @@
         }
         const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
         const ico = function (key) {
+            // These two resource marks were still using the old chunky pixel art in the
+            // pilot strip. Keep the renderer's existing icons everywhere else, while
+            // giving crystal and voltex clean, matching HUD line work here.
+            if (key === 'resCrystal') return '<svg class="vf-pilot-res-modern" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 15.8 6l2.1 4.1-7.9 8.1-7.9-8.1L4.2 6 10 1.8Z"/><path d="m4.2 6 5.8 1.3L15.8 6M10 7.3v10.9M4.2 6l2.1 4.1L10 7.3l3.7 2.8L15.8 6"/></svg>';
+            if (key === 'resVoltex') return '<svg class="vf-pilot-res-modern" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.6 2.3 2.1 3.1-.2.5 3 2.5 1.8-1.2 2.9 1.2 2.9-2.5 1.8-.5 3-3.1-.2L10 20l-2.3-2.1-3.1.2-.5-3-2.5-1.8 1.2-2.9-1.2-2.9 2.5-1.8.5-3 3.1.2L10 1.6Z"/><circle cx="10" cy="10.8" r="3.2"/><path d="M10 5.2v1.2m0 8.8v1.2M4.5 10.8h1.2m8.6 0h1.2"/></svg>';
             return (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml && key) ? iconRenderer.imgHtml(key, 16, 'hs-pixel') : '';
         };
         const ids = (typeof economyConfig !== 'undefined' && economyConfig.resourceIds) ? economyConfig.resourceIds : ['scrap', 'ore', 'crystal', 'voltex'];

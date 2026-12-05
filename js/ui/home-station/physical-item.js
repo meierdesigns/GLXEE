@@ -89,6 +89,36 @@ const physicalItem = (() => {
         const muzzle = (x, y, ww) => { solid(x - 1, y, ww + 2, 3, shade(mat, 0.62), (u, v) => cylV(u) - v * 0.1); rect(x + 2, y + 1, Math.max(1, ww - 4), 1, [3, 3, 6]); };
 
         const mx = 2, my = 2, bw = cw - mx * 2 - 1, bh = ch - my * 2 - 1;
+        // The casing is a faction-shaped piece of hardware, not a square tile.
+        // Clip the whole render to a different silhouette for each faction; this
+        // keeps the icon readable while giving each family its own outer profile.
+        const x0 = mx, y0 = my, x1 = cw - mx, y1 = ch - my, mid = Math.floor((y0 + y1) / 2);
+        g.beginPath();
+        if (fid === 'kronax') {
+            g.moveTo(x0 + 3, y0); g.lineTo(x1 - 4, y0); g.lineTo(x1, y0 + 4);
+            g.lineTo(x1 - 2, mid - 5); g.lineTo(x1, mid); g.lineTo(x1 - 2, mid + 5);
+            g.lineTo(x1, y1 - 4); g.lineTo(x1 - 4, y1); g.lineTo(x0 + 3, y1);
+            g.lineTo(x0, y1 - 4); g.lineTo(x0 + 2, mid + 4); g.lineTo(x0, mid);
+            g.lineTo(x0 + 2, mid - 4); g.lineTo(x0, y0 + 4);
+        } else if (fid === 'voidborn') {
+            g.moveTo(x0 + 4, y0); g.lineTo(x1 - 4, y0); g.quadraticCurveTo(x1, y0, x1, y0 + 4);
+            g.lineTo(x1, y1 - 4); g.quadraticCurveTo(x1, y1, x1 - 4, y1);
+            g.lineTo(x0 + 4, y1); g.quadraticCurveTo(x0, y1, x0, y1 - 4);
+            g.lineTo(x0, y0 + 4); g.quadraticCurveTo(x0, y0, x0 + 4, y0);
+        } else if (fid === 'pirate') {
+            g.moveTo(x0, y0 + 2); g.lineTo(x1 - 5, y0); g.lineTo(x1, y0 + 5);
+            g.lineTo(x1 - 1, y1 - 2); g.lineTo(x1 - 5, y1); g.lineTo(x0 + 3, y1 - 1);
+            g.lineTo(x0, y1 - 5);
+        } else if (fid === 'machine') {
+            g.moveTo(x0 + 2, y0); g.lineTo(x1 - 2, y0); g.lineTo(x1, y0 + 2);
+            g.lineTo(x1, y1 - 2); g.lineTo(x1 - 2, y1); g.lineTo(x0 + 2, y1);
+            g.lineTo(x0, y1 - 2); g.lineTo(x0, y0 + 2);
+        } else {
+            g.moveTo(x0 + 3, y0); g.lineTo(x1 - 3, y0); g.lineTo(x1, y0 + 3);
+            g.lineTo(x1, y1 - 3); g.lineTo(x1 - 3, y1); g.lineTo(x0 + 3, y1);
+            g.lineTo(x0, y1 - 3); g.lineTo(x0, y0 + 3);
+        }
+        g.closePath(); g.clip();
         for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);
         const cx = Math.floor(cw / 2);
 
@@ -328,6 +358,23 @@ const physicalItem = (() => {
                 }
             }
         }
+        // Friction marks and exposed fasteners vary by faction without adding
+        // repeated bands: claws, rivets, a soft energy rim, or machine clamps.
+        if (fid === 'kronax') {
+            for (let yy = my + 4; yy < ch - my - 3; yy += 7) {
+                dot(mx, yy, shade(mat, 0.22)); dot(cw - mx - 1, yy + 2, shade(mat, 0.22));
+            }
+        } else if (fid === 'pirate') {
+            [[mx + 1, my + 1], [cw - mx - 2, my + 2], [mx + 2, ch - my - 2]].forEach(([x, y]) => {
+                dot(x, y, [220, 177, 72]); dot(x + 1, y, shade(mat, 0.2));
+            });
+        } else if (fid === 'machine') {
+            [[mx, my + 3], [cw - mx - 1, my + 3], [mx, ch - my - 4], [cw - mx - 1, ch - my - 4]].forEach(([x, y]) => {
+                dot(x, y, shade(mat, 0.25)); dot(x, y + 1, K, 0.85);
+            });
+        } else if (fid === 'voidborn' && !plain) {
+            dot(mx, mid, kc, 0.8); dot(cw - mx - 1, mid, kc, 0.8);
+        }
         const n = Math.round(cw * ch / 30);
         for (let i = 0; i < n; i++) dot(mx + 2 + Math.floor(rnd() * (bw - 4)), my + 2 + Math.floor(rnd() * (bh - 4)), rnd() < 0.5 ? [255, 255, 255] : [0, 0, 0], 0.12);
         return cv.toDataURL('image/png');
@@ -446,10 +493,12 @@ physicalItem.invPositions = function (shipId) {
 };
 /** Grid target for an inventory item with its top-left at client (x, y): { grid, col, row, w, h, free, all, at } or null. */
 physicalItem.gridTarget = function (cell, x, y) {
-    const origin = cell && cell.closest('.hs-bay-inv .hs-storage-grid');
+    const origin = cell && cell.closest('.hs-storage-grid[data-inv-cols][data-inv-rows]');
     if (!origin) return null;
     const spanOf = (c, prop) => Number((c.style[prop].match(/span (\d+)/) || [0, 1])[1]);
     let w = spanOf(cell, 'gridColumn'), h = spanOf(cell, 'gridRow');
+    // A split-off piece (empty M/L slot pulled apart) is the smaller held slot, not the whole frame.
+    if (cell.dataset && cell.dataset.splitW) { w = Number(cell.dataset.splitW) || w; h = Number(cell.dataset.splitH) || h; }
     // An equipped part dragged out of its (possibly larger) hull slot lands as cargo with the
     // PART's footprint, not the slot's — a 1x2 weapon slot holding a 1x1 gun needs one free tile.
     if (cell.classList.contains('is-ship-slot') && cell.hasAttribute('data-part-id')) {
@@ -468,8 +517,8 @@ physicalItem.gridTarget = function (cell, x, y) {
     // .hs-storage-grid elements stacked under one .hs-bay-inv): pick whichever grid the item's
     // centre is actually over right now, not just the grid it started in, or any drag that
     // crosses that boundary resolves against the wrong grid's rect and silently misses.
-    const scope = cell.closest('.hs-bay-inv');
-    const candidates = scope ? Array.from(scope.querySelectorAll('.hs-storage-grid')) : [origin];
+    const scope = cell.closest('.hs-bay-inv, .vf-iss-panel, .victory-loadout, .hs-ship-storage-row, .hs-tps-ship-inv, .hs-tps-station-inv, .hs-ship-table');
+    const candidates = scope ? Array.from(scope.querySelectorAll('.hs-storage-grid[data-inv-cols][data-inv-rows]')) : [origin];
     const grid = candidates.find((g) => {
         const { rect: r, step } = stepOf(g);
         const cx = x + w * step / 2, cy = y + h * step / 2;
@@ -484,11 +533,14 @@ physicalItem.gridTarget = function (cell, x, y) {
     const originX = gr.left + ((parseFloat(gcs.borderLeftWidth) || 0) + (parseFloat(gcs.paddingLeft) || 0)) * k;
     const originY = gr.top + ((parseFloat(gcs.borderTopWidth) || 0) + (parseFloat(gcs.paddingTop) || 0)) * k;
     const cols = Number(grid.getAttribute('data-inv-cols')) || 8;
+    const rows = Number(grid.getAttribute('data-inv-rows')) || 99;
+    // A large item must never create implicit grid tracks. Reject the drop target
+    // when its footprint cannot fit inside this inventory's declared bounds.
+    if (w > cols || h > rows) return null;
     // Over the grid at all (by the item's centre)?
     const cx = x + w * step / 2, cy = y + h * step / 2;
     if (cx < gr.left || cx > gr.right || cy < gr.top || cy > gr.bottom) return null;
     const col = Math.max(1, Math.min(cols - w + 1, Math.round((x - originX) / step) + 1));
-    const rows = Number(grid.getAttribute('data-inv-rows')) || 99;
     const row = Math.max(1, Math.min(rows - h + 1, Math.round((y - originY) / step) + 1));
     // Every storage cell with a drag-key occupies space — including empty ship-slot
     // containers (no data-part-id) so cargo cannot land on top of them.
@@ -527,8 +579,32 @@ physicalItem.previewInGrid = function (cell, x, y) {
         state = slotHit.getAttribute('data-part-kind') === (cell && cell.getAttribute('data-part-kind'))
             ? ' is-slot-ok' : ' is-slot-wrong';
     }
+    // Dropping an empty slot on a free tile right next to an empty slot of the same kind and size connects them
+    // on drop (autoMergeAdjacent): show that result now — the merged footprint and its new size.
+    let autoMergeLv = -1;
+    if (!slotHit && cell && cell.classList && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-empty')
+        && !cell.hasAttribute('data-packed') && cell.getAttribute('data-capsule') !== 'closed' && t.free) {
+        const lvOf0 = (ww, hh) => (ww > 1 ? 2 : (hh > 1 ? 1 : 0));
+        const myLv = lvOf0(t.w, t.h);
+        if (myLv <= 1) {
+            for (const c of t.all) {
+                if (c === cell || !c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty')
+                    || c.hasAttribute('data-packed') || c.getAttribute('data-capsule') === 'closed'
+                    || c.getAttribute('data-part-kind') !== cell.getAttribute('data-part-kind')) continue;
+                const [c0, r0, cw, ch] = t.at(c);
+                if (lvOf0(cw, ch) !== myLv) continue;
+                const stacked = myLv === 0 && c0 === t.col && (r0 + ch === t.row || t.row + t.h === r0);
+                const beside = myLv === 1 && r0 === t.row && (c0 + cw === t.col || t.col + t.w === c0);
+                if (!stacked && !beside) continue;
+                const nc = Math.min(c0, t.col), nr = Math.min(r0, t.row);
+                w = stacked ? 1 : cw + t.w; h = stacked ? ch + t.h : ch;
+                col = nc; row = nr; autoMergeLv = myLv + 1;
+                break;
+            }
+        }
+    }
     const key = slotHit ? slotHit.getAttribute('data-drag-key') : '';
-    const sig = col + ',' + row + ',' + w + ',' + h + ',' + state + ',' + key;
+    const sig = col + ',' + row + ',' + w + ',' + h + ',' + state + ',' + key + ',' + autoMergeLv;
     const isNew = !(old && old.parentNode === t.grid);
     const el = isNew ? document.createElement('div') : old;
     if (isNew && old) old.remove();
@@ -553,11 +629,92 @@ physicalItem.previewInGrid = function (cell, x, y) {
                 clone.style.cssText += `;position:absolute;left:50%;top:50%;width:${t.w * step - gap}px;height:${t.h * step - gap}px;right:auto;bottom:auto;transform:translate(-50%,-50%);`;
             }
             el.appendChild(clone);
+        } else if (cell && cell.classList && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-empty')) {
+            // Empty slot in hand: show its type icon and what the drop makes of it.
+            const bg = cell.querySelector('.hs-storage-slot-type-bg');
+            if (bg) el.appendChild(bg.cloneNode(true));
+            const lvOf = (ww, hh) => (ww > 1 ? 2 : (hh > 1 ? 1 : 0));
+            const merging = slotHit && slotHit !== cell && slotHit.classList.contains('is-empty') && state === ' is-slot-ok'
+                && isCapsuleCell(slotHit) === isCapsuleCell(cell);
+            const lab = document.createElement('span');
+            lab.className = 'hs-drop-label';
+            // Merging shows how many slots end up in the capsule (×N badge); otherwise the slot's own size.
+            const spanOfCell = (c) => { const [, , cw, ch] = t.at(c); return Math.max(1, cw * ch); };
+            const cnt = (c) => Number(c.getAttribute('data-capsule-n')) || (c.hasAttribute('data-packed') ? 1 : spanOfCell(c));
+            if (autoMergeLv > 0) { lab.textContent = '→ ' + 'SML'[autoMergeLv]; el.appendChild(lab); el.classList.add('is-merge'); el._sig = sig; if (!el.parentNode) t.grid.appendChild(el); return; }
+            lab.textContent = merging ? (isCapsuleCell(cell) ? '×' + (cnt(cell) + cnt(slotHit)) : '→ ' + 'SML'[Math.min(2, lvOf(w, h) + 1)]) : 'SML'[lvOf(w, h)];
+            el.appendChild(lab);
+            el.classList.toggle('is-merge', !!merging);
         }
         el._sig = sig;
     }
     if (!el.parentNode) t.grid.appendChild(el);
 };
+/**
+ * Click on a stacked capsule (×N): ONE slot is set down where the stack was, the remaining stack (×N-1)
+ * moves to another free tile of the grid. Nothing happens (with a hint) when no tile is free.
+ */
+physicalItem.unpackOneFromStack = function (ui, cell) {
+    const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+    if (!slm || !cell) return false;
+    const toast = (m) => { if (ui.showStatusToast) ui.showStatusToast(m); };
+    const g0 = cell.closest('.hs-storage-grid');
+    const sh = cell.getAttribute('data-drag-ship') || (g0 && g0.getAttribute('data-ship'));
+    const kind = cell.getAttribute('data-part-kind');
+    const host = Number(cell.getAttribute('data-slot-index'));
+    const r0 = cell.getBoundingClientRect();
+    const t = physicalItem.gridTarget(cell, r0.left, r0.top);
+    const profile = ui.getProfile ? ui.getProfile() : null;
+    if (!t || !profile || !profile.id && false) return false;
+    const [oc, or0] = t.at(cell);
+    const cols = Number(t.grid.getAttribute('data-inv-cols')) || 8;
+    const rows = Number(t.grid.getAttribute('data-inv-rows')) || 2;
+    const taken = (c, r) => t.all.some((o) => {
+        const [c0, rr0, cw, ch] = t.at(o);
+        return c >= c0 && c < c0 + cw && r >= rr0 && r < rr0 + ch;
+    });
+    let spot = null;
+    for (let r = 1; r <= rows && !spot; r++) for (let c = 1; c <= cols && !spot; c++) if (!taken(c, r)) spot = [c, r];
+    if (!spot) { toast('NO FREE TILE FOR THE REMAINING STACK'); return false; }
+    const donor = slm.splitLastSlot(sh, kind, host);
+    if (donor == null) { toast('CANNOT UNPACK'); return false; }
+    // Only one slot left in the stack: it stays a single packed capsule.
+    const info = slm.getCapsuleInfo(sh, kind, host);
+    if (!info || info.state !== 'closed') slm.setSlotPacked(sh, kind, host, true);
+    const keyOf = (c) => c.getAttribute('data-drag-key') || (
+        (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) + ':' + c.getAttribute('data-part-id'));
+    const pos = {};
+    t.all.forEach((c) => { const [c0, rr0] = t.at(c); pos[keyOf(c)] = [c0, rr0]; });
+    pos['slot:' + kind + ':' + donor] = [oc, or0];   // the unpacked slot takes the stack's place
+    pos['slot:' + kind + ':' + host] = spot;          // the rest of the stack moves to a free tile
+    profileManager.freezeStoragePositions(profile, 'ship', sh, pos);
+    toast('SLOT UNPACKED · STACK MOVED');
+    ui._capFx = 'open'; ui._capFxKey = 'slot:' + kind + ':' + donor;
+    ui.createUI();
+    setTimeout(() => { ui._capFx = null; }, 700);
+    return true;
+};
+/** After empty slots were moved: two empty same-kind slots that now touch form a bigger slot
+ *  (two S stacked = M, two M side by side = L) and connect on their own. entries: [{ idx, col, row, w, h }]. */
+physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
+    const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+    if (!slm || !slm.mergeEmptySlots) return null;
+    const lvOf = (e) => (e.w > 1 ? 2 : (e.h > 1 ? 1 : 0));
+    for (const a of entries) {
+        for (const b of entries) {
+            if (a === b || lvOf(a) !== lvOf(b) || lvOf(a) > 1) continue;
+            const lv = lvOf(a);
+            const stacked = lv === 0 && a.col === b.col && a.row + a.h === b.row;
+            const beside = lv === 1 && a.row === b.row && a.col + a.w === b.col;
+            if (!stacked && !beside) continue;
+            const r = slm.mergeEmptySlots(shipId, kind, a.idx, b.idx);
+            if (r && r.ok) return r;
+        }
+    }
+    return null;
+};
+/** Packed single slot or stacked capsule (the only empty cells that merge by drag). */
+const isCapsuleCell = (c) => !!(c && (c.hasAttribute('data-packed') || c.getAttribute('data-capsule') === 'closed'));
 /** Drop an inventory item with its top-left at client (x, y). Returns true when it landed in the grid. */
 physicalItem.dropInGrid = function (ui, cell, x, y) {
     physicalItem.previewInGrid(null);
@@ -584,6 +741,62 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
         // Empty hull slot: only reposition the frame on the ship grid (never to station).
         if (!modId) {
             if ((t.grid.getAttribute('data-storage-target') || 'ship') === 'station') return false;
+            // Only PACKED capsules / stacks merge by dropping them on each other; open slots just swap places.
+            if (hitSlot && hitSlot !== cell && hitSlot.classList.contains('is-empty')
+                && hitSlot.getAttribute('data-part-kind') === cell.getAttribute('data-part-kind')
+                && isCapsuleCell(hitSlot) === isCapsuleCell(cell)
+                && (t.grid.getAttribute('data-storage-target') || 'ship') !== 'station' && shipLoadoutManager.mergeEmptySlots) {
+                const hostI = Number(hitSlot.getAttribute('data-slot-index')), shipX = t.grid.getAttribute('data-ship') || shipId0;
+                // Packed capsules stack (×N); plain open slots connect into a bigger slot (M / L).
+                const r = isCapsuleCell(cell) ? shipLoadoutManager.stackInto(shipX, kind, hostI, idx)
+                    : shipLoadoutManager.mergeEmptySlots(shipX, kind, hostI, idx);
+                if (r.ok) { toast(isCapsuleCell(cell) ? 'STACKED ×' + r.n : 'SLOTS CONNECTED → ' + 'SML'[r.size]); ui.createUI(); return true; }
+                toast(r.reason);
+            }
+            // Only S slots move. Dragging a bigger empty slot splits ONE S slot off it: the host stays put,
+            // one step smaller, and the released slot lands on the tile you dropped it on.
+            {
+                const sh = t.grid.getAttribute('data-ship') || shipId0;
+                const effFn = shipLoadoutManager.getSlotEffectiveSizeLevel || shipLoadoutManager.getSlotSizeLevel;
+                const lv = effFn.call(shipLoadoutManager, sh, kind, idx);
+                if (lv > 0) {
+                    const spanOf = (l) => [[1, 1], [1, 2], [2, 2]][Math.max(0, Math.min(2, l | 0))];
+                    const [oc, or0, ow, oh] = t.at(cell);
+                    // Dropped back inside its own footprint: not a split.
+                    if (t.col < oc + ow && oc < t.col + t.w && t.row < or0 + oh && or0 < t.row + t.h) return false;
+                    // The released slot is a single tile: it needs that tile free.
+                    const blockedBy = t.all.some((c) => {
+                        if (c === cell) return false;
+                        const [c0, r0, cw, ch] = t.at(c);
+                        return t.col < c0 + cw && c0 < t.col + t.w && t.row < r0 + ch && r0 < t.row + t.h;
+                    });
+                    if (blockedBy) { toast('NO FREE TILE THERE'); return false; }
+                    let donor = shipLoadoutManager.splitLastSlot ? shipLoadoutManager.splitLastSlot(sh, kind, idx) : null;
+                    // A slot that only counts as M: cut it into two real S slots; the new one is a grid-only slot.
+                    if (donor == null && shipLoadoutManager.splitBaseSlot) donor = shipLoadoutManager.splitBaseSlot(sh, kind, idx);
+                    if (donor == null) { toast('THIS EMPTY SLOT CANNOT BE SPLIT'); return false; }
+                    const keyOf2 = (c) => c.getAttribute('data-drag-key') || (
+                        (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) +
+                        ':' + c.getAttribute('data-part-id'));
+                    const pos = {};
+                    t.all.forEach((c) => { const [c0, r0] = t.at(c); pos[keyOf2(c)] = [c0, r0]; });
+                    pos['slot:' + kind + ':' + donor] = [t.col, t.row];
+                    profileManager.freezeStoragePositions(profile, 'ship', sh, pos);
+                    // The held piece may touch another empty slot of its kind: connect right away.
+                    const ents = [];
+                    t.all.forEach((c) => {
+                        if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind) return;
+                        const [c0, r0, cw, ch] = t.at(c);
+                        ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0, w: cw, h: ch });
+                    });
+                    ents.push({ idx: donor, col: t.col, row: t.row, w: t.w, h: t.h });
+                    const am = physicalItem.autoMergeAdjacent(ui, sh, kind, ents);
+                    if (am) { toast('SLOTS CONNECTED → ' + 'SML'[am.size]); ui.createUI(); return true; }
+                    toast('SLOT SPLIT · ' + 'SML'[lv - 1] + ' + ' + 'SML'[lv - 1]);
+                    ui.createUI();
+                    return true;
+                }
+            }
             // Equipped frames stay put; empty frames may swap with each other.
             if (hitSlot && hitSlot !== cell && !hitSlot.classList.contains('is-empty')) return false;
             if (overlapsAt.some((c) => c.classList.contains('is-ship-slot') && c !== cell && !c.classList.contains('is-empty'))) {
@@ -599,6 +812,18 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
             overlapsAt.forEach((c) => { posByKey[keyOf(c)] = [oldCol, oldRow]; });
             if (slotKey) posByKey[slotKey] = [t.col, t.row];
             profileManager.freezeStoragePositions(profile, 'ship', t.grid.getAttribute('data-ship') || shipId0, posByKey);
+            {
+                const sh2 = t.grid.getAttribute('data-ship') || shipId0;
+                const ents = [];
+                t.all.forEach((c) => {
+                    if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind) return;
+                    const pk = posByKey[c.getAttribute('data-drag-key') || ''];
+                    const [c0, r0, cw, ch] = t.at(c);
+                    ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: pk ? pk[0] : c0, row: pk ? pk[1] : r0, w: cw, h: ch });
+                });
+                const am = physicalItem.autoMergeAdjacent(ui, sh2, kind, ents);
+                if (am) toast('SLOTS CONNECTED → ' + 'SML'[am.size]);
+            }
             ui.createUI();
             return true;
         }
@@ -753,7 +978,9 @@ document.addEventListener('dragstart', (e) => {
 // Empty hull slots are also draggable so their grid position can be rearranged.
 document.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest && e.target.closest(
-        '.hs-bay-inv [data-part-id], .hs-bay-inv .hs-storage-cell.is-ship-slot.is-empty[data-drag-key]'
+        '.hs-bay-inv [data-part-id], .hs-bay-inv .hs-storage-cell.is-ship-slot.is-empty[data-drag-key], '
+        // OWNED SHIPS cards (station tab): empty hull slots can be rearranged there too.
+        + '.hs-ship-table .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key]'
     );
     // Slot-picker modal (.hs-pick-inv) owns its own drag/click → install into THAT slot.
     if (!cell || cell.closest('.hs-pick-inv')

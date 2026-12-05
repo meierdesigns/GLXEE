@@ -122,6 +122,11 @@
             w = vv.width;
             h = vv.height;
         }
+        // Docked EDIT sidebar (dev): the stage lives to its right, not under it.
+        if (document.documentElement.classList.contains('vf-edit-docked')) {
+            const dw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vf-dock-w')) || 176;
+            w = Math.max(200, w - dw);
+        }
         // Layout is ALWAYS LAYOUT_W x LAYOUT_H, so every resolution looks identical;
         // the stage is always scaled to the window.
         const lw = LAYOUT_W;
@@ -1103,13 +1108,15 @@
     // full-app jank source when any CRT/chroma/bloom value was non-zero.
     const PERF_KEY = 'vf-perf';
     const PERF_VER = 2;
-    const perf = { v: PERF_VER, sway: 'AUTO', heavy: 'OFF', anim: 'ON' };
+    //   map   LOW / BALANCED / HIGH = galaxy-map budget (art detail, which planets spin, fine nebula)
+    const perf = { v: PERF_VER, sway: 'AUTO', heavy: 'OFF', anim: 'ON', map: 'BALANCED' };
     try {
         const sp = JSON.parse(localStorage.getItem(PERF_KEY) || 'null');
         if (sp) {
             if (/^(AUTO|ON|OFF)$/.test(sp.sway)) perf.sway = sp.sway;
             if (/^(ON|OFF)$/.test(sp.heavy)) perf.heavy = sp.heavy;
             if (/^(ON|OFF)$/.test(sp.anim)) perf.anim = sp.anim;
+            if (/^(LOW|BALANCED|HIGH)$/.test(sp.map)) perf.map = sp.map;
             // v2 migration: many installs left PERF→heavy ON (bloom/chroma SVG shell
             // filters). That tanks runtime FPS even at tiny bloom values. Once.
             if (Number(sp.v) < PERF_VER && perf.heavy === 'ON') {
@@ -1139,6 +1146,7 @@
         if (!(key in perf)) return;
         perf[key] = val;
         applyPerf();
+        if (key === 'map') { try { window.dispatchEvent(new CustomEvent('vf:mapquality', { detail: { q: val } })); } catch (e) { /* ignore */ } }
     }
     applyPerf();
     window.vfPerf = perf;

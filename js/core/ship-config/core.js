@@ -27,7 +27,8 @@ class ShipConfigManager {
         });
         this.baseTypes = [
             'player_scrap', 'player', 'player_interceptor', 'player_heavy', 'player_assault',
-            'player_kronax_raider', 'player_kronax_claw'
+            'player_kronax_raider', 'player_kronax_claw',
+            'player_voidborn_phantom', 'player_voidborn_wraith', 'player_pirate_corsair', 'player_pirate_marauder', 'player_machine_drone', 'player_machine_sentinel'
         ];
         this.displayNames = {
             player_scrap: 'SCRAP FIGHTER',
@@ -36,7 +37,13 @@ class ShipConfigManager {
             player_heavy: 'HEAVY FIGHTER',
             player_assault: 'ASSAULT',
             player_kronax_raider: 'KRONAX RAIDER',
-            player_kronax_claw: 'KRONAX CLAW'
+            player_kronax_claw: 'KRONAX CLAW',
+            player_voidborn_phantom: 'VOIDBORN PHANTOM',
+            player_voidborn_wraith: 'VOIDBORN WRAITH',
+            player_pirate_corsair: 'PIRATE CORSAIR',
+            player_pirate_marauder: 'PIRATE MARAUDER',
+            player_machine_drone: 'MACHINE DRONE',
+            player_machine_sentinel: 'MACHINE SENTINEL'
         };
         this.modelClassById = {
             player_scrap: 'starfighter',
@@ -45,7 +52,13 @@ class ShipConfigManager {
             player_heavy: 'heavy_fighter',
             player_assault: 'assault',
             player_kronax_raider: 'interceptor',
-            player_kronax_claw: 'starfighter'
+            player_kronax_claw: 'starfighter',
+            player_voidborn_phantom: 'interceptor',
+            player_voidborn_wraith: 'starfighter',
+            player_pirate_corsair: 'interceptor',
+            player_pirate_marauder: 'heavy_fighter',
+            player_machine_drone: 'starfighter',
+            player_machine_sentinel: 'assault'
         };
         this.configs = this.createDefaults();
         this.load();
@@ -200,6 +213,132 @@ class ShipConfigManager {
                 tier: 2,
                 cost: 110,
                 faction: 'kronax'
+            }),
+            player_voidborn_phantom: this.makeShip({
+                id: 'player_voidborn_phantom',
+                name: 'Voidborn phantom',
+                description: 'Voidborn skirmisher that slips between folds of space. Fast and fragile.',
+                modelClass: 'interceptor',
+                speed: 6.0,
+                maxHealth: 65,
+                armor: 8,
+                damage: 22,
+                minY: 0,
+                maxY: 284,
+                defaultWeapon: 'ion_lance',
+                availableWeapons: ['ion_lance', 'ion', 'wave', 'pierce'],
+                weaponDamage: 7,
+                weaponSpeed: 13,
+                weaponCooldown: 320,
+                abilities: ['dodge_phase_skin', 'evasion_boost', 'high_speed'],
+                tier: 1,
+                cost: 95,
+                faction: 'voidborn'
+            }),
+            player_voidborn_wraith: this.makeShip({
+                id: 'player_voidborn_wraith',
+                name: 'Voidborn wraith',
+                description: 'Voidborn warship that bends fire around its hull with phase fields.',
+                modelClass: 'starfighter',
+                speed: 4.6,
+                maxHealth: 90,
+                armor: 16,
+                damage: 28,
+                minY: 0,
+                maxY: 284,
+                defaultWeapon: 'wave_ripple',
+                availableWeapons: ['wave_ripple', 'wave', 'ion', 'nova'],
+                weaponDamage: 10,
+                weaponSpeed: 10,
+                weaponCooldown: 300,
+                abilities: ['dodge_ghost_drive', 'adaptive_shield', 'agile_maneuver'],
+                tier: 2,
+                cost: 115,
+                faction: 'voidborn'
+            }),
+            player_pirate_corsair: this.makeShip({
+                id: 'player_pirate_corsair',
+                name: 'Pirate corsair',
+                description: 'Patched-together raider built for hit-and-run looting.',
+                modelClass: 'interceptor',
+                speed: 5.8,
+                maxHealth: 70,
+                armor: 10,
+                damage: 24,
+                minY: 0,
+                maxY: 284,
+                defaultWeapon: 'rapid',
+                availableWeapons: ['rapid', 'spread', 'laser', 'missile'],
+                weaponDamage: 6,
+                weaponSpeed: 14,
+                weaponCooldown: 240,
+                abilities: ['rapid_fire', 'high_speed', 'evasion_boost'],
+                tier: 1,
+                cost: 85,
+                faction: 'pirate'
+            }),
+            player_pirate_marauder: this.makeShip({
+                id: 'player_pirate_marauder',
+                name: 'Pirate marauder',
+                description: 'Armoured pirate gunboat with salvaged missile racks.',
+                modelClass: 'heavy_fighter',
+                speed: 3.8,
+                maxHealth: 110,
+                armor: 24,
+                damage: 32,
+                minY: 0,
+                maxY: 284,
+                defaultWeapon: 'missile_swarm',
+                availableWeapons: ['missile_swarm', 'missile', 'spread_scatter', 'plasma'],
+                weaponDamage: 12,
+                weaponSpeed: 9,
+                weaponCooldown: 420,
+                abilities: ['heavy_armor', 'powerful_cannon', 'weapon_systems'],
+                tier: 2,
+                cost: 105,
+                faction: 'pirate'
+            }),
+            player_machine_drone: this.makeShip({
+                id: 'player_machine_drone',
+                name: 'Machine drone',
+                description: 'Networked combat drone. Precise, efficient, expendable.',
+                modelClass: 'starfighter',
+                speed: 5.0,
+                maxHealth: 75,
+                armor: 12,
+                damage: 24,
+                minY: 0,
+                maxY: 284,
+                defaultWeapon: 'laser_twin',
+                availableWeapons: ['laser_twin', 'laser', 'pierce', 'rapid_pulse'],
+                weaponDamage: 8,
+                weaponSpeed: 15,
+                weaponCooldown: 260,
+                abilities: ['energy_core', 'weapon_systems', 'shield_regen'],
+                tier: 1,
+                cost: 100,
+                faction: 'machine'
+            }),
+            player_machine_sentinel: this.makeShip({
+                id: 'player_machine_sentinel',
+                name: 'Machine sentinel',
+                description: 'Heavy machine-network platform with a capacitor-fed railgun.',
+                modelClass: 'assault',
+                speed: 4.0,
+                maxHealth: 105,
+                armor: 20,
+                damage: 30,
+                minY: 0,
+                maxY: 284,
+                defaultWeapon: 'railgun',
+                availableWeapons: ['railgun', 'plasma_lance', 'laser_twin', 'pierce'],
+                weaponDamage: 14,
+                weaponSpeed: 16,
+                weaponCooldown: 520,
+                abilities: ['shield_generator', 'capacitor_shield_regen', 'powerful_cannon'],
+                tier: 2,
+                cost: 120,
+                faction: 'machine'
             })
         };
     }

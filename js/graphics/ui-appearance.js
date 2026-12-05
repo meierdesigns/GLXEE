@@ -113,7 +113,8 @@ class UIAppearanceManager {
             // Shot widths in px (Settings → Shots / SIZES overlay).
             'shot:player': 10, 'shot:enemy': 7, 'shot:boss': 7 };
         // Shot speed per shooter, in percent of the weapon's own speed (SIZES overlay).
-        this.shotSpeeds = { player: 100, enemy: 100, boss: 100 };
+        this.shotSpeeds = { player: 50, enemy: 50, boss: 50 };
+        this._sizeDefaults = JSON.parse(JSON.stringify({ sizePx: this.sizePx, shotSpeeds: this.shotSpeeds }));
         this.shotSpeedRange = { min: 20, max: 300 };
         // Must match the base widths in faction-ship-styles/core.js displaySizeForClass() —
         // that function is what actually draws enemies, so the slider's px readout has to
@@ -269,6 +270,16 @@ class UIAppearanceManager {
         if (kind === 'shot') return Math.round(this.shotRefWidth * this.getShotSizeMul(id) * 10) / 10;
         const cls = String(id || 'assault').toLowerCase();
         return Math.round((this.enemyBaseWidths[cls] || 48) * this.getEnemySizeMul(cls) * 10) / 10;
+    }
+    /** Back to the shipped sizes: ships, boss/side %, shots and shot speeds. */
+    resetSizes() {
+        const d = this._sizeDefaults;
+        if (!d) return;
+        this.sizePx = JSON.parse(JSON.stringify(d.sizePx));
+        this.shotSpeeds = JSON.parse(JSON.stringify(d.shotSpeeds));
+        this.persist();
+        this.applyPlayerSize();
+        if (typeof enemyManager !== 'undefined' && enemyManager.refreshEnemySizes) enemyManager.refreshEnemySizes();
     }
     setSizePx(kind, id, px) {
         const v = Math.max(this.sizePxRange.min, Math.min(this.sizePxRange.max, Number(px)));

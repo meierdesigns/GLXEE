@@ -107,7 +107,8 @@ extendClass(HomeStationUI, {
         this.overlay.querySelectorAll('[data-buy]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const id = btn.getAttribute('data-buy');
-                const res = profileManager.buyShip(id);
+                const post = (typeof this.getVisitedTradingPost === 'function') ? this.getVisitedTradingPost() : null;
+                const res = profileManager.buyShip(id, (post && post.factionStation && post.faction) ? post.faction : null);
                 this.playButtonResult(btn, !!res.ok, res.ok ? ('PURCHASED: ' + this.shipName(id)) : (res.reason || 'FAILED'));
             });
         });
@@ -151,6 +152,22 @@ extendClass(HomeStationUI, {
         this.overlay.querySelectorAll('[data-craft]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const id = btn.getAttribute('data-craft');
+                // Using a blueprint tile from storage opens the crafting section (its row highlighted) instead of crafting blindly.
+                if (btn.classList.contains('hs-storage-cell')) {
+                    if (this.tab === 'menu') { this.unmountMenuTab(); this._menuOpts = null; this._prevTab = null; }
+                    this.tab = 'craft';
+                    this._craftFocus = id;
+                    this._resBuyModal = null;
+                    this.statusMsg = '';
+                    this.focusIndex = 0;
+                    this._navLevel = 'tabs';
+                    if (this.persistTab) this.persistTab();
+                    this.createUI();
+                    const row = this.overlay && this.overlay.querySelector('.hs-craft-line.is-focus');
+                    if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+                    this._craftFocus = null;
+                    return;
+                }
                 const res = profileManager.craftBlueprint(id);
                 this.playButtonResult(btn, !!res.ok, res.ok ? ('CRAFTED: ' + profileManager.getBlueprintName(id)) : (res.reason || 'FAILED'));
             });
@@ -425,7 +442,7 @@ extendClass(HomeStationUI, {
             ? partSpanH : spanMatch(cell.style.gridRow);
         let hoverCell = null;
         let previewBox = null;
-        let previewGrid = null; // the .hs-storage-grid previewBox is currently appended into
+        let cal = null; // { o, k }: fixed-position calibration of the scaled stage (same as the ghost's)
         const clearCellMark = () => {
             hoverCell = null;
             if (previewBox) previewBox.style.display = 'none';
@@ -441,29 +458,23 @@ extendClass(HomeStationUI, {
             if (ghost) ghost.style.visibility = (previewBox && previewBox.style.display === 'block') ? 'hidden' : '';
         };
         const markDropCell = (x, y) => {
-            const el = document.elementFromPoint(x, y);
-            // Any storage cell, including the dashed empty placeholders — hovering empty
-            // space still previews a valid drop (append to the end of this grid's order).
-            const c = el && el.closest ? el.closest('.hs-storage-cell') : null;
-            const target = (c && c !== cell) ? c : null;
-            if (target === hoverCell) return;
-            hoverCell = target;
-            if (!target || !previewBox) {
+            const grid = gridAt(x, y);
+            const t = grid ? this._storageGridTarget(grid, cell, x, y) : null;
+            if (!t || !previewBox) {
+                hoverCell = null;
                 if (previewBox) previewBox.style.display = 'none';
                 return;
             }
-            const parentGrid = target.closest('.hs-storage-grid');
-            if (parentGrid && parentGrid !== previewGrid) {
-                previewGrid = parentGrid;
-                previewGrid.appendChild(previewBox);
-            }
-            if (previewGrid) {
-                // offsetLeft/Top are relative to .hs-storage-grid (position:relative) — same
-                // coordinate space as this absolute preview, including the grid's own padding.
-                previewBox.style.left = target.offsetLeft + 'px';
-                previewBox.style.top = target.offsetTop + 'px';
-                previewBox.style.display = 'block';
-            }
+            // Fixed overlay on <body> (like the ghost): never a grid child, so it can neither
+            // resize the grid nor be clipped / re-laid-out by it.
+            const m = this._storageGridMetrics(grid);
+            if (!m || !cal) { previewBox.style.display = 'none'; return; }
+            if (previewBox.parentNode !== document.body) document.body.appendChild(previewBox);
+            const sx = m.originX + (t.col - 1) * m.step, sy = m.originY + (t.row - 1) * m.step;
+            previewBox.style.left = ((sx - cal.o.left) / cal.k) + 'px';
+            previewBox.style.top = ((sy - cal.o.top) / cal.k) + 'px';
+            hoverCell = t;
+            previewBox.style.display = 'block';
         };
         let place = null; // (x, y) => position the ghost at viewport coords (x, y)
         const startDrag = () => {
@@ -510,6 +521,7 @@ extendClass(HomeStationUI, {
             const o = ghost.getBoundingClientRect();
             ghost.style.left = '100px';
             const k = (ghost.getBoundingClientRect().left - o.left) / 100 || 1;
+            cal = { o, k };
             // Ghost size follows the part footprint when dragging out of a larger slot.
             const gcs = getComputedStyle(cell.closest('.hs-storage-grid') || cell);
             const cs = parseFloat(gcs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
@@ -528,7 +540,7 @@ extendClass(HomeStationUI, {
             // hovered, in markDropCell.
             previewBox = document.createElement('div');
             previewBox.className = 'hs-storage-cell hs-storage-drop-preview';
-            previewBox.style.cssText = 'position:absolute;margin:0;pointer-events:none;z-index:5;box-sizing:border-box;display:none;';
+            previewBox.style.cssText = 'position:fixed;left:0;top:0;margin:0;pointer-events:none;z-index:10049;box-sizing:border-box;display:none;';
             previewBox.style.width = (spanW * cs + (spanW - 1) * gap) + 'px';
             previewBox.style.height = (spanH * cs + (spanH - 1) * gap) + 'px';
             const previewPart = partBox || cell.querySelector('.hs-item-body');
@@ -641,8 +653,9 @@ extendClass(HomeStationUI, {
      *  comes from comparing a cell's rendered vs. layout width — that part doesn't depend on
      *  which cell or where it sits. Null when the grid has no cells to measure from yet. */
     _storageGridMetrics(grid) {
-        const anyCell = grid.querySelector('.hs-storage-cell');
-        if (!anyCell) return null;
+        // Never calibrate off the drop-preview box (hidden → zero size → step 0 → NaN tiles).
+        const anyCell = grid.querySelector('.hs-storage-cell:not(.hs-storage-drop-preview)');
+        if (!anyCell || !anyCell.offsetWidth) return null;
         const k = anyCell.getBoundingClientRect().width / Math.max(1, anyCell.offsetWidth);
         const gr = grid.getBoundingClientRect();
         const cs = getComputedStyle(grid);
@@ -650,7 +663,7 @@ extendClass(HomeStationUI, {
         const originY = gr.top + ((parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0)) * k;
         const cellPx = parseFloat(cs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
         const gapPx = parseFloat(cs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
-        return { originX, originY, step: (cellPx + gapPx) * k };
+        return { originX, originY, step: (cellPx + gapPx) * k, k };
     },
 
     /** Resolve a drop point to an absolute (col, row) tile in `grid`, sized to the dragged
@@ -675,8 +688,11 @@ extendClass(HomeStationUI, {
         const h = spanMatch(draggedCell.style.gridRow);
         const cols = Number(grid.getAttribute('data-inv-cols')) || 8;
         const rows = Number(grid.getAttribute('data-inv-rows')) || 99;
-        const col = Math.max(1, Math.min(cols - w + 1, Math.floor((x - m.originX) / m.step) + 1));
-        const row = Math.max(1, Math.min(rows - h + 1, Math.floor((y - m.originY) / m.step) + 1));
+        // The drag ghost is centered on the cursor, so a multi-tile footprint is anchored by its
+        // center too (not its top-left) — otherwise 1x2 / 2x2 items land off from where they hover.
+        const ax = x - (w - 1) * m.step / 2, ay = y - (h - 1) * m.step / 2;
+        const col = Math.max(1, Math.min(cols - w + 1, Math.floor((ax - m.originX) / m.step) + 1));
+        const row = Math.max(1, Math.min(rows - h + 1, Math.floor((ay - m.originY) / m.step) + 1));
         return { col, row, w, h };
     },
 
@@ -701,6 +717,21 @@ extendClass(HomeStationUI, {
             };
         });
         return layout;
+    },
+
+    /** True when `swapped` (a layout entry the drop displaces) can trade places with the dragged
+     *  item: exactly one displaced item, and it fits at the dragged item's old tile without
+     *  hitting anything else, the grid edge, or the dragged item's new tile. */
+    _canSwapInto(layout, key, dropTarget, overlapKeys, oldPos, cols) {
+        if (!overlapKeys.length) return true;
+        if (overlapKeys.length > 1 || !oldPos) return false;
+        const o = layout[overlapKeys[0]];
+        if (!o) return false;
+        const rect = { col: oldPos.col, row: oldPos.row, w: o.w, h: o.h };
+        if (rect.col + rect.w - 1 > (cols || 8)) return false;
+        const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+        if (hit(rect, dropTarget)) return false;
+        return !Object.keys(layout).some((k) => k !== key && k !== overlapKeys[0] && hit(rect, layout[k]));
     },
 
     _storageDragDrop(key, source, shipId, grid, dropTarget) {
@@ -820,6 +851,11 @@ extendClass(HomeStationUI, {
                     return dropTarget.col < o.col + o.w && o.col < dropTarget.col + dropTarget.w
                         && dropTarget.row < o.row + o.h && o.row < dropTarget.row + dropTarget.h;
                 });
+                if (!this._canSwapInto(layout, key, dropTarget, overlaps, dragged, Number(grid.getAttribute('data-inv-cols')) || 8)) {
+                    if (typeof soundManager !== 'undefined' && soundManager.playUIDeny) soundManager.playUIDeny();
+                    this.setStatus('NO ROOM TO SWAP');
+                    return;
+                }
                 overlaps.forEach((k) => { posByKey[k] = [dragged.col, dragged.row]; });
             }
             posByKey[key] = [dropTarget.col, dropTarget.row];
@@ -845,6 +881,21 @@ extendClass(HomeStationUI, {
                 && dropTarget.row < o.row + o.h && o.row < dropTarget.row + dropTarget.h;
         });
 
+        const srcCols = Number(sourceGrid && sourceGrid.getAttribute('data-inv-cols')) || 8;
+        let swapOk = true;
+        if (overlapKeys.length) {
+            const o1 = destLayout[overlapKeys[0]];
+            const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+            const back = oldPos && o1 ? { col: oldPos.col, row: oldPos.row, w: o1.w, h: o1.h } : null;
+            swapOk = overlapKeys.length === 1 && !!back && back.col + back.w - 1 <= srcCols
+                && !Object.keys(sourceLayout).some((k) => k !== key && hit(back, sourceLayout[k]));
+        }
+        if (!swapOk) {
+            // Several items (or a bigger one) in the way and nowhere to put them: refuse cleanly.
+            if (typeof soundManager !== 'undefined' && soundManager.playUIDeny) soundManager.playUIDeny();
+            this.setStatus('NO ROOM TO SWAP');
+            return;
+        }
         const res = this._transferStorageItem(profile, source, shipId, target, targetShip, bucket, id);
         this.setStatus(res.ok ? (target === 'ship' ? 'MOVED TO SHIP STORAGE' : 'MOVED TO STATION STORAGE') : (res.reason || 'FAILED'));
         if (typeof soundManager !== 'undefined') {

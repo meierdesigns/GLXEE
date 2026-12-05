@@ -70,7 +70,12 @@ extendClass(RenderManager, {
      * direction (up for the player, down for enemies).
      */
     drawTypedBullet(ctx, bullet, color, x, y, w, h) {
-        const id = String(bullet.weaponId);
+        // Variants without their own silhouette take their weapon TYPE's shape (plasma_lance → plasma …).
+        const SHAPES = ['plasma', 'nova', 'missile', 'wave', 'ion', 'spread', 'spike_burst', 'rapid', 'burst', 'pierce', 'railgun', 'claw_beam', 'laser'];
+        let id = String(bullet.weaponId).toLowerCase();
+        if (SHAPES.indexOf(id) === -1 && typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponTypeInfo) {
+            id = weaponConfigManager.getWeaponTypeInfo(id).id;
+        }
         const down = !!(bullet.isEnemyShot || String(bullet.type || '').indexOf('enemy') === 0);
         const cx = x + w / 2;
         const lead = down ? y + h : y;           // tip end
@@ -98,7 +103,8 @@ extendClass(RenderManager, {
             case 'plasma':
             case 'nova': {
                 // Orb: round body, bright centre (nova adds star spikes).
-                const r = Math.max(1, Math.min(w, h) / 2);
+                // Drawn larger than the hitbox so the orb reads clearly (hitbox unchanged).
+                const r = Math.max(2.5, Math.max(w, h) * 0.7);
                 const cy = y + h / 2;
                 rect(cx - r, cy - r / 2, r * 2, r, color);
                 rect(cx - r / 2, cy - r, r, r * 2, color);
@@ -191,6 +197,17 @@ extendClass(RenderManager, {
                     paintTip(Math.max(4, tipLen + 1), Math.max(1, w + 1));
                     if (!cell) rect(cx - (w + 2) / 2, tipY(2), w + 2, 2, hot, 0.55);
                 }
+            }
+        }
+        // Fading trail behind the shot (away from the travel direction) — reads as speed, in the weapon's colour.
+        if (!cell && id !== 'missile' && h >= 4) {
+            const tl = Math.min(14, Math.round(h * 1.1));
+            const tail = down ? y - tl : y + h;
+            const tw = Math.max(1, Math.round(w * 0.6));
+            for (let i = 0; i < 3; i++) {
+                const seg = Math.max(1, Math.round(tl / 3));
+                const ty = down ? tail + seg * (2 - i) : tail + seg * i;
+                rect(cx - tw / 2, ty, tw, seg, color, 0.28 - i * 0.08);
             }
         }
         ctx.globalAlpha = 1;

@@ -76,7 +76,7 @@ extendClass(EnemyManager, {
         // Calculate frame-rate independent speed multiplier
         let speedMultiplier = effectiveDeltaTime / 16.67; // 16.67ms = 60 FPS baseline
         let bobY = 0;
-        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+        if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
             speedMultiplier *= beatSyncManager.getEnemySpeedMul();
             bobY = beatSyncManager.getEnemyBobOffset() * 0.15;
         }
@@ -94,7 +94,7 @@ extendClass(EnemyManager, {
             this.enemy.wobblePhase = (this.enemy.wobblePhase || 0) + freq * (effectiveDeltaTime / 1000)
                 * (style === 'skitter' ? 1.6 : style === 'weave' ? 1.25 : 1);
             let wobbleBoost = 1;
-            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
                 wobbleBoost = beatSyncManager.getWobbleAmpMul();
             }
             if (amp > 0) {
@@ -154,7 +154,7 @@ extendClass(EnemyManager, {
             if (this.enemy && this.enemy.flightProfile && this.enemy.flightProfile.fireRateMul) {
                 shootChance *= Math.max(0.45, Number(this.enemy.flightProfile.fireRateMul) || 1);
             }
-            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.isActive()) {
+            if (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay()) {
                 if (beatSyncManager.justDownbeat) shootChance = Math.max(shootChance, 0.65);
                 else if (beatSyncManager.justBeat && beatSyncManager.barBeat === 2) {
                     shootChance = Math.max(shootChance, 0.35);

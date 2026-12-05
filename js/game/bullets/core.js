@@ -68,6 +68,7 @@ class BulletManager {
         b.speed = undefined;
         b.reflected = undefined;
         b.chainSlow = undefined;
+        b.blastLevel = undefined;
         b.reflectiveShots = undefined;
         b.wavePhase = undefined;
         b._spawnAt = undefined;
@@ -164,6 +165,7 @@ class BulletManager {
         b.speed = undefined;
         b.reflected = undefined;
         b.chainSlow = undefined;
+        b.blastLevel = undefined;
         b.reflectiveShots = undefined;
         b.wavePhase = undefined;
         b._spawnAt = undefined;

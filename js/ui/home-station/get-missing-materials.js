@@ -293,7 +293,7 @@ extendClass(HomeStationUI, {
                     } else if (act && act.type === 'item-track-upgrade') {
                         msg = 'ITEM UPGRADED: ' + String(act.track).toUpperCase() + ' L' + res.level;
                     } else if (act && act.type === 'item-tune-unlock') {
-                        msg = 'FINE TUNE UNLOCKED';
+                        msg = 'TUNING SLIDER UNLOCKED';
                     }
                     this.statusMsg = msg;
                     this.focusIndex = 0;

@@ -35,7 +35,7 @@
     let forcedPct = 0;
     let peakPct = 0; // never let the bar or % text shrink (mid-parse script discovery used to reverse it)
     let finished = false;
-    let raf = 0;
+    let tickTimer = 0;
     let lastPaint = -1;
     // Stable denominator: production ships a few head assets + deferred feature bundles
     // (not ~500 individual scripts). Mid-parse querySelectorAll used to reverse the bar.
@@ -111,7 +111,10 @@
         if (document.readyState === 'loading' && resourcePct < 0.35) phase = phase === 'open' ? 'shell' : phase;
         else if (document.readyState !== 'complete' && resourcePct >= 0.2) phase = phase === 'open' || phase === 'shell' ? 'link' : phase;
         paint();
-        raf = requestAnimationFrame(tick);
+        // Resource timing and DOM scans are useful only a few times per
+        // second. Running them on every animation frame competes with boot
+        // parsing and the browser's first paints.
+        tickTimer = setTimeout(tick, 120);
     }
 
     function setPhase(name, pct) {
@@ -123,7 +126,10 @@
 
     function finish(opts) {
         if (finished) return;
-        if (raf) cancelAnimationFrame(raf);
+        if (tickTimer) {
+            clearTimeout(tickTimer);
+            tickTimer = 0;
+        }
         phase = 'ready';
         // The cache now holds this build: the next load of it counts as a refresh.
         try { if (window.vfBuildId) localStorage.setItem('vf-build', window.vfBuildId); } catch (e) { /* ignore */ }

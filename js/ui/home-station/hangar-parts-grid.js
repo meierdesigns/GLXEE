@@ -57,7 +57,7 @@ extendClass(HomeStationUI, {
         // Slot keeps its S/M/L box; the part nests at its own footprint (S in M stays S-sized).
         const partLv = sl.id && slm.getPartSizeLevel ? Math.max(0, Math.min(lvl, slm.getPartSizeLevel(sl.kind, sl.id) | 0)) : lvl;
         const inner = sl.id
-            ? `<span class="hs-slotview-part" style="width:${dims[partLv][0]}px;height:${dims[partLv][1]}px">${typeof physicalItem !== 'undefined' ? physicalItem.wrap(sl.kind, sl.id, dims[partLv][0] - 4, dims[partLv][1] - 4, pk, img) : img}</span>`
+            ? `<span class="hs-slotview-part" style="width:${dims[partLv][0]}px;height:${dims[partLv][1]}px">${typeof physicalItem !== 'undefined' ? physicalItem.wrap(sl.kind, sl.id, dims[partLv][0] - 4, dims[partLv][1] - 4, pk, img, { plain: true }) : img}</span>`
             : img;
         return `<span class="hs-slotview-cell${sl.id ? ' is-filled' : ' is-empty'}" data-ui-tip-instant data-ui-tip-head="${name}" data-ui-tip="${tip}" style="--pk-c:${slotC};--svw:${dims[lvl][0]}px;--svh:${dims[lvl][1]}px" role="button" tabindex="0" data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" aria-label="${name}">${inner}<span class="hs-slotview-size">${slotSz}</span></span>`;
     },
@@ -131,7 +131,7 @@ extendClass(HomeStationUI, {
                 const partLv = slm.getPartSizeLevel
                     ? Math.max(0, Math.min(lvl, slm.getPartSizeLevel(sl.kind, sl.id) | 0)) : lvl;
                 const [pw, ph] = dims[partLv];
-                inner = `<span class="hs-slotview-part" style="width:${pw}px;height:${ph}px">${typeof physicalItem !== 'undefined' ? physicalItem.wrap(sl.kind, sl.id, pw - 4, ph - 4, pk, img) : img}</span>`;
+                inner = `<span class="hs-slotview-part" style="width:${pw}px;height:${ph}px">${typeof physicalItem !== 'undefined' ? physicalItem.wrap(sl.kind, sl.id, pw - 4, ph - 4, pk, img, { plain: true }) : img}</span>`;
             } else {
                 inner = img;
             }
@@ -389,6 +389,7 @@ extendClass(HomeStationUI, {
         if (/\d+c$/i.test(t) || /^MARKED FOR SALE ·/i.test(t)) return ' is-cost';
         if (/^CLASS RANGE ·/i.test(t)) return ' is-class-range';
         if (/^CLASS ·/i.test(t)) return ' is-shop-class';
+        if (/^SIZE · /.test(t)) return ' is-meta';
         if (/^DMG \d/.test(t)) return ' is-weapon-roll';
         if (/^(REVERTS|DURATION|AMMO \d)/i.test(t)) return ' is-meta';
         return ' is-desc';
@@ -528,7 +529,7 @@ extendClass(HomeStationUI, {
                         out += ' · ' + fmt(rate / cdMul) + '/S';
                     } else out += ' · ' + weapon[3];
                 } else if (weapon[3]) out += ' · ' + weapon[3];
-                if (weapon[4]) out += ' · AMMO ' + weapon[4];
+                if (weapon[4]) { const am = Number(weapon[4]); out += ' · AMMO ' + (Number.isFinite(am) && m.ammoMul ? Math.max(1, Math.round(am * m.ammoMul)) : weapon[4]); }
                 return out;
             }
             const pot = m.potencyMul || 1;
@@ -607,6 +608,8 @@ extendClass(HomeStationUI, {
             stat('statDamage', dmgTip, dmg, 'damage', sources.length > 0, worse(dmg, cDmg), better(dmg, cDmg)) +
             stat('statSpeed', 'SHOT SPEED', shotSpd, 'shotspeed', false, worse(shotSpd, cSpd), better(shotSpd, cSpd)) +
             stat('shotRapid', 'SHOTS PER SECOND', rate + '/S', 'firerate', false, worse(rateNum, cRate), better(rateNum, cRate)) +
+            (w.ammoMax > 0 ? stat('statWeapon', 'AMMO PER STAGE', w.ammoMax, 'ammo', false, false, false) : '') +
+            (w.ammoMax > 0 ? '' : w.energyCost != null ? stat('statEnergy', 'ENERGY PER SHOT', w.energyCost, 'energy', false, cmp && Number(w.energyCost) > Number(cmp.energyCost), cmp && Number(w.energyCost) < Number(cmp.energyCost)) : '') +
             powerHtml +
             `</span>`;
     },
@@ -742,7 +745,11 @@ extendClass(HomeStationUI, {
                 slotLv = Math.max(0, Math.min(2, sizeFn.call(slm, shipId, sl.kind, sl.index) | 0));
             } catch (e) { slotLv = 0; }
             // Split weapons use effective mount size (≥ M) so M guns fit without shrinking.
-            const span = spanOf(slotLv);
+            // A packed capsule is ONE cell (like a Capsule Corp pill): click unpacks it into its slots.
+            const capPre = !sl.id && slm.getCapsuleInfo ? slm.getCapsuleInfo(shipId, sl.kind, sl.index) : null;
+            const packedSolo = !!(!sl.id && !capPre && slm.isSlotPacked && slm.isSlotPacked(shipId, sl.kind, sl.index));
+            const packed = !!(capPre && capPre.state === 'closed') || packedSolo;
+            const span = packed ? [1, 1] : spanOf(slotLv);
             const sz = 'SML'[slotLv];
             const pk = this.hangarPartColor(sl.kind, sl.id) || color[sl.kind] || 'var(--color-primary)';
             const slotC = this.hangarSlotColor(sl.kind, sl.id) || color[sl.kind] || pk;
@@ -787,12 +794,21 @@ extendClass(HomeStationUI, {
                 ? String(ir.imgHtml(typeKey, Math.max(28, Math.floor(cs * 0.7)), 'hs-storage-slot-type', slotC, false) || '')
                     .replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : (this.slotGlyphHtml ? this.slotGlyphHtml(sl.kind, 'hs-storage-slot-glyph') : '');
+            const cap = slm.getCapsuleInfo ? slm.getCapsuleInfo(shipId, sl.kind, sl.index) : null;
+            const capFxCls = !this._capFx ? '' : (cap
+                ? (((this._capFx === 'open' && cap.state === 'open') || (this._capFx === 'close' && cap.state === 'closed')) ? ' hs-cap-fx-' + this._capFx : '')
+                : (this._capFxKey === slotKey ? ' hs-cap-fx-' + this._capFx : ''));
+            const capAttr = (cap ? ` data-capsule="${cap.state}" data-capsule-n="${cap.n}"` : '') + (packedSolo ? ' data-packed="1"' : '');
+            const capTip = cap ? (cap.state === 'closed'
+                ? ' · CAPSULE OF ' + cap.n + ' SLOTS — CLICK TO SPREAD' : ' · SPREAD CAPSULE — RIGHT-CLICK PACKS ONLY THIS SLOT') : '';
             cellSpecs.push({
                 span: span,
                 pos: pos,
-                html: `<button type="button" class="hs-storage-cell is-ship-slot is-empty" data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="NO PART INSTALLED · SLOT ${sz} — DRAG TO MOVE · CLICK TO EQUIP" aria-label="${name}">` +
-                    `<span class="hs-storage-slot-type-bg" aria-hidden="true">${typeIco}</span>` +
-                    `<span class="hs-storage-slot-size">${sz}</span></button>`
+                html: `<button type="button" class="hs-storage-cell is-ship-slot is-empty${cap ? ' is-capsule-' + cap.state : ''}${packedSolo ? ' is-packed' : ''}${capFxCls}"${capAttr} data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="NO PART INSTALLED · SLOT ${sz} — DRAG TO MOVE${cap && cap.state === 'closed' ? '' : ' · CLICK TO EQUIP'}${capTip}" aria-label="${name}">` +
+                    (packed ? '' : `<span class="hs-storage-slot-type-bg" aria-hidden="true">${typeIco}</span>`) +
+                    (packed ? `<span class="hs-cap-pill" aria-hidden="true"></span><span class="hs-cap-count">${cap ? '×' + cap.n : '×1'}</span>`
+                        : (slotLv > 0 ? `<span class="hs-split-hint" data-n="${span[0] * span[1]}" aria-hidden="true">${'<i></i>'.repeat(span[0] * span[1])}</span>` : '') +
+                        `<span class="hs-storage-slot-size">${sz}</span>`) + `</button>`
             });
         });
         // Unequipped cargo — always explicit pos (pin or next free cell after slots).
@@ -881,8 +897,16 @@ extendClass(HomeStationUI, {
                 ? iconRenderer.getModuleKindColor(sec.kind) : null;
             return `<section class="hs-hangar-parts-section" data-part-section="${sec.kind}"${kindColor ? ` style="--kind-color:${kindColor}"` : ''}>` +
                 `<div class="hs-hangar-parts-grid" data-slot-kind="${sec.kind}">${pairs || this.emptyHtml('hsHangar', 'NO SLOT')}</div>` +
+                this.hangarBuySlotButtonHtml(sec) +
                 `</section>`;
         }).join('') + `</div>`;
+    },
+    /** "+ SLOT" button under a section: opens the buy dialog (hidden at the purchase cap / for N/A). */
+    hangarBuySlotButtonHtml(sec) {
+        if (typeof profileManager === 'undefined' || !profileManager.canPurchaseSlot || !this.hangarShipId) return '';
+        const c = profileManager.canPurchaseSlot(this.hangarShipId, sec.kind);
+        if (!c || c.reason === 'MAX SLOTS' || c.reason === 'N/A' || c.reason === 'NOT OWNED' || c.reason === 'NO PROFILE') return '';
+        return `<button type="button" class="hs-buy-slot-btn${c.ok ? '' : ' is-short'}" data-buy-slot="${sec.kind}" data-ui-tip="BUY ANOTHER ${sec.label.replace(/S$/, '')} SLOT">+ SLOT</button>`;
     },
     /**
      * Section header slot strip: one box per slot of this kind (weapons count

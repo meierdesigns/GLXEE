@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GLXEE</title>
     <script>/* A saved custom bezel replaces the stock art right after boot: hide the stock art until it is in (no flash). */
+    /* Hard refresh: keep the whole bezel invisible until the page has loaded and settled (faction art, sizes, fonts), then fade it in once. */
+    (function () {
+        var R = document.documentElement, t0 = Date.now();
+        R.setAttribute('data-vf-bz-boot', '1');
+        function rel() { if (R.hasAttribute('data-vf-bz-pending') && Date.now() - t0 < 2500) { setTimeout(rel, 80); return; } R.removeAttribute('data-vf-bz-boot'); }
+        function go() { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(rel, 60); }); }); }
+        if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
+        setTimeout(function () { R.removeAttribute('data-vf-bz-boot'); }, 4000);
+    })();
     try { var s = localStorage.getItem('vf-bezel-saved-v1'); if (s && s !== '{}') { document.documentElement.setAttribute('data-vf-bz-pending', '1'); setTimeout(function () { document.documentElement.removeAttribute('data-vf-bz-pending'); }, 2500); } } catch (e) { /* ignore */ }</script>
     <style>/* The fight screen stays hidden until a fight is really shown (no flash of it while the page boots). */
     html:not(.vf-game-shown) .game-container { display: none !important; }</style>
@@ -69,12 +78,12 @@
 
     </style>
     <!-- Critical first-paint: frame tokens + fonts. App CSS loads after paint (see vf-load-app-css). -->
-    <link rel="stylesheet" href="css/screen-frame.css?v=bz36">
+    <link rel="stylesheet" href="css/screen-frame.css?v=bz38">
     <link rel="stylesheet" href="css/optimized-variables.css?v=hud-2">
     <link rel="stylesheet" href="css/pilot-hud.css?v=33">
     <!-- Deferred app CSS: stamped by dev-server; media=print→all avoids render-block. -->
-    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-1" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-1"></noscript>
+    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-47" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-47"></noscript>
     <script>
     (function () {
         window.vfLoadAppCss = function () {
@@ -172,6 +181,7 @@
             </div>
             <div class="weapon-selection">
                 <div id="weaponList" class="weapon-list" aria-label="Weapons"></div>
+                <div id="pickupHud" class="pickup-hud" aria-label="Pickups and temporary weapons"></div>
                 <div class="weapon-display" hidden>
                     <canvas id="weaponIcon" width="32" height="32"></canvas>
                     <span id="currentWeapon">LASER</span>
@@ -201,8 +211,10 @@
         </div>
         <div class="game-right-cluster" id="gameRightCluster">
             <div id="giLoadoutSide" class="gi-loadout-side" aria-label="Loadout"></div>
-            <div id="giTransitMap" class="gi-transit-map" aria-label="Transit progress" hidden></div>
-            <aside class="enemy-vitals-side" id="enemyHealthBars" aria-label="Enemy health and faction"></aside>
+            <div class="gi-enemy-row" id="giEnemyRow">
+                <div id="giTransitMap" class="gi-transit-map" aria-label="Transit progress" hidden></div>
+                <aside class="enemy-vitals-side" id="enemyHealthBars" aria-label="Enemy health and faction"></aside>
+            </div>
             <div id="giMissionSide" class="gi-mission-side" aria-label="Mission"></div>
         </div>
         <div id="pauseOverlay" class="pause-overlay hidden">

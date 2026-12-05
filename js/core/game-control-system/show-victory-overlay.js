@@ -476,7 +476,7 @@ extendClass(GameControlSystem, {
             const boxH = span[1] * cs - 6;
             let body = '';
             if (parsed && typeof physicalItem !== 'undefined' && physicalItem.wrap) {
-                body = physicalItem.wrap(parsed.kind, parsed.id, boxW, boxH, color, '');
+                body = physicalItem.wrap(parsed.kind, parsed.id, boxW, boxH, color, '', { plain: true });
             } else if (parsed && typeof homeStationUI !== 'undefined' && homeStationUI.moduleIconHtml) {
                 body = homeStationUI.moduleIconHtml(parsed.kind, parsed.id, Math.min(boxW, boxH) - 8, 'victory-loot-pixel', false, tint);
             } else if (typeof iconRenderer !== 'undefined') {
@@ -547,7 +547,7 @@ extendClass(GameControlSystem, {
     },
 
     /** Keep a found item: parts → ship bag, blueprints → station schematics. */
-    takeVictoryCargoItem(key, asBlueprint) {
+    takeVictoryCargoItem(key, asBlueprint, tile) {
         if (typeof profileManager === 'undefined') return;
         this.cancelVictoryAutoReturn();
         let res = null;
@@ -566,6 +566,16 @@ extendClass(GameControlSystem, {
             }
             // One cell = one unit (grid renders each found part separately).
             res = profileManager.takeCargoPartToShip(shipId, key, 1);
+            // Dropped on a free ship tile: pin the new copy exactly there (what the preview showed).
+            if (res && res.ok && tile && profileManager.setStoragePos && res.rolls && res.rolls[0]) {
+                const bp = profileManager.parseBlueprintKey ? profileManager.parseBlueprintKey(key) : null;
+                const bucket = bp ? { weapon: 'weapons', defense: 'defenses', ability: 'abilities', energy: 'energy' }[bp.kind] : '';
+                const prof = profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+                if (bucket && prof) {
+                    profileManager.setStoragePos(prof, 'ship', shipId, bucket + ':' + bp.id + '#' + res.rolls[0].unit, tile.col, tile.row);
+                    profileManager.save();
+                }
+            }
         }
         if (!res || !res.ok) {
             if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
@@ -664,7 +674,7 @@ extendClass(GameControlSystem, {
             })) || '';
         // Blueprints land in station inventory — show that bay so RIGHT-CLICK KEEP is visible.
         const stationGrid = (homeStationUI.renderStationStorage
-            ? homeStationUI.renderStationStorage(profile, { compactSpans: true })
+            ? homeStationUI.renderStationStorage(profile, { compactSpans: false })
             : '') || '';
         return `<div class="victory-loadout-bags">` +
             `<div class="victory-loadout-col"><h3 class="victory-loadout-col-title">SHIP</h3>${shipGrid}</div>` +
@@ -778,6 +788,8 @@ extendClass(GameControlSystem, {
                 const THRESH = 6;
                 let dragging = false;
                 let ghost = null;
+                let ghostO = null;
+                let ghostK = 1;
                 try {
                     if (cell.setPointerCapture) cell.setPointerCapture(downEv.pointerId);
                 } catch (err) { /* ignore */ }
@@ -792,6 +804,43 @@ extendClass(GameControlSystem, {
                     victoryOverlay.querySelectorAll('.hs-storage-grid.is-drag-over')
                         .forEach((g) => g.classList.remove('is-drag-over'));
                     if (ghost) { ghost.remove(); ghost = null; }
+                    if (preview) { preview.remove(); preview = null; }
+                };
+                let preview = null;
+                let dropTile = null; // { grid, col, row, free } the item would land on in the SHIP grid
+                const hs = () => (typeof homeStationUI !== 'undefined' ? homeStationUI : null);
+                // Snap preview: the item's own casing sitting in the tile it would land on.
+                const updatePreview = (ev) => {
+                    const h = hs();
+                    const grid = this.victoryShipGridAt(ev.clientX, ev.clientY);
+                    const t = grid && h && h._storageGridTarget ? h._storageGridTarget(grid, cell, ev.clientX, ev.clientY) : null;
+                    const m = t && h._storageGridMetrics ? h._storageGridMetrics(grid) : null;
+                    dropTile = null;
+                    if (!t || !m) { if (preview) preview.style.display = 'none'; ghost.style.visibility = ''; return; }
+                    const layout = h._readStorageLayout ? h._readStorageLayout(grid) : {};
+                    const free = !Object.keys(layout).some((k) => {
+                        const o = layout[k];
+                        return t.col < o.col + o.w && o.col < t.col + t.w && t.row < o.row + o.h && o.row < t.row + t.h;
+                    });
+                    dropTile = { grid, col: t.col, row: t.row, free };
+                    if (!preview) {
+                        preview = document.createElement('div');
+                        preview.className = 'hs-storage-cell hs-storage-drop-preview';
+                        preview.style.cssText = 'position:fixed;margin:0;pointer-events:none;z-index:10049;box-sizing:border-box;';
+                        const body = cell.querySelector('.hs-item-body');
+                        if (body) preview.appendChild(body.cloneNode(true));
+                        document.body.appendChild(preview);
+                    }
+                    const gcs = getComputedStyle(grid);
+                    const cs = parseFloat(gcs.getPropertyValue('--cs')) || h.STORAGE_CELL_PX || 56;
+                    const gap = parseFloat(gcs.getPropertyValue('--hs-gap')) || h.STORAGE_GAP_PX || 2;
+                    preview.style.width = (t.w * cs + (t.w - 1) * gap) + 'px';
+                    preview.style.height = (t.h * cs + (t.h - 1) * gap) + 'px';
+                    preview.style.left = ((m.originX + (t.col - 1) * m.step - ghostO.left) / ghostK) + 'px';
+                    preview.style.top = ((m.originY + (t.row - 1) * m.step - ghostO.top) / ghostK) + 'px';
+                    preview.style.opacity = free ? '0.7' : '0.35';
+                    preview.style.display = 'block';
+                    ghost.style.visibility = 'hidden';
                 };
                 const onMove = (ev) => {
                     if (!dragging) {
@@ -803,23 +852,33 @@ extendClass(GameControlSystem, {
                         ghost.style.cssText = 'position:fixed;pointer-events:none;z-index:10050;opacity:0.85;margin:0;';
                         ghost.style.width = cell.offsetWidth + 'px';
                         ghost.style.height = cell.offsetHeight + 'px';
+                        ghost.style.left = '0px';
+                        ghost.style.top = '0px';
                         document.body.appendChild(ghost);
+                        // The app runs in a scaled/zoomed stage: one CSS px of a fixed element is not
+                        // one viewport px. Measure the real ratio (same as the station drag ghost).
+                        ghostO = ghost.getBoundingClientRect();
+                        ghost.style.left = '100px';
+                        ghostK = (ghost.getBoundingClientRect().left - ghostO.left) / 100 || 1;
                     }
                     ev.preventDefault();
-                    ghost.style.left = (ev.clientX - cell.offsetWidth / 2) + 'px';
-                    ghost.style.top = (ev.clientY - cell.offsetHeight / 2) + 'px';
+                    ghost.style.left = ((ev.clientX - ghostO.left) / ghostK - cell.offsetWidth / 2) + 'px';
+                    ghost.style.top = ((ev.clientY - ghostO.top) / ghostK - cell.offsetHeight / 2) + 'px';
                     const overShip = this.victoryShipGridAt(ev.clientX, ev.clientY);
                     victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-grid[data-storage-target="ship"]')
                         .forEach((g) => g.classList.toggle('is-drag-over', g === overShip));
+                    updatePreview(ev);
                 };
                 const onUp = (ev) => {
+                    const tile = dragging && dropTile && dropTile.free ? dropTile : null;
                     cleanup();
                     // setPointerCapture often eats the native click; always loot on release
                     // (drop on SHIP or plain click / drag-jitter — same take-to-ship action).
                     const suppressClick = (e) => { e.preventDefault(); e.stopPropagation(); };
                     cell.addEventListener('click', suppressClick, { capture: true, once: true });
                     setTimeout(() => cell.removeEventListener('click', suppressClick, true), 0);
-                    this.takeVictoryCargoItem(cell.dataset.cargoKey, cell.dataset.cargoBlueprint === '1');
+                    const isBp = cell.dataset.cargoBlueprint === '1';
+                    this.takeVictoryCargoItem(cell.dataset.cargoKey, isBp, tile);
                 };
                 const onCancel = () => cleanup();
                 document.addEventListener('pointermove', onMove);

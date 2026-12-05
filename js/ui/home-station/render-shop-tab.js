@@ -173,6 +173,7 @@ extendClass(HomeStationUI, {
                 if (w.description) lines.push(String(w.description));
                 const rate = w.cooldown ? (1000 / w.cooldown).toFixed(1) + '/S' : null;
                 lines.push(['DMG ' + w.damage, 'SPD ' + w.speed, rate].filter(Boolean).join(' · '));
+                if (w.ammoMax > 0) lines.push('AMMO ' + w.ammoMax); else if (w.energyCost != null) lines.push('ENERGY ' + w.energyCost);
             }
         } else {
             const cfg = typeof abilityConfigManager !== 'undefined' && abilityConfigManager.configs

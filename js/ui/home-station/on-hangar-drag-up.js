@@ -158,6 +158,9 @@ extendClass(HomeStationUI, {
                 nodeId = `hs-tree-area-${merged ? 'wings' : floatingArea}`;
             }
             this.focusTreeSection(nodeId);
+            // focusTreeSection bails (no redraw) when the tree node is missing; the wing rotation knob
+            // only appears once the bay is redrawn with the new selected area.
+            this.drawHangarBay();
             if (this.panHangarToSelection) this.panHangarToSelection();
             return;
         }

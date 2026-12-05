@@ -180,6 +180,13 @@ extendClass(CollisionManager, {
                     break;
                 }
 
+                // Supply crate: collecting it never hurts (a BOMB trap still blasts via spawnPowerUp).
+                if (obs.isCrate) {
+                    obstacleManager.removeObstacle(i);
+                    if (typeof soundManager !== 'undefined' && soundManager.playObstacleBreak) soundManager.playObstacleBreak(obs);
+                    break;
+                }
+
                 // Remove obstacle
                 obstacleManager.removeObstacle(i);
 
@@ -314,6 +321,13 @@ extendClass(CollisionManager, {
      */
     confirmShotHit(shotBounds, hull) {
         if (!hull || !shotBounds) return true;
+        // Optical obstacles use a rotated silhouette, so their broadphase
+        // bounds are intentionally larger than the visible crystal/mirror.
+        // Refine shots against that same silhouette instead of accepting the
+        // expanded AABB as a hitbox.
+        if (this.isOpticalObstacle && this.isOpticalObstacle(hull)) {
+            return this.opticalOverlap(hull, shotBounds);
+        }
         const spr = this.getCollisionSprite(hull);
         // Sparse / tiny masks used to reject real visual hits — only trust a
         // silhouette that has enough solid coverage; otherwise use the hull AABB.
@@ -333,6 +347,31 @@ extendClass(CollisionManager, {
             && shotBounds.x + shotBounds.width > tight.x
             && shotBounds.y < tight.y + tight.height
             && shotBounds.y + shotBounds.height > tight.y;
+    },
+
+    /** Sample the shot's motion segment so fast energy bolts cannot tunnel through a mirror. */
+    sweptShotHitsObstacle(shot, obstacle, currentBounds) {
+        const sx = Number(shot && shot._sweepDx) || 0;
+        const sy = Number(shot && shot._sweepDy) || 0;
+        if (!sx && !sy) return false;
+        const cell = typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell
+            ? renderManager.getCombatVoxelCell() : null;
+        const step = Math.max(1, Math.min(3, Number(cell) || 2));
+        const count = Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / step));
+        const bounds = currentBounds || this.getCollisionBounds(shot, { x: 0, y: 0, width: 0, height: 0 }, {
+            matchVoxelDraw: false
+        });
+        for (let i = 0; i <= count; i++) {
+            const t = i / count;
+            const sample = {
+                x: bounds.x - sx * t,
+                y: bounds.y - sy * t,
+                width: bounds.width,
+                height: bounds.height
+            };
+            if (this.confirmShotHit(sample, obstacle)) return true;
+        }
+        return false;
     },
 
     /** True when the hull mask has enough solid pixels to safely reject misses. */
@@ -377,6 +416,15 @@ extendClass(CollisionManager, {
             ignoreInsets: anyShot && !shot2,
             matchVoxelDraw: false
         });
+        const expandOpticalBounds = (obj, bounds) => {
+            if (!this.isOpticalObstacle(obj)) return;
+            const r = Math.hypot((obj.width || 0) / 2, (obj.height || 0) / 2);
+            const cx = obj.x + obj.width / 2, cy = obj.y + obj.height / 2;
+            bounds.x = cx - r; bounds.y = cy - r;
+            bounds.width = bounds.height = r * 2;
+        };
+        expandOpticalBounds(obj1, b1);
+        expandOpticalBounds(obj2, b2);
         // Shot vs hull/obstacle: tip only — full beam AABB killed trailing
         // autofire shots while their tip was still behind the lead shot.
         if (!(shot1 && shot2)) {
@@ -401,12 +449,9 @@ extendClass(CollisionManager, {
                                b1.y + b1.height > b2.y;
 
         if (!basicCollision) {
-            // Swept path vs obstacles grazes wide AABBs — only the live position counts.
-            if (anyShot) {
-                if (shot1 && shot2) return false;
-                if (shot1 && this.isObstacleEntity(obj2)) return false;
-                if (shot2 && this.isObstacleEntity(obj1)) return false;
-            }
+            if (shot1 && shot2) return false;
+            if (shot1 && this.isObstacleEntity(obj2)) return this.sweptShotHitsObstacle(obj1, obj2, b1);
+            if (shot2 && this.isObstacleEntity(obj1)) return this.sweptShotHitsObstacle(obj2, obj1, b2);
             // Fast shots: also test the strip swept since last frame so they cannot jump over a target.
             const sx = obj1 && obj1._sweepDx, sy = obj1 && obj1._sweepDy;
             if (!(sx || sy)) return false;
@@ -429,6 +474,14 @@ extendClass(CollisionManager, {
                 return this.confirmShotHit(shot1 ? swept : b2, shot1 ? obj2 : obj1);
             }
             return true;
+        }
+        // Optical obstacles are polygonal and rotate independently of their
+        // rectangular broadphase bounds. Sample the shared overlap against
+        // the same local silhouettes used by their renderers.
+        const optical1 = this.isOpticalObstacle(obj1);
+        const optical2 = this.isOpticalObstacle(obj2);
+        if ((optical1 && !anyShot) || (optical2 && !anyShot)) {
+            return this.opticalOverlap(optical1 ? obj1 : obj2, optical1 ? obj2 : obj1);
         }
         // Carved boulders: only their remaining pixels are solid.
         if (typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect) {
@@ -455,6 +508,68 @@ extendClass(CollisionManager, {
         }
 
         return true;
+    },
+
+    isOpticalObstacle(o) {
+        return !!o && (o.kind === 'reflector' || o.kind === 'crystal' || o.kind === 'prism'
+            || !!o.reflectsShots
+            || o.opticalMode === 'mirror' || o.opticalMode === 'prism'
+            || o.opticalMode === 'kaleidoscope');
+    },
+
+    opticalOverlap(obstacle, other) {
+        const left = Math.max(obstacle.x, other.x), right = Math.min(obstacle.x + obstacle.width, other.x + other.width);
+        const top = Math.max(obstacle.y, other.y), bottom = Math.min(obstacle.y + obstacle.height, other.y + other.height);
+        if (left >= right || top >= bottom) return false;
+        const cell = typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell
+            ? renderManager.getCombatVoxelCell() : null;
+        const step = Math.max(0.5, Math.min(2, cell || 1));
+        const cx = obstacle.x + obstacle.width / 2, cy = obstacle.y + obstacle.height / 2;
+        const angle = obstacle.kind === 'reflector'
+            ? (Number(obstacle._visAngle != null ? obstacle._visAngle : obstacle.reflectAngle) || 0) * Math.PI / 180
+            : Number(obstacle.rotation) || 0;
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const shape = obstacle.kind === 'reflector' ? (obstacle.reflectShape || 'plate') : '';
+        const L = Math.max(obstacle.width, obstacle.height) * 0.5;
+        const rx = obstacle.width * 0.48 * ({ spire: 0.5, shard: 0.62, slab: 1.05 }[obstacle.crystalShape] || 1);
+        const ry = obstacle.height * 0.48 * ({ spire: 1.05, shard: 1, slab: 0.55, tri: 0.95 }[obstacle.crystalShape] || 1);
+        const n = obstacle.crystalShape === 'tri' ? 3 : obstacle.crystalShape === 'slab' ? 6
+            : obstacle.crystalShape === 'spire' ? 4 : obstacle.crystalShape === 'shard' ? 5
+                : obstacle.opticalMode === 'kaleidoscope' ? 6 : obstacle.opticalMode === 'prism' ? 5 : 4;
+        const solidAt = (x, y) => {
+            const dx = x - cx, dy = y - cy;
+            const u = dx * c + dy * s, v = -dx * s + dy * c;
+            if (obstacle.kind === 'reflector') {
+                if (shape === 'wedge') return Math.abs(u) <= L && v >= -L * 0.12 && v <= L * 0.5 * (1 - (u + L) / (2 * L)) + L * 0.12;
+                if (shape === 'gem') return Math.abs(u) / L + Math.abs(v) / (L * 0.45) <= 1;
+                if (shape === 'corner') return Math.abs(u) <= L * 0.85 && Math.abs(v - (-Math.abs(u) * 0.9 + L * 0.35)) <= L * 0.16;
+                if (shape === 'dish') { const d = Math.hypot(u, v + L * 0.3); return v >= -L * 0.3 && d <= L * 0.95 && d >= L * 0.62; }
+                if (shape === 'dome') return u * u + v * v <= L * L * 0.72 && v <= L * 0.2;
+                return Math.abs(u) <= L && Math.abs(v) <= L * 0.2;
+            }
+            // Reflective shield plates are rendered as a rotated rectangle.
+            if (obstacle.reflectsShots && obstacle.opticalMode === 'none') {
+                return Math.abs(u) <= obstacle.width / 2 && Math.abs(v) <= obstacle.height / 2;
+            }
+            let inside = false;
+            for (let i = 0, j = n - 1; i < n; j = i++) {
+                const ai = (Math.PI * 2 * i) / n - Math.PI / 2;
+                const aj = (Math.PI * 2 * j) / n - Math.PI / 2;
+                const xi = Math.cos(ai) * rx, yi = Math.sin(ai) * ry;
+                const xj = Math.cos(aj) * rx, yj = Math.sin(aj) * ry;
+                if (((yi > v) !== (yj > v)) && (u < (xj - xi) * (v - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+            }
+            return inside;
+        };
+        for (let y = top + step / 2; y < bottom; y += step) {
+            for (let x = left + step / 2; x < right; x += step) {
+                if (!solidAt(x, y)) continue;
+                if (this.hasSprite(other)) {
+                    if (this.isSpriteSolidAt(other, null, x, y)) return true;
+                } else return true;
+            }
+        }
+        return false;
     },
 
     getCollisionBounds(obj, out, opts) {

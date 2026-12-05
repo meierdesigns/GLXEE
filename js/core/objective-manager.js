@@ -242,6 +242,24 @@ class ObjectiveManager {
         }
     }
 
+    /** Plain-language "what do I have to do" sentence for the HUD mission card. */
+    getDescription() {
+        const o = this.objective;
+        if (!o) return '';
+        switch (o.type) {
+            case 'hunt': return 'Find and destroy the marked target.';
+            case 'killCount': return `Destroy ${o.count} enemies${o.enemyType ? ' of type ' + o.enemyType : ''}.`;
+            case 'surviveCount': return `Survive until ${o.count} enemies have appeared.`;
+            case 'surviveTime': return `Stay alive for ${o.seconds} seconds.`;
+            case 'reachGoal':
+                if (this.exitGate && !this.completed && this.isGateSealed()) return 'Destroy the hatch to open the way.';
+                return o.goal === 'warp'
+                    ? `Survive ${o.seconds}s, then fly into the warp ring.`
+                    : `Survive ${o.seconds}s, then fly through the sluice.`;
+            default: return '';
+        }
+    }
+
     getProgressText() {
         const o = this.objective;
         if (!o) return '';
@@ -630,17 +648,27 @@ class ObjectiveManager {
         }
         if (g.kind === 'warp') {
             // Two pylons with a pulsing energy field between them.
-            [[0, l], [r, W]].forEach(([x0, x1]) => {
-                ctx.fillStyle = '#05060a';
-                ctx.fillRect(x0, g.y, x1 - x0, g.h);
-                ctx.fillStyle = '#3a4a6a';
-                ctx.fillRect(x0, g.y + g.h - 4, x1 - x0, 4);
-            });
+            // Pylons are built from the same themed hull face as the sluice, not flat black slabs.
+            flank(0, g.y, l, g.h);
+            flank(r, g.y, W - r, g.h);
+            ctx.fillStyle = th.trim;
+            ctx.fillRect(0, g.y + g.h - 3, l, 3);
+            ctx.fillRect(r, g.y + g.h - 3, W - r, 3);
+            this.renderGateFace(ctx, th, 0, l, g, 0);
+            this.renderGateFace(ctx, th, r, W - r, g, 1);
+            // Energy field: dark tube behind it, pulsing glow, vertical streaks and a full frame.
+            ctx.fillStyle = '#05060a';
+            ctx.fillRect(l, g.y, g.open, g.h);
             ctx.fillStyle = 'rgba(127,232,255,' + (0.2 + pulse * 0.3) + ')';
             ctx.fillRect(l, g.y, g.open, g.h);
+            ctx.fillStyle = 'rgba(200,245,255,' + (0.18 + pulse * 0.2) + ')';
+            for (let x = l + 6; x < r - 4; x += 10) ctx.fillRect(x, g.y + 2, 2, g.h - 4);
             ctx.strokeStyle = '#7fe8ff';
             ctx.lineWidth = 2;
             ctx.strokeRect(l + 1, g.y + 1, g.open - 2, g.h - 2);
+            ctx.fillStyle = th.trim;
+            ctx.fillRect(l - 3, g.y, 3, g.h);
+            ctx.fillRect(r, g.y, 3, g.h);
         } else {
             if (g.y <= 0) {
                 flank(0, g.y, l, g.h);
@@ -788,6 +816,84 @@ class ObjectiveManager {
         ctx.fillRect(x, 0, w, Math.min(bottom, 40));
     }
 
+    /** Faction-specific armour on the closed dome (seams, stripes, scrap, bone, flesh) plus a dark outline. */
+    renderDomeDetail(ctx, th, g, top, d, px, half, pulse, flash) {
+        const mark = th.mark instanceof Array ? th.mark : [th.mark];
+        const dark = '#05060a';
+        const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+        const rowW = (y) => Math.max(px, Math.round(half * Math.sqrt(Math.max(0, 1 - ((y + px) / d.depth) ** 2)) / px) * px);
+        for (let y = 0; y < d.depth; y += px) {
+            const w = rowW(y), x0 = Math.round(g.cx - w), n = y / px;
+            if (!flash) {
+                switch (th.face) {
+                    case 'plates': { // steel panels: ribs from the crown, horizontal seam, rivets
+                        ctx.fillStyle = th.wall;
+                        for (let rx = -3; rx <= 3; rx++) {
+                            const cx = g.cx + rx * 10 - px / 2;
+                            if (Math.abs(cx - g.cx) < w - px) ctx.fillRect(Math.round(cx), top + y, px, px);
+                        }
+                        if (n % 6 === 0) ctx.fillRect(x0 + px, top + y, w * 2 - px * 2, px);
+                        if (n % 6 === 3) { ctx.fillStyle = th.trim; for (let rx = -3; rx <= 3; rx++) { const cx = g.cx + rx * 10 + 3; if (Math.abs(cx - g.cx) < w - px * 2) ctx.fillRect(Math.round(cx), top + y, px, px); } }
+                        break;
+                    }
+                    case 'hazard': { // amber/dark warning stripes
+                        for (let sx = x0 + px; sx < x0 + w * 2 - px; sx += px) {
+                            if ((((sx >> 1) + n) % 8) < 3) { ctx.fillStyle = mark[0]; ctx.fillRect(sx, top + y, px, px); }
+                        }
+                        if (n % 8 === 0) { ctx.fillStyle = dark; ctx.fillRect(x0, top + y, w * 2, px); }
+                        break;
+                    }
+                    case 'patch': { // welded scrap patches with rivets
+                        for (let sx = x0 + px; sx < x0 + w * 2 - px; sx += 8) {
+                            const pi = Math.floor((sx - x0) / 8), pj = Math.floor(n / 5);
+                            const hv = hash(pi, pj);
+                            ctx.fillStyle = mark[Math.floor(hv * mark.length) % mark.length];
+                            ctx.fillRect(sx, top + y, Math.min(8, x0 + w * 2 - px - sx), px);
+                            if (n % 5 === 0) { ctx.fillStyle = dark; ctx.fillRect(sx, top + y, Math.min(8, x0 + w * 2 - px - sx), px); }
+                            else if (n % 5 === 2 && hv > 0.5) { ctx.fillStyle = th.dot; ctx.fillRect(sx + 2, top + y, px, px); }
+                        }
+                        break;
+                    }
+                    case 'fangs': { // bone ribs curving over dark sinew, teeth along the base
+                        for (let rx = -2; rx <= 2; rx++) {
+                            const cx = Math.round(g.cx + rx * w * 0.45 / px) * px - (rx === 0 ? px / 2 : 0);
+                            if (Math.abs(cx - g.cx) <= w - px) { ctx.fillStyle = rx === 0 ? th.dot : mark[0]; ctx.fillRect(cx, top + y, px, px); }
+                        }
+                        if (y >= d.depth - px * 3) {
+                            ctx.fillStyle = mark[0];
+                            for (let fx = x0 + px; fx < x0 + w * 2 - px; fx += 6) ctx.fillRect(fx, top + y, px, px);
+                        }
+                        break;
+                    }
+                    case 'flesh': { // swollen folds, throbbing pores
+                        for (let sx = x0 + px; sx < x0 + w * 2 - px; sx += px) {
+                            const fold = Math.sin(sx * 0.35 + n * 0.5);
+                            if (fold > 0.7) { ctx.fillStyle = mark[0]; ctx.fillRect(sx, top + y, px, px); }
+                            else if (fold < -0.85) { ctx.fillStyle = th.trim; ctx.fillRect(sx, top + y, px, px); }
+                        }
+                        for (let k = 0; k < 4; k++) {
+                            const py = Math.floor(hash(k, 9) * (d.depth / px - 2)) * px;
+                            if (py !== y) continue;
+                            const pw = rowW(py);
+                            const pxp = Math.round(g.cx + (hash(k, 3) * 2 - 1) * (pw - px * 3));
+                            ctx.fillStyle = 'rgba(' + th.edge + ',' + (0.5 + pulse * 0.5) + ')';
+                            ctx.fillRect(pxp, top + y, px * 2, px);
+                        }
+                        break;
+                    }
+                }
+            }
+            // Dark outline hugging both flanks so the dome reads against the wall.
+            ctx.fillStyle = dark;
+            ctx.fillRect(x0 - px, top + y, px, px);
+            ctx.fillRect(x0 + w * 2, top + y, px, px);
+        }
+        // Bottom cap line.
+        const wl = rowW(d.depth - px);
+        ctx.fillStyle = dark;
+        ctx.fillRect(Math.round(g.cx - wl), top + d.depth, wl * 2, px);
+    }
+
     /** Pixel hatch dome hanging from the opening; cracks with damage, bursts into shards. */
     renderGateDome(ctx, g) {
         const d = g.dome;
@@ -836,6 +942,7 @@ class ObjectiveManager {
                 ctx.fillRect(x0 + px, top + y, w * 2 - px * 2, px);
             }
         }
+        this.renderDomeDetail(ctx, th, g, top, d, px, half, pulse, d.flashMs > 0);
         // Cracks grow as the hatch loses hp.
         const cracks = Math.floor((1 - ratio) * 6);
         ctx.fillStyle = th.crack;

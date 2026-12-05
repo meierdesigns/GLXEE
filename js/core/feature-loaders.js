@@ -183,6 +183,24 @@
         });
     };
 
+    // Start restoring the open Dev Library as soon as deferred-boot finishes executing.
+    // Waiting for window.load made the game appear first and the editor pop in afterwards.
+    function restoreOpenDevLibrary() {
+        try {
+            if (localStorage.getItem('vf_dev_mode_v1') !== 'true') return;
+            var state = JSON.parse(localStorage.getItem('vf_dev_library_ui_v1') || 'null');
+            if (!state || !state.open) return;
+            ensure('editors', function (err) {
+                if (err || typeof startScreenManager === 'undefined' || !startScreenManager || !startScreenManager.devMode) return;
+                var existing = document.getElementById('devLibraryOverlay');
+                if (existing && !existing.classList.contains('hidden')) return;
+                var editor = window.devLibraryEditorUI;
+                if (editor && typeof editor.show === 'function') editor.show();
+            });
+        } catch (e) { /* saved editor state is optional */ }
+    }
+    setTimeout(restoreOpenDevLibrary, 0);
+
     // Warm editors if DevMode was left on; prefetch menu features ASAP.
     function warm() {
         prefetchForMenuState();

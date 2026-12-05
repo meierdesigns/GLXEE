@@ -25,7 +25,7 @@ extendClass(ProfileSelectionManager, {
         });
         return ids.map((gid, i) => [gid, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((e) => e[0]);
     },
-    /** Left column of the wizard's galaxy card: the start galaxies with ruler emblem, rivals and the warp level needed from home. */
+    /** Left column of the wizard's galaxy card: the start galaxies with ruler emblem, rivals. */
     renderStartGalaxyListHtml(selected, home) {
         const pcm = planetConfigManager;
         const emblem = (f, size) => (f && this.getFactionEmblemHtml ? this.getFactionEmblemHtml(f, size) : '');
@@ -34,9 +34,7 @@ extendClass(ProfileSelectionManager, {
             const c = pcm.getGalaxyControl ? pcm.getGalaxyControl(gid) : null;
             const ruler = (c && c.main) || (g && g.faction);
             const rivals = c && c.control === 'contested' ? c.rivals : [];
-            const warp = gid !== home && typeof economyConfig !== 'undefined' && economyConfig.getGalaxyWarpRequirement
-                ? economyConfig.getGalaxyWarpRequirement(gid, home) : 0;
-            const tag = gid === home ? '<span class="tag is-home">★ HOME</span>' : (warp > 0 ? `<span class="tag" title="Warp drive level needed to reach it from home">WARP ${warp}</span>` : '');
+            const tag = gid === home ? '<span class="tag is-home">★ HOME</span>' : '';
             const sel = gid === selected;
             return `<li role="option" aria-selected="${sel}" class="${sel ? 'selected' : ''}" data-galaxy-id="${gid}"` +
                 ` title="${String(ruler || '').toUpperCase()}${rivals.length ? ' · CONTESTED' : ''}">` +

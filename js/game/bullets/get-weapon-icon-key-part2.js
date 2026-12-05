@@ -37,7 +37,10 @@ extendClass(BulletManager, {
             if (!weaponConfig) return;
             // Ability effects (ability-stats.js): higher fire rate = shorter cooldown.
             const abilityRate = Number(this.currentShipModel.abilityFireRateMul) || 1;
-            let cooldown = weaponConfig.cooldown * jammerMul / abilityRate;
+            // Slot size (S/M/L) scaling from the Dev Library SIZE table (neutral ×1 unless edited).
+            const sizeMul = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getSlotSizeMul)
+                ? weaponConfigManager.getSlotSizeMul(slot.id, slot.sizeLevel) : { damage: 1, speed: 1, cooldown: 1 };
+            let cooldown = weaponConfig.cooldown * jammerMul / abilityRate * sizeMul.cooldown;
             // RAPID FIRE power-up (power-crates.js).
             if (typeof pickupManager !== 'undefined' && pickupManager.getFireRateMul) cooldown *= pickupManager.getFireRateMul();
             if (opts.cooldownMul && opts.cooldownMul > 0 && opts.cooldownMul < 1) {
@@ -46,6 +49,14 @@ extendClass(BulletManager, {
             const lastFired = this.weaponCooldowns[slot.key] || 0;
             if (currentTime - lastFired < cooldown) return;
             if (this.bullets.length >= maxBullets) return;
+            // Ammo weapons: out of rounds = no shot (and no energy use).
+            if (!this.spendAmmo(slot.id, 1)) {
+                if (currentTime - (this._ammoEmptyAt || 0) > 900) {
+                    this._ammoEmptyAt = currentTime;
+                    if (typeof soundManager !== 'undefined' && soundManager.playHit) soundManager.playHit();
+                }
+                return;
+            }
 
             this.weaponCooldowns[slot.key] = currentTime;
             this.lastShotTime = currentTime;
@@ -66,7 +77,8 @@ extendClass(BulletManager, {
             const powerShot = (typeof pickupManager !== 'undefined' && pickupManager.getPowerShot)
                 ? pickupManager.getPowerShot() : null;
             const powerMul = powerShot ? powerShot.damage : 1;
-            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * powerMul));
+            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * powerMul * sizeMul.damage));
+            if (cfg.speed != null && sizeMul.speed !== 1) cfg.speed = Number(cfg.speed) * sizeMul.speed;
             if (opts.chargeMult && opts.chargeMult > 1) {
                 cfg.damage = Math.round((cfg.damage || 10) * opts.chargeMult);
                 cfg._charged = true;
@@ -93,6 +105,7 @@ extendClass(BulletManager, {
                 b.reflectiveShots = !!cfg.reflectiveShots;
                 // Spread-family CHAIN unlock: hits temporarily slow the target.
                 b.chainSlow = !!cfg.chainSlow;
+                b.blastLevel = Number(cfg.blastLevel) || 0;
                 // Rare beat / charge shots must read as stronger: brighter + thicker.
                 if (powerShot) b.bonusGlow = Math.max(b.bonusGlow || 0, 0.85);
                 if (cfg._charged) {

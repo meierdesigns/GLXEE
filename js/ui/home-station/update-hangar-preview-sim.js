@@ -357,24 +357,23 @@ extendClass(HomeStationUI, {
         });
         return used;
     },
-    /** Key caps under the energy bar; the demo's held key lights up. */
+    /** A / S / D key caps under the energy bar; Space fires all weapons. */
     drawHangarPreviewKeys(ctx, w, top, sim, accent, shipId) {
         const used = this.hangarPreviewUsedKeys(shipId);
-        const keys = [['a', 'A'], ['s', 'S'], ['d', 'D'], ['space', 'SPACE']];
+        const keys = [['a', 'A'], ['s', 'S'], ['d', 'D']];
         const pad = 10;
         const gap = 6;
         const capH = 22;
-        // Row 1: A S D side by side; row 2: SPACE across the full width.
+        // Show only the individual weapon shortcuts. Space remains the all-weapons fire key.
         const unit = (w - pad * 2 - gap * 2) / 3;
         ctx.save();
         ctx.font = 'bold 13px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         keys.forEach(([id, label], i) => {
-            const isSpace = id === 'space';
-            const cw = Math.round(isSpace ? w - pad * 2 : unit);
-            const x = isSpace ? pad : Math.round(pad + i * (unit + gap));
-            const y = isSpace ? top + capH + gap : top;
+            const cw = Math.round(unit);
+            const x = Math.round(pad + i * (unit + gap));
+            const y = top;
             const on = sim.demoKey === id;
             const live = !!used[id];
             ctx.globalAlpha = live ? 1 : 0.3;

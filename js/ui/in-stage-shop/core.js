@@ -204,27 +204,27 @@ class InStageShop {
                 {
                     id: 'power_shot', label: 'POWER SHOT', cost: 95, ms: 90000,
                     icon: 'ability_powerful_cannon',
-                    stats: ['DAMAGE ×1.6', 'SHOT SIZE ×1.3', 'DURATION 90s']
+                    stats: ['DAMAGE ×1.6', 'SHOT SIZE ×1.3', 'DURATION 90s', 'STORED · PRESS F TO ACTIVATE']
                 },
                 {
                     id: 'overcharge', label: 'OVERCHARGE', cost: 100, ms: 75000,
                     icon: 'ability_powerful_cannon',
-                    stats: ['DAMAGE ×2.0', 'SHOT SIZE ×1.15', 'DURATION 75s']
+                    stats: ['DAMAGE ×2.0', 'SHOT SIZE ×1.15', 'DURATION 75s', 'STORED · PRESS F TO ACTIVATE']
                 },
                 {
                     id: 'focus', label: 'FOCUS BEAM', cost: 90, ms: 80000,
                     icon: 'ability_weapon_systems',
-                    stats: ['DAMAGE ×1.35', 'SHOT SIZE ×1.55', 'DURATION 80s']
+                    stats: ['DAMAGE ×1.35', 'SHOT SIZE ×1.55', 'DURATION 80s', 'STORED · PRESS F TO ACTIVATE']
                 },
                 {
                     id: 'rapid_fire', label: 'RAPID FIRE', cost: 90, ms: 75000,
                     icon: 'ability_versatile_weapons',
-                    stats: ['FIRE RATE ×1.7', 'COOLDOWN ×0.6', 'DURATION 75s']
+                    stats: ['FIRE RATE ×1.7', 'COOLDOWN ×0.6', 'DURATION 75s', 'STORED · PRESS F TO ACTIVATE']
                 },
                 {
                     id: 'spray', label: 'SPRAY FIRE', cost: 85, ms: 70000,
                     icon: 'ability_versatile_weapons',
-                    stats: ['FIRE RATE ×2.1', 'COOLDOWN ×0.48', 'DURATION 70s']
+                    stats: ['FIRE RATE ×2.1', 'COOLDOWN ×0.48', 'DURATION 70s', 'STORED · PRESS F TO ACTIVATE']
                 },
                 {
                     id: 'repair', label: 'FIELD REPAIR', cost: 70, ms: 60000,
@@ -1076,7 +1076,14 @@ class InStageShop {
 
         let gained = 0;
         let sold = 0;
-        Array.from(this.markedForSale).forEach((mark) => {
+        // Highest copy index first: selling copy u renumbers every higher copy, which would
+        // otherwise leave later marks of the same part pointing at the wrong unit.
+        const unitOf = (mark) => {
+            const k = this.parseSaleMarkKey(mark).dragKey;
+            const m = /#(\d+)$/.exec(k);
+            return m ? Number(m[1]) : -1;
+        };
+        Array.from(this.markedForSale).sort((x, y) => unitOf(y) - unitOf(x)).forEach((mark) => {
             const res = this._sellMarkedUnit(profile, mark);
             if (res && res.ok) {
                 sold += 1;
@@ -1174,6 +1181,8 @@ class InStageShop {
                 label: item.label,
                 icon: item.icon
             });
+        } else if (typeof pickupManager !== 'undefined' && pickupManager.isWeaponPerk && pickupManager.isWeaponPerk(item.id) && pickupManager.storePerk) {
+            pickupManager.storePerk(item.id, item.ms);
         } else if (typeof pickupManager !== 'undefined' && pickupManager.grantPowerUp) {
             pickupManager.grantPowerUp(item.id, item.ms);
         }
@@ -1546,7 +1555,10 @@ class InStageShop {
         const buffs = this.pendingBuffs.splice(0, this.pendingBuffs.length);
         const weapons = this.pendingWeapons.splice(0, this.pendingWeapons.length);
         buffs.forEach((item) => {
-            if (typeof pickupManager !== 'undefined' && pickupManager.grantPowerUp) {
+            if (typeof pickupManager === 'undefined') return;
+            if (pickupManager.isWeaponPerk && pickupManager.isWeaponPerk(item.id) && pickupManager.storePerk) {
+                pickupManager.storePerk(item.id, item.ms); // weapon perks wait for F
+            } else if (pickupManager.grantPowerUp) {
                 pickupManager.grantPowerUp(item.id, item.ms);
             }
         });
@@ -1810,15 +1822,48 @@ class InStageShop {
                 if (w.description) lines.push(String(w.description));
                 lines.push(['DMG ' + w.damage, 'SPD ' + w.speed]
                     .filter((x) => x && !String(x).includes('undefined')).join(' · '));
+                if (w.ammoMax > 0) lines.push('AMMO ' + w.ammoMax); else if (w.energyCost != null) lines.push('ENERGY ' + w.energyCost);
             }
         }
+        const fit = this.partSizeFit(item);
+        if (fit) lines.push(fit.slot === fit.part ? 'SIZE · ' + fit.part : 'SIZE · ' + fit.part + ' (SLOT ' + fit.slot + ')');
         lines.push(item.cost + 'c');
         return lines;
     }
 
+    /** Part size letter plus the letter of the active ship's best matching slot of that kind. */
+    partSizeFit(item) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        if (!slm || !slm.partSizeLabel || !item) return null;
+        const part = slm.partSizeLabel(item.partKind, item.id);
+        if (!part) return null;
+        let slot = part;
+        try {
+            const profile = this.getProfile();
+            const shipId = profile && profile.activeShipId;
+            if (shipId && slm.getSlotSizeLevel && slm.slotSizeLabel) {
+                const letters = [];
+                for (let i = 0; i < 8; i++) {
+                    const lv = slm.getSlotSizeLevel(shipId, item.partKind, i);
+                    if (lv == null || !Number.isFinite(Number(lv))) break;
+                    letters.push(slm.slotSizeLabel(lv));
+                }
+                const ord = (l) => 'SML'.indexOf(l);
+                slot = letters.find((l) => ord(l) >= ord(part)) || letters[0] || part;
+            }
+        } catch (e) { slot = part; }
+        return { part, slot };
+    }
+
     /** Tooltip for a permanent part — hangar module stats when available. */
     partTipText(item) {
-        return this.escTip(this.partDetailLines(item).join('\n'));
+        const lines = this.partDetailLines(item).filter((l) => !/^SIZE · /.test(l));
+        const fit = this.partSizeFit(item);
+        if (fit) {
+            const at = lines.length && /\d+c$/.test(lines[lines.length - 1]) ? lines.length - 1 : lines.length;
+            lines.splice(at, 0, 'SIZE_FIT:' + fit.slot + ':' + fit.part);
+        }
+        return this.escTip(lines.join('\n'));
     }
 
     detailEmptyHtml() {
@@ -2113,7 +2158,7 @@ class InStageShop {
             visual = body.outerHTML;
         } else if (typeof physicalItem !== 'undefined' && physicalItem.wrap && kind && id) {
             const color = cell.style.getPropertyValue('--pk-c') || '#7ec8ff';
-            visual = physicalItem.wrap(kind === 'blueprint' ? 'ability' : kind, id, 58, 58, color, '');
+            visual = physicalItem.wrap(kind === 'blueprint' ? 'ability' : kind, id, 58, 58, color, '', { plain: true });
         }
         return {
             title: head,
@@ -2578,12 +2623,21 @@ class InStageShop {
         const head = String(item.label || item.id).replace(/"/g, '&quot;');
         const cartBadge = inCart ? `<span class="vf-iss-cart-mark">CART</span>` : '';
         // Keep unaffordable cells clickable so the trader can flash "NOT ENOUGH CREDITS".
-        const html = `<button type="button" class="hs-storage-cell vf-iss-stock-cell${isPart ? ' is-part' : ' is-perk'}${afford ? '' : ' is-locked'}${inCart ? ' is-in-cart' : ''}" ` +
-            `data-shop-buy="${buyKey}" data-shop-cost="${cost}" data-nav-item tabindex="-1" style="__SPAN__--pk-c:${accent}" ` +
+        const pu0 = (!isPart && typeof POWER_UPS !== 'undefined') ? POWER_UPS[item.id] : null;
+        const negative = !isPart && !!(item.negative || item.harmful || (pu0 && (pu0.negative || pu0.harmful)));
+        let facColor = '#7ec8ff';
+        try {
+            const fid = String((this.planetContext() || {}).faction || '').toLowerCase();
+            if (typeof galaxyIcon !== 'undefined' && galaxyIcon.factionColor) facColor = galaxyIcon.factionColor(fid);
+        } catch (e) { /* default */ }
+        const polCls = isPart ? '' : (negative ? ' pol-neg' : ' pol-pos');
+        const polMark = isPart ? '' : `<span class="vf-iss-pol" aria-hidden="true">${negative ? '\u2212' : '+'}</span>`;
+        const html = `<button type="button" class="hs-storage-cell vf-iss-stock-cell${isPart ? ' is-part' : ' is-perk'}${polCls}${afford ? '' : ' is-locked'}${inCart ? ' is-in-cart' : ''}" ` +
+            `data-shop-buy="${buyKey}" data-shop-cost="${cost}" data-nav-item tabindex="-1" style="__SPAN__--pk-c:${accent};--fc:${facColor}" ` +
             `data-ui-tip-compact data-ui-tip-head="${head}" data-ui-tip="${tip}" ` +
             `aria-label="Add ${head} to cart for ${cost} credits">` +
             this.stockVisualHtml(item, cs, footprint) +
-            cartBadge +
+            cartBadge + polMark +
             `<span class="vf-iss-stock-hover-badges">` +
             `${this.stockTypeBadgeHtml(item, cs)}` +
             `<span class="vf-iss-stock-cost">${cost}</span>` +
@@ -2600,7 +2654,7 @@ class InStageShop {
         const layout = this.slotLayout();
         const cs = layout.cell;
         const gap = layout.gap;
-        const specs = this.flatPerks().map((item) => this.stockCellHtml(item, cs));
+        const specs = this.flatPerks().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
         if (typeof homeStationUI !== 'undefined' && homeStationUI.packShopStockGrid) {
             return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-perk-grid');
         }
@@ -2615,7 +2669,7 @@ class InStageShop {
         const layout = this.slotLayout();
         const cs = layout.cell;
         const gap = layout.gap;
-        const specs = this.flatParts().map((item) => this.stockCellHtml(item, cs));
+        const specs = this.flatParts().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
         if (typeof homeStationUI !== 'undefined' && homeStationUI.packShopStockGrid) {
             return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-parts-grid');
         }
@@ -2623,9 +2677,35 @@ class InStageShop {
             specs.map((s) => s.html.replace('__SPAN__', 'grid-column: span 1; grid-row: span 1;')).join(''));
     }
 
+    /** Type of a stock item for filtering: weapon / defense / energy / ability… or perk. */
+    stockTypeOf(item) {
+        if (item.kind === 'part') return String(item.partKind || 'part');
+        return item.kind === 'weapon' ? 'weapon' : 'perk';
+    }
+
+    stockFilterMatch(item) {
+        const f = this.stockFilter || 'all';
+        return f === 'all' || this.stockTypeOf(item) === f;
+    }
+
+    /** Type filter chips above the STOCK grids. */
+    stockFilterBarHtml() {
+        const all = this.flatPerks().concat(this.flatParts());
+        const counts = {};
+        all.forEach((i) => { const t = this.stockTypeOf(i); counts[t] = (counts[t] || 0) + 1; });
+        const order = ['weapon', 'defense', 'energy', 'ability', 'perk'];
+        const types = order.filter((t) => counts[t]).concat(Object.keys(counts).filter((t) => order.indexOf(t) < 0));
+        const cur = this.stockFilter || 'all';
+        const chip = (id, label, n) => `<button type="button" class="vf-iss-filter${cur === id ? ' is-on' : ''}" data-shop-filter="${id}">${label}<i>${n}</i></button>`;
+        return `<div class="vf-iss-filter-bar" role="toolbar" aria-label="Filter by type">` +
+            chip('all', 'ALL', all.length) +
+            types.map((t) => chip(t, t.toUpperCase(), counts[t])).join('') +
+            `</div>`;
+    }
+
     /** Both vendor grids under STOCK — side by side, wrap when too wide. */
     stockGridsHtml() {
-        return `<div class="vf-iss-stock-row">` +
+        return this.stockFilterBarHtml() + `<div class="vf-iss-stock-row">` +
             `<div class="vf-iss-stock-bay">` +
             `<h3 class="vf-iss-col-title vf-iss-sub-title">PERKS · NEXT STAGE</h3>` +
             this.perkGridHtml() +
@@ -2721,7 +2801,7 @@ class InStageShop {
             const color = (typeof POWER_UPS !== 'undefined' && POWER_UPS[item.id] && POWER_UPS[item.id].color)
                 || '#4fd8e8';
             const body = (typeof physicalItem !== 'undefined' && physicalItem.wrap)
-                ? physicalItem.wrap(kind, 'iss_q_' + item.id, cs - 6, cs - 6, color, '')
+                ? physicalItem.wrap(kind, 'iss_q_' + item.id, cs - 6, cs - 6, color, '', { plain: true })
                 : this.iconHtml(item.icon || 'hsShop', Math.floor(cs * 0.5), color);
             return `<div class="hs-storage-cell is-queued" style="--pk-c:${color}" title="${item.label || item.id}">` +
                 body +
@@ -2815,6 +2895,14 @@ class InStageShop {
                     e.preventDefault();
                     e.stopPropagation();
                     if (!invCell.classList.contains('is-dragging')) this.toggleMarkForSale(invCell);
+                    return;
+                }
+                const filterBtn = e.target.closest('[data-shop-filter]');
+                if (filterBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.stockFilter = filterBtn.getAttribute('data-shop-filter');
+                    this.renderDom();
                     return;
                 }
                 const buyNowBtn = e.target.closest('[data-shop-buy-now]');

@@ -330,6 +330,25 @@ extendClass(HomeStationUI, {
         this._softAreaId = null;
     },
 
+    /** Ship shown in the OWNED SHIPS card (one tab per owned ship). */
+    _activeShipTab(owned) {
+        if (!owned || !owned.length) return '';
+        if (owned.indexOf(this._ownedShipTab) === -1) this._ownedShipTab = owned[0];
+        return this._ownedShipTab;
+    },
+
+    _shipTabsHtml(owned) {
+        if (!owned || !owned.length) return '';
+        const act = this._activeShipTab(owned);
+        const name = (id) => {
+            let n = id;
+            try { const c = shipConfigManager.getConfig(id); n = (c && (c.name || c.label)) || id; } catch (e) { /* id */ }
+            return String(n).toUpperCase().replace(/</g, '&lt;');
+        };
+        return `<div class="hs-ship-tabs" role="tablist">${owned.map((id) =>
+            `<button type="button" class="hs-ship-tab${id === act ? ' active' : ''}" role="tab" aria-selected="${id === act}" data-ship-tab="${id}" data-nav-item>${name(id)}</button>`).join('')}</div>`;
+    },
+
     /** Build tab body HTML + chrome flags shared by hard and soft createUI paths. */
     _buildTabBody(profile) {
         const stats = (typeof profileManager !== 'undefined')
@@ -342,8 +361,8 @@ extendClass(HomeStationUI, {
             `<tbody class="hs-ship-card is-empty-slot"><tr class="hs-ship-empty-row"><td colspan="4">` +
             `<div class="hs-ship-empty-slot" data-ui-tip="FREE SHIP SLOT — BUY A SHIP IN THE SHOP">` +
             `${this.iconHtml('hsShip', 24, 'hs-pixel', false)}<span>EMPTY SHIP SLOT</span></div></td></tr></tbody>`).join('');
-        const ownedHtml = (owned.length || emptyShipSlots)
-            ? `<table class="hs-ship-table">${owned.map((id) => {
+        const ownedHtml = owned.length
+            ? `<table class="hs-ship-table">${owned.filter((id) => id === this._activeShipTab(owned)).map((id) => {
                 const row = this.renderShipTableRow(id, 'hs-ship-thumb-owned', '',
                     `<button type="button" class="hs-ship-icon-btn hs-ship-hangar-badge" data-open-hangar="${id}" data-nav-item data-ui-tip="EDIT ANATOMY" aria-label="Edit ship anatomy">` +
                     `${this.iconHtml('hsHangar', 20, 'hs-pixel hs-pixel-20', false)}</button>`);
@@ -351,7 +370,7 @@ extendClass(HomeStationUI, {
                     `<div class="hs-row">${this.renderBayShipInventoryGrid ? this.renderBayShipInventoryGrid(profile, id) : this.renderShipStorage(profile, id)}</div>` +
                     `</td></tr>`;
                 return `<tbody class="hs-ship-card">${row}${storageRow}</tbody>`;
-            }).join('')}${emptyShipCards}</table>`
+            }).join('')}</table>`
             : this.emptyHtml('hsShip', 'NO SHIPS OWNED');
         const slotsLabel = `${owned.length}/${stats.shipSlots}`;
 
@@ -404,13 +423,14 @@ extendClass(HomeStationUI, {
                             <div class="hs-row hs-station-storage-row">${this.renderStationStorage(profile)}</div>
                         </section>
                         <section class="hs-station-section" data-station-section="ships">
-                            ${this.panelTitle('hsShip', 'OWNED SHIPS · ' + slotsLabel)}
+                            ${this.panelTitle('hsShip', 'OWNED SHIPS · ' + slotsLabel, this._shipTabsHtml(owned))}
                             <div class="hs-row hs-ship-row">${ownedHtml}</div>
                         </section>
                     </div>
                     <div class="hs-panel hs-panel-chambers">
                         ${this.panelTitle('hsStores', 'STATION STORES')}
                         <div class="hs-row">${this.renderResourceChambers(profile)}</div>
+                        ${this.renderStoreUpgrades(profile)}
                     </div>
                 </div>`;
         }
@@ -726,6 +746,7 @@ extendClass(HomeStationUI, {
                 if (t === 'station' || t === 'shop' || t === 'craft' || t === 'upgrade') this.bindStationEvents();
                 if (t === 'station') this.bindShipSlotDotHoverHighlight();
                 if (t === 'hangar') { this.bindHangarTabEvents(); this.bindStorageDragAndDrop(); }
+                this.bindCapsuleEvents();
                 // Storage grid is rebuilt on soft switch — reattach the 2-column resize grip.
                 if (t === 'station') {
                     this.bindStationColumnResize();
@@ -907,6 +928,14 @@ extendClass(HomeStationUI, {
                 if (typeof shipConfigManager !== 'undefined') shipConfigManager.applyToRuntime(id);
                 this.statusMsg = 'ACTIVE: ' + this.shipName(id);
                 this.createUI();
+            });
+        });
+        // Equipped-weapon icon under the ship stats: click opens the shortcut menu for that weapon.
+        this.overlay.querySelectorAll('[data-weapon-key-slot]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.openWeaponKeyMenu(btn, btn.getAttribute('data-weapon-key-ship'), Number(btn.getAttribute('data-weapon-key-slot')));
             });
         });
         // Badge and ship thumb both open the floating anatomy modal.

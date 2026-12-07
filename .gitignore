@@ -86,3 +86,6 @@ release/
 
 # Collected / local savegames
 saves/
+
+# Asset-Gen backups of replaced originals
+assets/_originals/

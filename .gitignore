@@ -83,3 +83,6 @@ assets/soundtracks/mod-templates.zip
 release/
 
 .tmp/
+
+# Collected / local savegames
+saves/

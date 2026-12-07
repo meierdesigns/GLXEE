@@ -262,6 +262,68 @@ extendClass(GameControlSystem, {
         if (ep) ep.textContent = pick[2] || '';
         overlay.dataset.faction = faction;
         if (this.applyOutcomeStepper) this.applyOutcomeStepper(content.querySelector('.victory-header'), 'lost');
+        // Big, badly wounded pilot portrait on the right (voxel portrait state 1 = wounded).
+        try {
+            content.querySelectorAll(':scope > .game-over-pilot').forEach((n) => n.remove());
+            if (!document.getElementById('vf-holo-defs')) {
+                const d = document.createElement('div');
+                d.id = 'vf-holo-defs';
+                d.setAttribute('aria-hidden', 'true');
+                d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+                d.innerHTML = '<svg width="0" height="0"><filter id="vf-holo" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">' +
+                    '<feColorMatrix type="matrix" values="0.4 0.5 0.1 0 0  0.4 0.5 0.1 0 0  0.4 0.5 0.1 0 0  0 0 0 1 0" result="g"/>' +
+                    '<feComponentTransfer in="g" result="g2"><feFuncR type="linear" slope="2.1" intercept="0.12"/><feFuncG type="linear" slope="2.1" intercept="0.12"/><feFuncB type="linear" slope="2.1" intercept="0.12"/></feComponentTransfer>' +
+                    '<feFlood flood-color="currentColor" result="c"/><feBlend in="g2" in2="c" mode="multiply" result="m"/>' +
+                    '<feComposite in="m" in2="SourceAlpha" operator="in"/></filter></svg>';
+                document.body.appendChild(d);
+            }
+            const prof = (typeof profileManager !== 'undefined' && profileManager.getActiveProfile) ? profileManager.getActiveProfile() : null;
+            if (typeof heroPortrait !== 'undefined') {
+                const fss = typeof factionShipStyles !== 'undefined' ? factionShipStyles : null;
+                const accent = fss && fss.getFactionStyle ? (fss.getFactionStyle(faction) || {}).accent : null;
+                const look = (prof && prof.portrait) || heroPortrait.heroLook(faction);
+                const box = document.createElement('div');
+                box.className = 'game-over-pilot';
+                box.innerHTML = heroPortrait.html(look, accent, { nobg: true, state: 1 });
+                content.appendChild(box);
+                // Higher resolution: the voxel face is only ~48x54, so mirror it into a view canvas upscaled 4x with Scale2x (EPX) twice: edges stay hard but diagonals smooth out.
+                const src = box.querySelector('canvas');
+                if (src) {
+                    const view = document.createElement('canvas');
+                    view.className = 'gop-view';
+                    box.insertBefore(view, src);
+                    const epx = (img) => {
+                        const w = img.width, h = img.height, a = new Uint32Array(img.data.buffer), out = new ImageData(w * 2, h * 2), o = new Uint32Array(out.data.buffer);
+                        const at = (x, y) => a[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+                        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                            const P = a[y * w + x], A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+                            let e0 = P, e1 = P, e2 = P, e3 = P;
+                            if (C === A && C !== D && A !== B) e0 = A;
+                            if (A === B && A !== C && B !== D) e1 = B;
+                            if (D === C && D !== B && C !== A) e2 = C;
+                            if (B === D && B !== A && D !== C) e3 = D;
+                            const i = (y * 2) * w * 2 + x * 2;
+                            o[i] = e0; o[i + 1] = e1; o[i + w * 2] = e2; o[i + w * 2 + 1] = e3;
+                        }
+                        return out;
+                    };
+                    let n = 0;
+                    const tick = () => {
+                        if (!box.isConnected || (n++ > 3 && overlay.classList.contains('hidden'))) return;
+                        try {
+                            if (src.width > 1 && src.height > 1) {
+                                const cx = src.getContext('2d', { willReadFrequently: true });
+                                const big = epx(epx(cx.getImageData(0, 0, src.width, src.height)));
+                                if (view.width !== big.width) { view.width = big.width; view.height = big.height; }
+                                view.getContext('2d').putImageData(big, 0, 0);
+                            }
+                        } catch (err) { /* source not ready yet */ }
+                        setTimeout(tick, 100);
+                    };
+                    tick();
+                }
+            }
+        } catch (e) { /* portrait is decoration only */ }
         const list = content.querySelector('.game-over-loss .victory-loot-list');
         if (list) {
             const ids = Object.keys(lost || {}).filter((id) => lost[id] > 0);

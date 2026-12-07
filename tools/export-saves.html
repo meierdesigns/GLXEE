@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Collecting savegames…</title></head>
+<body>
+<p>Collecting savegames…</p>
+<!-- Used by tools/collect-saves.py: reads this origin's game storage (read only) and sends it to the collector. -->
+<script>
+(function () {
+    var parts = location.hash.slice(1).split(',').map(Number);
+    if (parts.length !== 2 || !parts[1]) return;
+    var store = {};
+    for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (/^vf[_-]/.test(k)) store[k] = localStorage.getItem(k);
+    }
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'http://127.0.0.1:' + parts[1] + '/save';
+    [['index', parts[0]], ['store', JSON.stringify(store)]].forEach(function (f) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = f[0];
+        input.value = f[1];
+        form.appendChild(input);
+    });
+    document.body.appendChild(form);
+    form.submit();
+}());
+</script>
+</body>
+</html>

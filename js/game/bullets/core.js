@@ -266,11 +266,6 @@ class BulletManager {
         return bullet;
     }
 
-    /** @deprecated alias — keep call sites working */
-    stabilizeBulletSpeed(bullet, fields) {
-        return this.normalizeBulletMotion(bullet, fields);
-    }
-
     getBulletMoveSpeed(bullet, fallback) {
         if (!bullet) return fallback || 6;
         const locked = Number(bullet.moveSpeed);
@@ -394,11 +389,21 @@ class BulletManager {
         return true;
     }
 
+    /** Key that fires temporary guns (SHORTCUTS menu). */
+    getTempFireKey() {
+        const L = this.currentShipModel && this.currentShipModel.loadout;
+        return (L && L.tempFireKey) || 'space';
+    }
+
     /** One shot was just fired while a temporary weapon is active; reverts once shots run out. */
     consumeTemporaryShot() {
         const t = this.tempWeapon;
         if (!t) return;
         t.shotsLeft -= 1;
+        // After the revert below the empty gun is gone from the ship stock as well.
+        if (typeof pickupManager !== 'undefined' && pickupManager.saveStock) {
+            pickupManager.saveStock(t.shotsLeft <= 0);
+        }
         if (t.shotsLeft <= 0) {
             this.currentWeapon = t.previousWeapon;
             this.shotType = t.previousShotType;
@@ -529,7 +534,7 @@ class BulletManager {
                     : 12;
                 if (chargeDrain > 0) {
                     const cost = chargeDrain * (deltaTime / 1000);
-                    if (!playerManager.spendEnergy(cost)) {
+                    if (!this.spendShotEnergy(cost)) {
                         // Out of power — release weak shot or cancel
                         if (this.chargeLevel > 0.05) {
                             this.releaseChargeShot(playerManager.getPosition());

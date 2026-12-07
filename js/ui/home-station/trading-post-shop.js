@@ -152,6 +152,13 @@ extendClass(HomeStationUI, {
                 this.mountTradingPostModal();
             });
         });
+        root.querySelectorAll('[data-buy-supply]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const res = profileManager.buySupply(btn.getAttribute('data-buy-supply'));
+                this.mountTradingPostModal();
+                if (!res.ok && this.showStatusToast) this.showStatusToast(res.reason);
+            });
+        });
         // Point overlay at the modal so buy / bag-drag handlers resolve here.
         // createUI restores the home-station overlay first, then remounts.
         if (this.overlay && this.overlay.id !== 'vf-trading-post-shop') {
@@ -222,6 +229,7 @@ extendClass(HomeStationUI, {
             `<section class="vf-iss-col vf-iss-stock hs-tps-stock is-cat-${cat}">` +
             `<h3 class="vf-iss-col-title">STOCK · ${catMeta.label}</h3>` +
             this.renderTradingPostStock(profile, cat) +
+            profileManager.shopAmmoBarHtml(post.id) +
             `</section>` +
             (cat === 'portals'
                 ? this.renderTradingPostPortalInventory(profile)
@@ -395,7 +403,9 @@ extendClass(HomeStationUI, {
             this.applyTradingPostCellSize(host, mid);
             void main.offsetHeight;
             const fits = main.scrollHeight <= availH + 2 && main.scrollWidth <= availW + 2
-                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2);
+                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2
+                    // A bag clips sideways without widening .vf-iss-main — check it directly.
+                    || bag.scrollWidth > bag.clientWidth + 2);
             if (fits) {
                 best = mid;
                 lo = mid + 1;
@@ -412,7 +422,7 @@ extendClass(HomeStationUI, {
         if (!host || this._tpsFittingLock) return;
         const best = this.measureTradingPostFitCellPx(host);
         if (!best) return;
-        if (this._tpsFitCellPx && Math.abs(this._tpsFitCellPx - best) <= 1) {
+        if (this._tpsFitCellPx && best - this._tpsFitCellPx >= 0 && best - this._tpsFitCellPx <= 1) {
             this.applyTradingPostCellSize(host, this._tpsFitCellPx);
             return;
         }

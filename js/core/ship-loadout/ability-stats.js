@@ -35,6 +35,39 @@ const ABILITY_STAT_EFFECTS = {
 };
 const DODGE_CAP = 0.45;
 
+// Shield types: colour and reaction to a hit while the shield is up.
+//   reflect = chance the shot bounces back at its sender
+//   absorb  = share of the damage that is swallowed; `energy` per swallowed point refills the player's pool
+const SHIELD_TYPES = {
+    deflector: { id: 'deflector', color: '#5ab8ff', reflect: 0,    absorb: 0,    energy: 0 },
+    mirror:    { id: 'mirror',    color: '#ffd24a', reflect: 0.35, absorb: 0,    energy: 0 },
+    absorber:  { id: 'absorber',  color: '#6dff8a', reflect: 0,    absorb: 0.35, energy: 1.5 },
+    prism:     { id: 'prism',     color: '#c98bff', reflect: 0.18, absorb: 0.2,  energy: 1 }
+};
+const SHIELD_TYPE_BY_ITEM = { mirror_shield: 'mirror', absorber_shield: 'absorber', prism_shield: 'prism' };
+const SHIELD_TYPE_BY_FACTION = { terran: 'deflector', kronax: 'absorber', voidborn: 'prism', pirate: 'deflector', machine: 'mirror' };
+
+/** Type from the installed items (special shields win over plain ones). */
+function shieldTypeFromItems(ids) {
+    const hit = (ids || []).find((id) => SHIELD_TYPE_BY_ITEM[id]);
+    return SHIELD_TYPES[hit ? SHIELD_TYPE_BY_ITEM[hit] : 'deflector'];
+}
+
+function shieldTypeForFaction(faction) {
+    return SHIELD_TYPES[SHIELD_TYPE_BY_FACTION[String(faction || '').toLowerCase()] || 'deflector'];
+}
+
+/**
+ * Outcome of one hit on a raised shield. `strength` scales both chances
+ * (1 = player, 0.5 = enemies). Returns { reflected, damage, absorbed }.
+ */
+function shieldReaction(type, damage, strength) {
+    const k = strength == null ? 1 : strength;
+    if (type.reflect > 0 && Math.random() < type.reflect * k) return { reflected: true, damage: 0, absorbed: 0 };
+    const absorbed = damage * type.absorb * k;
+    return { reflected: false, damage: damage - absorbed, absorbed };
+}
+
 extendClass(ShipLoadoutManager, {
     /** Stat effects of one ability, or null. */
     getAbilityStatEffect(id) {

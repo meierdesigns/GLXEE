@@ -158,7 +158,10 @@ extendClass(GameControlSystem, {
                 const done = boss ? !!st.bossCleared : i <= (st.highestStage || 0);
                 let state = done ? 'done' : 'locked';
                 if (i === current) state = result === 'won' ? 'won' : 'lost';
-                const mark = state === 'won' || state === 'done' ? '✓' : (state === 'lost' ? '✕' : (boss ? '☠' : (transit ? '»' : String(i))));
+                const px = (cells) => '<svg class="outcome-px" viewBox="0 0 7 7" width="14" height="14" shape-rendering="crispEdges" fill="currentColor">' + cells.map((c) => '<rect x="' + c[0] + '" y="' + c[1] + '" width="1" height="1"/>').join('') + '</svg>';
+                const PX_CHECK = [[0,4],[1,5],[2,6],[3,5],[4,4],[5,3],[6,2],[6,1]];
+                const PX_CROSS = [[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[6,0],[5,1],[4,2],[2,4],[1,5],[0,6]];
+                const mark = state === 'won' || state === 'done' ? px(PX_CHECK) : (state === 'lost' ? px(PX_CROSS) : (boss ? (typeof iconRenderer !== 'undefined' ? iconRenderer.imgHtml('navSkull', 16, 'victory-pixel-icon') : '☠') : (transit ? '»' : String(i))));
                 list.push(`<li class="outcome-step is-${state}${boss ? ' is-boss' : ''}" title="${boss ? 'BOSS' : (transit ? 'TRANSIT ' : 'STAGE ') + i}">` +
                     `<span class="outcome-step-dot">${mark}</span></li>`);
             }

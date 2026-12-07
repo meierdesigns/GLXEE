@@ -34,7 +34,9 @@ extendClass(HomeStationUI, {
             this.syncPlayHint();
         };
         if (typeof galaxyMapManager === 'undefined' && typeof window.ensureVfGalaxy === 'function') {
-            window.ensureVfGalaxy(() => run());
+            // Never leave the tab bare while the galaxy bundle loads.
+            mount.innerHTML = '<div class="hs-play-loading">LOADING MAP…</div>';
+            window.ensureVfGalaxy(() => { if (mount.isConnected && this.tab === 'play') { mount.innerHTML = ''; run(); } });
             return;
         }
         run();

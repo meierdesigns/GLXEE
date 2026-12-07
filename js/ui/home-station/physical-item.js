@@ -52,6 +52,27 @@ const physicalItem = (() => {
         return partColor(kind, id, fallback) || fallback;
     }
 
+    /** Erase every connected pixel group smaller than a few cells. */
+    function dropCrumbs(g, cw, ch) {
+        const img = g.getImageData(0, 0, cw, ch), a = img.data, seen = new Uint8Array(cw * ch);
+        for (let start = 0; start < cw * ch; start++) {
+            if (seen[start] || !a[start * 4 + 3]) continue;
+            const group = [start];
+            seen[start] = 1;
+            for (let i = 0; i < group.length; i++) {
+                const x = group[i] % cw, y = Math.floor(group[i] / cw);
+                [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].forEach(([nx, ny]) => {
+                    const n = ny * cw + nx;
+                    if (nx < 0 || ny < 0 || nx >= cw || ny >= ch || seen[n] || !a[n * 4 + 3]) return;
+                    seen[n] = 1;
+                    group.push(n);
+                });
+            }
+            if (group.length < 12) group.forEach((p) => { a[p * 4 + 3] = 0; });
+        }
+        g.putImageData(img, 0, 0);
+    }
+
     function render(kind, id, w, h, color, opts) {
         const plain = !!(opts && opts.plain);
         const defId = String(id || '').replace(/#\d+$/, '').toLowerCase().replace(/[\s-]+/g, '_');
@@ -77,7 +98,9 @@ const physicalItem = (() => {
         const solid = (x, y, rw, rh, m, fn, cut) => {
             for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) {
                 if (cut && ((i < cut || i >= rw - cut) && (j < cut || j >= rh - cut)) && (i + j < cut || (rw - 1 - i) + j < cut || i + (rh - 1 - j) < cut || (rw - 1 - i) + (rh - 1 - j) < cut)) continue;
-                const edge = i === 0 || j === 0 || i === rw - 1 || j === rh - 1;
+                // clean: shapes built from 1px slices (funnels, claws) would be ALL edge = solid black; outline only their ends.
+                const slice = rh === 1 && !!(opts && opts.clean);
+                const edge = slice ? (rw > 2 && (i === 0 || i === rw - 1)) : (i === 0 || j === 0 || i === rw - 1 || j === rh - 1);
                 dot(x + i, y + j, edge ? OUT : shade(m, q(fn(i / (rw - 1 || 1), j / (rh - 1 || 1)), 5)));
             }
         };
@@ -119,7 +142,7 @@ const physicalItem = (() => {
             g.lineTo(x0, y1 - 3); g.lineTo(x0, y0 + 3);
         }
         g.closePath(); g.clip();
-        for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);
+        if (!(opts && opts.clean)) for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);   // drop shadow
         const cx = Math.floor(cw / 2);
 
         if (kind === 'weapon') {
@@ -170,6 +193,16 @@ const physicalItem = (() => {
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
                 const finW = Math.max(5, Math.round(bw * 0.55));
                 for (let r = 0; r < 3; r++) rect(cx - Math.floor(finW / 2), top + 4 + r * Math.max(3, Math.round(bh * 0.12)), finW, 1, OUT, 0.5);
+            } else if ((defId === 'spread' || defId === 'burst' || defId === 'spike_burst') && opts && opts.clean) {
+                // One connected muzzle funnel (like wave / nova), tip in the part colour.
+                const flare = Math.round(bh * 0.28), bwid = Math.max(3, Math.round(bw * 0.18));
+                solid(cx - Math.floor(bwid / 2), top + flare, bwid, brTop - top - flare, mat, (u) => cylV(u));
+                for (let r = 0; r < flare; r++) {
+                    const k = 1 - r / Math.max(1, flare - 1);
+                    const ww = Math.max(bwid, Math.round(bwid + k * (bw * 0.78 - bwid)));
+                    solid(cx - Math.floor(ww / 2), top + r, ww, 1, mix(mat, kc, 0.35), () => 0.6 + k * 0.3);
+                }
+                rect(cx - Math.floor(bw * 0.39) + 1, top, Math.round(bw * 0.78) - 2, 2, kc, 0.85);
             } else if (defId === 'spread' || defId === 'burst' || defId === 'spike_burst') {
                 const bwid = Math.max(3, Math.round(bw * 0.18));
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top + Math.round(bh * 0.08));
@@ -375,6 +408,8 @@ const physicalItem = (() => {
         } else if (fid === 'voidborn' && !plain) {
             dot(mx, mid, kc, 0.8); dot(cw - mx - 1, mid, kc, 0.8);
         }
+        // opts.clean: only the part itself — no noise speckle, and loose pixel crumbs around it are removed.
+        if (opts && opts.clean) { dropCrumbs(g, cw, ch); return cv.toDataURL('image/png'); }
         const n = Math.round(cw * ch / 30);
         for (let i = 0; i < n; i++) dot(mx + 2 + Math.floor(rnd() * (bw - 4)), my + 2 + Math.floor(rnd() * (bh - 4)), rnd() < 0.5 ? [255, 255, 255] : [0, 0, 0], 0.12);
         return cv.toDataURL('image/png');
@@ -456,12 +491,32 @@ const physicalItem = (() => {
         preferredFaction,
         /** Wrap `innerHtml` (the part icon) in its generated casing; w/h = footprint in screen px. */
         wrap(kind, id, w, h, color, innerHtml, opts) {
+            // Hand-painted art (item painter) replaces the procedural drawing everywhere.
+            const painted = !(opts && opts.procedural) && this.paintedArt(kind, id, w, h);
+            if (painted) return `<span class="hs-item-body" style="background-image:url(${painted})" aria-hidden="true"></span>${innerHtml}`;
             const plain = !!(opts && opts.plain);
             const tint = partColor(kind, id, color) || color;
-            const key = kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + w + 'x' + h + ':' + tint + (plain ? ':plain' : '');
+            const key = kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + w + 'x' + h + ':' + tint + (plain ? ':plain' : '') + (opts && opts.clean ? ':clean' : '');
             let url = cache.get(key);
             if (!url) { try { url = render(kind, id, w, h, tint, opts); } catch (e) { url = ''; } cache.set(key, url); }
             return url ? `<span class="hs-item-body" style="background-image:url(${url})" aria-hidden="true"></span>${innerHtml}` : innerHtml;
+        },
+        paintedKey(kind, id, w, h) {
+            const shape = h > w * 1.4 ? '1x2' : (w >= 70 ? '2x2' : '1x1');
+            return kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + shape;
+        },
+        paintedStore() {
+            if (!this._painted) {
+                try { this._painted = JSON.parse(localStorage.getItem('vf_item_art_v1') || '{}') || {}; } catch (e) { this._painted = {}; }
+            }
+            return this._painted;
+        },
+        paintedArt(kind, id, w, h) { return this.paintedStore()[this.paintedKey(kind, id, w, h)] || ''; },
+        /** url = PNG data URL, or empty to go back to the drawn version. Returns false if it could not be stored. */
+        setPaintedArt(kind, id, w, h, url) {
+            const store = this.paintedStore(), key = this.paintedKey(kind, id, w, h);
+            if (url) store[key] = url; else delete store[key];
+            try { localStorage.setItem('vf_item_art_v1', JSON.stringify(store)); return true; } catch (e) { return false; }
         },
         /** A resource storage silo casing with its fill level baked in (chunks piled to `pct`, 0-100).
          *  `capMarkPct` places the default capacity Grenze (100 = top of glass). */
@@ -509,7 +564,7 @@ physicalItem.gridTarget = function (cell, x, y) {
         const r = g.getBoundingClientRect();
         const gcs = getComputedStyle(g);
         const k = r.width / Math.max(1, g.offsetWidth);
-        const cs = parseFloat(gcs.getPropertyValue('--cs')) || 48;
+        const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || 48;
         const gap = parseFloat(gcs.columnGap) || 2;
         return { rect: r, k, step: (cs + gap) * k };
     };
@@ -562,7 +617,7 @@ physicalItem.previewInGrid = function (cell, x, y) {
     const t = x == null ? null : physicalItem.gridTarget(cell, x, y);
     if (!t) { if (old) old.remove(); return; }
     const gcs = getComputedStyle(t.grid);
-    const cs = parseFloat(gcs.getPropertyValue('--cs')) || 48;
+    const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || 48;
     const gap = parseFloat(gcs.columnGap) || 2;
     const step = cs + gap;
     // Dragging over a hull slot: show the item sitting INSIDE that slot (slot-sized frame, part
@@ -625,9 +680,9 @@ physicalItem.previewInGrid = function (cell, x, y) {
         const body = cell && cell.querySelector && (cell.querySelector('.hs-storage-slot-part .hs-item-body') || cell.querySelector('.hs-item-body'));
         if (body) {
             const clone = body.cloneNode(true);
-            if (slotHit) {
-                clone.style.cssText += `;position:absolute;left:50%;top:50%;width:${t.w * step - gap}px;height:${t.h * step - gap}px;right:auto;bottom:auto;transform:translate(-50%,-50%);`;
-            }
+            // Same inset as a resting item (smaller inside a hull slot), so nothing grows while dragging.
+            const fill = slotHit ? 0.82 : 0.88;
+            clone.style.cssText += `;position:absolute;left:50%;top:50%;width:${(t.w * step - gap) * fill}px;height:${(t.h * step - gap) * fill}px;right:auto;bottom:auto;transform:translate(-50%,-50%);`;
             el.appendChild(clone);
         } else if (cell && cell.classList && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-empty')) {
             // Empty slot in hand: show its type icon and what the drop makes of it.
@@ -883,10 +938,18 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
         const dstShip = t.grid.getAttribute('data-ship') || shipId0;
         // Only land on empty tiles — no cross-grid swapping.
         if (overlapsAt.length) { toast('TILE OCCUPIED'); return false; }
+        const srcLayout = ui._readStorageLayout(srcGridEl);
+        const dstLayout = ui._readStorageLayout(t.grid);
         const res = ui._transferStorageItem(profile, srcScope, srcShip, dstScope, dstShip, bucket0, id0);
         if (!res.ok) { toast(res.reason || (dstScope === 'station' ? 'CAN\'T MOVE TO STATION' : 'CAN\'T MOVE TO SHIP')); return false; }
         profileManager.setStoragePos(profile, dstScope === 'ship' ? 'ship' : 'station', dstScope === 'ship' ? dstShip : null,
             res.instanceKey || (bucket0 + ':' + id0), t.col, t.row);
+        if (bucket0 !== 'supply') {
+            ui._pinAfterTransfer(profile, bucket0, id0,
+                { scope: srcScope, ship: srcShip, layout: srcLayout },
+                { scope: dstScope, ship: dstShip, layout: dstLayout },
+                key0, [t.col, t.row]);
+        }
         profileManager.save();
         ui.createUI();
         return true;

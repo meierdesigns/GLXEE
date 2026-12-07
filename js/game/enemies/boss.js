@@ -16,6 +16,26 @@ const PLANET_TIERS = ['EASY', 'NORMAL', 'HARD', 'EXPERT', 'NIGHTMARE'];
 const BOSS_SIZE_MUL = 1.6;
 const BOSS_MAX_BULLETS = 40;
 
+/**
+ * Fixed flight loops per doctrine, over the whole upper arena. t = loop angle; returns
+ * [across, down] in 0..1. Smooth curves, so a boss never turns on the spot.
+ */
+const BOSS_PATHS = {
+    // Long strafing runs from wall to wall, bobbing twice per run.
+    patrol: (t) => [0.5 - 0.5 * Math.cos(t), 0.25 - 0.25 * Math.cos(4 * t)],
+    // Wide, restless knot (3:5 Lissajous).
+    erratic: (t) => [0.5 + 0.5 * Math.sin(3 * t), 0.5 + 0.5 * Math.sin(5 * t + 0.8)],
+    // Rounded rectangle along the edges of the arena.
+    grid: (t) => {
+        const edge = (v) => 0.5 + Math.max(-0.5, Math.min(0.5, v * 0.7));
+        return [edge(Math.cos(t)), edge(Math.sin(t))];
+    },
+    // Pendulum swoops: high in the corners, deep through the middle.
+    hunter: (t) => [0.5 - 0.5 * Math.cos(t), Math.pow(Math.sin(t), 2)],
+    // Big figure eight.
+    blink: (t) => [0.5 + 0.5 * Math.sin(t), 0.5 + 0.5 * Math.sin(2 * t)]
+};
+
 /** Visual / motion profile per weapon family for boss pattern shots. */
 const BOSS_WEAPON_SHOT = {
     laser:      { type: 'enemy_laser',  w: 2.5, h: 9,  light: 16, spd: 1 },
@@ -143,103 +163,40 @@ extendClass(EnemyManager, {
         }
     },
 
-    /** Faction movement doctrine — runs every boss tick. */
+    /** Flies the doctrine's fixed loop; the player's position plays no part. */
     updateBossMovement(e, dt) {
+        // Dive / blink own the position; afterwards the boss glides back onto its loop.
+        if (e.bossSpecial) return;
         const beh = this.bossBehaviorFor(e);
-        const style = beh.style || 'patrol';
-        e.bossMoveTimer = (e.bossMoveTimer || 0) + dt;
-
-        let px = null;
-        if (typeof playerManager !== 'undefined' && playerManager.getPosition) {
-            const p = playerManager.getPosition();
-            if (p) px = p.x + (p.width || 0) / 2;
-        }
-        const track = beh.trackPlayer != null ? beh.trackPlayer : 0;
-        if (px != null && track > 0 && !e.bossSpecial) {
-            const cx = e.x + e.width / 2;
-            if (Math.abs(px - cx) > 8) {
-                e.speed = Math.sign(px - cx) * Math.abs(e.speed || e.bossBaseSpeed || 0.4);
-                // Soft pull toward player X without overriding bounce physics.
-                e.x += Math.sign(px - cx) * track * 0.35 * (dt / 16.67);
-            }
-        }
-
-        if (e.bossGridResume != null) {
-            e.bossGridResume -= dt;
-            if (e.bossGridResume <= 0) {
-                e.bossGridResume = null;
-                e.verticalSpeed = Math.sign(Math.random() - 0.5)
-                    * e.bossBaseVertical * (beh.verticalMul || 1);
-            }
-        }
-
-        if (style === 'erratic' && e.bossMoveTimer > 700) {
-            e.bossMoveTimer = 0;
-            if (Math.random() < 0.45) e.speed = -e.speed;
-            if (Math.random() < 0.35) e.verticalSpeed = -e.verticalSpeed;
-            const burst = 1 + Math.random() * 0.55;
-            e.speed = Math.sign(e.speed || 1) * e.bossBaseSpeed * (beh.speedMul || 1) * burst;
-        } else if (style === 'grid' && e.bossMoveTimer > 1100) {
-            e.bossMoveTimer = 0;
-            // Mechanical lane-step: pause vertical, flip lane, resume after a beat.
-            e.verticalSpeed = 0;
-            e.speed = -Math.sign(e.speed || 1) * e.bossBaseSpeed * (beh.speedMul || 1);
-            e.bossGridResume = 280;
-        } else if (style === 'hunter' && e.bossMoveTimer > 900) {
-            e.bossMoveTimer = 0;
-            // Push lower into the lane while hunting.
-            if (e.maxY != null) {
-                e.y = Math.min(e.maxY, e.y + 4 + e.bossPhase * 2);
-            }
-            e.verticalSpeed = Math.abs(e.verticalSpeed || e.bossBaseVertical) * (Math.random() < 0.5 ? 1 : -1);
-        } else if (style === 'patrol' && e.bossMoveTimer > 1600) {
-            e.bossMoveTimer = 0;
-            // Steady drill — keep speed magnitude locked.
-            const mag = e.bossBaseSpeed * (beh.speedMul || 1) * (1 + 0.12 * (e.bossPhase - 1));
-            e.speed = Math.sign(e.speed || 1) * mag;
-            e.verticalSpeed = Math.sign(e.verticalSpeed || 1) * mag * 0.45;
-        }
-    },
-
-    /** Keeps bosses lively: minimum cruise speed, no sitting on a wall / in a corner. */
-    bossAntiStuck(e, dt) {
-        const MIN_H = 1.1;
-        const MIN_V = 0.55;
+        const path = BOSS_PATHS[beh.style] || BOSS_PATHS.patrol;
         const g = typeof game !== 'undefined' ? game : null;
-        const cw = (g && (g.internalWidth || g.baseWidth || g.width)) || 200;
-        const minY = e.minY != null ? e.minY : 0;
-        const maxY = e.maxY != null ? e.maxY : minY;
-        // Slow doctrines / low-speed levels never drop below a readable cruise speed.
-        if (!e.bossSpecial) {
-            if (Math.abs(e.speed || 0) < MIN_H) e.speed = (Math.sign(e.speed) || 1) * MIN_H;
-            if (maxY - minY > 8 && Math.abs(e.verticalSpeed || 0) < MIN_V) {
-                e.verticalSpeed = (Math.sign(e.verticalSpeed) || 1) * MIN_V;
+        const W = (g && (g.internalWidth || g.baseWidth || g.width)) || 200;
+        const H = (g && (g.internalHeight || g.baseHeight || g.height)) || 300;
+        // The arena starts right under the top edge and reaches to the middle of the screen.
+        e.minY = 4;
+        e.maxY = Math.max(e.minY, H * 0.55 - e.height);
+        const speed = Math.max(1.1, e.bossBaseSpeed * (beh.speedMul || 1)) * (1 + 0.2 * (e.bossPhase - 1));
+        // About one wall-to-wall run per radian-pi at cruise speed.
+        // Join the loop at the point nearest to where the boss appeared, not at its start.
+        if (e.bossPathT == null) {
+            let best = Infinity;
+            for (let i = 0; i < 128; i++) {
+                const t = i / 128 * Math.PI * 2;
+                const [u, v] = path(t);
+                const d = Math.hypot(u * (W - e.width) - e.x, e.minY + v * (e.maxY - e.minY) - e.y);
+                if (d < best) { best = d; e.bossPathT = t; }
             }
         }
-        // Edge guard: heading into a wall within the last stretch -> turn back early.
-        const edge = Math.max(14, cw * 0.06);
-        if (!e.bossSpecial) {
-            if (e.x < edge && e.speed < 0) e.speed = Math.abs(e.speed);
-            else if (e.x > cw - e.width - edge && e.speed > 0) e.speed = -Math.abs(e.speed);
-        }
-        // Stuck watch: barely moved over ~1.2 s -> shove toward the open middle.
-        e.bossStuckT = (e.bossStuckT || 0) + dt;
-        if (e.bossStuckT >= 600) {
-            e.bossStuckT = 0;
-            const last = e.bossStuckPos;
-            e.bossStuckPos = { x: e.x, y: e.y };
-            if (last && !e.bossSpecial && Math.hypot(e.x - last.x, e.y - last.y) < 6) {
-                e.bossStuckN = (e.bossStuckN || 0) + 1;
-                const cx = e.x + e.width / 2;
-                const toMid = Math.sign(cw / 2 - cx) || 1;
-                e.speed = toMid * Math.max(Math.abs(e.speed || 0), MIN_H * 1.4);
-                e.x += toMid * Math.min(16, 6 + e.bossStuckN * 3);
-                const midY = (minY + maxY) / 2;
-                e.verticalSpeed = (Math.sign(midY - e.y) || 1) * Math.max(Math.abs(e.verticalSpeed || 0), MIN_V * 1.4);
-                e.y += Math.sign(midY - e.y) * Math.min(12, 4 + e.bossStuckN * 2);
-            } else if (last) {
-                e.bossStuckN = 0;
-            }
+        e.bossPathT += (dt / 16.67) * speed * 2 / Math.max(80, W);
+        const point = path(e.bossPathT);
+        const tx = point[0] * (W - e.width);
+        const ty = e.minY + point[1] * (e.maxY - e.minY);
+        // Limited glide speed: smooth entry from spawn and after dive / blink.
+        const dist = Math.hypot(tx - e.x, ty - e.y);
+        const step = Math.min(dist, speed * 3 * (dt / 16.67));
+        if (dist > 0) {
+            e.x += (tx - e.x) / dist * step;
+            e.y += (ty - e.y) / dist * step;
         }
     },
 
@@ -255,7 +212,6 @@ extendClass(EnemyManager, {
         if (phase > e.bossPhase) this.enterBossPhase(phase, gameState);
 
         this.updateBossMovement(e, dt);
-        this.bossAntiStuck(e, dt);
 
         // Active special (dive / blink / salvo delay) takes the tick.
         if (e.bossSpecial) {

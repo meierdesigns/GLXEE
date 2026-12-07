@@ -11,6 +11,7 @@
 
     function runToolsAction(action) {
         if (!action) return;
+        if (NS.closeOpenEditors) NS.closeOpenEditors(action);
         const editDock = document.getElementById('vf-edit-dock');
         if (editDock) {
             editDock.querySelectorAll('.vf-bezel-dd-tile').forEach(function (tile) {
@@ -24,8 +25,16 @@
             if (current && activeTile) current.textContent = activeTile.getAttribute('aria-label') || activeTile.textContent.trim();
             editDock.dataset.currentEditor = action;
         }
-        if (action === 'startupSound' && typeof startupSoundEditorUI !== 'undefined') startupSoundEditorUI.show();
-        else if (action === 'soundtrackEditor' && typeof soundtrackEditorUI !== 'undefined') soundtrackEditorUI.show();
+        // Open an editor whose chunk may not be loaded yet: wait for it instead of silently doing nothing.
+        const lazyOpen = function (isReady, open) {
+            if (isReady()) open();
+            else if (typeof ensureVfEditors === 'function') ensureVfEditors(function () { if (isReady()) open(); else console.error('[editors] ' + action + ' is not available after loading the editors chunk'); });
+            else console.error('[editors] ' + action + ' is not available');
+        };
+        if (action === 'startupSound') lazyOpen(function () { return typeof startupSoundEditorUI !== 'undefined'; }, function () { startupSoundEditorUI.show(); });
+        else if (action === 'soundtrackEditor') lazyOpen(function () { return typeof soundtrackEditorUI !== 'undefined'; }, function () { soundtrackEditorUI.show(); });
+        else if (action === 'musicEditor') lazyOpen(function () { return typeof musicEditorUI !== 'undefined' && !!musicEditorUI.show; }, function () { musicEditorUI.show(); });
+        else if (action === 'cardLayoutEditor') lazyOpen(function () { return typeof cardLayoutEditor !== 'undefined'; }, function () { cardLayoutEditor.togglePanel(); });
         else if (action === 'shotBehavior') {
             const openShot = function () {
                 if (typeof shotBehaviorEditorUI !== 'undefined') shotBehaviorEditorUI.show('laser');
@@ -33,7 +42,7 @@
             if (typeof ensureVfEditors === 'function') ensureVfEditors(openShot);
             else openShot();
         }
-        else if (action === 'factionCommand' && typeof factionCommandUI !== 'undefined' && factionCommandUI.show) factionCommandUI.show();
+        else if (action === 'factionCommand') lazyOpen(function () { return typeof factionCommandUI !== 'undefined' && !!factionCommandUI.show; }, function () { factionCommandUI.show(); });
         else if (action === 'bezelEditor') {
             if (typeof bezelEditorUI !== 'undefined') {
                 if (bezelEditorUI.isOpen && bezelEditorUI.isOpen()) bezelEditorUI.hide();
@@ -50,7 +59,7 @@
         }
         else if (action === 'assetGen' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator(null);
         else if (action === 'assetGenFaction' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator({ typeId: 'faction' });
-        else if (action === 'assetGenFactionShips' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator({ typeId: 'faction' });
+        else if (action === 'assetGenFactionShips' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator({ typeId: 'factionShip' });
         else if (action === 'transmissionEditor') {
             const openTx = function () { if (typeof transmissionEditorUI !== 'undefined') transmissionEditorUI.show(); };
             if (typeof transmissionEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openTx);

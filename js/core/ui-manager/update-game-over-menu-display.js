@@ -146,6 +146,32 @@ extendClass(UIManager, {
         this.runVictoryAction(action);
     },
 
+    /** Weapon / ability key dialog (same rows as in the hangar), applied to the running ship. */
+    openPauseShortcuts() {
+        ensureVfStation(() => {
+            const host = document.getElementById('pauseOverlay');
+            const shipId = typeof profileManager !== 'undefined' && profileManager.getActiveShipId();
+            if (!host || !shipId) return;
+            // The hangar dialog, mounted on the pause screen instead of the station overlay.
+            const ctx = Object.create(homeStationUI);
+            ctx.overlay = host;
+            ctx.createUI = null;
+            ctx.openShipKeysModal(shipId);
+            const modal = host.querySelector('.hs-keys-modal');
+            if (!modal) return;
+            modal.addEventListener('change', () => {
+                const model = typeof bulletManager !== 'undefined' && bulletManager.currentShipModel;
+                if (!model || !model.loadout) return;
+                const L = shipLoadoutManager.getLoadout(shipId);
+                ['weaponKeys', 'weaponKeySets', 'allFireKey', 'abilityKeys', 'tempFireKey'].forEach((k) => { model.loadout[k] = L[k]; });
+                bulletManager._firePosCache = null;
+                bulletManager.updateWeaponKeyBadges();
+            });
+            const first = modal.querySelector('input:checked, [data-keys-close]');
+            if (first) first.focus();
+        });
+    },
+
     updatePauseMenuDisplay() {
         const pauseOverlay = document.getElementById('pauseOverlay');
         if (!pauseOverlay) return;
@@ -172,6 +198,9 @@ extendClass(UIManager, {
                 if (typeof game !== 'undefined') {
                     game.resumeGame();
                 }
+                break;
+            case 'SHORTCUTS':
+                this.openPauseShortcuts();
                 break;
             case 'SETTINGS':
                 if (typeof settingsManager !== 'undefined') {

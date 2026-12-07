@@ -2,7 +2,7 @@
 
 // HomeStationUI methods: per-ship SHORTCUTS menu, opened from the OWNED SHIPS card.
 // Lists every filled weapon slot (fire key SPACE/A/S/D, same rules as the hangar row
-// dropdown) and every active ability (Q/E/R/F or none), writes through shipLoadoutManager.
+// dropdown) and every active ability (Q/E/F or none), writes through shipLoadoutManager.
 extendClass(HomeStationUI, {
     /** Equipped weapons as icons under the ship stats; clicking one opens the shortcut menu for that weapon. */
     shipWeaponKeysHtml(shipId) {
@@ -71,28 +71,52 @@ extendClass(HomeStationUI, {
         if (!slm) return '';
         const L = slm.getLoadout(shipId) || {};
         const label = (id) => (this.hangarModuleLabel ? this.hangarModuleLabel(id) : String(id)).toUpperCase();
-        const opt = (v, text, cur, dis) => `<option value="${v}"${v === cur ? ' selected' : ''}${dis ? ' disabled' : ''}>${text}</option>`;
+        const icon = (kind, id) => (this.moduleIconHtml ? this.moduleIconHtml(kind, id, 32, 'hs-pixel', false) : '');
+        // Segmented radio keys: still fire `change` with the chosen value, like the old dropdown.
+        const keys = (group, data, list, cur) => `<span class="hs-keys-keys" role="radiogroup">` + list.map((k) =>
+            `<label class="hs-keys-key${k.dis ? ' is-off' : ''}"><input type="radio" name="${group}" value="${k.v}" ${data}` +
+            `${k.v === cur ? ' checked' : ''}${k.dis ? ' disabled' : ''}><span>${k.t}</span></label>`).join('') + `</span>`;
+        const row = (kind, id, slot, control) => `<div class="hs-keys-row"><span class="hs-keys-icon">${icon(kind, id)}</span>` +
+            `<span class="hs-keys-info"><span class="hs-keys-slot">${slot}</span><span class="hs-keys-name">${label(id)}</span></span>${control}</div>`;
         const all = slm.getAllFireKey ? slm.getAllFireKey(L) : 'space';
         let html = '';
         (slm.getSlotList(L, 'weapon') || []).forEach((id, i) => {
             if (!id || (onlyWeaponSlot != null && i !== onlyWeaponSlot)) return;
             const set = slm.getWeaponKeySet(L, i);
             const cur = set.length === 1 ? set[0] : 'multi';
-            const opts = ['space', 'a', 's', 'd'].map((k) => opt(k, k.toUpperCase(), cur, k === all && k !== 'space')).join('')
-                + (cur === 'multi' ? opt('multi', 'MULTI', cur, true) : '');
-            html += `<label class="hs-keys-row"><span class="hs-keys-slot">WEAPON ${i + 1}</span><span class="hs-keys-name">${label(id)}</span>` +
-                `<select data-keys-kind="weapon" data-slot-index="${i}">${opts}</select></label>`;
+            const list = ['space', 'a', 's', 'd'].map((k) => ({ v: k, t: k.toUpperCase(), dis: k === all && k !== 'space' }));
+            if (cur === 'multi') list.push({ v: 'multi', t: 'MULTI', dis: true });
+            html += row('weapon', id, 'WEAPON ' + (i + 1),
+                keys('hsk-w' + i, `data-keys-kind="weapon" data-slot-index="${i}"`, list, cur));
         });
         (onlyWeaponSlot != null ? [] : (slm.getSlotList(L, 'ability') || [])).forEach((id, i) => {
             if (!id) return;
             const a = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(id) : null;
             if (!a || a.type !== 'active') return;
-            const cur = slm.getAbilityKey ? slm.getAbilityKey(L, id) : '';
-            const opts = opt('', 'NONE', cur) + (slm.ABILITY_KEYS || []).map((k) => opt(k, k.toUpperCase(), cur)).join('');
-            html += `<label class="hs-keys-row"><span class="hs-keys-slot">ABILITY ${i + 1}</span><span class="hs-keys-name">${label(id)}</span>` +
-                `<select data-keys-kind="ability" data-part-id="${id}">${opts}</select></label>`;
+            const cur = (slm.getAbilityKey ? slm.getAbilityKey(L, id) : '') || '';
+            const list = [{ v: '', t: '—' }].concat((slm.ABILITY_KEYS || []).map((k) => ({ v: k, t: k.toUpperCase() })));
+            html += row('ability', id, 'ABILITY ' + (i + 1),
+                keys('hsk-a' + i, `data-keys-kind="ability" data-part-id="${id}"`, list, cur));
         });
+        if (onlyWeaponSlot == null && slm.getTempFireKey) {
+            const list = ['space', 'a', 's', 'd'].map((k) => ({ v: k, t: k.toUpperCase() }));
+            html += `<div class="hs-keys-row"><span class="hs-keys-info"><span class="hs-keys-slot">ANY PICKED UP OR BOUGHT GUN · E LOADS IT</span>` +
+                `<span class="hs-keys-name">TEMP WEAPON</span></span>` +
+                keys('hsk-temp', 'data-keys-kind="temp"', list, slm.getTempFireKey(L)) + `</div>`;
+        }
         return html || '<div class="hs-keys-empty">NO WEAPON OR ACTIVE ABILITY EQUIPPED</div>';
+    },
+
+    /** Draw the ship into the dialog's left pane (running model if it is this ship). */
+    drawShipKeysPreview(canvas, shipId) {
+        if (!canvas || typeof shipRenderer === 'undefined') return;
+        const loader = (typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader)
+            || (typeof shipAssetLoader !== 'undefined' ? shipAssetLoader : null);
+        const running = typeof bulletManager !== 'undefined' ? bulletManager.currentShipModel : null;
+        const model = (running && running.id === shipId) ? running : (loader && loader.getShip(shipId));
+        if (!model) return;
+        if (!shipRenderer.spriteLoader) shipRenderer.init();
+        shipRenderer.renderShipPreview(canvas, model);
     },
 
     openShipKeysModal(shipId, onlyWeaponSlot) {
@@ -104,10 +128,12 @@ extendClass(HomeStationUI, {
         modal.className = 'hs-keys-modal';
         modal.innerHTML = `<div class="hs-keys-box" role="dialog" aria-label="Shortcuts">` +
             `<div class="hs-keys-title">SHORTCUTS · ${String(name).toUpperCase()}</div>` +
-            `<div class="hs-keys-hint">Pick the key that fires each weapon (SPACE = main fire) or triggers each active ability.</div>` +
-            `<div class="hs-keys-list">${this.shipKeysRowsHtml(shipId, onlyWeaponSlot)}</div>` +
+            `<div class="hs-keys-hint">Pick the key that fires each weapon (SPACE = main fire) or triggers each active ability. Reload: the key below A / S / D, R for all empty weapons.</div>` +
+            `<div class="hs-keys-body"><div class="hs-keys-ship"><canvas width="220" height="220"></canvas></div>` +
+            `<div class="hs-keys-list">${this.shipKeysRowsHtml(shipId, onlyWeaponSlot)}</div></div>` +
             `<div class="hs-keys-actions"><button type="button" class="hs-keys-close" data-keys-close>CLOSE</button></div></div>`;
         this.overlay.appendChild(modal);
+        this.drawShipKeysPreview(modal.querySelector('.hs-keys-ship canvas'), shipId);
         const close = () => { modal.remove(); if (this._keysDirty) { this._keysDirty = false; this.createUI(); } };
         modal.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -126,6 +152,8 @@ extendClass(HomeStationUI, {
                 slm.setWeaponFireKey(shipId, Number(sel.dataset.slotIndex) || 0, sel.value);
             } else if (sel.dataset.keysKind === 'ability' && slm.setAbilityKey) {
                 slm.setAbilityKey(shipId, sel.dataset.partId, sel.value);
+            } else if (sel.dataset.keysKind === 'temp' && slm.setTempFireKey) {
+                slm.setTempFireKey(shipId, sel.value);
             }
             modal.querySelector('.hs-keys-list').innerHTML = this.shipKeysRowsHtml(shipId, onlyWeaponSlot);
             if (this.createUI && this.tab !== 'hangar') this._keysDirty = true;

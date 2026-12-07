@@ -5,6 +5,10 @@ extendClass(HomeStationUI, {
     bindKeyNav() {
         this._keyHandler = (e) => {
             if (!this.isVisible) return;
+            // Typing in a text field (e.g. Asset-Gen prompt over the station): never treat Space/arrows as station navigation.
+            const tgt = e.target;
+            if (tgt && tgt.nodeType === 1 && (tgt.isContentEditable || /^(TEXTAREA|SELECT)$/.test(tgt.tagName)
+                || (tgt.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit)$/i.test(tgt.type || '')))) return;
             // Embedded WIKI viewer owns the keyboard (its own ↑↓ / ESC).
             if (this._embeddedViewer) return;
             if (typeof hangarTestArena !== 'undefined' && hangarTestArena.isVisible) return;

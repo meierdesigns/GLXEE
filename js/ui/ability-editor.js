@@ -45,6 +45,13 @@ class AbilityEditorUI {
         overlay.querySelector('#aeReset').addEventListener('click', () => this.reset());
         overlay.querySelector('#aeNew').addEventListener('click', () => this.createNew());
         overlay.querySelector('#aeClose').addEventListener('click', () => this.hide());
+        // Click on the ability icon: jump to its graphic in the asset generator.
+        overlay.addEventListener('click', (e) => {
+            const ico = e.target.closest && e.target.closest('.ae-preview-icon');
+            if (!ico) return;
+            ico.removeAttribute('title');
+            this.jumpToGraphic();
+        });
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && this.visible) {
@@ -137,26 +144,89 @@ class AbilityEditorUI {
         const ids = typeof abilityConfigManager !== 'undefined'
             ? abilityConfigManager.getIds()
             : [this.selectedId];
-        ids.forEach((id) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'pe-planet-btn' + (id === this.selectedId ? ' active' : '');
-            const meta = typeof abilityConfigManager !== 'undefined'
-                ? abilityConfigManager.getAbility(id)
-                : { icon: '◆', name: id };
-            const iconHtml = typeof abilityConfigManager !== 'undefined'
-                ? abilityConfigManager.resolveIconHtml(meta.icon, 14, 'cv-ability-icon-img')
-                : meta.icon;
-            btn.innerHTML = `${iconHtml} <span>${meta.name}</span>`;
-            btn.addEventListener('click', () => {
-                this.selectedId = id;
-                this.loadDraft();
-                this.renderTypeSelect();
-                this.renderControls();
-                this.persistMenuState();
+        // Grouped by cluster, each cluster in its own colour (icons tinted with it).
+        const COL = { core: '#ffd24a', mobility: '#4fd1ff', offense: '#ff6a5d', defense: '#5dd6a0', combat: '#b987ff', other: '#8fa7bd' };
+        const order = (typeof abilityConfigManager !== 'undefined' && abilityConfigManager.clusterOrder) || [{ id: 'other', label: 'OTHER' }];
+        const metaOf = (id) => typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(id) : { icon: '◆', name: id };
+        const known = order.map((c) => c.id);
+        order.forEach((cl) => {
+            const members = ids.filter((id) => {
+                const c = metaOf(id).cluster || 'other';
+                return (known.indexOf(c) >= 0 ? c : 'other') === cl.id;
             });
-            root.appendChild(btn);
+            if (!members.length) return;
+            const color = COL[cl.id] || COL.other;
+            const group = document.createElement('div');
+            group.className = 'ae-cluster';
+            group.style.setProperty('--cl', color);
+            const head = document.createElement('div');
+            head.className = 'ae-cluster-head';
+            head.textContent = cl.label + ' · ' + members.length;
+            group.appendChild(head);
+            members.forEach((id) => {
+                const meta = metaOf(id);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'pe-planet-btn' + (id === this.selectedId ? ' active' : '');
+                let iconHtml = typeof iconRenderer !== 'undefined' ? iconRenderer.imgHtml(meta.icon, 14, 'cv-ability-icon-img', color) : '';
+                if (!iconHtml) iconHtml = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.resolveIconHtml(meta.icon, 14, 'cv-ability-icon-img') : meta.icon;
+                btn.innerHTML = `${iconHtml} <span>${meta.name}</span>`;
+                btn.addEventListener('click', () => {
+                    this.selectedId = id;
+                    this.loadDraft();
+                    this.renderTypeSelect();
+                    this.renderControls();
+                    this.persistMenuState();
+                });
+                group.appendChild(btn);
+            });
+            root.appendChild(group);
         });
+    }
+
+    /** Compare the draft with a freshly loaded copy of the saved config. */
+    hasUnsavedChanges() {
+        if (!this.draft) return false;
+        const mine = this.draft;
+        this.loadDraft();
+        const saved = this.draft;
+        this.draft = mine;
+        return JSON.stringify(mine) !== JSON.stringify(saved);
+    }
+
+    jumpToGraphic() {
+        const id = this.selectedId;
+        const go = () => {
+            this.hide();
+            if (typeof startScreenManager !== 'undefined' && startScreenManager.openAssetGenerator) {
+                startScreenManager.openAssetGenerator({ typeId: 'ability', selectedId: id });
+            }
+        };
+        if (!this.hasUnsavedChanges()) { go(); return; }
+        this.askSave(() => { this.save(); go(); }, () => { this.loadDraft(); go(); });
+    }
+
+    askSave(onSave, onDiscard) {
+        const host = document.getElementById('abilityEditorOverlay');
+        if (!host || host.querySelector('.ae-ask')) return;
+        const box = document.createElement('div');
+        box.className = 'ae-ask';
+        box.innerHTML = '<div class="ae-ask-box" role="dialog" aria-label="Unsaved changes"><b>ÄNDERUNGEN SPEICHERN?</b>'
+            + '<p>Diese Fähigkeit hat ungespeicherte Änderungen.</p><div class="ae-ask-row">'
+            + '<button type="button" class="pe-btn" data-a="cancel">ABBRECHEN</button>'
+            + '<button type="button" class="pe-btn" data-a="discard">VERWERFEN</button>'
+            + '<button type="button" class="pe-btn pe-primary" data-a="save">SPEICHERN</button></div></div>';
+        box.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const btn = e.target.closest('[data-a]');
+            if (!btn && e.target !== box) return;
+            const a = btn ? btn.dataset.a : 'cancel';
+            box.remove();
+            if (a === 'save') onSave();
+            else if (a === 'discard') onDiscard();
+        });
+        host.appendChild(box);
+        box.querySelector('[data-a="save"]').focus();
     }
 
     renderControls() {

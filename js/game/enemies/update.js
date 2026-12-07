@@ -109,6 +109,8 @@ extendClass(EnemyManager, {
             else if (style === 'lockstep') edy *= 0.85;
             else if (style === 'weave') edy += Math.sin(this.enemy.wobblePhase * 0.7) * amp * 0.35 * speedMultiplier;
         }
+        // Bosses move only along their own loop (boss.js).
+        if (this.enemy.isBoss) { edx = 0; edy = 0; }
         const cv = (typeof window !== 'undefined') ? window.combatVoxels : null;
         if (cv && cv.active && cv.active() && cv.stepMove) {
             cv.stepMove(this.enemy, edx, edy);
@@ -140,7 +142,7 @@ extendClass(EnemyManager, {
         }
 
         // Enemy evasion behavior
-        this.updateEvasion(deltaTime, game);
+        if (!this.enemy.isBoss) this.updateEvasion(deltaTime, game);
         if (this.enemy.isBoss && this.updateBoss) this.updateBoss(effectiveDeltaTime, gameState);
 
         // Enemy shooting - use model-specific shooting interval (only if not exploding)

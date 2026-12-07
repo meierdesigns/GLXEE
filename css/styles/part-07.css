@@ -1000,13 +1000,11 @@ html body .hs-storage-cell.is-dest-full[draggable="true"] {
     border: 0;
     background: none;
     box-shadow: none;
-    opacity: 0.55;
 }
 .hs-storage-drag-ghost {
     position: fixed;
     pointer-events: none;
     z-index: 10050;
-    opacity: 0.85;
     filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-primary) 60%, transparent));
 }
 .hs-storage-drag-ghost-inner {
@@ -1018,7 +1016,6 @@ html body .hs-storage-cell.is-dest-full[draggable="true"] {
        wrapper, not .hs-storage-drag-ghost itself: that outer box's own rect is what the drag
        start's zoom-calibration measures, and scaling it directly throws that measurement off,
        making the held item drift away from the cursor. */
-    transform: scale(0.88);
     transform-origin: center;
 }
 .hs-storage-grid.is-drag-over {

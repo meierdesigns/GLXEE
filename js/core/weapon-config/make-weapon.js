@@ -125,9 +125,22 @@ extendClass(WeaponConfigManager, {
         })[String(factionId || '').toLowerCase()] || [];
     },
 
+    /** Weapons that do not suit a faction's hulls (reduced damage). */
+    getFactionWeaponWeakness(factionId) {
+        return ({
+            terran: ['spread', 'spike_burst'],
+            kronax: ['laser', 'missile'],
+            voidborn: ['railgun', 'rapid'],
+            pirate: ['ion', 'pierce'],
+            machine: ['plasma', 'wave']
+        })[String(factionId || '').toLowerCase()] || [];
+    },
+
     /** Damage multiplier for a weapon fired by a ship of this faction. */
     getFactionWeaponMul(factionId, weaponId) {
-        return this.getFactionWeaponAffinity(factionId).indexOf(String(weaponId || '')) !== -1 ? 1.2 : 1;
+        const id = String(weaponId || '');
+        if (this.getFactionWeaponAffinity(factionId).indexOf(id) !== -1) return 1.2;
+        return this.getFactionWeaponWeakness(factionId).indexOf(id) !== -1 ? 0.8 : 1;
     },
 
     /**

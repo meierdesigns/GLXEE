@@ -254,24 +254,20 @@ extendClass(HomeStationUI, {
                 const o = ghost.getBoundingClientRect();
                 ghost.style.left = '100px';
                 const k = (ghost.getBoundingClientRect().left - o.left) / 100 || 1;
+                ghost.style.left = '0px';
+                // transform only: moving by left/top re-lays out the whole station on every pointer move.
                 ghost._place = (x, y) => {
-                    ghost.style.left = `${(x - o.left) / k}px`;
-                    ghost.style.top = `${(y - o.top) / k}px`;
+                    ghost.style.transform = `translate3d(${(x - o.left) / k}px, ${(y - o.top) / k}px, 0)`;
                 };
                 const itemBody = cell && cell.querySelector('.hs-item-body');
                 if (itemBody || emptySlot) {
                     // Physical inventory item / empty hull slot: lift the tile, held where grabbed.
                     const r = cell.getBoundingClientRect();
                     const s = r.width / Math.max(1, cell.offsetWidth);
-                    // The 0.88 factor is the "picked up" shrink — a held item reads a touch
-                    // smaller than its resting tile, gone the instant it's dropped. It lives
-                    // here (composed into this wrap's own zoom-compensation scale, centered)
-                    // rather than as a transform on `ghost` itself: `ghost`'s own un-scaled box
-                    // is what the zoom calibration above measured, and scaling that directly
-                    // would throw the measurement off and drift the item away from the cursor.
+                    // The held item keeps exactly its on-screen size (r / k = viewport px in ghost px).
                     const wrap = document.createElement('div');
                     wrap.className = 'hs-slot-picker hs-bay-inv';
-                    wrap.style.cssText = `position:absolute;left:0;top:0;width:${cell.offsetWidth}px;height:${cell.offsetHeight}px;transform-origin:center;transform:scale(${s / k * 0.88});margin:0;padding:0;border:0;outline:0;background:none;box-shadow:none;clip-path:none;filter:none;`;
+                    wrap.style.cssText = `position:absolute;left:0;top:0;width:${r.width / k}px;height:${r.height / k}px;margin:0;padding:0;border:0;outline:0;background:none;box-shadow:none;clip-path:none;filter:none;`;
                     const clone = cell.cloneNode(true);
                     clone.classList.remove('is-dragging');
                     clone.style.width = '100%';
@@ -285,7 +281,13 @@ extendClass(HomeStationUI, {
                         clone.style.outline = '0';
                         clone.querySelectorAll('.hs-pick-size, .hs-pick-ico').forEach((n) => n.remove());
                     }
-                    wrap.appendChild(clone);
+                    // Plain inventory item: carry just its body, filling the frame like the drop preview does.
+                    const plain = !emptySlot && !cell.classList.contains('is-ship-slot') && itemBody;
+                    wrap.appendChild(plain ? itemBody.cloneNode(true) : clone);
+                    // .hs-slot-picker rules would otherwise resize the frame.
+                    ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height'].forEach((n) => {
+                        wrap.style.setProperty(n, (n.indexOf('width') >= 0 ? r.width : r.height) / k + 'px', 'important');
+                    });
                     ghost.appendChild(wrap);
                     ghost.classList.add('is-item');
                     let gw = r.width / k;
@@ -342,6 +344,16 @@ extendClass(HomeStationUI, {
                             if (pb) { pb.style.width = '100%'; pb.style.height = '100%'; }
                         }
                     }
+                    // Last word on size: the held body is exactly as big as the resting one (tall slots and
+                    // slot-only CSS otherwise stretch or grow it), centred in the frame.
+                    if (!emptySlot && itemBody) {
+                        const bw = itemBody.offsetWidth * s / k, bh = itemBody.offsetHeight * s / k;
+                        const held = itemBody.cloneNode(true);
+                        const css = { position: 'absolute', left: (gw - bw) / 2 + 'px', top: (gh - bh) / 2 + 'px', right: 'auto', bottom: 'auto', width: bw + 'px', height: bh + 'px', margin: '0', transform: 'none', scale: 'none' };
+                        Object.keys(css).forEach((n) => held.style.setProperty(n, css[n], 'important'));
+                        wrap.textContent = '';
+                        wrap.appendChild(held);
+                    }
                     ghost.style.width = `${gw}px`;
                     ghost.style.height = `${gh}px`;
                     ghost._grab = { x: grabX, y: grabY };
@@ -386,7 +398,7 @@ extendClass(HomeStationUI, {
                 if (best) physicalItem.previewInGrid(null);
                 else physicalItem.previewInGrid(cell, e.clientX - ghost._grab.x, e.clientY - ghost._grab.y);
                 // While the drop preview shows the item in its target tile, the item at the cursor hides.
-                ghost.style.visibility = document.querySelector('.hs-inv-drop-preview') ? 'hidden' : '';
+                ghost.classList.toggle('is-faded', !!document.querySelector('.hs-inv-drop-preview'));
             }
             if (pull) {
                 // Anywhere but another slot the part comes out; its slot stays put.

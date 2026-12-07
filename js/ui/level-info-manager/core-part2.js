@@ -61,32 +61,15 @@ extendClass(LevelInfoManager, {
             : '';
         const mission = this.clusterHtml('MISSION', objCard + dailyRow, 'gi-cluster-mission');
 
-        // Player ship stats; anything an upgrade improves lights up.
-        const stats = this.trackPlayerStats();
-        const combat = this.clusterHtml('SHIP',
-            `<div class="gi-metrics gi-metrics-2x2">` +
-            stats.map((st) => this.statMetricHtml(st)).join('') +
-            `</div>`,
-            'gi-cluster-combat'
-        );
-
-        // Field loot: same 1-row metric tiles as SHIP.
-        const resources = d.resources || [];
-        const field = this.clusterHtml('FIELD',
-            `<div class="gi-metrics gi-metrics-2x2 gi-metrics-loot">` +
-            resources.map((r) => this.lootChipHtml(r)).join('') +
-            `</div>`,
-            'gi-cluster-field'
-        );
-
         this.body.innerHTML = session;
         if (this.loadoutSide) {
             this.loadoutSide.innerHTML = loadout;
             this.loadoutSide.hidden = false;
         }
+        // No stat bar under the playfield.
         if (this.under) {
-            this.under.innerHTML = combat + field;
-            this.under.hidden = false;
+            this.under.innerHTML = '';
+            this.under.hidden = true;
         }
         if (this.missionSide) {
             this.missionSide.innerHTML = mission;

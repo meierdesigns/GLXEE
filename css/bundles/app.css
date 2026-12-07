@@ -2067,9 +2067,19 @@ html body .game-container .game-stage #gameCanvas {
     min-width: 0;
 }
 .gi-under-stage .gi-metrics-2x2 {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 1px repeat(3, minmax(0, 1fr));
     grid-auto-rows: auto;
     gap: 4px;
+}
+.gi-under-stage .gi-metric-sep {
+    align-self: stretch;
+    width: 1px;
+    margin: 2px 0;
+    background: color-mix(in srgb, currentColor 35%, transparent);
+    opacity: 0.5;
+}
+.gi-under-stage .gi-metrics-2x2.gi-metrics-loot {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .gi-under-stage .gi-metrics-loot {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4143,13 +4153,6 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 .pickup-hud .ph-ready .ph-key { animation: ph-blink 0.7s ease-in-out infinite alternate; }
 .pickup-hud .ph-queued { opacity: 0.65; }
 .pickup-hud .ph-ending { animation: ph-blink 0.3s ease-in-out infinite alternate; }
-.pickup-hud .ph-items { display: flex; flex-wrap: wrap; gap: 3px; }
-.pickup-hud .ph-item {
-    padding: 1px 4px;
-    color: var(--ph);
-    border: 1px solid var(--pf, var(--ph));
-    background: #05060a;
-}
 @keyframes ph-blink { from { opacity: 1; } to { opacity: 0.45; } }
 
 /* Weapon card: shortcut badge right of the title, deactivated look until charged, glowing bar when ready */
@@ -4175,6 +4178,26 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
     box-shadow: 0 0 4px color-mix(in srgb, var(--faction-accent, var(--color-primary)) 60%, transparent);
 }
 .game-left-cluster .weapon-card-key[hidden] { display: none; }
+/* Shortcut sits in its own column left of the weapon: a letter upright, SPACE running vertically. */
+.game-left-cluster .weapon-card:has(.weapon-card-key:not([hidden])) { padding-left: 24px; }
+.game-left-cluster .weapon-card .weapon-card-key {
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+    min-width: 1.3em;
+    text-align: center;
+    line-height: 1.2;
+    z-index: 2;
+}
+.game-left-cluster .weapon-card .weapon-card-key.is-vertical {
+    writing-mode: vertical-rl;
+    transform: translateY(-50%) rotate(180deg);
+    min-width: 0;
+    padding: 4px 1px;
+    letter-spacing: 1px;
+}
 .game-left-cluster .weapon-card.is-dim,
 .game-left-cluster .weapon-card.is-dim.is-active { opacity: 0.55; filter: grayscale(0.85) brightness(0.7); }
 .game-left-cluster .weapon-card.is-dim .weapon-card-key { background: #5a5f6a; box-shadow: none; }
@@ -4200,6 +4223,14 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 .gi-transit-arrived .gi-transit-goal { opacity: 0; }
 
 .pickup-hud .ph-legend { flex-wrap: wrap; row-gap: 2px; font-size: calc(var(--font-text) * 0.85); }
+
+/* Perk rows: large solid text on a dark plate; the name wraps instead of being squeezed. */
+.pickup-hud { gap: 6px; font-size: max(15px, var(--font-text)); line-height: 1.25; }
+.pickup-hud .ph-row { gap: 8px; padding: 6px 8px; background: #05060a; box-shadow: none; }
+.pickup-hud .ph-key { min-width: 1.8em; padding: 3px 4px; }
+.pickup-hud .ph-name { white-space: normal; color: color-mix(in srgb, var(--ph) 55%, #fff); }
+.pickup-hud .ph-info { color: #fff; font-weight: bold; opacity: 1; }
+.pickup-hud .ph-queued { opacity: 0.8; }
 
 
 /* --- css/styles/part-03.css --- */
@@ -4802,11 +4833,6 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 
 .victory-loot-cell.is-dragging {
     opacity: 0.4;
-}
-
-.hs-storage-grid.is-drag-over {
-    outline: 2px dashed var(--color-primary);
-    outline-offset: -2px;
 }
 
 .victory-loot-empty {
@@ -11555,13 +11581,11 @@ html body .hs-storage-cell.is-dest-full[draggable="true"] {
     border: 0;
     background: none;
     box-shadow: none;
-    opacity: 0.55;
 }
 .hs-storage-drag-ghost {
     position: fixed;
     pointer-events: none;
     z-index: 10050;
-    opacity: 0.85;
     filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-primary) 60%, transparent));
 }
 .hs-storage-drag-ghost-inner {
@@ -11573,7 +11597,6 @@ html body .hs-storage-cell.is-dest-full[draggable="true"] {
        wrapper, not .hs-storage-drag-ghost itself: that outer box's own rect is what the drag
        start's zoom-calibration measures, and scaling it directly throws that measurement off,
        making the held item drift away from the cursor. */
-    transform: scale(0.88);
     transform-origin: center;
 }
 .hs-storage-grid.is-drag-over {
@@ -13975,6 +13998,10 @@ button.hs-shop-cat.active.nav-focused {
     --bay-ship-w: 60%;
     --bay-ship-h: 64%;
 }
+
+/* LAUNCH tab while the galaxy bundle is still loading */
+.hs-play-loading { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 240px; letter-spacing: .12em; font-size: 14px; color: color-mix(in srgb, var(--color-text, #e0e0e0) 60%, transparent); animation: hsPlayLoadingPulse 1s steps(2) infinite; }
+@keyframes hsPlayLoadingPulse { 50% { opacity: .45; } }
 
 
 /* --- css/styles/part-09.css --- */
@@ -21027,7 +21054,6 @@ html body .hs-bay-inv.hs-slot-picker .hs-pick-grid {
     box-sizing: border-box;
     border: 0;
     background: none;
-    opacity: 0.55;
 }
 .hs-inv-drop-preview.is-swap {
     /* Occupied tile that would swap with the dragged item on drop — not a dead end, just a
@@ -38495,6 +38521,74 @@ html body .profile-selection-name-mode:not(.is-name-step) .profile-faction-info-
     width: 100%;
 }
 
+/* Faction focus panel: one row per stat (icon, name, cells, value) in the app-wide stat colours. */
+html body .profile-faction-focus .pff-bars { display: flex !important; flex-direction: column !important; flex: 1 1 auto; justify-content: space-evenly; gap: 6px; min-height: 0; max-height: 280px; }
+html body .profile-faction-focus .pff-stat { display: grid !important; grid-template-columns: 28px 6.5em minmax(0, 1fr) 2.6em !important; gap: 10px !important; align-items: center; width: 100%; opacity: 1; }
+html body .profile-faction-focus .pff-stat-ico-wrap, html body .profile-faction-focus .pff-stat.is-focus .pff-stat-ico-wrap { filter: none; }
+html body .profile-faction-focus .pff-stat-ico-wrap :is(img, canvas, svg, .ui-icon-tip, .pff-stat-ico) { width: 24px; height: 24px; }
+html body .profile-faction-focus .pff-stat .pff-stat-name { font-size: var(--font-small, 12px); letter-spacing: 1.5px; color: var(--stat); }
+html body .profile-faction-focus .pff-stat-val { font-style: normal; text-align: right; font-size: var(--font-small, 12px); color: #fff; }
+html body .profile-faction-focus .pff-stat .pff-cells i { height: 14px; border-color: color-mix(in srgb, var(--stat) 28%, transparent); background: color-mix(in srgb, var(--stat) 9%, #05060a); box-shadow: none; }
+html body .profile-faction-focus .pff-stat .pff-cells i.on { background: var(--stat); box-shadow: 0 0 5px color-mix(in srgb, var(--stat) 55%, transparent); }
+html body .profile-faction-focus :is(.pff-chip, .pff-level)[style] { border-color: var(--stat); background: color-mix(in srgb, var(--stat) 16%, #05060a); color: var(--stat); }
+html body .profile-faction-focus .pff-weapon.is-bonus em { color: #ff6a4a; }
+html body .profile-faction-focus .pff-weapons-cluster { margin-top: auto; }
+
+/* Homeworld header: full-width backdrop behind crest, name and lore so the text stays readable over the planet. */
+html body .onboarding-homeworld-label {
+    top: 0; left: 0; right: 0; max-width: none; box-sizing: border-box; padding: 14px;
+    background: rgba(5, 8, 14, .82);
+    border-bottom: 1px solid color-mix(in srgb, var(--faction-color, var(--color-primary)) 35%, transparent);
+}
+/* The onboarding preview forces two columns with !important at higher specificity: repeat the four-column row for it. */
+html body .onboarding-overlay .onboarding-faction-preview .profile-faction-focus .pff-stat,
+html body .onboarding-overlay .onboarding-faction-preview .pff-stat { display: grid !important; grid-template-columns: 28px 6.5em minmax(0, 1fr) 2.6em !important; gap: 10px !important; }
+html body .onboarding-overlay .onboarding-faction-preview .pff-stat .pff-cells i { height: 14px; }
+html body .onboarding-overlay .onboarding-faction-preview .pff-bars { min-height: max-content; }
+
+/* Focus panel uses the whole height: the dossier is a column (its lore row is empty), stat rows and weapon rows share the rest. */
+html body .onboarding-overlay .onboarding-faction-dossier { display: flex; flex-direction: column; }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus { flex: 1 1 auto; }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus > .pff-bars { flex: 3 1 0 !important; max-height: none; min-height: max-content; justify-content: stretch; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-bars > .pff-stat { flex: 1 1 0; min-height: 28px; max-height: 64px; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-bars .pff-cells { height: 60%; min-height: 14px; align-items: stretch; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-bars .pff-stat .pff-cells i { height: auto; }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus > .pff-weapons-cluster { flex: 2 0 auto; margin-top: 0; max-height: 240px; grid-template-rows: repeat(3, minmax(40px, 1fr)); }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-weapons-row, html body .onboarding-overlay .onboarding-faction-dossier .pff-weapons-row .pff-weapons { height: 100%; min-height: 40px; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-weapon { height: 100%; max-height: 56px; gap: 10px; padding: 0 12px 0 8px; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-weapon :is(img, canvas, svg, .ui-icon-tip) { width: 36px; height: 36px; }
+
+/* Fits / does not fit / unlockable: green, red, ability violet. Four weapon rows share the cluster. */
+html body .profile-faction-focus .pff-weapon.is-bonus em { color: #6dff8a; }
+html body .profile-faction-focus .pff-weapon.is-weak { border-color: #ff6a4a; }
+html body .profile-faction-focus .pff-weapon.is-weak em { color: #ff6a4a; }
+html body .profile-faction-focus .pff-weapon.pff-ability { border-color: color-mix(in srgb, #c08cff 60%, transparent); }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus > .pff-weapons-cluster { grid-template-rows: repeat(4, minmax(40px, auto)); max-height: 300px; }
+html body .profile-faction-focus .pff-weapons-cluster .pff-unlocks { height: auto; flex-wrap: wrap !important; }
+html body .profile-faction-focus .pff-weapons-cluster .pff-unlock-row { height: auto; }
+
+/* One label column for stats and weapon rows: labels stay on one line with air before bars and chips, both start at the same x. */
+html body .profile-faction-focus { --pff-label-w: 132px; }
+html body .profile-faction-focus .pff-label { white-space: nowrap; letter-spacing: 1.5px; }
+html body .onboarding-overlay .profile-faction-focus .pff-row > .pff-label,
+html body .profile-faction-focus .pff-row > .pff-label { flex: 0 0 var(--pff-label-w); min-width: var(--pff-label-w); }
+html body .onboarding-overlay .onboarding-faction-preview .profile-faction-focus .pff-weapons-row,
+html body .profile-faction-focus .pff-weapons-row { grid-template-columns: var(--pff-label-w) minmax(0, 1fr) !important; gap: 12px; }
+html body .profile-faction-focus .pff-row:not(.pff-weapons-row), html body .profile-faction-focus .pff-bars { box-sizing: border-box; padding-left: 9px; padding-right: 9px; }
+html body .profile-faction-focus .pff-row:not(.pff-weapons-row) { gap: 12px; }
+html body .onboarding-overlay .onboarding-faction-preview .profile-faction-focus .pff-stat,
+html body .onboarding-overlay .onboarding-faction-preview .pff-stat,
+html body .profile-faction-focus .pff-stat { grid-template-columns: 28px calc(var(--pff-label-w) - 36px) minmax(0, 1fr) 2.6em !important; }
+html body .profile-faction-focus .pff-stat .pff-stat-name { white-space: nowrap; letter-spacing: 1px; }
+
+/* Faction panel tooltips: description on top, then a two-column table with left-aligned values. */
+.ui-tooltip.ui-tooltip-rich[data-variant="pff"] { width: 380px; min-width: 0; gap: 3px; padding: 12px 14px; font-size: var(--font-text, 14px); line-height: 1.35; }
+.ui-tooltip.ui-tooltip-rich[data-variant="pff"] .ui-tooltip-head { margin-bottom: 4px; }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-row { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-key { opacity: .65; font-size: .85em; }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-val { text-align: left; color: #fff; text-transform: none; }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-note { opacity: .9; margin: 0 0 4px; font-size: 1em; }
+
 
 /* --- css/styles/part-22.css --- */
 @media (max-width: 720px) {
@@ -39729,6 +39823,7 @@ html body .hs-hangar-inv .hs-bay-inv-group {
 }
 html body .hs-hangar-inv .hs-bay-inv.hs-slot-picker .hs-storage-grid.hs-pick-grid,
 html body .hs-hangar-inv .hs-storage-grid.hs-pick-grid {
+    gap: var(--hs-gap, 2px);
     --fit-cs: calc((100cqi - (var(--inv-cols, 6) + 1) * var(--hs-gap, 2px)) / var(--inv-cols, 6));
     box-sizing: content-box;
     align-self: start;
@@ -40075,15 +40170,6 @@ html body .profile-start-inv .hs-pick-cell.is-ship-slot .hs-slot-glyph {
     color: var(--pk-c);
 }
 html body .profile-start-inv .hs-pick-cell.is-ship-slot.is-empty :is(img, canvas, svg, .hs-pixel) { color: var(--pk-c); }
-html body .profile-start-inv .hs-pick-cell.is-ship-slot .hs-pick-size {
-    display: block !important;
-    position: absolute;
-    top: 1px;
-    right: 3px;
-    font-size: 9px;
-    letter-spacing: 1px;
-    color: color-mix(in srgb, var(--pk-c, #c8c4d8) 80%, #fff);
-}
 html body .profile-start-inv .hs-pick-size { font-size: 10px; }
 /* Start sidebar uses its height: wider column, compact area rows, the three part rows side by side,
    the inventory takes what is left (scrolls only if it must). */
@@ -40120,6 +40206,8 @@ html body .profile-start-main .profile-side-weapons .pk-weapon.is-focus img { wi
 html body .profile-start-main .profile-side-weapons .pk-weapon.is-empty .hs-slot-glyph {
     width: 22px; height: 22px; opacity: 0.55;
 }
+/* Start inventory cells shrink below 48px: smooth the downscaled item art so pixel rows do not drop out. */
+html body .profile-start-inv .hs-item-body { image-rendering: auto; background-size: contain; background-position: center; }
 /* Inventory items show their size by their footprint in the grid: no S / M / L label. */
 html body .hs-bay-inv .hs-pick-size, html body .profile-start-inv .hs-pick-size { display: none !important; }
 /* Start step: name bar and kit bonus strip span the full width (over the sidebar); ship and hull sidebar share the row below. */
@@ -40984,6 +41072,22 @@ html body .gm-enemy-text {
 }
 html body .gm-enemy-text .gm-enemy-place { display: none; }
 
+/* Enemy card layout editor: buttons in the game's own look (dark plate, gold edge, pixel caps) instead of plain white */
+.ecl-modal .action-button {
+  background: #0b0d14; color: var(--color-primary); border: 2px solid color-mix(in srgb, var(--color-primary) 70%, #05060a);
+  border-radius: 0; padding: 5px 12px; min-height: 0; font: inherit; font-size: var(--font-small); letter-spacing: .1em; text-transform: uppercase;
+  cursor: pointer; box-shadow: inset 0 0 0 1px #05060a; image-rendering: pixelated; }
+.ecl-modal .action-button:hover { background: color-mix(in srgb, var(--color-primary) 22%, #0b0d14); color: #fff; border-color: var(--color-primary); }
+.ecl-modal .action-button:active { transform: translateY(1px); }
+.ecl-modal .action-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ecl-modal .ecl-chip.is-on { background: var(--color-primary); color: #05060a; border-color: var(--color-primary); }
+.ecl-modal [data-ecl="save"] { background: color-mix(in srgb, #5fd070 22%, #0b0d14); border-color: #5fd070; color: #8dffa4; }
+.ecl-modal [data-ecl="save"]:hover { background: #5fd070; color: #05060a; }
+.ecl-modal [data-ecl="cancel"], .ecl-modal [data-ecl="reset"] { border-color: color-mix(in srgb, #ff7a5a 70%, #05060a); color: #ff9a7a; }
+.ecl-modal [data-ecl="cancel"]:hover, .ecl-modal [data-ecl="reset"]:hover { background: #ff7a5a; color: #05060a; }
+.ecl-modal .ecl-range { accent-color: var(--color-primary); }
+.ecl-modal .ecl-row .action-button { padding: 3px 9px; }
+
 
 /* --- css/styles/part-23.css --- */
 /* ==========================================================================
@@ -41807,7 +41911,7 @@ html body .gm-stage-stepper { padding-bottom: 34px; }
    menu buttons get the same lit-block selection as #victoryOverlay.
    ========================================================================== */
 html body #gameOver.is-defeat .victory-content { position: relative; z-index: 1; }
-html body #gameOver.is-defeat .game-over-loss { margin: 0 !important; text-align: left; }
+html body #gameOver.is-defeat .game-over-loss { margin: 0 !important; text-align: left; display: none !important; }
 html body #gameOver.is-defeat .victory-title { color: var(--color-error, #ff5a4a) !important; }
 html body #gameOver.is-defeat .game-over-epitaph {
     margin: 6px 0 0;
@@ -41858,12 +41962,37 @@ html body #gameOver.is-defeat .victory-content {
     background:
         repeating-linear-gradient(-45deg, color-mix(in srgb, #ff3b30 16%, transparent) 0 8px, transparent 8px 16px) top / 100% 8px no-repeat,
         repeating-linear-gradient(-45deg, color-mix(in srgb, #ff3b30 16%, transparent) 0 8px, transparent 8px 16px) bottom / 100% 8px no-repeat,
-        radial-gradient(120% 90% at 50% 50%, transparent 0 45%, color-mix(in srgb, #ff3b30 18%, transparent) 45% 75%, color-mix(in srgb, #ff3b30 30%, transparent) 75%),
-        linear-gradient(180deg, #1a0606, #070202) !important;
+        conic-gradient(#0000 25%, #0006 0 50%, #0000 0 75%, #0006 0) 0 0 / 8px 8px,
+        repeating-linear-gradient(0deg, #0004 0 2px, transparent 2px 4px),
+        radial-gradient(ellipse at 50% 50%, transparent 0 50%, #1c070766 50% 58%, #26090977 58% 66%, #310b0b88 66% 74%, #3d0e0d99 74% 82%, #4a1210aa 82% 90%, #5a1612bb 90%),
+        radial-gradient(2px 2px at 12% 18%, #fff 98%, transparent) 0 0 / 260px 190px,
+        radial-gradient(2px 2px at 64% 42%, #ffd9c9 98%, transparent) 0 0 / 310px 230px,
+        radial-gradient(2px 2px at 38% 78%, #fff 98%, transparent) 0 0 / 220px 270px,
+        radial-gradient(2px 2px at 85% 8%, #ffb9a8 98%, transparent) 0 0 / 350px 210px,
+        radial-gradient(1px 1px at 50% 50%, #ffffffaa 98%, transparent) 0 0 / 90px 70px,
+        #070202 !important;
+    image-rendering: pixelated;
     box-shadow: 0 0 0 3px #05060a, 0 0 0 6px color-mix(in srgb, #ff3b30 45%, transparent) !important;
 }
 html body #gameOver.is-defeat .victory-subtitle { color: #ffb3ad !important; }
 html body #gameOver.is-defeat .outcome-planet-icon .gm-planet-icon { filter: brightness(0.35) saturate(0) contrast(1.1) !important; }
+
+/* Defeat layout: nothing below the stepper any more (no loss grid), so the
+   content is one centred column with large type; buttons sit at the bottom. */
+html body #gameOver.is-defeat .victory-header { padding-top: 28px !important; text-align: center; }
+html body #gameOver.is-defeat .victory-title { zoom: 2.6 !important; }
+html body #gameOver.is-defeat .victory-subtitle { zoom: 2 !important; margin-top: 6px !important; }
+html body #gameOver.is-defeat .game-over-epitaph { font-size: 18px; letter-spacing: 0.3em; margin-top: 14px; opacity: 1; }
+html body #gameOver.is-defeat .outcome-progress > .outcome-planet-icon { width: min(560px, 62vh); height: min(560px, 62vh); }
+html body #gameOver.is-defeat .outcome-progress > :is(.outcome-planet, .outcome-stepper, .outcome-status) { zoom: 2; }
+html body #gameOver.is-defeat .outcome-defeat-skull { width: 100%; height: 100%; image-rendering: pixelated; filter: drop-shadow(0 0 0 #05060a) drop-shadow(0 0 18px #ff3b3088); opacity: 0.9; }
+html body #gameOver.is-defeat .outcome-planet-icon .outcome-defeat-skull { filter: drop-shadow(0 0 18px #ff3b3088) !important; }
+html body .outcome-step-dot .outcome-px { display: block; margin: auto; }
+html body #gameOver.is-defeat .victory-body { align-items: center; padding-bottom: 8px; }
+html body #gameOver.is-defeat .victory-buttons { max-width: 820px; gap: 20px !important; }
+html body #gameOver.is-defeat .victory-button { padding: 20px 28px !important; }
+html body #gameOver.is-defeat .victory-button .button-text { font-size: 22px !important; letter-spacing: 0.14em; }
+html body #gameOver.is-defeat .victory-button .button-icon { zoom: 1.6; }
 
 /* Shipyard as cockpit dashboard: no frames at all. Areas separate by depth
    (raised console plates vs. recessed screens); the faction shows through the
@@ -43131,10 +43260,10 @@ html body #vf-trading-post-shop.hs-tps.vf-iss {
     letter-spacing: 0.1em;
     opacity: 0.78;
 }
-#vf-in-stage-shop .vf-iss-perk-grid .vf-iss-stock-cell.is-perk, .hs-tps .vf-iss-perk-grid .vf-iss-stock-cell.is-perk{
+#vf-in-stage-shop .vf-iss-stock-cell.is-perk, .hs-tps .vf-iss-stock-cell.is-perk{
     box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffe08a 35%, transparent);
 }
-#vf-in-stage-shop .vf-iss-parts-grid .vf-iss-stock-cell.is-part, .hs-tps .vf-iss-parts-grid .vf-iss-stock-cell.is-part{
+#vf-in-stage-shop .vf-iss-stock-cell.is-part{
     box-shadow: inset 0 0 0 1px color-mix(in srgb, #7ec8ff 35%, transparent);
 }
 /* All shop bags share one --cs — never zoom/scale a single side. */
@@ -43662,7 +43791,7 @@ html body :is(.vf-iss-ship-inv, .hs-tps-ship-inv, .hs-row) .hs-storage-cell.is-e
 
 /* Dragging a part out of a hull slot: the slot frame stays fully visible, only the part fades. */
 .hs-storage-cell.is-ship-slot.is-dragging { opacity: 1; }
-.hs-storage-cell.is-ship-slot.is-dragging .hs-item-body { opacity: 0.35; }
+.hs-storage-cell.is-ship-slot.is-dragging .hs-item-body { visibility: hidden; }
 
 /* Slot size (S/M/L) is not shown as a label on hull slots. */
 .hs-storage-slot-size { display: none !important; }
@@ -43719,7 +43848,7 @@ html body :is(.vf-iss-ship-inv, .hs-tps-ship-inv, .hs-row) .hs-storage-cell.is-e
 }
 
 /* Drop preview inside a hull slot: item shown in the slot, outlined by validity. */
-.hs-inv-drop-preview.is-in-slot { opacity: 0.9; z-index: 6; }
+.hs-inv-drop-preview.is-in-slot { z-index: 6; }
 .hs-inv-drop-preview.is-in-slot.is-slot-ok { outline: 2px solid #5cff7a; outline-offset: -2px; background: color-mix(in srgb, #5cff7a 14%, transparent); }
 .hs-inv-drop-preview.is-in-slot.is-slot-wrong { outline: 2px solid #ff4a4a; outline-offset: -2px; background: color-mix(in srgb, #ff4a4a 14%, transparent); }
 
@@ -44111,6 +44240,8 @@ html body .hs-hangar-slot-pair.has-key > .hs-hangar-part.is-merged { padding-rig
    the picker's own grid rule (8×64px tracks, min-height, 4px padding, auto-scroll, line backdrop) must not apply —
    it stretched them into phantom rows and made them scroll on hover. They size themselves via inline tracks. */
 html body :is(#vf-in-stage-shop, .hs-tps, .victory-loadout, .hs-ship-storage-row, .vf-iss-ship-inv, .vf-iss-station-inv, .hs-tps-ship-inv) .hs-storage-grid.hs-pick-grid {
+    /* Track math uses --hs-gap; the picker's 4px gap would crop the last column. */
+    gap: var(--hs-gap, 2px);
     min-height: 0;
     max-height: none;
     padding: 0;
@@ -44749,14 +44880,29 @@ html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-si
 /* Per-ship SHORTCUTS menu (OWNED SHIPS card) */
 .hs-ship-keys-badge { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; width: auto; }
 .hs-keys-modal { position: absolute; inset: 0; z-index: 10040; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); }
-.hs-keys-box { min-width: 340px; max-width: 480px; max-height: 80%; overflow: auto; padding: 14px 16px; background: #0b0d12; border: 2px solid var(--hs-accent, #c9a24a); }
-.hs-keys-title { font-size: 13px; letter-spacing: 2px; margin-bottom: 6px; }
-.hs-keys-hint { font-size: 10px; opacity: 0.65; margin-bottom: 10px; }
-.hs-keys-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,0.08); }
-.hs-keys-slot { font-size: 9px; letter-spacing: 1px; opacity: 0.6; width: 74px; }
-.hs-keys-name { flex: 1; font-size: 11px; }
+.hs-keys-box { width: min(760px, 92%); max-height: 80%; overflow: auto; padding: 18px 20px; background: #0b0d12; border: 2px solid var(--hs-accent, #c9a24a); text-align: left; }
+.hs-keys-title { font-size: 18px; letter-spacing: 3px; margin-bottom: 6px; }
+.hs-keys-hint { font-size: 12px; opacity: 0.65; margin-bottom: 14px; }
+.hs-keys-body { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+.hs-keys-ship { flex: 0 0 220px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.03); }
+.hs-keys-ship canvas { width: 220px; height: 220px; image-rendering: pixelated; }
+.hs-keys-list { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.hs-keys-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px; border: 1px solid rgba(255,255,255,0.12); }
+.hs-keys-icon { flex: 0 0 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+.hs-keys-info { flex: 1 1 110px; display: flex; flex-direction: column; gap: 2px; }
+.hs-keys-slot { font-size: 10px; letter-spacing: 1px; opacity: 0.6; }
+.hs-keys-name { font-size: 14px; letter-spacing: 1px; }
+.hs-keys-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.hs-keys-key { position: relative; cursor: pointer; }
+.hs-keys-key input { position: absolute; opacity: 0; pointer-events: none; }
+.hs-keys-key span { display: block; min-width: 24px; padding: 7px 10px; text-align: center; font-size: 12px; border: 2px solid rgba(255,255,255,0.22); border-bottom-width: 4px; }
+.hs-keys-key:hover span { border-color: var(--hs-accent, #c9a24a); }
+.hs-keys-key input:checked + span { background: var(--hs-accent, #c9a24a); border-color: var(--hs-accent, #c9a24a); color: #0b0d12; }
+.hs-keys-key input:focus-visible + span { outline: 2px solid #fff; outline-offset: 1px; }
+.hs-keys-key.is-off { opacity: 0.3; cursor: default; }
 .hs-keys-empty { font-size: 11px; opacity: 0.7; padding: 8px 0; }
-.hs-keys-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.hs-keys-actions { display: flex; justify-content: flex-start; margin-top: 14px; }
+.hs-keys-close { font: inherit; font-size: 13px; letter-spacing: 2px; padding: 8px 22px; cursor: pointer; color: inherit; background: transparent; border: 2px solid var(--hs-accent, #c9a24a); }
 
 /* In-stage shop: type filter chips */
 .vf-iss-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
@@ -45056,12 +45202,16 @@ body.vf-drag-scrolling, body.vf-drag-scrolling * { cursor: grabbing !important; 
 .galaxy-map-svg.is-panning .gm-pxline-halo { display: none !important; }
 
 /* Ammo weapons: remaining rounds shown on the weapon card. */
-.weapon-card[data-ammo] { position: relative; }
+.weapon-card[data-ammo] { position: relative; padding-bottom: 18px !important; }
 .weapon-card[data-ammo]::after {
-    content: attr(data-ammo); position: absolute; right: 4px; top: 2px;
-    font: 700 11px/1 var(--font-pixel, monospace); color: #ffd24a; text-shadow: 0 1px 0 #05060a; pointer-events: none;
+    content: attr(data-ammo); position: absolute; left: 4px; right: 4px; bottom: 2px; height: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font: 700 11px/1 var(--font-pixel, monospace); color: #fff; text-shadow: 0 1px 0 #05060a, 0 0 3px #05060a; pointer-events: none;
+    border: 1px solid #ffd24a;
+    background: linear-gradient(90deg, #8a6a10 var(--ammo-pct, 0%), #05060a var(--ammo-pct, 0%));
 }
-.weapon-card.is-no-energy[data-ammo]::after { color: #ff5d5d; }
+/* The card is dimmed when empty: the ammo line must stay readable. */
+.weapon-card.is-no-energy[data-ammo]::after { border-color: #ff5d5d; color: #ff5d5d; }
 
 .hs-craft-line.is-focus { outline: 2px solid var(--color-primary, #e0b040); outline-offset: 2px; animation: hs-craft-focus 1.2s ease-out 1; }
 @keyframes hs-craft-focus { 0% { background: rgba(224,176,64,.35); } 100% { background: transparent; } }
@@ -46067,10 +46217,528 @@ html body .vf-bezel-devbar [role="tooltip"], html body .vf-bezel-devbar .vf-tip 
 #vf-in-stage-shop .vf-iss-stock-cell.pol-neg, .hs-tps .vf-iss-stock-cell.pol-neg { background-image: repeating-linear-gradient(135deg, rgba(255,70,70,.18) 0 6px, transparent 6px 12px); box-shadow: inset 0 0 0 1px #ff4a4a; border-top-color: #ff4a4a !important; }
 .vf-iss-stock-cell .vf-iss-pol { position: absolute; top: 3px; left: 3px; z-index: 3; min-width: 14px; height: 14px; line-height: 14px; text-align: center; font: 700 13px/14px ui-monospace, Menlo, Consolas, monospace; color: #04140a; background: #5fe58a; border-radius: 50%; pointer-events: none; }
 .vf-iss-stock-cell.pol-neg .vf-iss-pol { color: #1a0505; background: #ff5a5a; border-radius: 3px; }
+/* Temporary stock (perk / temp weapon): clock badge, dark outline before the glow. */
+.vf-iss-stock-cell .vf-iss-temp { position: absolute; top: 3px; right: 3px; z-index: 3; width: 16px; height: 16px; display: grid; place-items: center; color: #ffd24a; background: #05060a; border-radius: 50%; box-shadow: 0 0 0 1px #05060a, 0 0 5px #ffd24a; pointer-events: none; }
 
 /* HUD weapon card: type icon before the name */
 .game-left-cluster .weapon-card-type { display: inline-flex; align-items: center; flex: 0 0 auto; margin-right: 5px; }
 .game-left-cluster .weapon-card-type > img, .game-left-cluster .weapon-card-type > svg { width: 14px; height: 14px; image-rendering: pixelated; filter: drop-shadow(0 0 1px #05060a); }
+
+/* Defeat: wreck backdrop must show through the (now translucent) panel. */
+html body #gameOver.is-defeat .game-over-wreck { opacity: 0.85; filter: none; z-index: 0; }
+html body #gameOver.is-defeat .victory-content { background-color: transparent !important; }
+
+/* Defeat: stack skull / planet name / stepper / status in one column with air between them. */
+html body #gameOver.is-defeat .outcome-progress { flex-direction: column; align-items: center; justify-content: center; gap: 28px; min-height: 0; }
+html body #gameOver.is-defeat .outcome-progress > .outcome-planet-icon {
+    position: static; transform: none; width: 200px; height: 200px; flex: none; order: 0;
+}
+html body #gameOver.is-defeat .outcome-progress > .outcome-planet { order: 1; }
+html body #gameOver.is-defeat .outcome-progress > .outcome-stepper { order: 2; }
+html body #gameOver.is-defeat .outcome-progress > .outcome-status { order: 3; }
+html body #gameOver.is-defeat .outcome-progress > :is(.outcome-planet, .outcome-stepper, .outcome-status) { zoom: 1.6; }
+html body #gameOver.is-defeat .game-over-wreck { opacity: 0.35; }
+
+/* Defeat buttons: pixel look. Integer-scaled pixel icons, hard 4px steps instead of blurred glow. */
+html body #gameOver.is-defeat .victory-button { clip-path: none !important; border-radius: 0 !important; font-family: inherit; box-shadow: 4px 4px 0 #05060a !important; }
+html body #gameOver.is-defeat .victory-button .button-icon { zoom: 1 !important; width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; }
+html body #gameOver.is-defeat .victory-button .button-icon :is(img, canvas) { width: 48px !important; height: 48px !important; image-rendering: pixelated !important; }
+html body #gameOver.is-defeat .victory-button:is(.selected, :hover, :focus-visible) {
+    animation: none !important;
+    box-shadow: 4px 4px 0 #05060a, 0 0 0 4px #05060a, 0 0 0 8px color-mix(in srgb, var(--faction-accent, var(--color-primary)) 70%, transparent) !important;
+}
+
+/* ==== Defeat: faction colours instead of red glow; retro hard-edged effects ==== */
+html body #gameOver.is-defeat { --df: var(--faction-accent, var(--color-primary, #f2c14e)); }
+html body #gameOver.is-defeat .victory-content {
+    border-color: color-mix(in srgb, var(--df) 55%, #05060a) !important;
+    background:
+        repeating-linear-gradient(90deg, color-mix(in srgb, var(--df) 14%, transparent) 0 8px, transparent 8px 16px) top / 100% 4px no-repeat,
+        repeating-linear-gradient(90deg, color-mix(in srgb, var(--df) 14%, transparent) 0 8px, transparent 8px 16px) bottom / 100% 4px no-repeat,
+        radial-gradient(ellipse at 50% 50%, transparent 0 60%, #00000040 60% 75%, #00000060 75% 90%, #00000080 90%),
+        radial-gradient(2px 2px at 12% 18%, #fff 98%, transparent) 0 0 / 260px 190px,
+        radial-gradient(2px 2px at 64% 42%, #fff 98%, transparent) 0 0 / 310px 230px,
+        radial-gradient(2px 2px at 38% 78%, #fff 98%, transparent) 0 0 / 220px 270px,
+        radial-gradient(2px 2px at 85% 8%, #fff 98%, transparent) 0 0 / 350px 210px,
+        #05060a !important;
+    background-color: transparent !important;
+    box-shadow: 0 0 0 4px #05060a !important;
+}
+html body #gameOver.is-defeat .victory-title { color: var(--df) !important; text-shadow: 4px 4px 0 #05060a !important; }
+html body #gameOver.is-defeat .victory-subtitle { color: color-mix(in srgb, var(--df) 55%, #fff) !important; }
+html body #gameOver.is-defeat .game-over-epitaph { color: color-mix(in srgb, var(--df) 70%, #fff); text-shadow: 2px 2px 0 #05060a; }
+html body #gameOver.is-defeat .outcome-defeat-skull,
+html body #gameOver.is-defeat .outcome-planet-icon .outcome-defeat-skull { filter: none !important; opacity: 1; image-rendering: pixelated; }
+html body #gameOver.is-defeat .outcome-planet-icon { filter: none !important; box-shadow: none !important; }
+html body #gameOver.is-defeat .outcome-planet-icon::before,
+html body #gameOver.is-defeat .outcome-planet-icon::after { display: none !important; }
+html body #gameOver.is-defeat .victory-button:is(.selected, :hover, :focus-visible) {
+    box-shadow: 4px 4px 0 #05060a, 0 0 0 4px #05060a, 0 0 0 8px var(--df) !important;
+}
+
+/* ==== Mission-start countdown: no blur, stepped pixel frame ==== */
+html body .mission-start-aura {
+    border-radius: 0 !important;
+    border: 4px dashed color-mix(in srgb, var(--ms-accent) 60%, transparent) !important;
+    box-shadow: none !important;
+    animation: none !important;
+}
+html body .mission-start-text { box-shadow: inset 0 0 0 3px #05060a, 4px 4px 0 #000 !important; text-shadow: 3px 3px 0 #05060a !important; }
+html body .mission-start-text.mission-start-count {
+    box-shadow: inset 0 0 0 3px #05060a, inset 0 0 0 6px color-mix(in srgb, var(--ms-accent) 40%, transparent), 6px 6px 0 #000 !important;
+}
+html body .mission-start-text.mission-start-count::after { box-shadow: none !important; }
+html body .mission-start-vignette,
+html body .mission-start-overlay.is-count .mission-start-vignette,
+html body .mission-start-overlay.is-go .mission-start-vignette {
+    background: radial-gradient(ellipse at 50% 48%, transparent 0 40%, #00000040 40% 60%, #00000066 60% 80%, #0000008c 80%) !important;
+}
+
+/* Defeat: no planet / skull; the wounded pilot stands large on the right. */
+html body #gameOver.is-defeat .outcome-progress > .outcome-planet-icon { display: none !important; }
+html body #gameOver.is-defeat .victory-content { position: relative; }
+html body #gameOver.is-defeat .game-over-pilot {
+    position: absolute; right: 4%; bottom: 120px; height: 68%; aspect-ratio: 96 / 108; z-index: 1; pointer-events: none;
+    filter: none;
+}
+html body #gameOver.is-defeat .game-over-pilot canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+html body #gameOver.is-defeat .outcome-progress { margin-right: 30%; }
+
+/* Defeat: all text/buttons live in the left ~64%; the pilot owns the right column and sits behind. */
+html body #gameOver.is-defeat .victory-content { padding-right: 36% !important; box-sizing: border-box; }
+html body #gameOver.is-defeat .outcome-progress { margin-right: 0 !important; }
+html body #gameOver.is-defeat .game-over-pilot { right: 2%; bottom: 4%; top: auto; height: auto; width: 32%; max-height: 80%; z-index: 0; }
+html body #gameOver.is-defeat .game-over-pilot canvas { width: 100%; height: auto; }
+
+/* Defeat: content stays centred; the pilot only uses the free side space (never overlaps). */
+html body #gameOver.is-defeat .victory-content { padding-right: 0 !important; }
+html body #gameOver.is-defeat .game-over-pilot { right: 1%; bottom: 4%; width: clamp(0px, calc((100% - 880px) / 2 - 8px), 32%); max-height: 80%; }
+
+/* Defeat pilot as a hologram: accent-tinted, scanlined, stepped flicker, projector base. */
+html body #gameOver.is-defeat .game-over-pilot {
+    width: clamp(0px, calc((100% - 760px) / 2 - 8px), 42%); max-height: 92%; right: 1%; bottom: 7%;
+    isolation: isolate; opacity: 0.8; animation: gop-flicker 2.4s steps(1, end) infinite;
+}
+html body #gameOver.is-defeat .game-over-pilot canvas { filter: grayscale(1) contrast(1.3) brightness(1.25); }
+html body #gameOver.is-defeat .game-over-pilot::before {
+    content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: var(--df); mix-blend-mode: multiply;
+}
+html body #gameOver.is-defeat .game-over-pilot::after {
+    content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: repeating-linear-gradient(0deg, #05060a99 0 2px, transparent 2px 6px);
+}
+html body #gameOver.is-defeat .game-over-pilot > canvas { position: relative; z-index: 0; }
+html body #gameOver.is-defeat .game-over-pilot > canvas + * { display: none; }
+@keyframes gop-flicker {
+    0%, 100% { opacity: 0.8; transform: translateX(0); }
+    42% { opacity: 0.55; transform: translateX(4px); }
+    46% { opacity: 0.85; transform: translateX(-4px); }
+    50% { opacity: 0.8; transform: translateX(0); }
+    81% { opacity: 0.6; }
+    83% { opacity: 0.85; }
+}
+@media (prefers-reduced-motion: reduce) { html body #gameOver.is-defeat .game-over-pilot { animation: none; } }
+/* Projector base: stepped pixel discs under the hologram. */
+html body #gameOver.is-defeat .victory-content::after {
+    content: ''; position: absolute; right: 1%; bottom: 3%; width: clamp(0px, calc((100% - 760px) / 2 - 8px), 42%); height: 24px; z-index: 0; pointer-events: none;
+    background:
+        linear-gradient(var(--df), var(--df)) center 0 / 100% 4px no-repeat,
+        linear-gradient(color-mix(in srgb, var(--df) 60%, transparent), color-mix(in srgb, var(--df) 60%, transparent)) center 8px / 82% 4px no-repeat,
+        linear-gradient(color-mix(in srgb, var(--df) 35%, transparent), color-mix(in srgb, var(--df) 35%, transparent)) center 16px / 62% 4px no-repeat;
+}
+
+/* Hologram v2: faction-coloured light, see-through (screen blend), fine scanlines, fading bust, projector beam. */
+html body #gameOver.is-defeat .game-over-pilot {
+    color: var(--df); mix-blend-mode: screen; opacity: 0.95; filter: none; bottom: 9%;
+    animation: gop-flicker 2.4s steps(1, end) infinite;
+}
+html body #gameOver.is-defeat .game-over-pilot > canvas {
+    filter: url(#vf-holo);
+    -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px), linear-gradient(180deg, #000 0 62%, transparent 96%);
+    -webkit-mask-composite: source-in; mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px), linear-gradient(180deg, #000 0 62%, transparent 96%);
+    mask-composite: intersect;
+}
+html body #gameOver.is-defeat .game-over-pilot::before { display: none; }
+html body #gameOver.is-defeat .game-over-pilot::after {
+    inset: auto 8% -14% 8%; height: 30%; z-index: -1;
+    background: linear-gradient(0deg, color-mix(in srgb, var(--df) 55%, transparent), transparent);
+    clip-path: polygon(22% 100%, 78% 100%, 100% 0, 0 0);
+    -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 8px); mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 8px);
+}
+
+/* Hologram v3: scanlines on the whole hologram (a mask, since dark lines vanish under screen blend); smooth upscale of the 48x54 voxel face. */
+html body #gameOver.is-defeat .game-over-pilot {
+    -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 5px);
+    mask-image: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 5px);
+}
+html body #gameOver.is-defeat .game-over-pilot > canvas {
+    image-rendering: auto !important;
+    -webkit-mask-image: linear-gradient(180deg, #000 0 62%, transparent 96%);
+    mask-image: linear-gradient(180deg, #000 0 62%, transparent 96%);
+}
+
+/* Hologram v4: back to hard pixels (smooth upscaling looked muddy). */
+html body #gameOver.is-defeat .game-over-pilot > canvas { image-rendering: pixelated !important; }
+
+/* Hologram v5: 4x EPX view canvas is the visible face; the original voxel canvas only feeds it. Bigger. */
+html body #gameOver.is-defeat .game-over-pilot > canvas.vx-portrait { position: absolute !important; left: 0; top: 0; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; -webkit-mask-image: none; mask-image: none; filter: none; }
+html body #gameOver.is-defeat .game-over-pilot > canvas.gop-view { width: 100%; height: auto; display: block; image-rendering: pixelated; filter: url(#vf-holo);
+    -webkit-mask-image: linear-gradient(180deg, #000 0 62%, transparent 96%); mask-image: linear-gradient(180deg, #000 0 62%, transparent 96%); }
+html body #gameOver.is-defeat .game-over-pilot { width: clamp(0px, calc((100% - 700px) / 2 - 8px), 48%); max-height: 96%; bottom: 8%; }
+
+/* ==== Docked EDIT sidebar: editors fill the area beside it, in the sidebar's blue-grey style ==== */
+html.vf-edit-docked .vf-dock-editor {
+    --color-primary: #4aa3e8; --color-background: #0d1520; --color-surface: #14202e; --color-text: #cfe6ff; --color-border: #2f4a63;
+    --current-primary: #4aa3e8; --faction-accent: #4aa3e8;
+    position: fixed !important; top: 0 !important; bottom: 0 !important; height: 100vh !important; height: 100dvh !important;
+    left: var(--vf-dock-w, 176px) !important; right: 0 !important; width: auto !important; max-width: none !important; max-height: none !important;
+    transform: none !important; zoom: 1 !important; margin: 0 !important; border-radius: 0 !important; clip-path: none !important;
+    background: #0d1520 !important; color: #cfe6ff; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important;
+    z-index: 99980 !important; padding: 0 !important; box-sizing: border-box; font-family: var(--font-pixel, monospace);
+}
+html.vf-edit-docked.vf-edit-dock-right .vf-dock-editor { left: 0 !important; right: var(--vf-dock-w, 176px) !important; }
+html.vf-edit-docked .vf-dock-editor.hidden { display: none !important; }
+html.vf-edit-docked .vf-dock-editor > * { max-width: none !important; max-height: none !important; width: 100% !important; height: 100% !important; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; clip-path: none !important; transform: none !important; background: #0d1520; border-color: #2f4a63 !important; }
+html.vf-edit-docked .vf-dock-editor :is(h1, h2, h3, h4, .ag-label, .ag-card-title) { color: #7cc4ff; }
+html.vf-edit-docked .vf-dock-editor :is(button, select, input, textarea) { border-radius: 0; }
+html.vf-edit-docked .vf-dock-editor button:not(.ag-card-header) { background: #16283a; color: #cfe6ff; border: 1px solid #2f4a63; }
+html.vf-edit-docked .vf-dock-editor button:not(.ag-card-header):hover { background: #1f3a54; color: #fff; }
+html.vf-edit-docked .vf-dock-editor :is(input, select, textarea) { background: #0a111a; color: #cfe6ff; border: 1px solid #2f4a63; }
+
+#vf-edit-dock .vf-bezel-dd-tile.is-active { box-shadow: inset 3px 0 0 #5dff8a, 0 0 10px rgba(93,255,138,.35); font-weight: 700; }
+
+/* EDIT clusters: colour coding (dock + dropdown + open-editor accent bar) */
+[data-cluster="SHELL"]  { --vf-cl: #4aa3e8; }
+[data-cluster="COMBAT"] { --vf-cl: #ff6a5d; }
+[data-cluster="SOUND"]  { --vf-cl: #b987ff; }
+[data-cluster="WORLD"]  { --vf-cl: #5dd6a0; }
+[data-cluster="SHIPS"]  { --vf-cl: #ffb347; }
+[data-cluster="GEN"]    { --vf-cl: #ff7ad1; }
+[data-cluster="TOOLS"]  { --vf-cl: #c9d36a; }
+.vf-bezel-dd-cluster[data-cluster] h4 { color: var(--vf-cl) !important; border-bottom-color: var(--vf-cl) !important; }
+.vf-bezel-dd-cluster[data-cluster] .vf-bezel-dd-tile svg { color: var(--vf-cl) !important; }
+.vf-bezel-dd-cluster[data-cluster] .vf-bezel-dd-tile { border-left-color: color-mix(in srgb, var(--vf-cl) 45%, transparent) !important; }
+#vf-edit-dock .vf-bezel-dd-cluster[data-cluster] .vf-bezel-dd-tile:hover { background: color-mix(in srgb, var(--vf-cl) 18%, #0d1520); border-left-color: var(--vf-cl) !important; }
+#vf-edit-dock .vf-bezel-dd-cluster[data-cluster] .vf-bezel-dd-tile.is-active { background: color-mix(in srgb, var(--vf-cl) 30%, #0d1520); border-left-color: var(--vf-cl) !important; box-shadow: inset 3px 0 0 var(--vf-cl), 0 0 10px color-mix(in srgb, var(--vf-cl) 45%, transparent); color: #fff; }
+#vf-edit-dock .vf-bezel-dd-cluster[data-cluster] .vf-bezel-dd-tile.is-active svg { color: #fff !important; }
+#vf-edit-dock[data-open-cluster="SHELL"]  { --vf-cl: #4aa3e8; } #vf-edit-dock[data-open-cluster="COMBAT"] { --vf-cl: #ff6a5d; }
+#vf-edit-dock[data-open-cluster="SOUND"]  { --vf-cl: #b987ff; } #vf-edit-dock[data-open-cluster="WORLD"]  { --vf-cl: #5dd6a0; }
+#vf-edit-dock[data-open-cluster="SHIPS"]  { --vf-cl: #ffb347; } #vf-edit-dock[data-open-cluster="GEN"]    { --vf-cl: #ff7ad1; }
+#vf-edit-dock[data-open-cluster="TOOLS"]  { --vf-cl: #c9d36a; }
+#vf-edit-dock[data-open-cluster] .vf-edit-dock-current { color: var(--vf-cl); border-color: var(--vf-cl); }
+#vf-editor-accent { position: fixed; top: 0; left: var(--vf-dock-w-px, 176px); right: 0; z-index: 99989; height: 16px; padding: 0 10px; box-sizing: border-box; pointer-events: none;
+    font: 700 9px/16px var(--font-pixel, monospace); letter-spacing: 1.5px; color: #0a111a; background: var(--vf-cl, #4aa3e8); }
+#vf-editor-accent.is-right { left: 0; right: var(--vf-dock-w-px, 176px); }
+
+/* Editor labels: icon + colour per category (set by decorateLabels) */
+.planet-editor-overlay [data-lbl-cat="time"] { --lc: #4fd1ff; }
+.planet-editor-overlay [data-lbl-cat="combat"] { --lc: #ff6a5d; }
+.planet-editor-overlay [data-lbl-cat="shape"] { --lc: #ffb347; }
+.planet-editor-overlay [data-lbl-cat="color"] { --lc: #ff7ad1; }
+.planet-editor-overlay [data-lbl-cat="audio"] { --lc: #b987ff; }
+.planet-editor-overlay [data-lbl-cat="energy"] { --lc: #ffe45d; }
+.planet-editor-overlay [data-lbl-cat="name"] { --lc: #5dd6a0; }
+.planet-editor-overlay [data-lbl-cat="misc"] { --lc: #8fa7bd; }
+.planet-editor-overlay [data-lbl-cat="group"] { --lc: #c9d36a; }
+.planet-editor-overlay label[data-lbl-cat], .planet-editor-overlay .pe-ability-group-title[data-lbl-cat] { color: var(--lc) !important; display: inline-flex; align-items: center; gap: 6px; }
+.planet-editor-overlay label[data-lbl-cat]::before, .planet-editor-overlay .pe-ability-group-title[data-lbl-cat]::before { content: ''; flex: 0 0 13px; width: 13px; height: 13px; background: var(--lc); -webkit-mask: var(--lm) center/contain no-repeat; mask: var(--lm) center/contain no-repeat; }
+.planet-editor-overlay .pe-row[data-lbl-cat] { border-left: 3px solid color-mix(in srgb, var(--lc) 70%, transparent); padding-left: 6px; }
+.planet-editor-overlay .pe-ability-group-title[data-lbl-cat] { border-bottom: 1px solid var(--lc); padding-bottom: 2px; }
+.planet-editor-overlay [data-lbl-cat="time"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='6'/><path d='M8 4v4l3 2'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="combat"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M8 1l6 3v4c0 3-3 6-6 7-3-1-6-4-6-7V4z'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="shape"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2 13L8 3l6 10z'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="color"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M8 2c3 4 5 6 5 8a5 5 0 01-10 0c0-2 2-4 5-8z'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="audio"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2 6h3l4-3v10L5 10H2z'/><path d='M12 5c1.5 2 1.5 4 0 6'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="energy"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M9 1L3 9h4l-1 6 6-8H8z'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="name"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M3 4h10M3 8h10M3 12h6'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="misc"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='2.5'/></svg>"); }
+.planet-editor-overlay [data-lbl-cat="group"] { --lm: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2 4h12M2 8h12M2 12h12'/></svg>"); }
+
+/* Docked: overlays whose direct children are header + body (Story Purposes) must stack, not each take 100% height. */
+html.vf-edit-docked .vf-dock-editor.spe:not(.hidden) { display: flex !important; flex-direction: column; overflow: hidden; }
+html.vf-edit-docked .vf-dock-editor.spe > .spe-head { height: auto !important; flex: 0 0 auto; }
+html.vf-edit-docked .vf-dock-editor.spe > .spe-body { height: auto !important; flex: 1 1 auto; min-height: 0; }
+
+/* Docked editors fill everything beside the dock, below the 16px cluster accent bar. */
+html.vf-edit-docked .vf-dock-editor:not(.hidden) { top: 16px !important; height: calc(100vh - 16px) !important; height: calc(100dvh - 16px) !important; }
+
+/* ==== Story Purposes: tighter, clearer layout ==== */
+.spe-head { padding: 10px 18px; gap: 16px; background: #0a1118; border-bottom: 2px solid #1d2c38; }
+.spe-head h2 { font-size: 16px; white-space: nowrap; }
+.spe-sub { white-space: nowrap; }
+.spe-btn { white-space: nowrap; flex: 0 0 auto; }
+.spe-body { grid-template-columns: 250px minmax(0, 1fr) !important; }
+.spe-nav { padding: 8px 8px 24px; gap: 2px; }
+.spe-label { margin: 14px 4px 4px; font-size: 10px; letter-spacing: .24em; color: #7fe3ff; opacity: .8; }
+.spe-label:first-child { margin-top: 2px; }
+.spe-nav-item { padding: 5px 8px; font-size: 12px; min-height: 28px; }
+.spe-nav-item.spe-kit { margin-left: 12px; width: calc(100% - 12px); }
+.spe-nav-item.spe-kit .spe-ico { width: 20px; height: 20px; }
+.spe-main { padding: 14px 20px 40px; scrollbar-width: thin; scrollbar-color: #2a4254 transparent; }
+/* purposes: compact definition cards, name + colour + count on one line */
+.spe-purposes { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.spe-pcard { padding: 8px 10px; gap: 5px; }
+.spe-pcard .spe-n { align-self: flex-end; margin-top: -2px; }
+.spe-add { min-height: 0; padding: 14px; }
+.spe-sec > h3 { padding-bottom: 6px; border-bottom: 1px solid #1d2c38; }
+/* faction/profile blocks */
+.spe-kitblock { margin-bottom: 20px; padding: 0 0 12px; border-left-width: 4px; }
+.spe-kithead { position: sticky; top: -14px; z-index: 2; margin: 0 0 10px !important; padding: 8px 12px; background: #0a1118; border-bottom: 1px solid #1d2c38; }
+.spe-kithead .spe-ico { width: 30px; height: 30px; }
+.spe-stories { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px; padding: 0 12px; }
+.spe-story { padding: 10px 12px; gap: 6px; }
+.spe-story-top .spe-ico { width: 32px; height: 32px; }
+.spe-story-title { font-size: 13px; }
+.spe-blurb { font-size: 12px; }
+.spe-chain { font-size: 11px; }
+.spe-intro summary { padding: 4px 0; }
+
+/* Story Purposes: no stray scrollbars (scroll only where content really overflows, never sideways) */
+#storyPurposeOverlay { overflow: hidden !important; }
+.spe-nav, .spe-main { overflow-x: hidden !important; }
+.spe-nav { scrollbar-width: none; }
+.spe-nav::-webkit-scrollbar { display: none; }
+.spe-body, .spe-main, .spe-nav { min-width: 0; }
+.spe-nav-item { overflow: hidden; }
+
+/* Story Purposes nav: colour coding follows the faction / purpose colour on the whole row */
+.spe-nav-item { border-left: 4px solid var(--c, #8fb0c8) !important; background: color-mix(in srgb, var(--c, #8fb0c8) 9%, #0d161e) !important; }
+.spe-nav-item:hover { background: color-mix(in srgb, var(--c, #8fb0c8) 20%, #0d161e) !important; }
+.spe-nav-item.is-on { background: color-mix(in srgb, var(--c, #8fb0c8) 34%, #05080c) !important; box-shadow: inset 0 0 0 1px var(--c), 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); color: #fff; }
+.spe-nav-item.spe-fac .spe-nav-name, .spe-nav-item.spe-pur .spe-nav-name { color: color-mix(in srgb, var(--c) 70%, #fff); font-weight: 700; }
+.spe-nav-item.spe-kit .spe-ico { padding: 2px; background: color-mix(in srgb, var(--c) 30%, #05080c); border: 1px solid var(--c); }
+.spe-nav-item .spe-dot { width: 12px; height: 12px; }
+
+/* ==== Story Purposes v3: calmer hierarchy ==== */
+/* purposes = slim definition rows */
+.spe-purposes { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px; }
+.spe-pcard { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "top n" "desc desc"; align-items: center; gap: 4px 10px; padding: 6px 8px; border-top-width: 0; border-left: 4px solid var(--c); }
+.spe-pcard .spe-prow { grid-area: top; }
+.spe-pcard .spe-in-sm { grid-area: desc; font-size: 11px; padding: 3px 6px; opacity: .75; }
+.spe-pcard > .spe-n { grid-area: n; margin: 0; align-self: center; white-space: nowrap; }
+.spe-pcard .spe-color { width: 22px; height: 22px; }
+.spe-pcard .spe-in { padding: 3px 6px; }
+.spe-pcard .spe-x { height: 22px; width: 22px; }
+.spe-add { display: flex !important; padding: 8px !important; min-height: 0 !important; border-left-width: 1px; font-size: 12px; letter-spacing: .12em; }
+/* stories: title row, one compact purpose pill, text, one meta line */
+.spe-stories { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
+.spe-story { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; background: #0b131b; }
+.spe-story-top { gap: 8px; }
+.spe-story-title { font-size: 12px; letter-spacing: .12em; }
+.spe-story .spe-in { width: auto; align-self: flex-start; min-width: 150px; max-width: 100%; padding: 3px 8px; font-size: 12px; border-radius: 0;
+    background: color-mix(in srgb, var(--p) 22%, #060a0e); color: #fff; font-weight: 700; letter-spacing: .06em; }
+.spe-blurb { font-size: 12px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.spe-chain { font-size: 10px; letter-spacing: .04em; padding-top: 4px; border-top: 1px dashed #1d2c38; }
+.spe-toggle { font-size: 10px; letter-spacing: .1em; }
+.spe-intro summary { font-size: 10px; padding: 2px 0; }
+.spe-kitblock { padding-bottom: 10px; }
+.spe-kithead { font-size: 13px !important; }
+.spe-emb { display: inline-flex; width: 24px; height: 24px; flex: 0 0 auto; align-items: center; justify-content: center; }
+.spe-emb:empty { display: none; }
+.spe-emb img, .spe-emb .spe-emb-img { width: 100%; height: 100%; image-rendering: pixelated; object-fit: contain; }
+.spe-kithead .spe-emb { width: 32px; height: 32px; }
+
+/* ==== Story Purposes v4: foldable sections, compact cards ==== */
+.spe-fold { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 8px; }
+.spe-fold:hover { filter: brightness(1.25); }
+.spe-chev { display: inline-block; width: 14px; color: #7fe3ff; font-size: 12px; flex: 0 0 auto; }
+.spe-sec > h3.spe-fold { display: flex; }
+.spe-mini { padding: 2px 8px !important; font-size: 10px; letter-spacing: .12em; }
+.spe-sec.is-folded > :not(h3):not(.spe-kithead) { display: none !important; }
+.spe-kitblock.is-folded { padding-bottom: 0; }
+.spe-kitblock.is-folded .spe-kithead { margin-bottom: 0 !important; border-bottom: 0; }
+/* card: [icon] TITLE ........ [purpose v] [x] AUSWAHL / blurb / meta */
+.spe-story-top { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.spe-story-top .spe-story-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spe-story-top .spe-in { flex: 0 0 auto; width: auto; min-width: 130px; max-width: 170px; align-self: center; }
+.spe-story-top .spe-toggle { flex: 0 0 auto; }
+.spe-story { gap: 4px; padding: 8px 10px; }
+.spe-blurb { font-size: 12px; opacity: .8; -webkit-line-clamp: 2; }
+.spe-chain { margin: 0; padding-top: 4px; font-size: 10px; opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spe-stories { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+
+/* Purpose type icons + colour coding */
+.spe-pico { display: inline-flex; flex: 0 0 auto; color: var(--c); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 55%, transparent)); }
+.spe-pcard .spe-pico { padding: 2px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 18%, #05080c); box-sizing: content-box; }
+.spe-nav-item.spe-pur .spe-pico { margin-right: 2px; }
+.spe-story-top .spe-in { border-color: var(--p) !important; border-left-width: 4px !important; }
+.spe-story-top .spe-pico { margin-left: 2px; }
+.spe-story { border-top: 2px solid color-mix(in srgb, var(--p) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--p) 8%, #0b131b), #0b131b 60%); }
+
+/* Purposes editor as modal */
+.spe-editpur { width: 100%; margin: 2px 0 6px; text-align: left; border-color: #7fe3ff !important; color: #7fe3ff !important; }
+.spe-toolbar { display: flex; gap: 6px; margin: 0 0 10px; }
+.spe-modal { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(2, 5, 9, .78); }
+.spe-modal.hidden { display: none !important; }
+.spe-modal-box { width: min(920px, 94%); max-height: 88%; display: flex; flex-direction: column; background: #0a1118; border: 2px solid #7fe3ff; box-shadow: 0 10px 40px rgba(0,0,0,.7); }
+.spe-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #1d2c38; letter-spacing: .18em; color: #7fe3ff; }
+.spe-modal-body { overflow-y: auto; padding: 14px; }
+.spe-modal-body .spe-sec > h3 { display: none; }
+
+/* Story cards: expandable (header row always visible), profile icon badge */
+.spe-story-fold { cursor: pointer; }
+.spe-story-fold:hover .spe-story-title { color: #7fe3ff; }
+.spe-story:not(.is-open) > :not(.spe-story-top) { display: none !important; }
+.spe-story:not(.is-open) { gap: 0; padding-top: 6px; padding-bottom: 6px; }
+.spe-story-top .spe-chev { width: 12px; }
+.spe-kitbadge { padding: 2px; border: 1px solid #2a4254; background: #060a0e; box-sizing: content-box; }
+.spe-kitbadge .profile-story-ico { width: 100%; height: 100%; }
+
+/* Icon colours: story icon = purpose colour, profile icon = faction colour (not the generic accent blue) */
+.spe-story .spe-ico .profile-story-ico { background: var(--p, #8fb0c8); }
+.spe-story .spe-kitbadge .profile-story-ico { background: var(--c, #8fb0c8); }
+.spe-kitbadge { border-color: var(--c, #2a4254); }
+.spe-nav-item.spe-kit .profile-story-ico, .spe-kithead .spe-ico .profile-story-ico { background: var(--c, #8fb0c8); }
+
+/* Icon-only dock: label flyout of the hovered item */
+#vf-dock-tip { position: fixed; z-index: 100001; display: flex; align-items: center; padding: 0 12px; pointer-events: none; white-space: nowrap;
+    background: #0d1520; color: #fff; border: 1px solid var(--vf-cl, #4aa3e8); border-left-width: 4px; box-shadow: 4px 4px 14px rgba(0,0,0,.6);
+    font: 700 11px/1 var(--font-pixel, monospace); letter-spacing: .1em; text-transform: uppercase; }
+#vf-dock-tip { font-size: 16px; padding: 0 18px; min-width: 130px; min-height: 36px; border-width: 2px; border-left-width: 6px; margin-top: -3px; }
+
+/* Ability editor: clusters */
+#aeTypeSelect { display: flex !important; flex-direction: column; flex-wrap: nowrap !important; align-items: stretch; gap: 8px; max-height: 45%; overflow-y: auto; }
+.ae-cluster { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 8px; border-left: 4px solid var(--cl); background: color-mix(in srgb, var(--cl) 7%, transparent); }
+.ae-cluster-head { flex: 0 0 100%; font: 700 11px/1 var(--font-pixel, monospace); letter-spacing: .18em; color: var(--cl); }
+html .ae-cluster .pe-planet-btn { border-color: color-mix(in srgb, var(--cl) 40%, #1d2c38) !important; }
+html .ae-cluster .pe-planet-btn.active { background: color-mix(in srgb, var(--cl) 30%, #05080c) !important; border-color: var(--cl) !important; color: #fff !important; box-shadow: 0 0 8px color-mix(in srgb, var(--cl) 50%, transparent); }
+
+/* Theme editor: colour-coded groups and actions */
+.theme-editor-overlay .te-gfx-section:nth-of-type(1) { --cl: #ffb347; }
+.theme-editor-overlay .te-gfx-section:nth-of-type(2) { --cl: #4fd1ff; }
+.theme-editor-overlay .te-gfx-section:nth-of-type(3) { --cl: #ff6a5d; }
+.theme-editor-overlay .te-gfx-section:nth-of-type(n+4) { --cl: #b987ff; }
+.theme-editor-overlay .te-gfx-section { border-left: 3px solid var(--cl); padding-left: 6px; margin-bottom: 10px; }
+.theme-editor-overlay .te-gfx-section-title { color: var(--cl) !important; border-bottom: 1px solid var(--cl); padding-bottom: 3px; font-weight: 700; }
+.theme-editor-overlay .te-gfx-section .te-gfx-cell { border-color: color-mix(in srgb, var(--cl) 45%, #1d2c38) !important; }
+html .theme-editor-overlay #teSave { border-color: #5dff8a !important; color: #5dff8a !important; }
+html .theme-editor-overlay #teDelete { border-color: #ff6a5d !important; color: #ff6a5d !important; }
+html .theme-editor-overlay #teNew, html .theme-editor-overlay #teDuplicate { border-color: #4fd1ff !important; color: #4fd1ff !important; }
+html #abilityEditorOverlay #aeSave { border-color: #5dff8a !important; color: #5dff8a !important; }
+
+/* Ability editor layout: title / [clusters | properties] / actions, both columns scroll, no empty bands */
+html #abilityEditorOverlay .planet-editor-panel { display: grid !important; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "title title" "list props" "foot foot"; gap: 10px 14px; width: 100%; height: 100%; max-height: 100%; padding: 14px 18px; box-sizing: border-box; overflow: hidden; }
+html #abilityEditorOverlay .planet-editor-header { display: contents !important; }
+html #abilityEditorOverlay .planet-editor-header h2 { grid-area: title; margin: 0; }
+html #abilityEditorOverlay #aeTypeSelect { grid-area: list; min-height: 0; max-height: none !important; height: 100%; margin: 0; padding: 0 6px 0 0; overflow-y: auto; overflow-x: hidden; justify-content: flex-start; scrollbar-width: thin; scrollbar-color: #2f4a63 transparent; }
+html #abilityEditorOverlay .ae-cluster { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
+html #abilityEditorOverlay .ae-cluster-head { grid-column: 1 / -1; }
+html #abilityEditorOverlay .ae-cluster .pe-planet-btn { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 34px; padding: 4px 8px; text-align: left; font-size: 11px; }
+html #abilityEditorOverlay .planet-editor-body { grid-area: props; display: block !important; min-height: 0; height: 100%; margin: 0; overflow-y: auto; border: 1px solid #1d2c38; padding: 8px 10px; scrollbar-width: thin; scrollbar-color: #2f4a63 transparent; }
+html #abilityEditorOverlay #aeControls { height: auto; max-height: none; overflow: visible; }
+html #abilityEditorOverlay .ae-preview { position: sticky; top: -8px; z-index: 2; margin-bottom: 8px; }
+html #abilityEditorOverlay .planet-editor-footer { grid-area: foot; margin: 0; }
+
+/* Ability editor: icon is a link to its graphic; unsaved-changes dialog */
+#abilityEditorOverlay .ae-preview-icon { cursor: pointer; position: relative; padding: 4px; border: 1px dashed transparent; }
+#abilityEditorOverlay .ae-preview-icon:hover { border-color: #ffd24a; background: rgba(255, 210, 74, .15); }
+#abilityEditorOverlay .ae-preview-icon:hover::after { content: 'GRAFIK ÖFFNEN ›'; position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 8px; padding: 4px 8px; white-space: nowrap; background: #0d1520; border: 1px solid #ffd24a; color: #fff; font-size: 11px; z-index: 5; }
+#abilityEditorOverlay .ae-ask { position: fixed; inset: 0; z-index: 100002; display: flex; align-items: center; justify-content: center; background: rgba(2, 5, 9, .75); }
+.ae-ask-box { min-width: 320px; padding: 18px 20px; background: #0a1118; border: 2px solid #ffd24a; color: #cfe6ee; }
+.ae-ask-box b { letter-spacing: .16em; color: #ffd24a; }
+.ae-ask-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+html .ae-ask-box [data-a="save"] { border-color: #5dff8a !important; color: #5dff8a !important; }
+
+/* EDIT menu: SAVE sits as a fixed footer; the open-editor chip gets its own header row so it is not cut off. */
+.vf-bezel-dd-foot { flex: 0 0 auto; padding: 6px; border-top: 1px solid #2f4a63; }
+.vf-bezel-dd-foot .vf-bezel-dd-tile { width: 100%; }
+#vf-edit-dock:not(.is-collapsed) .vf-edit-dock-head { flex-wrap: wrap; height: auto; min-height: 40px; padding: 6px 10px; row-gap: 6px; }
+#vf-edit-dock:not(.is-collapsed) .vf-edit-dock-current { order: 3; flex: 1 0 100%; margin: 0; box-sizing: border-box; }
+.game-left-cluster .weapon-card.is-no-energy[data-ammo] { opacity: 1 !important; filter: none !important; }
+.game-left-cluster .weapon-card.is-no-energy[data-ammo] > * { opacity: .45; filter: grayscale(.85); }
+
+/* Shop ammo bar: icon, name, hold fill and price, coded in the ammo colour. */
+html body .vf-shop-ammo { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 6px 8px; cursor: pointer; text-align: left; font: inherit; letter-spacing: 0.1em; color: #e8eef8; background: color-mix(in srgb, var(--ammo-c) 12%, #05060a); border: 2px solid color-mix(in srgb, var(--ammo-c) 60%, #05060a); border-left: 6px solid var(--ammo-c); }
+html body .vf-shop-ammo:is(:hover, .nav-focused):not(:disabled) { background: color-mix(in srgb, var(--ammo-c) 24%, #05060a); border-color: var(--ammo-c); }
+html body .vf-shop-ammo:disabled { opacity: 0.5; cursor: not-allowed; }
+.vf-shop-ammo-ico { display: grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px; }
+.vf-shop-ammo-ico > svg { width: 100%; height: 100%; }
+.vf-shop-ammo-name { color: var(--ammo-c); font-weight: 700; }
+.vf-shop-ammo-hold { display: flex; align-items: center; gap: 8px; margin-left: auto; opacity: 0.85; }
+.vf-shop-ammo-pips { display: flex; gap: 2px; }
+.vf-shop-ammo-pips > i { width: 6px; height: 14px; background: #05060a; border: 1px solid color-mix(in srgb, var(--ammo-c) 55%, #05060a); }
+.vf-shop-ammo-pips > i.is-on { background: var(--ammo-c); border-color: var(--ammo-c); }
+.vf-shop-ammo-price { flex: 0 0 auto; padding: 6px 12px; font-weight: 700; color: #05060a; background: var(--ammo-c); }
+
+/* Cooldown strip for activatable abilities during combat. */
+#vf-ability-hud { position: fixed; left: 50%; bottom: 10px; z-index: 900; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+.vf-ability-chip { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font: 700 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; color: #e8eef8; background: #05060a; border: 2px solid var(--ab-c); }
+.vf-ability-chip b { padding: 2px 6px; color: #05060a; background: var(--ab-c); }
+.vf-ability-chip i { font-style: normal; color: var(--ab-c); }
+.vf-ability-chip.is-wait { opacity: 0.55; }
+.vf-ability-chip.is-on { opacity: 1; box-shadow: 0 0 10px var(--ab-c); }
+
+/* Shortcut key on stocked perks / temp guns. */
+.hs-storage-cell.is-queued { position: relative; }
+.hs-storage-cell .vf-iss-key { position: absolute; top: 2px; left: 2px; z-index: 3; min-width: 14px; padding: 0 3px; font: 700 11px/14px ui-monospace, Menlo, Consolas, monospace; text-align: center; color: #05060a; background: #e8eef8; box-shadow: 0 0 0 1px #05060a; pointer-events: none; }
+
+/* Temporary guns in the HUD weapon list. */
+#weaponTempList { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+#weaponTempList:empty { display: none; }
+#weaponTempList .weapon-card { border-style: dashed; }
+.weapon-card-temp-info { font: 700 10px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; color: #ff9a3a; }
+
+/* Weapon panel: cards reach out to both frame edges; names scale (fitWeaponNames) instead of clipping. */
+html body .game-container .game-left-cluster .weapon-selection { padding-left: 6px !important; padding-right: 6px !important; }
+html body .game-left-cluster .weapon-card:has(.weapon-card-key:not([hidden])) { padding-left: 20px; padding-right: 0; }
+html body .game-left-cluster .weapon-card .weapon-card-key { left: 0; }
+html body .game-left-cluster .weapon-card-name { text-overflow: clip; }
+
+/* Shortcut dialog opened from the pause menu: cover the whole screen. */
+.pause-overlay .hs-keys-modal { position: fixed; }
+.pause-overlay .hs-keys-box { max-height: 80vh; text-align: left; }
+
+/* Compare badges on same-kind parts while hovering one. */
+.hs-storage-cell .hs-cmp-badge { position: absolute; top: 2px; right: 2px; z-index: 5; width: 16px; height: 16px; border-radius: 50%; text-align: center; font: 700 14px/16px ui-monospace, Menlo, Consolas, monospace; box-shadow: 0 0 0 2px #05060a; pointer-events: none; }
+.hs-storage-cell .hs-cmp-badge.is-better { color: #04140a; background: #5fe58a; }
+.hs-storage-cell .hs-cmp-badge.is-worse { color: #1a0505; background: #ff5a5a; }
+
+/* Tooltip: energy (blue) vs ammo (yellow) consumption. */
+.ui-tooltip .ui-tooltip-use { display: flex; align-items: center; gap: 10px; padding: 5px 8px; letter-spacing: 1px; color: #fff; background: color-mix(in srgb, var(--use-c) 22%, #05060a); border: 2px solid var(--use-c); border-left-width: 8px; }
+.ui-tooltip-use b { color: var(--use-c); }
+.ui-tooltip-use > span:last-child { margin-left: auto; padding-left: 12px; }
+.ui-tooltip-use-ico { display: grid; place-items: center; width: 24px; height: 24px; }
+.ui-tooltip-use-ico > svg, .ui-tooltip-use-ico > img { width: 24px; height: 24px; }
+
+/* Held item fades out at the cursor while the drop preview shows it in the target tile. */
+.hs-hangar-part-ghost, .hs-storage-drag-ghost, .victory-drag-ghost { transition: opacity 0.18s ease-out; }
+.hs-hangar-part-ghost.is-faded, .hs-storage-drag-ghost.is-faded, .victory-drag-ghost.is-faded { opacity: 0 !important; }
+
+/* Edit dock: leave DevMode. Full-width row under the header buttons; icon only when collapsed. */
+#vf-edit-dock .vf-edit-dock-exit { flex: 1 0 100%; font: inherit; font-size: 11px; letter-spacing: 1px; padding: 5px 6px; display: flex; gap: 6px; align-items: center; justify-content: center; background: #3a1616; color: #ffb4b4; border: 1px solid #7a3434; cursor: pointer; }
+#vf-edit-dock .vf-edit-dock-exit b { font-weight: normal; }
+#vf-edit-dock .vf-edit-dock-exit:hover { background: #5a2020; color: #fff; }
+#vf-edit-dock.is-collapsed .vf-edit-dock-exit { flex: 0 0 auto; padding: 4px 7px; }
+#vf-edit-dock.is-collapsed .vf-edit-dock-exit span { display: none; }
+
+/* Edit sidebar open: the small floating dev bar stays out of the way. */
+html.vf-edit-docked .vf-bezel-devbar:not(#vf-edit-dock .vf-bezel-devbar) { display: none !important; }
+
+/* Shortcuts dialog: large type, big key caps, one clear accent frame. */
+.hs-keys-modal.hs-keys-modal { background: rgba(0,0,0,0.78); }
+.hs-keys-modal .hs-keys-box { box-sizing: border-box; width: min(1180px, 94%); max-height: 90%; padding: 32px 36px; background: #0b0d12; border: 3px solid var(--hs-accent, #c9a24a); box-shadow: 0 0 0 3px #05060a, 0 18px 60px rgba(0,0,0,0.8); color: #f2f4f8; }
+.pause-overlay .hs-keys-modal .hs-keys-box { max-height: 90vh; }
+.hs-keys-modal .hs-keys-title { font-size: 30px; font-weight: bold; color: var(--hs-accent, #c9a24a); padding-bottom: 12px; margin-bottom: 12px; border-bottom: 2px solid color-mix(in srgb, var(--hs-accent, #c9a24a) 45%, transparent); }
+.hs-keys-modal .hs-keys-hint { font-size: 17px; line-height: 1.5; opacity: 0.9; margin-bottom: 24px; }
+.hs-keys-modal .hs-keys-body { gap: 24px; }
+.hs-keys-modal .hs-keys-ship { flex: 0 0 320px; background: #05060a; border-width: 2px; }
+.hs-keys-modal .hs-keys-ship canvas { width: 320px; height: 320px; }
+.hs-keys-modal .hs-keys-list { flex: 1 1 560px; gap: 14px; }
+.hs-keys-modal .hs-keys-row { gap: 18px; padding: 18px 20px; background: #141821; border: 2px solid rgba(255,255,255,0.14); }
+.hs-keys-modal .hs-keys-icon { flex: 0 0 48px; height: 48px; }
+.hs-keys-modal .hs-keys-icon img { width: 48px; height: 48px; image-rendering: pixelated; }
+.hs-keys-modal .hs-keys-info { gap: 6px; }
+.hs-keys-modal .hs-keys-slot { font-size: 14px; opacity: 0.75; }
+.hs-keys-modal .hs-keys-name { font-size: 22px; font-weight: bold; }
+.hs-keys-modal .hs-keys-keys { gap: 8px; }
+.hs-keys-modal .hs-keys-key span { min-width: 28px; padding: 12px 16px; font-size: 18px; font-weight: bold; background: #05060a; border: 2px solid rgba(255,255,255,0.35); border-bottom-width: 5px; }
+.hs-keys-modal .hs-keys-key input:checked + span { color: #05060a; background: var(--hs-accent, #c9a24a); border-color: var(--hs-accent, #c9a24a); }
+.hs-keys-modal .hs-keys-key.is-off:has(input:checked) { opacity: 1; }
+.hs-keys-modal .hs-keys-empty { font-size: 17px; }
+.hs-keys-modal .hs-keys-actions { margin-top: 24px; }
+.hs-keys-modal .hs-keys-close { font-size: 18px; font-weight: bold; padding: 14px 40px; }
+.hs-keys-modal .hs-keys-close:hover, .hs-keys-modal .hs-keys-close:focus-visible { color: #05060a; background: var(--hs-accent, #c9a24a); }
 
 
 /* --- assets/factions/terran/gui.css --- */

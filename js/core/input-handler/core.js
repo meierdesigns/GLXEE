@@ -62,6 +62,12 @@ class InputHandler {
     }
 
     handleKeyDown(event) {
+        // Typing in a text field (editor prompts, names, ...) never reaches game input: no Space/arrow handling, no focus moves.
+        const tgt = event.target;
+        if (tgt && tgt.nodeType === 1 && (tgt.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tgt.tagName))
+            && !(tgt.tagName === 'INPUT' && /^(button|checkbox|radio|range|submit)$/i.test(tgt.type || ''))) {
+            return;
+        }
         // Space still held from combat: end screens wait for its release.
         const spaceHeld = !!(this.keys[' '] || this.keys['Space']);
         const missionIntro = typeof missionStartManager !== 'undefined' && missionStartManager.isActive();
@@ -329,6 +335,13 @@ class InputHandler {
                 && !chargeSystem.isDriveCharging()) {
                 chargeSystem.beginDriveCharge();
             }
+        }
+
+        // Reload: the key below a weapon key (physical position: below A / S / D), R = every empty weapon.
+        const reloadFor = { KeyZ: 'a', KeyX: 's', KeyC: 'd', KeyR: '' }[event.code];
+        if (reloadFor !== undefined && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+            && typeof bulletManager !== 'undefined' && bulletManager.reloadWeapons && !this.isCombatEnded()) {
+            bulletManager.reloadWeapons(reloadFor);
         }
 
         // F: special ability (limited charges, picked up as temporary perk).

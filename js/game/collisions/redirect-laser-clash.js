@@ -349,29 +349,36 @@ extendClass(CollisionManager, {
             && shotBounds.y + shotBounds.height > tight.y;
     },
 
-    /** Sample the shot's motion segment so fast energy bolts cannot tunnel through a mirror. */
-    sweptShotHitsObstacle(shot, obstacle, currentBounds) {
+    /**
+     * Walk the shot along the path it flew this frame, oldest position first, so a fast
+     * shot cannot jump over a hull, a wing or a mirror. Returns the share of the frame's
+     * movement still ahead at first contact (0 = current position), or -1 for a miss.
+     */
+    sweptShotContact(shot, hull, shotBounds, hullBounds) {
         const sx = Number(shot && shot._sweepDx) || 0;
         const sy = Number(shot && shot._sweepDy) || 0;
-        if (!sx && !sy) return false;
-        const cell = typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell
-            ? renderManager.getCombatVoxelCell() : null;
-        const step = Math.max(1, Math.min(3, Number(cell) || 2));
-        const count = Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / step));
-        const bounds = currentBounds || this.getCollisionBounds(shot, { x: 0, y: 0, width: 0, height: 0 }, {
-            matchVoxelDraw: false
-        });
-        for (let i = 0; i <= count; i++) {
-            const t = i / count;
-            const sample = {
-                x: bounds.x - sx * t,
-                y: bounds.y - sy * t,
-                width: bounds.width,
-                height: bounds.height
-            };
-            if (this.confirmShotHit(sample, obstacle)) return true;
+        const b = shotBounds;
+        // Cheap reject: the whole flown strip misses the hull footprint.
+        if (Math.min(b.x, b.x - sx) >= hullBounds.x + hullBounds.width
+            || Math.max(b.x, b.x - sx) + b.width <= hullBounds.x
+            || Math.min(b.y, b.y - sy) >= hullBounds.y + hullBounds.height
+            || Math.max(b.y, b.y - sy) + b.height <= hullBounds.y) return -1;
+        const count = Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / 2);
+        const sample = _collisionSweptScratch;
+        sample.width = b.width;
+        sample.height = b.height;
+        for (let i = count; i >= 0; i--) {
+            const t = count ? i / count : 0;
+            sample.x = b.x - sx * t;
+            sample.y = b.y - sy * t;
+            if (sample.x >= hullBounds.x + hullBounds.width || sample.x + sample.width <= hullBounds.x
+                || sample.y >= hullBounds.y + hullBounds.height || sample.y + sample.height <= hullBounds.y) continue;
+            // Carved boulders: only their remaining pixels are solid.
+            if (hull._mask && typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect
+                && !obstacleManager.maskOverlapsRect(hull, sample)) continue;
+            if (this.confirmShotHit(sample, hull)) return t;
         }
-        return false;
+        return -1;
     },
 
     /** True when the hull mask has enough solid pixels to safely reject misses. */
@@ -432,7 +439,7 @@ extendClass(CollisionManager, {
                 const down = !!(obj.isEnemyShot || obj.isBossShot || Number(obj.vy) > 0);
                 const fullH = Number(obj.height != null ? obj.height : obj.h) || b.height || 4;
                 const fullW = Number(obj.width != null ? obj.width : obj.w) || b.width || 2;
-                const tw = Math.max(2, Math.min(4, fullW));
+                const tw = Math.max(2, fullW); // as wide as drawn: beams must not clip past wings
                 const th = Math.max(3, Math.min(5, fullH));
                 const cx = Number(obj.x) + fullW / 2;
                 b.width = tw;
@@ -443,38 +450,30 @@ extendClass(CollisionManager, {
             if (shot1) tipBox(obj1, b1);
             if (shot2) tipBox(obj2, b2);
         }
+        // Shot vs hull / obstacle: test the flown path against the silhouette.
+        if (anyShot && !(shot1 && shot2)) {
+            const shot = shot1 ? obj1 : obj2;
+            const hull = shot1 ? obj2 : obj1;
+            const t = this.sweptShotContact(shot, hull, shot1 ? b1 : b2, shot1 ? b2 : b1);
+            if (t < 0) return false;
+            // Ships stop the shot: pull it back to where it touched, so impact FX
+            // sit on the hull. Obstacles may let it pass (fog), so leave those.
+            if (t > 0 && !this.isObstacleEntity(hull)) {
+                shot.x -= shot._sweepDx * t;
+                shot.y -= shot._sweepDy * t;
+                shot._sweepDx *= 1 - t;
+                shot._sweepDy *= 1 - t;
+            }
+            return true;
+        }
         const basicCollision = b1.x < b2.x + b2.width &&
                                b1.x + b1.width > b2.x &&
                                b1.y < b2.y + b2.height &&
                                b1.y + b1.height > b2.y;
 
-        if (!basicCollision) {
-            if (shot1 && shot2) return false;
-            if (shot1 && this.isObstacleEntity(obj2)) return this.sweptShotHitsObstacle(obj1, obj2, b1);
-            if (shot2 && this.isObstacleEntity(obj1)) return this.sweptShotHitsObstacle(obj2, obj1, b2);
-            // Fast shots: also test the strip swept since last frame so they cannot jump over a target.
-            const sx = obj1 && obj1._sweepDx, sy = obj1 && obj1._sweepDy;
-            if (!(sx || sy)) return false;
-            const x0 = Math.min(b1.x, b1.x - sx), x1 = Math.max(b1.x + b1.width, b1.x + b1.width - sx);
-            const y0 = Math.min(b1.y, b1.y - sy), y1 = Math.max(b1.y + b1.height, b1.y + b1.height - sy);
-            const sweptHit = x0 < b2.x + b2.width && x1 > b2.x && y0 < b2.y + b2.height && y1 > b2.y;
-            if (!sweptHit) return false;
-            // Carved rocks: confirm the swept strip still touches remaining pixels
-            // (previously skipped entirely → shots tunneled through thin lips).
-            const swept = _collisionSweptScratch;
-            swept.x = x0;
-            swept.y = y0;
-            swept.width = Math.max(1, x1 - x0);
-            swept.height = Math.max(1, y1 - y0);
-            if (typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect) {
-                if (obj2 && obj2._mask && !obstacleManager.maskOverlapsRect(obj2, swept)) return false;
-                if (obj1 && obj1._mask && !obstacleManager.maskOverlapsRect(obj1, swept)) return false;
-            }
-            if (anyShot) {
-                return this.confirmShotHit(shot1 ? swept : b2, shot1 ? obj2 : obj1);
-            }
-            return true;
-        }
+        // Shot↔shot clashes are swept separately.
+        if (!basicCollision) return false;
+        if (shot1 && shot2) return false;
         // Optical obstacles are polygonal and rotate independently of their
         // rectangular broadphase bounds. Sample the shared overlap against
         // the same local silhouettes used by their renderers.
@@ -487,12 +486,6 @@ extendClass(CollisionManager, {
         if (typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect) {
             if (obj2 && obj2._mask && !obstacleManager.maskOverlapsRect(obj2, b1)) return false;
             if (obj1 && obj1._mask && !obstacleManager.maskOverlapsRect(obj1, b2)) return false;
-        }
-
-        // Shots vs hull: refine against silhouette (not empty footprint padding).
-        if (anyShot) {
-            if (shot1 && shot2) return false;
-            return this.confirmShotHit(shot1 ? b1 : b2, shot1 ? obj2 : obj1);
         }
 
         const s1 = this.getCollisionSprite(obj1);

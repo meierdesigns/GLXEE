@@ -68,6 +68,8 @@ extendClass(PlayerManager, {
         this.reflectChance = Math.max(0, reflectChance || 0);
         this.defenseMechanisms = mechs;
         this.shield = this.shieldMax;
+        this.shieldType = shieldTypeFromItems((shipModel.abilities || []).concat(mechs));
+        this.player.shieldColor = this.shieldType.color;
 
         if (typeof chargeSystem !== 'undefined') {
             chargeSystem.syncFromShipModel(shipModel);

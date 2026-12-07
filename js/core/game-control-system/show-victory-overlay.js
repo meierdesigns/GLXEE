@@ -186,6 +186,7 @@ extendClass(GameControlSystem, {
         // DevMode / cheat: guarantee one random salvage part in FOUND ITEMS for take→ship tests.
         if (this.seedDevVictoryFoundItem) this.seedDevVictoryFoundItem({ onlyIfEmpty: true });
 
+        this._victoryCell = null; this._victoryNoGrow = false; // fresh screen: fit the slot size again
         this.updateVictoryStats();
         if (this.applyOutcomeStepper) this.applyOutcomeStepper(victoryOverlay.querySelector('.victory-header'), 'won');
 
@@ -741,6 +742,7 @@ extendClass(GameControlSystem, {
 
     bindVictoryShipGridDrag(victoryOverlay) {
         if (!victoryOverlay || typeof homeStationUI === 'undefined') return;
+        homeStationUI._supplyVictoryRefresh = () => this.updateVictoryStats();
         victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-cell[data-drag-key]').forEach((cell) => {
             cell.setAttribute('draggable', 'false');
             cell.addEventListener('dragstart', (e) => e.preventDefault());
@@ -790,6 +792,9 @@ extendClass(GameControlSystem, {
                 let ghost = null;
                 let ghostO = null;
                 let ghostK = 1;
+                let heldW = 0;
+                let heldH = 0;
+                let zoom = 1;
                 try {
                     if (cell.setPointerCapture) cell.setPointerCapture(downEv.pointerId);
                 } catch (err) { /* ignore */ }
@@ -816,7 +821,7 @@ extendClass(GameControlSystem, {
                     const t = grid && h && h._storageGridTarget ? h._storageGridTarget(grid, cell, ev.clientX, ev.clientY) : null;
                     const m = t && h._storageGridMetrics ? h._storageGridMetrics(grid) : null;
                     dropTile = null;
-                    if (!t || !m) { if (preview) preview.style.display = 'none'; ghost.style.visibility = ''; return; }
+                    if (!t || !m) { if (preview) preview.style.display = 'none'; ghost.classList.remove('is-faded'); return; }
                     const layout = h._readStorageLayout ? h._readStorageLayout(grid) : {};
                     const free = !Object.keys(layout).some((k) => {
                         const o = layout[k];
@@ -832,24 +837,27 @@ extendClass(GameControlSystem, {
                         document.body.appendChild(preview);
                     }
                     const gcs = getComputedStyle(grid);
-                    const cs = parseFloat(gcs.getPropertyValue('--cs')) || h.STORAGE_CELL_PX || 56;
-                    const gap = parseFloat(gcs.getPropertyValue('--hs-gap')) || h.STORAGE_GAP_PX || 2;
-                    preview.style.width = (t.w * cs + (t.w - 1) * gap) + 'px';
-                    preview.style.height = (t.h * cs + (t.h - 1) * gap) + 'px';
+                    const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || h.STORAGE_CELL_PX || 56;
+                    const gap = parseFloat(gcs.columnGap) || parseFloat(gcs.getPropertyValue('--hs-gap')) || h.STORAGE_GAP_PX || 2;
+                    preview.style.width = (t.w * cs + (t.w - 1) * gap) * m.k / ghostK + 'px';
+                    preview.style.height = (t.h * cs + (t.h - 1) * gap) * m.k / ghostK + 'px';
                     preview.style.left = ((m.originX + (t.col - 1) * m.step - ghostO.left) / ghostK) + 'px';
                     preview.style.top = ((m.originY + (t.row - 1) * m.step - ghostO.top) / ghostK) + 'px';
-                    preview.style.opacity = free ? '0.7' : '0.35';
+                    preview.style.opacity = '1';
                     preview.style.display = 'block';
-                    ghost.style.visibility = 'hidden';
+                    ghost.classList.add('is-faded');
                 };
                 const onMove = (ev) => {
                     if (!dragging) {
                         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < THRESH) return;
                         dragging = true;
+                        // On-screen size of the tile; the ghost on <body> is outside the scaled stage.
+                        const rest = cell.getBoundingClientRect();
                         cell.classList.add('is-dragging');
                         ghost = cell.cloneNode(true);
+                        ghost.classList.remove('is-dragging');
                         ghost.classList.add('victory-drag-ghost');
-                        ghost.style.cssText = 'position:fixed;pointer-events:none;z-index:10050;opacity:0.85;margin:0;';
+                        ghost.style.cssText = 'position:fixed;pointer-events:none;z-index:10050;margin:0;transform-origin:0 0;';
                         ghost.style.width = cell.offsetWidth + 'px';
                         ghost.style.height = cell.offsetHeight + 'px';
                         ghost.style.left = '0px';
@@ -860,10 +868,13 @@ extendClass(GameControlSystem, {
                         ghostO = ghost.getBoundingClientRect();
                         ghost.style.left = '100px';
                         ghostK = (ghost.getBoundingClientRect().left - ghostO.left) / 100 || 1;
+                        zoom = rest.width / Math.max(1, cell.offsetWidth) / ghostK;
+                        ghost.style.left = '0px';
+                        heldW = cell.offsetWidth * zoom;
+                        heldH = cell.offsetHeight * zoom;
                     }
                     ev.preventDefault();
-                    ghost.style.left = ((ev.clientX - ghostO.left) / ghostK - cell.offsetWidth / 2) + 'px';
-                    ghost.style.top = ((ev.clientY - ghostO.top) / ghostK - cell.offsetHeight / 2) + 'px';
+                    ghost.style.transform = `translate3d(${(ev.clientX - ghostO.left) / ghostK - heldW / 2}px, ${(ev.clientY - ghostO.top) / ghostK - heldH / 2}px, 0) scale(${zoom})`;
                     const overShip = this.victoryShipGridAt(ev.clientX, ev.clientY);
                     victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-grid[data-storage-target="ship"]')
                         .forEach((g) => g.classList.toggle('is-drag-over', g === overShip));
@@ -918,7 +929,7 @@ extendClass(GameControlSystem, {
             if (!key) return;
             iconEl.dataset.icon = key;
             if (typeof iconRenderer !== 'undefined') {
-                iconEl.innerHTML = iconRenderer.imgHtml(key, 20, 'victory-pixel-icon');
+                iconEl.innerHTML = iconRenderer.imgHtml(key, victoryOverlay.id === 'gameOver' ? 48 : 20, 'victory-pixel-icon');
             }
         });
     },

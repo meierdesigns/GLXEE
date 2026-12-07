@@ -7,7 +7,7 @@ const VXP = (() => {
     const SKINS = {
         terran: ['#e0bfa6', '#d2a98a', '#b98a68', '#93684a', '#6a4632'],
         pirate: ['#d8ad92', '#c1906f', '#a47556', '#80553c', '#e0c0a0'],
-        kronax: ['#7d8f5e', '#66794c', '#8a7a52', '#5a6a58', '#7a5a4a'],
+        kronax: ['#d6d6cc', '#c3c5bf', '#b8bcb5', '#a9b0b4', '#cdc8bc'],
         voidborn: ['#b4b0cc', '#9c98b8', '#8a86a8', '#c4bed8', '#a8a0c0'],
         machine: ['#8a94a4', '#76808f', '#9aa4b2', '#68727f', '#7c8896']
     };
@@ -18,7 +18,7 @@ const VXP = (() => {
     const HAIR = ['#16110e', '#3a281c', '#6b4a2a', '#a07a44', '#8a8d96', '#c8c4b8', '#5a1c18'];
     const EYES = ['#3a6a9a', '#3f6a48', '#6a4424', '#707880', '#a88a2c', '#8a3028'];
     const GLOW = ['#ff2ec8', '#9a5cff', '#34e0ff', '#ff3a4a', '#4cff9a', '#ffc040', '#ff7a2a', '#7aff3a', '#3a7aff', '#f0f0ff']; 
-    const GEAR = { terran: ['helmet', 'headset', 'none', 'cap'], pirate: ['bandana', 'none', 'headband', 'bandana'], kronax: ['horns', 'mohawk', 'none', 'helm'], voidborn: ['hood', 'hood', 'none'], machine: ['plate', 'dome', 'crest'] };
+    const GEAR = { terran: ['helmet', 'headset', 'none', 'cap'], pirate: ['bandana', 'none', 'headband', 'bandana'], kronax: ['mohawk', 'none', 'helm', 'mohawk'], voidborn: ['hood', 'hood', 'none'], machine: ['plate', 'dome', 'crest'] };
     const BUILD_MAP = [0, 1, 0, 2, 0, 3, 0, 4, 0, 1, 0, 2, 0, 3, 0, 4];   // 0 average, 1 very masculine, 2 very feminine, 3 nerdy, 4 heavy-set
     const FSEED = { terran: 1, pirate: 2, kronax: 3, voidborn: 4, machine: 5 };
     const BASE_W = { terran: 11.6, pirate: 11.9, kronax: 13.6, voidborn: 9.4, machine: 12.4 };

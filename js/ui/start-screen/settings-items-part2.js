@@ -196,7 +196,7 @@ extendClass(StartScreenManager, {
                 type: 'action',
                 action: 'devLibraryEditor'
             }, {
-                name: 'Face Editor',
+                name: 'GrafikRen',
                 value: 'FLUX ›',
                 type: 'action',
                 action: 'faceEditor'

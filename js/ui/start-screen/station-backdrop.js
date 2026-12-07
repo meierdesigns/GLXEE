@@ -703,6 +703,29 @@ class StartStationBackdrop {
         }, 110);
     }
 
+    /**
+     * The faction's station picture, prepared like on the pilot screen (same file, framing and tint).
+     * null while loading, false if there is no picture.
+     */
+    _stationSprite(faction) {
+        if (typeof loadStationImage !== 'function') return false;
+        this._stationArt = this._stationArt || Object.create(null);
+        if (this._stationArt[faction] !== undefined) return this._stationArt[faction];
+        this._stationArt[faction] = null;
+        loadStationImage('assets/stations/sprites/' + factionStationKey(faction, 1) + '.png', (img) => {
+            if (!img) {
+                this._stationArt[faction] = false;
+                return;
+            }
+            const art = document.createElement('canvas');
+            art.width = art.height = FACTION_STATION_ART;
+            fitFactionStationArt(art.getContext('2d'), img);
+            tintFactionStation(art, faction);
+            this._stationArt[faction] = art;
+        });
+        return this._stationArt[faction];
+    }
+
     /** Blends a hex color toward black (amt > 0) or white (amt < 0) by |amt| (0..1). */
     darken(hex, amt) {
         const h = String(hex || '#808080').replace('#', '');
@@ -942,10 +965,19 @@ class StartStationBackdrop {
         c.fillStyle = g;
         c.fillRect(0, 0, this.W, this.H);
         // the station itself floats a little and scales with the available space
-        c.save();
-        c.translate(cx, cy + bob);
         let zoom = (1.05 - tier * 0.09) * fit;
         if (gpOn) zoom = Math.max(1, Math.round(zoom));
+        const art = this._stationSprite(faction);
+        if (art) {
+            const size = 48 * zoom;
+            c.save();
+            c.imageSmoothingEnabled = false;
+            c.drawImage(art, Math.round(cx - size / 2), Math.round(cy + bob - size / 2), size, size);
+            c.restore();
+        } else if (art === false) {
+        // No station picture for this faction: built-in drawing.
+        c.save();
+        c.translate(cx, cy + bob);
         c.scale(zoom, zoom);
         c.translate(-cx, -cy);
 
@@ -1140,6 +1172,7 @@ class StartStationBackdrop {
 
         lights(Math.round((6 + tier * 4) * Math.min(3, fit)), 70 + tier * 14);
         c.restore();
+        }
         // The player's real ship, drawn OUTSIDE the station's zoom transform (not inside
         // the c.scale(zoom) block above) so it keeps a sane, fixed on-screen size instead
         // of ballooning with however big the station itself has been scaled up to — a
@@ -1163,13 +1196,16 @@ class StartStationBackdrop {
             // center while the actual drawn center kept sliding as you resized.
             const baseFit = Math.min(5, fit);
             const shipBob = devEditing ? 0 : (gpOn ? Math.round(Math.sin(tt * 1.3 + 0.6) * 4) : Math.sin(tt * 1.3 + 0.6) * 4);
-            let sh = Math.min(400, 20 * baseFit * shAdj.scale);
+            let sh = Math.min(400, 28 * baseFit * shAdj.scale);
             if (gpOn) sh = Math.max(zoom, Math.round(sh / zoom) * zoom);
             const sw = sh * (this._shipImg.width / this._shipImg.height || 0.73);
             const sy = Math.round(cy + bob + (34 * baseFit) + shipBob + shAdj.dy);
             const sx = Math.round(Math.max(sw / 2 + 4, cx - (28 + tier * 2) * baseFit) + shAdj.dx);
             this._hit.ship = { x: sx, y: sy, r: Math.max(sw, sh) / 2 };
             c.save();
+            // Dark outline, then a glow in the faction colour, so the ship stands out against station and planet.
+            c.filter = 'drop-shadow(1px 0 0 #05060a) drop-shadow(-1px 0 0 #05060a) drop-shadow(0 1px 0 #05060a) '
+                + `drop-shadow(0 -1px 0 #05060a) drop-shadow(0 0 6px ${pal.accent})`;
             this._drawLatticeImage(c, this._shipImg, sx - sw / 2, sy - sh / 2, sw, sh, gpOn ? zoom : 1);
             c.restore();
         } else {

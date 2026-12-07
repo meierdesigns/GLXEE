@@ -264,6 +264,18 @@ class CollisionManager {
                     if (bullet && bullet.chainSlow && enemyManager.applyChainSlow) {
                         enemyManager.applyChainSlow(sides[j]);
                     }
+                    const type = sides[j].shield > 0 ? shieldTypeForFaction(sides[j].faction) : null;
+                    if (type) {
+                        const react = shieldReaction(type, damage, 0.5);
+                        this.shieldHitFx(type, hitX, hitY, react);
+                        if (react.reflected) {
+                            sides[j].hitFlashMs = 110;
+                            sides[j].hitSpark = 'shield';
+                            this.bounceShot(bullet, i, false);
+                            break;
+                        }
+                        damage = react.damage;
+                    }
                     bulletManager.removeBullet(i);
                     this.rocketBlast(bullet, hitX, hitY, sides[j]);
                     const killedByHit = enemyManager.damageSideEnemy
@@ -275,7 +287,7 @@ class CollisionManager {
                     }
                     if (killedByHit) this.destroySideEnemy(sides, j);
                     else this.spawnEnemyHitFx(hitX, hitY, sides[j]);
-                    return;
+                    break; // next shot — every shot of a volley is tested this frame
                 }
             }
         }
@@ -398,6 +410,19 @@ class CollisionManager {
                     enemyManager.applyChainSlow(enemy);
                 }
 
+                const type = enemyManager.shield > 0 ? shieldTypeForFaction(enemy.faction) : null;
+                if (type) {
+                    const react = shieldReaction(type, damage, 0.5);
+                    this.shieldHitFx(type, hitX, hitY, react);
+                    if (react.reflected) {
+                        enemy.hitFlashMs = 110;
+                        enemy.hitSpark = 'shield';
+                        this.bounceShot(bullet, i, false);
+                        continue;
+                    }
+                    damage = react.damage;
+                }
+
                 // Remove bullet after reading damage
                 bulletManager.removeBullet(i);
                 this.rocketBlast(bullet, hitX, hitY, enemy);
@@ -424,7 +449,7 @@ class CollisionManager {
 
                 // Enemy will start exploding, victory will be shown after explosion
                 // No need to call game.playerWins() here anymore
-                break;
+                if (enemyDefeated) break;
             }
         }
     }
@@ -492,6 +517,24 @@ class CollisionManager {
                     damage = 0; // No damage in god mode
                 }
 
+                const type = playerManager.shieldType;
+                if (damage > 0 && type && playerManager.shield > 0
+                    && (!playerManager.isSystemsOnline || playerManager.isSystemsOnline())) {
+                    const react = shieldReaction(type, damage, 1);
+                    const tip = this.shotImpactXY(enemyBullets[i]);
+                    this.shieldHitFx(type, tip.x, tip.y, react);
+                    playerManager.shieldHitAt = Date.now();
+                    if (react.reflected) {
+                        this.bounceShot(enemyBullets[i], i, true);
+                        continue;
+                    }
+                    damage = react.damage;
+                    if (react.absorbed > 0) {
+                        playerManager.energy = Math.min(playerManager.maxEnergy || 0,
+                            (playerManager.energy || 0) + react.absorbed * type.energy);
+                    }
+                }
+
                 // Remove bullet after reading damage
                 bulletManager.removeEnemyBullet(i);
 
@@ -510,9 +553,92 @@ class CollisionManager {
 
                 if (playerDefeated) {
                     game.gameOver();
+                    break;
                 }
-                break;
             }
+        }
+    }
+
+    /** Visible reaction of a shield hit: ring flash and sparks in the shield's colour, no words. */
+    shieldHitFx(type, x, y, react) {
+        const kind = react.reflected ? 'reflect' : react.absorbed ? 'absorb' : 'block';
+        const now = performance.now();
+        const list = (this.shieldFx || []).filter((f) => now - f.at < 300);
+        list.push({ x, y, at: now, kind, color: type.color });
+        this.shieldFx = list.slice(-12);
+        const ps = typeof graphicsManager !== 'undefined' && graphicsManager.particleSystem;
+        if (!ps || !ps.createHitParticles) return;
+        ps.createHitParticles(x, y, kind === 'reflect' ? 14 : 10, {
+            speed: kind === 'reflect' ? 2.8 : kind === 'absorb' ? 0.8 : 1.6,
+            life: kind === 'absorb' ? 28 : 20,
+            size: 2.6,
+            fadeOut: true,
+            gravity: 0,
+            colors: [type.color, '#ffffff']
+        });
+    }
+
+    /** Ring: block = one expanding, reflect = two with rays, absorb = shrinking onto the impact. */
+    renderShieldFx(ctx) {
+        if (!this.shieldFx || !this.shieldFx.length) return;
+        const now = performance.now();
+        const stroke = (color, path) => {
+            ctx.beginPath();
+            path();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#05060a';
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+        };
+        ctx.save();
+        this.shieldFx.forEach((f) => {
+            const age = now - f.at;
+            const k = age / 300;
+            if (k < 1) {
+                const r = f.kind === 'absorb' ? 18 - 15 * k : 5 + 15 * k;
+                ctx.globalAlpha = 1 - k * 0.6;
+                stroke(f.color, () => ctx.arc(f.x, f.y, r, 0, Math.PI * 2));
+                if (f.kind === 'reflect') {
+                    stroke('#ffffff', () => {
+                        for (let i = 0; i < 6; i++) {
+                            const a = Math.PI / 3 * i;
+                            ctx.moveTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r);
+                            ctx.lineTo(f.x + Math.cos(a) * (r + 7), f.y + Math.sin(a) * (r + 7));
+                        }
+                    });
+                }
+            }
+        });
+        ctx.restore();
+    }
+
+    /** Send a shot back to its sender: it moves to the other team's list with its course reversed. */
+    bounceShot(bullet, index, fromEnemy) {
+        const tip = this.shotImpactXY(bullet);
+        const h = bullet.height || 8;
+        const speed = Math.abs(Number(bullet.speed || bullet.moveSpeed || bullet.vy)) || 5;
+        const forward = fromEnemy ? -1 : 1;
+        const copy = {
+            x: bullet.x,
+            // Start just clear of the shield, on the side it came from.
+            y: forward < 0 ? tip.y - h - 2 : tip.y + 2,
+            width: bullet.width, height: h,
+            vx: -(Number(bullet.vx) || 0) * 0.5,
+            vy: forward * speed,
+            speed, moveSpeed: speed,
+            damage: bullet.damage,
+            type: bullet.type, weaponId: bullet.weaponId, color: bullet.color,
+            reflected: true, _isShot: true, isEnemyShot: !fromEnemy,
+            _sweepDx: 0, _sweepDy: 0
+        };
+        if (fromEnemy) {
+            bulletManager.removeEnemyBullet(index);
+            bulletManager.pushBullet(bulletManager.getBullets(), copy);
+        } else {
+            bulletManager.removeBullet(index);
+            bulletManager.pushBullet(bulletManager.getEnemyBullets(), copy);
         }
     }
 

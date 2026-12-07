@@ -35,10 +35,11 @@ extendClass(ShipLoadoutManager, {
         const L = this.normalizeLoadout(loadout);
         const energyStatsBase = (() => {
             const hasCore = (L.energy || []).some((id) => this.isEnergyId(id));
-            const core = (L.energy || []).find((id) => this.isEnergyId(id));
+            const cores = (L.energy || []).filter((id) => this.isEnergyId(id));
+            // Every core adds its base output; the global upgrade bonus counts once.
             return {
                 hasCore: hasCore,
-                gen: hasCore ? this.getEnergyCoreRegen(core) : 0
+                gen: hasCore ? this.getEnergyCoreRegen(cores[0]) + 20 * (cores.length - 1) : 0
             };
         })();
         const perModule = [];
@@ -134,11 +135,11 @@ extendClass(ShipLoadoutManager, {
     /**
      * Inventory pools for hangar equip UI.
      */
-    /** Abilities flagged enemyOnly in the ability config (e.g. boss_ai). */
+    /** Abilities flagged enemyOnly in the ability config. */
     isEnemyOnlyAbility(id) {
         const a = typeof abilityConfigManager !== 'undefined' && abilityConfigManager.getAbility
             ? abilityConfigManager.getAbility(id) : null;
-        return !!(a && a.enemyOnly) || id === 'boss_ai';
+        return !!(a && a.enemyOnly);
     },
 
     getInventory(shipId) {

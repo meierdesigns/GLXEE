@@ -491,7 +491,7 @@ extendClass(ProfileSelectionManager, {
                 const pw = partSpan[0] * 48 + (partSpan[0] - 1) * 4 - 8;
                 const ph = partSpan[1] * 48 + (partSpan[1] - 1) * 4 - 8;
                 const body = typeof physicalItem !== 'undefined'
-                    ? `<span class="hs-storage-slot-part" style="width:${partSpan[0] * 48 + (partSpan[0] - 1) * 4}px;height:${partSpan[1] * 48 + (partSpan[1] - 1) * 4}px">${physicalItem.wrap(kind, id, pw, ph, pk, '', { plain: true })}</span>`
+                    ? `<span class="hs-storage-slot-part" style="width:${100 * partSpan[0] / span[0]}%;height:${100 * partSpan[1] / span[1]}%">${physicalItem.wrap(kind, id, pw, ph, pk, '', { plain: true })}</span>`
                     : '';
                 cells.push(`<span class="hs-pick-cell is-ship-slot is-equipped" style="grid-column:span ${span[0]};grid-row:span ${span[1]};--pk-c:${pk}" data-part-kind="${kind}" data-slot-index="${index}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="${tip}">${body}<span class="hs-pick-ico">${ico}</span><span class="hs-pick-size">${sizeLab(slotLv)}</span></span>`);
                 return;

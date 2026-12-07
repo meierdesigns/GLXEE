@@ -138,7 +138,9 @@ extendClass(HomeStationUI, {
         const fallbackId = segmentId === 'wing' ? 'wingLeft' : segmentId;
         // Same faction-focus default the hull renders when nothing is picked.
         const factionStyle = loader.resolveModuleFactionStyle ? loader.resolveModuleFactionStyle(null) : null;
-        const active = saved == null
+        const kitDefault = saved == null && loader.areaDefaultVariant
+            ? loader.areaDefaultVariant(factionStyle && factionStyle.id, shipId, isWing ? 'wing' : area) : null;
+        const active = kitDefault != null ? kitDefault : saved == null
             ? loader.hullShapeVariantIndex(loader.resolveHullShapeSeed({ id: shipId }), fallbackId, count, factionStyle)
             : saved;
 

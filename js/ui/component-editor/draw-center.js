@@ -193,6 +193,16 @@ extendClass(ComponentEditorUI, {
     },
 
     _fillEditFromThumb(entry, size) {
+        // Weapons: edit the raw (upright) current shot sprite, not the tilted list thumbnail.
+        if (entry && entry.type === "weapon" && typeof iconRenderer !== "undefined" && iconRenderer.drawToCanvas) {
+            const raw = document.createElement("canvas");
+            raw.width = size; raw.height = size;
+            iconRenderer.drawToCanvas(raw, entry.spriteKey || entry.id);
+            this._editCanvas.getContext("2d").drawImage(raw, 0, 0, size, size);
+            this.desaturateEdit();
+            this.drawCenter();
+            return;
+        }
         const box = document.createElement("div");
         this.drawThumbInto(box, entry, size);
         const child = box.firstChild;

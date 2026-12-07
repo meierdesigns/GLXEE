@@ -54,6 +54,14 @@ class AssetGenClient {
         }
     }
 
+    /** Model files ComfyUI offers: { unet:[], clip:[], vae:[] }. */
+    async models() {
+        const res = await fetch(this.baseUrl + "/api/models", { method: "GET" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error((data && data.error) || ("Models HTTP " + res.status));
+        return data;
+    }
+
     async comfyStatus() {
         const res = await fetch(this.baseUrl + "/api/comfy/status", { method: "GET" });
         const data = await res.json().catch(() => ({}));
@@ -174,6 +182,31 @@ class AssetGenClient {
      * @param {string|object} promptOrOpts prompt string OR { prompt, size, genSize, steps, seed, prependStyle }
      * @param {number} [seed] legacy seed arg
      */
+    /** Live render progress of the running ComfyUI job: { active, value, max, seq, hasPreview }. */
+    async progress() {
+        const res = await fetch(this.baseUrl + "/api/progress", { cache: "no-store" });
+        return res.json();
+    }
+
+    /** Latest denoise preview frame of the running job as an object URL (or null). */
+    async progressPreviewUrl() {
+        const res = await fetch(this.baseUrl + "/api/progress/preview?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return null;
+        return URL.createObjectURL(await res.blob());
+    }
+
+    async normalMap(targetPath, strength) {
+        if (!this._bridgeAllowed()) throw new Error("Asset bridge is local-dev only");
+        const res = await fetch(this.baseUrl + "/api/normal-map", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetPath: targetPath, strength: strength || 2.2 })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || ("Normal map failed (" + res.status + ")"));
+        return data;
+    }
+
     async generate(entry, promptOrOpts, seed) {
         let opts = {};
         if (promptOrOpts && typeof promptOrOpts === "object" && !Array.isArray(promptOrOpts)) {
@@ -196,12 +229,26 @@ class AssetGenClient {
             mode: mode
         };
         if (opts.prependStyle === false) body.prependStyle = false;
+        if (opts.unetName) body.unetName = String(opts.unetName);
+        if (opts.clipName) body.clipName = String(opts.clipName);
+        if (opts.vaeName) body.vaeName = String(opts.vaeName);
         if (opts.colors != null) {
             const maxC = mode === "portrait" ? 48 : 15;
             body.colors = Math.max(2, Math.min(maxC, Number(opts.colors) || (mode === "portrait" ? 24 : 15)));
         }
+        if (opts.colorMode != null) body.colorMode = !!opts.colorMode;
+        if (opts.glyph) body.glyph = true;
+        if (opts.symmetric) body.symmetric = true;
+        if (opts.keep != null) body.keep = Number(opts.keep);
+        if (opts.direction != null) body.direction = Number(opts.direction);
         if (opts.bgColor) body.bgColor = String(opts.bgColor);
         if (opts.referenceDataUrl) body.referenceDataUrl = String(opts.referenceDataUrl);
+        if (opts.referenceFallbackDataUrl) body.referenceFallbackDataUrl = String(opts.referenceFallbackDataUrl);
+        if (opts.keepFallback) body.keepFallback = true;
+        if (opts.faceZone) body.faceZone = Number(opts.faceZone);
+        if (opts.faceX != null) body.faceX = Number(opts.faceX);
+        if (opts.faceY != null) body.faceY = Number(opts.faceY);
+        if (opts.baseDataUrl) body.baseDataUrl = String(opts.baseDataUrl);
         if (opts.referencePath) body.referencePath = String(opts.referencePath);
         if (opts.outWidth != null) body.outWidth = Number(opts.outWidth);
         if (opts.outHeight != null) body.outHeight = Number(opts.outHeight);
@@ -216,13 +263,23 @@ class AssetGenClient {
         const res = await fetch(this.baseUrl + "/api/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
+            signal: opts.signal || undefined
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
             throw new Error((data && data.error) || ("Generate failed HTTP " + res.status));
         }
         return data;
+    }
+
+    /** Stop the running ComfyUI job and clear its queue (batch STOP button). */
+    async interrupt() {
+        if (!this._bridgeAllowed()) return { ok: false };
+        try {
+            const res = await fetch(this.baseUrl + "/api/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+            return await res.json().catch(() => ({}));
+        } catch (e) { return { ok: false }; }
     }
 
     async accept(stagingId, targetPath) {
@@ -236,6 +293,32 @@ class AssetGenClient {
         if (!res.ok || !data.ok) {
             throw new Error((data && data.error) || ("Accept failed HTTP " + res.status));
         }
+        return data;
+    }
+
+    /** Put the original back (the file that existed before the first accepted generation, or the procedural voxel portrait). */
+    async restoreOriginal(targetPath) {
+        if (!this._bridgeAllowed()) throw new Error("Asset bridge is local-dev only");
+        const res = await fetch(this.baseUrl + "/api/restore-original", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetPath: targetPath })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error((data && data.error) || ("Restore failed HTTP " + res.status));
+        return data;
+    }
+
+    /** Undo every accepted generation below the given folders (originals come back, new files are removed). */
+    async restoreAll(prefixes) {
+        if (!this._bridgeAllowed()) throw new Error("Asset bridge is local-dev only");
+        const res = await fetch(this.baseUrl + "/api/restore-all", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prefixes: prefixes })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error((data && data.error) || ("Restore all failed HTTP " + res.status));
         return data;
     }
 

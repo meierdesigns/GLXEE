@@ -273,11 +273,6 @@ class InStageShop {
         };
     }
 
-    /** @deprecated use perkCatalog — kept for any external callers. */
-    catalog() {
-        return this.perkCatalog();
-    }
-
     flatPerks() {
         return (this._perksOffer || this.buildPerksOffer()).slice();
     }
@@ -695,6 +690,8 @@ class InStageShop {
     /** Credits the trader would pay for one unit of this storage cell. */
     sellValueForCell(cell) {
         if (typeof profileManager === 'undefined') return 0;
+        const supply = cell.getAttribute('data-supply');
+        if (supply) return (VF_SUPPLY[supply.split('#')[0]] || {}).sell || 0;
         const kind = cell.getAttribute('data-part-kind') || '';
         const id = cell.getAttribute('data-part-id') || '';
         if (!id) return 0;
@@ -721,6 +718,7 @@ class InStageShop {
         if (bucket !== 'blueprints' && profileManager.partDefId) {
             id = profileManager.partDefId(id) || id;
         }
+        if (bucket === 'supply') return (VF_SUPPLY[id.split('#')[0]] || {}).sell || 0;
         let raw = 0;
         if (bucket === 'blueprints') {
             raw = profileManager.getBlueprintSellValue
@@ -852,7 +850,7 @@ class InStageShop {
         const inv = target.closest(
             '.vf-iss-ship-inv .hs-storage-cell[data-drag-key], .vf-iss-station-inv .hs-storage-cell[data-drag-key]'
         );
-        if (!inv || inv.classList.contains('is-equipped')) return null;
+        if (!inv || inv.classList.contains('is-ship-slot')) return null;
         const val = this.sellValueForCell(inv);
         if (val <= 0) return null;
         const mark = this.saleMarkKey(
@@ -933,7 +931,8 @@ class InStageShop {
     }
 
     toggleMarkForSale(cell) {
-        if (!cell || cell.classList.contains('is-equipped')) {
+        // Everything that is not mounted in a hull slot can be sold.
+        if (!cell || cell.classList.contains('is-ship-slot')) {
             this.flashFace('sad');
             this.lastMsg = 'UNEQUIP FIRST';
             return false;
@@ -946,23 +945,6 @@ class InStageShop {
         if (this.markedForSale.has(mark)) {
             this.markedForSale.delete(mark);
         } else {
-            // Starter loadout copies (owned=0, filed only) cannot be sold.
-            if (typeof profileManager !== 'undefined' && profileManager._ownedStorageCount) {
-                const sep = dragKey.indexOf(':');
-                const bucket = sep === -1 ? '' : dragKey.slice(0, sep);
-                const rawId = sep === -1 ? dragKey : dragKey.slice(sep + 1);
-                if (bucket && bucket !== 'blueprints' && rawId) {
-                    const defId = profileManager.partDefId
-                        ? profileManager.partDefId(rawId)
-                        : rawId;
-                    const profile = this.getProfile();
-                    if (profile && profileManager._ownedStorageCount(profile, bucket, defId) <= 0) {
-                        this.flashFace('sad');
-                        this.lastMsg = 'STARTER PART';
-                        return false;
-                    }
-                }
-            }
             this.markedForSale.add(mark);
         }
         this.applySaleMarks();
@@ -1157,36 +1139,18 @@ class InStageShop {
             return true;
         }
         if (item.kind === 'weapon') {
-            if (this.fromVictory) {
-                const ammoMul = (item.shopRoll && item.shopRoll.ammoMul) || 1;
-                this.pendingWeapons.push({
-                    id: item.id,
-                    shots: Math.max(1, Math.round((item.shots || 0) * ammoMul)),
-                    cost: cost,
-                    label: item.label,
-                    icon: item.icon
-                });
-            } else if (typeof bulletManager !== 'undefined' && bulletManager.equipTemporaryWeapon) {
-                bulletManager.equipTemporaryWeapon(item.id, item.shots);
-            }
+            if (typeof pickupManager === 'undefined') return false;
+            const ammoMul = (item.shopRoll && item.shopRoll.ammoMul) || 1;
+            pickupManager.syncStock();
+            pickupManager.weaponStock = (pickupManager.weaponStock || []).concat(
+                { id: item.id, shots: Math.max(1, Math.round((item.shots || 0) * ammoMul)) });
+            pickupManager.saveStock();
             return true;
         }
-        // buff / perk
-        if (this.fromVictory) {
-            const durMul = (item.shopRoll && item.shopRoll.durationMul) || 1;
-            this.pendingBuffs.push({
-                id: item.id,
-                ms: Math.max(1000, Math.round((item.ms || 0) * durMul)),
-                cost: cost,
-                label: item.label,
-                icon: item.icon
-            });
-        } else if (typeof pickupManager !== 'undefined' && pickupManager.isWeaponPerk && pickupManager.isWeaponPerk(item.id) && pickupManager.storePerk) {
-            pickupManager.storePerk(item.id, item.ms);
-        } else if (typeof pickupManager !== 'undefined' && pickupManager.grantPowerUp) {
-            pickupManager.grantPowerUp(item.id, item.ms);
-        }
-        return true;
+        // buff / perk: waits on the ship until the player presses Q
+        const durMul = (item.shopRoll && item.shopRoll.durationMul) || 1;
+        return typeof pickupManager !== 'undefined'
+            && pickupManager.storePerk(item.id, Math.max(1000, Math.round((item.ms || 0) * durMul)));
     }
 
     _sellMarkedUnit(profile, mark) {
@@ -1195,6 +1159,10 @@ class InStageShop {
         const bucket = sep === -1 ? '' : dragKey.slice(0, sep);
         const rawId = sep === -1 ? dragKey : dragKey.slice(sep + 1);
         if (!bucket || !rawId) return { ok: false, reason: 'BAD KEY' };
+
+        if (bucket === 'supply') {
+            return profileManager.sellSupply(rawId, source === 'ship' ? shipId : null);
+        }
 
         if (bucket === 'blueprints') {
             return profileManager.sellBlueprint
@@ -1225,7 +1193,18 @@ class InStageShop {
         const owned = profileManager._ownedStorageCount
             ? profileManager._ownedStorageCount(profile, bucket, defId)
             : 0;
-        if (owned <= 0) return { ok: false, reason: 'STARTER' };
+        if (owned <= 0) {
+            // Unslotted starter part: it exists only in the ship's filed cargo.
+            const entry = (profile.shipStorage || {})[shipId];
+            if (source !== 'ship' || !(entry && entry[bucket] && entry[bucket][defId] > 0)) {
+                return { ok: false, reason: 'NONE LEFT' };
+            }
+            const credits = profileManager.getPartSellValue(kind, defId);
+            profileManager.consumeFiledPart(profile, shipId, bucket, defId);
+            profileManager.addCredits(credits, true);
+            profileManager.save();
+            return { ok: true, credits: credits };
+        }
 
         // Filed ship cargo must leave the ship's ledger before ownership drops.
         if (source === 'ship' && shipId && profileManager.consumeFiledPart) {
@@ -2511,7 +2490,9 @@ class InStageShop {
             this.applyShopCellSize(host, mid);
             void main.offsetHeight;
             const fits = main.scrollHeight <= availH + 2 && main.scrollWidth <= availW + 2
-                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2);
+                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2
+                    // A bag clips sideways without widening .vf-iss-main — check it directly.
+                    || bag.scrollWidth > bag.clientWidth + 2);
             if (fits) {
                 best = mid;
                 lo = mid + 1;
@@ -2533,7 +2514,7 @@ class InStageShop {
         if (!host || this._fittingLock) return;
         const best = this.measureFitCellPx(host);
         if (!best) return;
-        if (this._fitCellPx && Math.abs(this._fitCellPx - best) <= 1) {
+        if (this._fitCellPx && best - this._fitCellPx >= 0 && best - this._fitCellPx <= 1) {
             this.applyShopCellSize(host, this._fitCellPx);
             return;
         }
@@ -2631,13 +2612,17 @@ class InStageShop {
             if (typeof galaxyIcon !== 'undefined' && galaxyIcon.factionColor) facColor = galaxyIcon.factionColor(fid);
         } catch (e) { /* default */ }
         const polCls = isPart ? '' : (negative ? ' pol-neg' : ' pol-pos');
-        const polMark = isPart ? '' : `<span class="vf-iss-pol" aria-hidden="true">${negative ? '\u2212' : '+'}</span>`;
+        // Only drawbacks get a mark; positive is the normal case.
+        const polMark = negative ? `<span class="vf-iss-pol" aria-hidden="true">\u2212</span>` : '';
+        const tempMark = isPart ? '' : `<span class="vf-iss-temp" aria-hidden="true">` +
+            `<svg viewBox="0 0 12 12" width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+            `<path d="M6 3.5V6H8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>`;
         const html = `<button type="button" class="hs-storage-cell vf-iss-stock-cell${isPart ? ' is-part' : ' is-perk'}${polCls}${afford ? '' : ' is-locked'}${inCart ? ' is-in-cart' : ''}" ` +
             `data-shop-buy="${buyKey}" data-shop-cost="${cost}" data-nav-item tabindex="-1" style="__SPAN__--pk-c:${accent};--fc:${facColor}" ` +
             `data-ui-tip-compact data-ui-tip-head="${head}" data-ui-tip="${tip}" ` +
             `aria-label="Add ${head} to cart for ${cost} credits">` +
             this.stockVisualHtml(item, cs, footprint) +
-            cartBadge + polMark +
+            cartBadge + polMark + tempMark +
             `<span class="vf-iss-stock-hover-badges">` +
             `${this.stockTypeBadgeHtml(item, cs)}` +
             `<span class="vf-iss-stock-cost">${cost}</span>` +
@@ -2646,34 +2631,19 @@ class InStageShop {
         return { html, span: footprint };
     }
 
-    /** Temp perks / temp weapons for the next stage. */
-    perkGridHtml() {
+    /** One shelf for both types; temporary items carry the clock badge (stockCellHtml). */
+    stockGridHtml() {
         const bag = this.shopStockLayout();
-        const cols = bag.cols;
+        const cols = bag.cols * 2;
         this._stockCols = cols;
         const layout = this.slotLayout();
         const cs = layout.cell;
         const gap = layout.gap;
-        const specs = this.flatPerks().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
+        const specs = this.flatStock().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
         if (typeof homeStationUI !== 'undefined' && homeStationUI.packShopStockGrid) {
-            return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-perk-grid');
+            return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid');
         }
-        return this.storageGridShell(cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-perk-grid',
-            specs.map((s) => s.html.replace('__SPAN__', 'grid-column: span 1; grid-row: span 1;')).join(''));
-    }
-
-    /** Permanent parts that go into ship/station storage. */
-    partsGridHtml() {
-        const bag = this.shopStockLayout();
-        const cols = bag.cols;
-        const layout = this.slotLayout();
-        const cs = layout.cell;
-        const gap = layout.gap;
-        const specs = this.flatParts().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
-        if (typeof homeStationUI !== 'undefined' && homeStationUI.packShopStockGrid) {
-            return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-parts-grid');
-        }
-        return this.storageGridShell(cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-parts-grid',
+        return this.storageGridShell(cols, bag.minRows, cs, gap, 'vf-iss-stock-grid',
             specs.map((s) => s.html.replace('__SPAN__', 'grid-column: span 1; grid-row: span 1;')).join(''));
     }
 
@@ -2703,18 +2673,10 @@ class InStageShop {
             `</div>`;
     }
 
-    /** Both vendor grids under STOCK — side by side, wrap when too wide. */
+    /** Filter chips, ammo bar and the shared stock grid under STOCK. */
     stockGridsHtml() {
-        return this.stockFilterBarHtml() + `<div class="vf-iss-stock-row">` +
-            `<div class="vf-iss-stock-bay">` +
-            `<h3 class="vf-iss-col-title vf-iss-sub-title">PERKS · NEXT STAGE</h3>` +
-            this.perkGridHtml() +
-            `</div>` +
-            `<div class="vf-iss-stock-bay">` +
-            `<h3 class="vf-iss-col-title vf-iss-sub-title">PARTS · PERMANENT</h3>` +
-            this.partsGridHtml() +
-            `</div>` +
-            `</div>`;
+        return this.stockFilterBarHtml() + profileManager.shopAmmoBarHtml(this.planetContext().planetId) +
+            this.stockGridHtml();
     }
 
     /** Ship bay at shop slot size — same hull-slot highlights as hangar. */
@@ -2790,29 +2752,36 @@ class InStageShop {
 
     /** Stage buys waiting for next fight — same slot casing as hangar parts. */
     queuedInventoryCells(cs) {
-        const pending = this.pendingBuffs.concat(this.pendingWeapons);
+        const pm = typeof pickupManager !== 'undefined' ? pickupManager : null;
+        if (!pm || !pm.syncStock) return '';
+        pm.syncStock();
+        const perk = (id) => (typeof POWER_UPS !== 'undefined' && POWER_UPS[id]) || {};
+        const pending = (pm.getStoredPerks() || []).map((p) => ({
+            id: p.id, key: 'Q', kind: 'ability', qty: Math.round(p.ms / 1000) + 's', label: perk(p.id).label, color: perk(p.id).color
+        })).concat((pm.getWeaponStock() || []).map((w) => ({
+            id: w.id, key: 'E', kind: 'weapon', qty: w.shots, label: String(w.id).toUpperCase(), color: '#ff6a4a'
+        })));
         if (!pending.length) return '';
         const layout = this.slotLayout();
         const gap = layout.gap;
-        const cols = Math.min(4, Math.max(1, pending.length));
+        const cols = Math.min(8, pending.length);
         const rows = Math.ceil(pending.length / cols);
         const cells = pending.map((item) => {
-            const kind = item.shots != null ? 'weapon' : 'ability';
-            const color = (typeof POWER_UPS !== 'undefined' && POWER_UPS[item.id] && POWER_UPS[item.id].color)
-                || '#4fd8e8';
+            const color = item.color || '#4fd8e8';
             const body = (typeof physicalItem !== 'undefined' && physicalItem.wrap)
-                ? physicalItem.wrap(kind, 'iss_q_' + item.id, cs - 6, cs - 6, color, '', { plain: true })
-                : this.iconHtml(item.icon || 'hsShop', Math.floor(cs * 0.5), color);
-            return `<div class="hs-storage-cell is-queued" style="--pk-c:${color}" title="${item.label || item.id}">` +
+                ? physicalItem.wrap(item.kind, 'iss_q_' + item.id, cs - 6, cs - 6, color, '', { plain: true })
+                : this.iconHtml('hsShop', Math.floor(cs * 0.5), color);
+            return `<div class="hs-storage-cell is-queued" style="--pk-c:${color}" title="${item.label || item.id} — PRESS ${item.key}">` +
                 body +
-                `<span class="hs-storage-cell-qty">${item.shots != null ? item.shots : 1}</span>` +
+                `<span class="vf-iss-key">${item.key}</span>` +
+                `<span class="hs-storage-cell-qty">${item.qty}</span>` +
                 `</div>`;
         });
         const pad = Math.max(0, cols * rows - pending.length);
         for (let i = 0; i < pad; i++) {
             cells.push(`<span class="hs-storage-cell hs-storage-cell-empty" aria-hidden="true"></span>`);
         }
-        return `<h3 class="vf-iss-col-title vf-iss-queued-title">QUEUED</h3>` +
+        return `<h3 class="vf-iss-col-title vf-iss-queued-title">ON SHIP · READY TO USE</h3>` +
             this.storageGridShell(cols, rows, cs, gap, 'vf-iss-queued-grid', cells.join(''));
     }
 
@@ -2903,6 +2872,17 @@ class InStageShop {
                     e.stopPropagation();
                     this.stockFilter = filterBtn.getAttribute('data-shop-filter');
                     this.renderDom();
+                    return;
+                }
+                const supplyBtn = e.target.closest('[data-buy-supply]');
+                if (supplyBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const res = profileManager.buySupply(supplyBtn.getAttribute('data-buy-supply'));
+                    this.flashFace(res.ok ? 'happy' : 'sad');
+                    this.lastMsg = res.ok ? `BOUGHT · −${res.credits}c · AMMO PACK` : res.reason;
+                    this.renderDom();
+                    this.persistShopSession();
                     return;
                 }
                 const buyNowBtn = e.target.closest('[data-shop-buy-now]');

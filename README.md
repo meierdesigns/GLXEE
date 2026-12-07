@@ -30,7 +30,7 @@ move galaxies, and jump again before the lane goes quiet.
 ```text
 ╭────────────────────────────── VOLTEX CHANNEL ──────────────────────────────╮
 │  SIGNAL          UGDF ARCHIVE · COMBAT SIMULATOR ONLINE                     │
-│  BUILD           1.15.2 · GAME UPDATE                                        │
+│  BUILD           1.16.0 · GAME UPDATE                                        │
 │  PILOT STATUS    CLEARED FOR LAUNCH                                         │
 │  THEATER         MILKY WAY · MARS · CONTESTED                                │
 │  LOADOUT         NOSE  M   CORE  S   AFT  M   WINGS  S/S                    │
@@ -756,7 +756,7 @@ PERF    ── hot-path bake ── parallax plates ── remote FPS / LOOP / h
 MAP     ── one pixel unit ── stored nebula ── posterised steps ── lighter zoom
 ```
 
-Build **1.15.2** is the current release. It builds on the 1.15 line (Windows desktop
+Build **1.16.0** is the current release. It builds on the 1.15 line (Windows desktop
 app, Dev Library, story step) and adds a vector HUD icon pass, faction-framed
 perk boxes, physically correct reflective obstacles, and a rebuilt warp ring.
 See [What's new in 1.15](#whats-new-in-115).
@@ -1190,6 +1190,11 @@ be reviewed or reverted independently.
 | 75Y | Reflector rework | Energy deflects off the hit face; solid shots destroyed; shared `applySurfaceReflect` |
 | 75Z | Warp ring + boot fix | Themed pylons, energy field and frame; profile migration recursion guard |
 | 76A | Release 1.15.2 | Deploy ZIP `.claude/GLXEE-V1.15.2.zip` — vector HUD, perk boxes, reflectors, warp ring (75U–75Z) |
+| 76B | Release 1.16.0 | Deploy ZIP `.claude/GLXEE-V1.16.0.zip` — asset-gen cleanup, ComfyUI footer controls, renderable portrait backdrops |
+| 76C | Release 1.16.1 | Deploy ZIP `.claude/GLXEE-V1.16.1.zip` — clearer shields, activatable abilities, ship stock and shop ammo, inventory drag fixes, boss flight patterns |
+| 76D | Release 1.16.2 | Deploy ZIP `.claude/GLXEE-V1.16.2.zip` — runtime-only web package (under 1000 files for itch.io) |
+| 76E | Release 1.16.3 | Deploy ZIP `.claude/GLXEE-V1.16.3.zip` — ammo pickup crash fix, faction station art on the title screen |
+| 76F | Release 1.16.4 | Deploy ZIP `.claude/GLXEE-V1.16.4.zip` — firing temp weapons, manual reload keys, larger shortcuts dialog, cleaner combat HUD and start inventory |
 
 The wave commit convention is:
 

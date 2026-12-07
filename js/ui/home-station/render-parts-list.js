@@ -238,6 +238,7 @@ extendClass(HomeStationUI, {
 
     /** Grid footprint [w, h] in slots for a bucket/id item, same sizing the hangar bay-inventory grid uses. */
     _storageItemSpan(bucket, id) {
+        if (bucket === 'supply') return [1, 1];
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         if (!slm || !slm.getPartSizeLevel) return [1, 1];
         const defId = this._storageDefId(id);
@@ -324,7 +325,7 @@ extendClass(HomeStationUI, {
             const span = this._storageItemSpan(e.bucket, e.id);
             const cells = span[0] * span[1];
             return n + (e.bucket === 'blueprints' ? cells : cells * qty);
-        }, 0);
+        }, profileManager.getSupplyList ? profileManager.getSupplyList(profile, null).length : 0);
     },
 
     /** Title suffix like "3/12" for the station bay panel. */
@@ -541,6 +542,7 @@ extendClass(HomeStationUI, {
                 `</button>`;
             return { html, span, pos: pinnedPos };
         });
+        if (this.supplyCellSpecs) cells.push(...this.supplyCellSpecs(profile, null));
         const used = cells.reduce((n, c) => n + c.span[0] * c.span[1], 0);
         const cap = this._stationStorageSlots(profile);
         const fullCls = used >= cap ? ' is-capacity-full' : '';
@@ -706,6 +708,7 @@ extendClass(HomeStationUI, {
                 `</button>`;
             return { html, span, pos: pinnedPos };
         });
+        if (this.supplyCellSpecs) cells.push(...this.supplyCellSpecs(profile, shipId));
         // Shop / trading-post bags may clamp hangar width to the vendor bag so
         // multi-slot parts still fit (rows grow) without spilling past DETAIL.
         if (opts.maxCols != null) {

@@ -42,6 +42,7 @@ class HeroPlanetBackdrop {
         this._stageCache = null;
         this._planetLayer = null;
         this._planetLayerKey = '';
+        this._planetCap = null;
         this._spinHold = 0;
         if (typeof ResizeObserver !== 'undefined') {
             this._ro = new ResizeObserver(() => this._syncSize());
@@ -61,7 +62,7 @@ class HeroPlanetBackdrop {
             this._weaponDemo = null;
         }
         // Keep the camera when switching between hulls so it glides over to the new ship (reset only on first focus).
-        if (!next) this._camX = this._camY = this._camZ = null;
+        if (!next) this._camX = this._camY = this._camZ = this._panX = this._panY = null;
         if (this.el && this.el.isConnected && this.draw) this.draw(false);
     }
 
@@ -75,6 +76,7 @@ class HeroPlanetBackdrop {
         this._staticKey = '';
         this._planetLayer = null;
         this._planetLayerKey = '';
+        this._planetCap = null;
         // Stage needs a cheaper spin model than the card peek.
         if (this._faction) {
             const keep = this._faction;
@@ -152,18 +154,74 @@ class HeroPlanetBackdrop {
         if (this._pickHost) {
             this._pickHost.removeEventListener('click', this._onPickClick, true);
             this._pickHost.removeEventListener('pointermove', this._onPickMove);
+            this._pickHost.removeEventListener('pointerdown', this._onPanDown);
+            this._pickHost.removeEventListener('dblclick', this._onPanReset);
         }
         this._pickHost = container;
+        // Drag the stage to pan the camera (left or middle button); double-click centres it again.
+        const onStage = (e) => {
+            if (!this._focusShipId || (e.target.closest && e.target.closest('button, a, input, select, textarea, [draggable="true"]'))) return false;
+            for (let n = e.target; n && n !== container; n = n.parentElement) {
+                if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return false;
+            }
+            const r = this.el.getBoundingClientRect();
+            return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        };
+        this._onPanDown = (e) => {
+            this._panned = false;
+            if ((e.button !== 0 && e.button !== 1) || !onStage(e)) return;
+            e.preventDefault();
+            let x = e.clientX;
+            let y = e.clientY;
+            const move = (ev) => {
+                if (!this._panned && Math.hypot(ev.clientX - x, ev.clientY - y) < 4) return;
+                this._panned = true;
+                container.style.cursor = 'grabbing';
+                const r = this.el.getBoundingClientRect();
+                const k = (this.W / (r.width || this.W)) / (this._camZ || 1);
+                const px = Math.max(-this.W, Math.min(this.W, (this._panX || 0) - (ev.clientX - x) * k));
+                const py = Math.max(-this.H, Math.min(this.H, (this._panY || 0) - (ev.clientY - y) * k));
+                // Move the camera with the pointer, without the follow easing.
+                if (this._camX != null) {
+                    this._camX += px - (this._panX || 0);
+                    this._camY += py - (this._panY || 0);
+                }
+                this._panX = px;
+                this._panY = py;
+                x = ev.clientX;
+                y = ev.clientY;
+                if (this._reduceMotion) this.draw();
+            };
+            const up = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', up);
+                container.style.cursor = '';
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
+        };
+        this._onPanReset = (e) => {
+            if (!onStage(e)) return;
+            this._panX = this._panY = 0;
+            if (this._reduceMotion) this.draw();
+        };
+        container.addEventListener('pointerdown', this._onPanDown);
+        container.addEventListener('dblclick', this._onPanReset);
         this._onPickClick = (e) => {
+            // The click that ends a drag picks nothing.
+            if (this._panned) { this._panned = false; return; }
             if (!this._focusShipId || !this.onShipPick) return;
             if (e.target.closest && e.target.closest('button, a, input')) return;
             const sh = this._shipAt(e.clientX, e.clientY);
-            if (sh && sh.playerShipId) this.onShipPick(sh.playerShipId);
+            // Picking a hull centres the camera on it again.
+            if (sh && sh.playerShipId) { this._panX = this._panY = 0; this.onShipPick(sh.playerShipId); }
         };
         this._onPickMove = (e) => {
             if (!this._focusShipId) return;
             const hit = !!this._shipAt(e.clientX, e.clientY) && !(e.target.closest && e.target.closest('button, a, input'));
-            container.style.cursor = hit ? 'pointer' : '';
+            if (!e.buttons) container.style.cursor = hit ? 'pointer' : (onStage(e) ? 'grab' : '');
         };
         container.addEventListener('click', this._onPickClick, true);
         container.addEventListener('pointermove', this._onPickMove);
@@ -229,6 +287,7 @@ class HeroPlanetBackdrop {
         this._stageCache = null;
         this._planetLayer = null;
         this._planetLayerKey = '';
+        this._planetCap = null;
         this._spinHold = 0;
         if (typeof planetSVGManager === 'undefined' || !planetSVGManager.getHeroPlanetSpinModel) return;
         try {
@@ -263,6 +322,7 @@ class HeroPlanetBackdrop {
         this._stageCache = null;
         this._planetLayer = null;
         this._planetLayerKey = '';
+        this._planetCap = null;
         // Stage: 1× CSS pixels. Retina just multiplies fill cost on a full-pane canvas.
         const dpr = this._layout === 'stage' ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
         this.el.width = Math.round(w * dpr);
@@ -447,10 +507,17 @@ class HeroPlanetBackdrop {
         const accent = (pal && (pal.accent || pal.hull)) || '#7ec8ff';
         const hull = (pal && pal.hull) || accent;
         const stage = this._stageRect();
-        const frame = this._currentFrame(advance);
         const cx = stage.cx, cy = stage.cy, r = stage.r;
         const stageLayout = this._layout === 'stage';
         const orbit = stageLayout ? this._orbitPositions(cx, cy, r) : null;
+
+        // Homeworld view: the planet is drawn 5x as large, its lower edge unchanged, so it is cut off at the top.
+        // Only the drawing: ships keep their size and positions (they derive from cx / cy / r).
+        const big = stageLayout && !this._focusShipId ? 5 : 1;
+        const pr = r * big;
+        // The globe fills about 0.72 of its art grid: keep the disc's own lower edge (not the grid's) where
+        // the normal-size planet has it, or every enlargement pushes the surface further up behind the header.
+        const py = big > 1 ? cy + (r - pr) * 0.72 : cy;
 
         c.save();
         c.beginPath();
@@ -463,11 +530,17 @@ class HeroPlanetBackdrop {
         }
 
         if (stageLayout) {
-            this._blitStaticLayer(c, accent, hull, cx, cy, r);
+            this._blitStaticLayer(c, accent, hull, cx, py, pr);
             this._drawOrbitShips(c, orbit, false);
         }
 
-        this._blitPlanet(c, frame, accent, cx, cy, r);
+        // The huge globe is painted cell by cell for the visible part only; if that fails, the spin frames take over.
+        if (!(big > 1 && this._blitPlanetCap(c, accent, cx, py, pr, advance))) {
+            this._blitPlanet(c, this._currentFrame(advance), accent, cx, py, pr);
+        }
+
+        // The station floats at the homeworld in the faction pick and, smaller, in SETUP.
+        if (stageLayout) this._drawHomeStation(c, accent, cx, cy, r);
 
         if (stageLayout) {
             this._drawOrbitShips(c, orbit, true);
@@ -502,6 +575,8 @@ class HeroPlanetBackdrop {
             this._camY = ty;
             this._camZ = 1;
         }
+        tx += this._panX || 0;
+        ty += this._panY || 0;
         const ease = this._reduceMotion ? 1 : 0.14;
         this._camX += (tx - this._camX) * ease;
         this._camY += (ty - this._camY) * ease;
@@ -546,6 +621,197 @@ class HeroPlanetBackdrop {
             this._planetLayerKey = key;
         }
         c.drawImage(this._planetLayer, 0, 0);
+    }
+
+    /**
+     * Fine-grained globe for the cut-off homeworld view: the grid is much denser than the
+     * spin frames, and each rotation step only computes the cells inside the canvas.
+     */
+    _blitPlanetCap(c, accent, cx, cy, r, advance) {
+        const psm = typeof planetSVGManager !== 'undefined' ? planetSVGManager : null;
+        if (!psm || !psm.getHeroPlanetSpinModel) return false;
+        // About 3 screen px per cell.
+        const k = Math.max(6, Math.min(24, Math.round((r * 2) / (3 * 16))));
+        const key = [this._faction, k, this.W, this.H, Math.round(cx), Math.round(cy), Math.round(r)].join('|');
+        let cap = this._planetCap;
+        if (!cap || cap.key !== key) {
+            // Only the underside of the globe is in view: put the sun below it (step 5 = lower left).
+            if (!psm.getHeroPlanetSpinModel(this._faction, 1)) return false;
+            const model = psm.getPlanetSpinModel('hero-' + this._faction, k, '5');
+            if (!model) return false;
+            const cell = (r * 2) / model.n;
+            const left = cx - r;
+            const top = cy - r;
+            const x0 = Math.max(0, Math.floor(-left / cell));
+            const y0 = Math.max(0, Math.floor(-top / cell));
+            const x1 = Math.min(model.n, Math.ceil((this.W - left) / cell));
+            const y1 = Math.min(model.n, Math.ceil((this.H - top) / cell));
+            if (x1 <= x0 || y1 <= y0) return false;
+            const canvas = document.createElement('canvas');
+            canvas.width = x1 - x0;
+            canvas.height = y1 - y0;
+            cap = this._planetCap = {
+                key, model, canvas, x0, y0, x1, y1,
+                x: left + x0 * cell, y: top + y0 * cell,
+                w: canvas.width * cell, h: canvas.height * cell,
+                // Halo and limb light do not turn with the globe: work them out once.
+                rgb: Object.create(null), turn: 0, drawnAt: -1
+            };
+        }
+        const now = Date.now();
+        // One cell of travel per redraw is enough; the globe turns slowly.
+        if (cap.drawnAt < 0 || (advance && !this._reduceMotion && now - cap.drawnAt >= 120)) {
+            cap.drawnAt = now;
+            cap.turn += 1;
+            this._paintPlanetCap(cap, psm);
+        }
+        const disc = r * (cap.model.r / (cap.model.n / 2));
+        c.save();
+        c.imageSmoothingEnabled = false;
+        c.fillStyle = accent + '2a';
+        c.beginPath();
+        c.arc(cx, cy, disc, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 0.85;
+        c.drawImage(cap.canvas, cap.x, cap.y, cap.w, cap.h);
+        // Atmosphere: one smooth glow over the limb, no dithered rings.
+        c.globalAlpha = 1;
+        const inner = disc * 0.93;
+        const outer = disc * 1.09;
+        const edge = (disc - inner) / (outer - inner);
+        const glow = c.createRadialGradient(cx, cy, inner, cx, cy, outer);
+        glow.addColorStop(0, accent + '00');
+        glow.addColorStop(edge * 0.6, accent + '1c');
+        glow.addColorStop(edge, accent + '8c');
+        glow.addColorStop(edge + (1 - edge) * 0.35, accent + '38');
+        glow.addColorStop(1, accent + '00');
+        c.fillStyle = glow;
+        c.beginPath();
+        c.arc(cx, cy, outer, 0, Math.PI * 2);
+        c.arc(cx, cy, inner, 0, Math.PI * 2, true);
+        c.fill();
+        c.restore();
+        return true;
+    }
+
+    /** One rotation step: same longitude mapping as PlanetSVGManager.getPlanetSpinFrame. */
+    _paintPlanetCap(cap, psm) {
+        const model = cap.model;
+        const { base, final, cx, cy, r, n } = model;
+        const phase = (cap.turn / Math.max(1, Math.round(2 * Math.PI * r))) * Math.PI * 2;
+        const ctx = cap.canvas.getContext('2d');
+        const image = ctx.createImageData(cap.canvas.width, cap.canvas.height);
+        const data = image.data;
+        const isRing = (t) => t === 'ring' || t === 'ringDark';
+        let i = 0;
+        for (let y = cap.y0; y < cap.y1; y++) {
+            const dy = y - cy;
+            const hw = Math.sqrt(Math.max(0, r * r - dy * dy));
+            for (let x = cap.x0; x < cap.x1; x++, i += 4) {
+                const shade = base[y][x];
+                const done = final[y][x];
+                let tone = shade;
+                if (shade === null || isRing(done)) tone = done;
+                else if (hw >= 0.5) {
+                    const s = Math.max(-1, Math.min(1, (x - cx) / hw));
+                    let lon = Math.asin(s) - phase;
+                    lon = Math.atan2(Math.sin(lon), Math.cos(lon));
+                    if (lon > Math.PI / 2) lon -= Math.PI;
+                    else if (lon < -Math.PI / 2) lon += Math.PI;
+                    const sx = Math.round(cx + Math.sin(lon) * hw);
+                    const src = sx >= 0 && sx < n ? final[y][sx] : null;
+                    if (src !== null && src !== base[y][sx] && !isRing(src)) {
+                        tone = psm.reshadeTone(src, psm.toneLevel(base[y][sx]), psm.toneLevel(shade));
+                    }
+                }
+                if (!tone) continue;
+                const rgb = cap.rgb[tone] || (cap.rgb[tone] = this._toneRgba(psm.toneFill(tone, model.palette)));
+                data[i] = rgb[0];
+                data[i + 1] = rgb[1];
+                data[i + 2] = rgb[2];
+                data[i + 3] = rgb[3];
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+    }
+
+    /** Any CSS colour (incl. var(--…)) as RGBA bytes, by painting one pixel. */
+    _toneRgba(color) {
+        const gm = typeof graphicsManager !== 'undefined' ? graphicsManager : null;
+        let css = String(color);
+        if (css.indexOf('var(') === 0 && gm && gm.colorPalette && gm.colorPalette.resolveCssColor) {
+            css = gm.colorPalette.resolveCssColor(css) || css;
+        }
+        const px = document.createElement('canvas');
+        px.width = px.height = 1;
+        const ctx = px.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data;
+    }
+
+    /** This scene only appears while a pilot is set up, so every faction shows its first build-out stage. */
+    _homeStationTier() {
+        return 1;
+    }
+
+    /** Station art tinted in the faction colour: the GrafikRen PNG if there is one, else the built-in pixel art. */
+    _homeStationSprite(accent) {
+        const tier = this._homeStationTier();
+        const key = factionStationKey(this._faction, tier);
+        const cacheKey = key + ':' + factionStationSettings(this._faction).bright;
+        this._stationArt = this._stationArt || Object.create(null);
+        let art = this._stationArt[cacheKey];
+        if (art) return art;
+        art = this._stationArt[cacheKey] = document.createElement('canvas');
+        const faction = this._faction;
+        const paint = (img) => {
+            // Generated pictures are sampled down to the same grid, so they stay as pixelated as the built-in art.
+            const size = FACTION_STATION_ART;
+            art.width = art.height = size;
+            const x = art.getContext('2d');
+            x.imageSmoothingQuality = 'high';
+            let source = img;
+            if (!source) {
+                source = document.createElement('canvas');
+                source.width = source.height = size;
+                drawFactionStationArt(source.getContext('2d'), faction, tier);
+            }
+            fitFactionStationArt(x, source);
+            tintFactionStation(art, faction);
+        };
+        art.width = art.height = FACTION_STATION_ART;   // empty until the picture is known
+        loadStationImage('assets/stations/sprites/' + key + '.png', paint);
+        return art;
+    }
+
+    /** Where the station floats and where its hangar mouth is (stage cx / cy / r). */
+    _homeStationRect(cx, cy, r) {
+        // Whole multiples of the art grid only: uneven scaling would smear the pixels.
+        const set = factionStationSettings(this._faction);
+        const size = FACTION_STATION_ART * Math.max(1, set.size + Math.round(Math.min(r * 3.2, (this.W || 360) * 0.95) / FACTION_STATION_ART));
+        const bob = this._reduceMotion ? 0 : Math.sin(Date.now() / 1600) * set.bob;
+        if (this._focusShipId) {
+            // SETUP: the planet keeps its normal size, so the station sits in front of its upper half.
+            const small = FACTION_STATION_ART * Math.max(1, Math.round(r * 1.2 / FACTION_STATION_ART));
+            const sx = Math.round(cx - small / 2), sy = Math.round(cy - r * 0.25 - small / 2 + bob);
+            return { x: sx, y: sy, size: small, exitX: sx + small * set.exitX / 100, exitY: sy + small * set.exitY / 100 };
+        }
+        const x = Math.round(cx + (this.W || 360) * (set.posX / 100 - 0.08) - size / 2);
+        const y = Math.round(cy + r * (set.posY / 100 - 0.4) - size / 2 + bob);
+        const art = this._stationShown;
+        const shift = (art && art.exitShift) || 0;
+        return { x, y, size, exitX: x + size * set.exitX / 100, exitY: y + size * (set.exitY / 100 + shift) };
+    }
+
+    _drawHomeStation(c, accent, cx, cy, r) {
+        const art = this._stationShown = this._homeStationSprite(accent);
+        const at = this._homeStationRect(cx, cy, r);
+        c.save();
+        c.imageSmoothingEnabled = false;
+        c.drawImage(art, at.x, at.y, at.size, at.size);
+        c.restore();
     }
 
     /** Soft faction lattice behind the homeworld disc (no crest watermarks). */
@@ -883,12 +1149,12 @@ class HeroPlanetBackdrop {
     }
 
     /** Per-class doctrine gun — prototypes keep their kit; escorts pick by hull role. */
-    _classWeapon(cls, ship) {
+    _classWeapon(cls, ship, faction) {
         if (ship && ship.isFocus) {
             const kit = this._kitWeaponIds();
             if (kit.length) return kit[0];
         }
-        const fid = this._faction || 'terran';
+        const fid = faction || this._faction || 'terran';
         const byFaction = {
             terran:   { scout: 'laser', assault: 'laser_twin', heavy: 'railgun', elite: 'railgun', capital: 'laser_twin' },
             kronax:   { scout: 'spike_burst', assault: 'claw_beam', heavy: 'plasma', elite: 'claw_beam', capital: 'plasma' },
@@ -917,118 +1183,81 @@ class HeroPlanetBackdrop {
      * Spawn one volley from a hull. Fire cone / count / cadence come from
      * faction fireStyle + class/prototype multipliers — not a flat down-beam.
      */
-    _emitShipShots(demo, ship, ax, ay, inbound, dmgMul) {
-        const fire = this._shipFireProfile(ship);
-        const style = fire.fireStyle || 'volley';
+    _emitShipShots(demo, ship, ax, ay) {
+        if ((demo.shots || []).filter((sh) => !sh.foe).length > 40) return;
         const wid = ship.weapon || this._classWeapon(ship.cls, ship);
-        const fx = this._weaponFx(wid);
-        const spreadMul = Number(fire.spreadMul != null ? fire.spreadMul : 1);
-        const countMul = Number(fire.shotCountMul != null ? fire.shotCountMul : 1);
-        const jitter = Number(fire.aimJitter != null ? fire.aimJitter : 0.05);
-        let count = Math.max(1, Math.round(fx.count * countMul));
-        let spread = (fx.spread || (count > 1 ? 0.22 : 0)) * spreadMul;
-        // Faction doctrine reshapes the cone before class muls settle it.
-        // Shot counts stay what the weapon really fires (as in game); the doctrine only reshapes the cone.
-        if (style === 'claw') { count = 1; spread = 0; }
-        else if (style === 'spray') spread *= 1.15;
-        else if (style === 'salvo') spread *= 0.45;
-        else if (style === 'steady') spread *= 0.6;
-        count = Math.min(count, 3);
-
-        // Aim: pick nearest inbound under the nose; jitter / lead by doctrine.
-        let aimX = 0;
-        let aimY = 1;
-        const target = (inbound || []).reduce((best, e) => {
-            if (!e || e.y <= ay + 4) return best;
-            const d = Math.hypot(e.x - ax, e.y - ay);
-            if (!best || d < best.d) return { e, d };
-            return best;
-        }, null);
-        if (target && target.e) {
-            const dx = target.e.x - ax;
-            const dy = Math.max(12, target.e.y - ay);
-            const len = Math.hypot(dx, dy) || 1;
-            aimX = dx / len;
-            aimY = dy / len;
-            if (style === 'claw' || style === 'salvo') {
-                // Lead a little for heavy / machine lock shots.
-                aimX += (target.e.vx || 0) * 0.02;
-            } else if (style === 'spray' || style === 'skitter') {
-                aimX += (Math.random() - 0.5) * jitter * 2.5;
-            } else {
-                aimX += (Math.random() - 0.5) * jitter;
-            }
-            const n = Math.hypot(aimX, aimY) || 1;
-            aimX /= n;
-            aimY /= n;
-        } else {
-            aimX = (Math.random() - 0.5) * jitter;
-            aimY = 1;
-            const n = Math.hypot(aimX, aimY) || 1;
-            aimX /= n;
-            aimY /= n;
-        }
-
-        if ((demo.shots || []).length > 16) return;   // like in game: a few shots on screen, not a curtain
-        const hardpoints = (ship.isFocus
-            ? this._focusHardpoints(ship)
-            : this._classHardpoints(ship, wid)).slice(0, ship.isFocus ? 3 : 2);
-        const shotSpeed = fx.speed * (0.85 + (dmgMul || 1) * 0.35);
-        hardpoints.forEach((hp, hi) => {
-            const hpWid = hp.wid || wid;
-            const hfx = hi === 0 ? fx : this._weaponFx(hpWid);
-            const muzzleX = ax + (hp.lat || 0);
-            const muzzleY = ay + (hp.fwd != null ? hp.fwd : (ship._sh || 18) * 0.45);
-            const useCount = hi === 0 ? count : Math.max(1, Math.round(hfx.count * Math.min(1.2, countMul)));
-            const useSpread = hi === 0 ? spread : (hfx.spread || spread) * spreadMul;
-            const gap = hfx.spacing || (hfx.kind === 'beam' && useCount > 1 ? 5 : 0);
-            for (let i = 0; i < useCount; i++) {
-                const t = useCount === 1 ? 0 : (i - (useCount - 1) / 2);
-                const ang = t * useSpread;
-                // Rotate aim by spread angle around +Y.
-                const cos = Math.cos(ang);
-                const sin = Math.sin(ang);
-                let dirX = aimX * cos - aimY * sin;
-                let dirY = aimX * sin + aimY * cos;
-                if (style === 'arc') {
-                    // Seed a lateral wave so voidborn shots snake.
-                    dirX += (i % 2 === 0 ? -1 : 1) * 0.12;
-                    const nn = Math.hypot(dirX, dirY) || 1;
-                    dirX /= nn;
-                    dirY /= nn;
-                }
-                let vx = dirX * shotSpeed * (hfx.kind === 'missile' ? 0.75 : 1);
-                let vy = dirY * shotSpeed * (hfx.kind === 'missile' ? 0.75 : 1);
-                let px = muzzleX + (useSpread < 0.05 ? t * gap : 0);
-                let py = muzzleY;
-                if (hfx.kind === 'nova') {
-                    vx = dirX * shotSpeed + t * 0.55;
-                    vy = dirY * shotSpeed;
-                    px = ax + t * 4;
-                    py = ay + 6;
-                }
-                demo.shots.push({
-                    x: px,
-                    y: py,
-                    vx, vy,
-                    w: hfx.w,
-                    h: hfx.h,
-                    kind: hfx.kind,
-                    color: hfx.color,
-                    weapon: hpWid,
-                    fireStyle: style,
-                    wavePhase: Math.random() * Math.PI * 2,
-                    waveAmp: style === 'arc' || hfx.kind === 'wave' ? (2.2 + Math.random() * 1.4) : 0,
-                    home: style === 'salvo' && hfx.kind === 'missile',
-                    target: target && target.e,
-                    life: hfx.kind === 'missile' ? 110 : (hfx.kind === 'nova' ? 70 : 90)
-                });
-            }
+        const mounts = ship.isFocus
+            ? this._focusHardpoints(ship).slice(0, 3)
+            : [{ lat: 0, wid }];
+        mounts.forEach((m) => {
+            this._gamePattern(m.wid || wid, ship._sw || 24, ship._sh || 18, 1).forEach((shot) => {
+                shot.x += ax + (m.lat || 0);
+                shot.y += ay;
+                demo.shots.push(shot);
+                demo.ownFired = (demo.ownFired || 0) + 1;
+            });
         });
         ship.weapon = wid;
-        ship.aimDirX = aimX;
-        ship.aimDirY = aimY;
-        ship.muzzle = style === 'claw' ? 12 : (style === 'spray' ? 6 : 8);
+        ship.muzzle = 8;
+    }
+
+    /** Weapon values as the game uses them (same lookup as bulletManager.fireWeaponByType). */
+    _gameWeaponConfig(wid) {
+        const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
+        let cfg = wcm && wcm.getDefaultsForShip ? wcm.getDefaultsForShip(wid)
+            : (wcm && wcm.getWeapon ? wcm.getWeapon(wid) : null);
+        cfg = Object.assign({}, cfg || {});
+        if (wcm && wcm.clampWeaponShot) cfg = wcm.clampWeaponShot(cfg);
+        return cfg;
+    }
+
+    /**
+     * One volley in the in-game pattern of the weapon (see game/bullets: shoot*). Positions are relative to the
+     * ship centre, `fwd` is +1 for guns pointing down and -1 for guns pointing up. Speeds are scaled to the stage.
+     */
+    _gamePattern(wid, shipW, shipH, fwd) {
+        const cfg = this._gameWeaponConfig(wid);
+        const fx = this._weaponFx(wid);
+        const speed = Math.max(2.5, (Number(cfg.speed) || 10) * 0.45);
+        const w = Math.max(2, Number(cfg.width) || fx.w || 2);
+        const h = Math.max(3, Number(cfg.height) || fx.h || 8);
+        const nose = fwd * shipH * 0.45;
+        const out = [];
+        const add = (dx, angle, extra) => out.push(Object.assign({
+            x: dx, y: nose, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed * fwd,
+            w, h, kind: fx.kind, color: fx.color, weapon: wid, life: 140
+        }, extra || {}));
+        const fan = (n, step) => { for (let i = 0; i < n; i++) add(0, (i - (n - 1) / 2) * step); };
+        const row = (n, gap) => { for (let i = 0; i < n; i++) add((i - (n - 1) / 2) * gap, 0); };
+        switch (wid) {
+            case 'spread': fan(cfg.bulletCount || 3, cfg.spreadAngle || 0.3); break;
+            case 'burst':
+            case 'spike_burst': fan(cfg.bulletCount || 5, cfg.spreadAngle || 0.45); break;
+            case 'rapid':
+            case 'laser_twin': row(cfg.bulletCount || 2, w + 1); break;
+            case 'ion': row(cfg.bulletCount || 3, cfg.bulletSpacing || 5); break;
+            case 'claw_beam': {
+                // Two lances from the outer edges that cross ahead of the ship.
+                const half = Math.max(4, (cfg.bulletSpacing || 6) + shipW * 0.25);
+                const angle = Math.atan2(half, h * 5);
+                [-1, 1].forEach((side) => add(side * half, -side * angle));
+                break;
+            }
+            case 'pierce':
+            case 'railgun': add(0, 0, { pierce: true }); break;
+            case 'wave': add(0, 0, { waveAmp: cfg.waveAmp || 1.2, wavePhase: 0 }); break;
+            case 'nova': {
+                const n = Math.max(6, Math.round(Number(cfg.bulletCount) || 8));
+                const ring = Math.max(shipW, shipH) * 0.55 + 2;
+                for (let i = 0; i < n; i++) {
+                    const angle = (i / n) * Math.PI * 2;
+                    add(Math.sin(angle) * ring, angle, { y: Math.cos(angle) * ring * fwd, life: 60 });
+                }
+                break;
+            }
+            default: add(0, 0);
+        }
+        return out;
     }
 
     /** Escort hardpoints by class — capital/elite get wing guns, scouts a single nose. */
@@ -1081,6 +1310,7 @@ class HeroPlanetBackdrop {
             allies: [],
             shots: [],
             scraps: [],
+            booms: [],
             nextEnemyAt: 0,
             nextAllyAt: 500,
             speedMul,
@@ -1103,7 +1333,7 @@ class HeroPlanetBackdrop {
         const disp = (typeof factionShipStyles !== 'undefined' && factionShipStyles.displaySizeForClass)
             ? factionShipStyles.displaySizeForClass(cls)
             : { width: 32, height: 24 };
-        const mul = 0.95;
+        const mul = 0.6;
         const fp = (typeof flightProfiles !== 'undefined' && flightProfiles.resolve)
             ? flightProfiles.resolve(rival, cls)
             : { speedMul: 1, wobbleAmp: 0.2, wobbleFreq: 0.8, driftStyle: 'steady' };
@@ -1122,17 +1352,364 @@ class HeroPlanetBackdrop {
             y: sy,
             homeX: sx,
             targetX: planetX,
-            w: Math.max(26, Math.round(disp.width * mul)),
-            h: Math.max(20, Math.round(disp.height * mul)),
+            w: Math.max(16, Math.round(disp.width * mul)),
+            h: Math.max(12, Math.round(disp.height * mul)),
             vx: 0,
             vy: -dive,
             strafeAmp: Math.min(10, (4 + Math.random() * 4) * (0.35 + wobble)),
             strafePhase: Math.random() * Math.PI * 2,
             strafeSpeed: Math.min(0.028, (0.01 + Math.random() * 0.008) * freq * evade),
             hp: 1,
+            shield: 1,
+            shieldMax: 1,
             faction: rival,
             cls,
+            shieldType: this._demoShieldType(rival, cls),
             fp
+        });
+    }
+
+    /** Two to five rivals arriving in a V; each keeps its own class and flight profile (speed, sway, drift style). */
+    _spawnDemoSquadron(demo, W, H, planetX, planetY, speedMul) {
+        let lead = null;
+        const count = 2 + Math.floor(Math.random() * 4);
+        [[0, 0], [-1, 1], [1, 1], [-2, 2], [2, 2]].slice(0, count).forEach(([side, row]) => {
+            this._spawnDemoRival(demo, W, H, planetX, planetY, speedMul);
+            const e = demo.enemies[demo.enemies.length - 1];
+            if (!lead) { lead = e; e.hp = 2; e.shield = e.shieldMax = 2; return; }
+            e.homeX = lead.homeX;
+            e.offX = side * W * (0.07 + this._swarmLoose(e.fp) * 0.15);
+            e.x = e.homeX + e.offX;
+            e.y = lead.y + row * lead.h * (1 + this._swarmLoose(e.fp) * 1.6);
+        });
+    }
+
+    /** Per wave a random 2-5 of the home fleet turn out; the rest stay down on the planet. */
+    _rollDefenders() {
+        if (this._focusShipId) return;
+        const ships = this._ensureOrbitFleet().ships;
+        const count = Math.min(ships.length, 2 + Math.floor(Math.random() * 4));
+        const order = ships.map((s) => ({ s, k: Math.random() })).sort((a, b) => a.k - b.k);
+        // A new wave: shields recharged, destroyed hulls replaced.
+        // Ships that are not out yet leave the station's hangar one after another.
+        const now = Date.now();
+        let slot = 0;
+        const opening = !this._ensureOrbitFleet().rolled;
+        order.forEach((o, i) => {
+            const s = o.s;
+            const out = i < count;
+            const inside = opening || s.away || s.down;
+            s.down = false;
+            s.shield = null;
+            s._launchAt = out && inside ? now + 350 * slot++ : 0;
+            s.away = !out || inside;
+            if (inside) s._px = null;
+        });
+    }
+
+    /**
+     * Dogfight: every defender picks its own attacker (no two share one while there are enough) and flies its own
+     * attack pattern against it; without a target it returns to its station. Hulls never overlap.
+     * Not in SETUP, where the camera follows the YOU hull.
+     */
+    _applySortie(out, cx, cy, r) {
+        const now = Date.now();
+        const dt = Math.min(100, now - (this._sortieT || now));
+        this._sortieT = now;
+        const demo = this._weaponDemo;
+        const foes = (demo && demo.enemies) || [];
+        const W = this.W || 360;
+        const taken = new Set();
+        const exit = this._homeStationRect(cx, cy, r);
+        out.forEach((o) => {
+            const s = o.ship;
+            if (s._launchAt && now >= s._launchAt) {
+                s._launchAt = 0;
+                s.away = false;
+                s._px = exit.exitX;
+                s._py = exit.exitY;
+            }
+        });
+        out.forEach((o) => {
+            if (o.ship.away) o.ship._target = null;
+            const t = o.ship._target;
+            if (t && t.hp > 0 && foes.indexOf(t) >= 0 && !taken.has(t)) taken.add(t);
+            else o.ship._target = null;
+        });
+        // Heavy and capital hulls defend: they take no target and hold a line in front of the planet.
+        const isGuard = (o) => o.cls === 'heavy' || o.cls === 'capital';
+        out.forEach((o) => {
+            if (isGuard(o)) o.ship._target = null;
+            if (o.ship.away || isGuard(o) || o.ship._target) return;
+            const from = o.ship._px != null ? o.ship._px : o.sx;
+            const free = foes.filter((e) => !taken.has(e)).sort((a, b) => Math.abs(a.x - from) - Math.abs(b.x - from));
+            o.ship._target = free[0] || null;
+            if (free[0]) taken.add(free[0]);
+        });
+        let engaged = 0;
+        out.forEach((o, i) => {
+            const s = o.ship;
+            const t = s._target;
+            let x = o.sx;
+            let y = o.sy;
+            let ms = 700;
+            if (s.away) {
+                x = exit.exitX;
+                y = exit.exitY;
+                ms = 500;
+            } else if (isGuard(o)) {
+                // Slide only part of the way toward the closest threat to the planet.
+                const threat = foes.reduce((a, e) => (!a || e.y < a.y ? e : a), null);
+                const post = cx + (o.cls === 'capital' ? 0.22 : -0.22) * W;
+                x = threat ? post + (threat.x - post) * (threat.y - cy < r * 2.2 ? 1 : 0.3) : post;
+                y = cy + r * (o.cls === 'capital' ? 0.7 : 0.82);
+                ms = 900 / Math.max(0.4, Number(s.fp && s.fp.speedMul) || 1);
+            } else if (t) {
+                const pattern = this._attackPattern(s, now * 0.001 + i * 1.9, r, t.x < cx ? 1 : -1);
+                const loose = this._swarmLoose(s.fp);
+                const lane = out.length > 1 ? i / (out.length - 1) - 0.5 : 0;
+                const laneX = cx + lane * W * (0.15 + loose * 0.8);
+                const aimX = cx + (t.x - cx) * (0.2 + loose * 0.8); // close order follows its target only a little sideways
+                const near = t.y - (s._py != null ? s._py : o.sy) < r * 2.4;
+                // Close in: sit where a straight shot meets the target (about 20 sim steps ahead of its drift).
+                x = near ? t.x + (t._vx || 0) * 20 + pattern.dx * 0.15 : laneX * 0.6 + aimX * 0.4 + pattern.dx;
+                y = Math.max(cy + r * 0.7, Math.min(cy + r * 1.3, t.y - r * pattern.gap)) + ((i % 2 ? 1 : -1) * loose * r * 0.18);
+                ms = pattern.ms;
+                engaged = Math.max(engaged, y);
+            }
+            x = Math.max(cx - W * 0.28, Math.min(cx + W * 0.28, x));
+            if (s._px == null) { s._px = s.away ? x : o.sx; s._py = s.away ? y : o.sy; }
+            const k = Math.min(1, dt / ms);
+            s._px += (x - s._px) * k;
+            s._py += (y - s._py) * k;
+        });
+        this._sortieY = engaged || null;
+        // Hidden once back at the planet; a ship called up again starts from there.
+        out.forEach((o) => { o.ship.gone = !!o.ship.down || !!o.ship.away && Math.hypot(o.ship._px - exit.exitX, o.ship._py - exit.exitY) < r * 0.25; });
+        out.forEach((o) => {
+            if (!o.ship.away) return;
+            o.sx = o.ship._sx = Math.round(o.ship._px);
+            o.sy = o.ship._sy = Math.round(o.ship._py);
+        });
+        const boxes = out.filter((o) => !o.ship.away)
+            .map((o) => ({ x: o.ship._px, y: o.ship._py, w: o.w, h: o.h, own: o }));
+        this._separate(boxes.concat(foes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, fixed: true }))), W, cx);
+        boxes.forEach((b) => {
+            const s = b.own.ship;
+            s._px = b.x;
+            s._py = b.y;
+            b.own.sx = s._sx = Math.round(b.x);
+            b.own.sy = s._sy = Math.round(b.y);
+        });
+    }
+
+    /**
+     * Attack pattern from flightProfiles: drift style = shape of the movement, wobble / evasion = its size and tempo,
+     * speed = how quickly the hull follows, class = distance kept to the target.
+     * Returns dx (sideways), gap (distance in planet radii), ms (follow time).
+     */
+    _attackPattern(ship, time, r, side) {
+        const fp = ship.fp || {};
+        const speed = Math.max(0.4, Number(fp.speedMul) || 1);
+        const sway = r * (0.04 + Math.min(0.8, Number(fp.wobbleAmp) || 0) * 0.45);
+        const tempo = (0.8 + (Number(fp.wobbleFreq) || 0.6)) * Math.max(0.5, Number(fp.evasionFreqMul) || 1);
+        const p = time * tempo;
+        const gap = ({ scout: 0.8, assault: 1.0, elite: 0.9, heavy: 1.2, capital: 1.45 })[ship.cls] || 1;
+        const ms = 600 / speed;
+        switch (fp.driftStyle) {
+            case 'charge': // dives at the target and pulls back
+                return { dx: Math.sin(p) * sway, gap: gap * (0.85 + 0.45 * Math.sin(time * 1.8 * speed)), ms: ms * 0.6 };
+            case 'weave': // wide S curves
+                return { dx: Math.sin(p) * sway, gap: gap + Math.sin(p * 2) * 0.15, ms: ms * 0.7 };
+            case 'skitter': // jerky, off to one side
+                return { dx: side * r * 0.2 + (Math.sin(p * 3.3) + Math.sin(p * 1.9)) * sway * 0.5, gap: gap * 0.9, ms: ms * 0.45 };
+            case 'lockstep': // straight onto the target, far and calm
+                return { dx: 0, gap: gap * 1.2, ms: ms * 1.3 };
+            default: // steady: gentle sway in front of the target
+                return { dx: Math.sin(p) * sway, gap, ms };
+        }
+    }
+
+    /** 0 = flies in close order, 1 = swarms out. From flightProfiles.formationTightness of the faction. */
+    _swarmLoose(fp) {
+        const tight = fp && fp.formationTightness != null ? Number(fp.formationTightness) : 0.7;
+        return Math.max(0, Math.min(1, (1 - tight) / 0.75));
+    }
+
+    /** Push overlapping boxes apart along the shorter axis; `fixed` boxes do not move. Positions are centres. */
+    _separate(boxes, W, mid) {
+        const half = W * 0.32; // outer edge of a hull, just beyond the flight corridor
+        const c = mid != null ? mid : W / 2;
+        for (let pass = 0; pass < 12; pass++) {
+            let moved = false;
+            for (let i = 0; i < boxes.length; i++) {
+                for (let j = i + 1; j < boxes.length; j++) {
+                    const a = boxes[i];
+                    const b = boxes[j];
+                    if (a.fixed && b.fixed) continue;
+                    const ox = (a.w + b.w) / 2 + 2 - Math.abs(a.x - b.x);
+                    const oy = (a.h + b.h) / 2 + 2 - Math.abs(a.y - b.y);
+                    if (ox <= 0 || oy <= 0) continue;
+                    moved = true;
+                    const key = ox < oy ? 'x' : 'y';
+                    const push = (ox < oy ? ox : oy) * (a[key] <= b[key] ? 1 : -1);
+                    const share = a.fixed || b.fixed ? 1 : 0.5;
+                    if (!a.fixed) a[key] -= push * share;
+                    if (!b.fixed) b[key] += push * share;
+                }
+            }
+            boxes.forEach((b) => { if (!b.fixed) b.x = Math.max(c - half + b.w / 2, Math.min(c + half - b.w / 2, b.x)); });
+            if (!moved) break;
+        }
+    }
+
+    /**
+     * Guns are fixed like in the game: true when a shot flying straight ahead would meet the moving target.
+     * `fwd` +1 = guns point down, -1 = up. Velocities are per sim step, `half` is the target's half width.
+     */
+    _lineOfFire(x, y, fwd, speed, tx, ty, tvx, tvy, half) {
+        const ahead = (ty - y) * fwd;
+        if (ahead <= 0) return false;
+        const t = ahead / Math.max(0.5, speed - tvy * fwd);
+        return Math.abs(tx + tvx * t - x) <= half;
+    }
+
+    /** A hit takes shield first, then hull. True when the ship is destroyed. */
+    _damageDemoShip(demo, ship, x, y, color) {
+        if (ship.shield > 0) {
+            ship.shield -= 1;
+            ship.shieldFlash = 18;
+            return false;
+        }
+        ship.hp -= 1;
+        for (let p = 0; p < 3; p++) {
+            demo.scraps.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 2.8,
+                vy: (Math.random() - 0.5) * 2.8,
+                life: 8 + Math.floor(Math.random() * 6),
+                color
+            });
+        }
+        return ship.hp <= 0;
+    }
+
+    _addDemoBoom(demo, x, y, size) {
+        const bits = [];
+        for (let i = 0; i < 14; i++) {
+            const a = Math.random() * Math.PI * 2;
+            bits.push({ x: Math.cos(a), y: Math.sin(a), v: 0.35 + Math.random() * 0.8, s: 2 + Math.floor(Math.random() * 3) });
+        }
+        demo.booms.push({ x, y, size: Math.max(16, size), age: 0, bits });
+    }
+
+    /** The faction's shield type; heavy hulls carry a mirror, scouts an absorber, so every type shows up. */
+    _demoShieldType(faction, cls) {
+        if (cls === 'heavy') return SHIELD_TYPES.mirror;
+        if (cls === 'scout') return SHIELD_TYPES.absorber;
+        return shieldTypeForFaction(faction);
+    }
+
+    /** Shield reaction to a demo shot: true when it was bounced back (it stays in flight for the other side). */
+    _demoShieldBounce(ship, sh) {
+        if (!(ship.shield > 0) || !ship.shieldType || sh.bounced) return false;
+        const react = shieldReaction(ship.shieldType, 1, 1);
+        // Absorbed share: now and then the hit costs no shield at all.
+        if (react.absorbed > 0 && Math.random() < react.absorbed) {
+            ship.shieldFlash = 18;
+            return 'absorbed';
+        }
+        if (!react.reflected) return false;
+        ship.shieldFlash = 18;
+        sh.vx = -sh.vx * 0.5;
+        sh.vy = -sh.vy;
+        sh.x += sh.vx * 2;
+        sh.y += sh.vy * 2;
+        sh.foe = !sh.foe;
+        sh.bounced = true;
+        sh.color = ship.shieldType.color;
+        sh.life = 90;
+        return 'reflected';
+    }
+
+    /** Defender shield / hull, set once per sortie. */
+    _armDefender(s) {
+        if (s.shield != null) return;
+        const big = s.cls === 'heavy' || s.cls === 'capital';
+        s.shieldMax = big ? 4 : 2;
+        s.shield = s.shieldMax;
+        s.hp = big ? 3 : 2;
+        s.shieldType = this._demoShieldType(this._faction, s.cls);
+    }
+
+    /** The in-game shield shell around the hull, only while a hit is soaking into it. */
+    _drawDemoShield(c, x, y, sprite, ship, flipped) {
+        if (!(ship.shieldFlash > 0)) return;
+        const flash = ship.shieldFlash / 18;
+        if (!this._reduceMotion) ship.shieldFlash -= 1;
+        const gm = typeof graphicsManager !== 'undefined' ? graphicsManager : null;
+        if (!gm || !gm.drawShieldHull || !sprite || !this._spriteAlpha(sprite)) return;
+        gm.drawShieldHull(c, {
+            x: x - Math.floor(sprite.width / 2),
+            y: y - Math.floor(sprite.height / 2),
+            width: sprite.width,
+            height: sprite.height,
+            shieldColor: ship.shieldType && ship.shieldType.color
+        }, Math.min(1.2, flash * 1.5), false, null,
+        { thick: 3, pulse: 1.2, silhouette: sprite, silhouetteFlip: flipped });
+    }
+
+    _drawDemoBooms(c, demo) {
+        demo.booms.forEach((b) => {
+            const k = b.age / 36;
+            c.save();
+            c.globalCompositeOperation = 'lighter';
+            if (k < 0.35) {
+                c.globalAlpha = 1 - k / 0.35;
+                c.fillStyle = '#fff3c0';
+                c.beginPath();
+                c.arc(b.x, b.y, b.size * (0.25 + k), 0, Math.PI * 2);
+                c.fill();
+            }
+            c.globalAlpha = Math.max(0, 1 - k);
+            c.strokeStyle = '#ff9a3c';
+            c.lineWidth = 2;
+            c.beginPath();
+            c.arc(b.x, b.y, b.size * (0.2 + k * 0.9), 0, Math.PI * 2);
+            c.stroke();
+            b.bits.forEach((p, i) => {
+                const d = b.size * p.v * (0.2 + k * 1.3);
+                c.fillStyle = i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#ffd24a' : '#ff6a3c');
+                c.fillRect(Math.round(b.x + p.x * d), Math.round(b.y + p.y * d), p.s, p.s);
+            });
+            c.restore();
+        });
+    }
+
+    /** Attackers steer under a defender and shoot straight ahead; one volley per ship every few seconds. */
+    _tickFoeFire(demo, fleet) {
+        const ships = (fleet.ships || []).filter((o) => o._sx != null && !o.away);
+        if (!ships.length) return;
+        demo.enemies.forEach((e) => {
+            const prey = ships.reduce((a, o) => (!a || Math.abs(o._sx - e.x) < Math.abs(a._sx - e.x) ? o : a), null);
+            const mid = (this.W || 360) / 2;
+            e.targetX = mid + (prey._sx - mid) * 0.7 - (e.offX || 0);
+            if (e.cooldown == null) e.cooldown = 2500 + Math.random() * 6500;
+            e.cooldown -= 16.67;
+            if (e.cooldown > 0) return;
+            if (e.y > this.H - 8) return;
+            const wid = this._classWeapon(e.cls, null, e.faction);
+            const volley = this._gamePattern(wid, e.w, e.h, -1);
+            const speed = Math.max(2.5, (Number(this._gameWeaponConfig(wid).speed) || 10) * 0.45);
+            if (!this._lineOfFire(e.x, e.y - e.h * 0.45, -1, speed, prey._sx, prey._sy, prey._vx || 0, prey._vy || 0, (prey._sw || 20) * 0.4)) return;
+            // Many-projectile weapons (nova, burst) wait longer, so attackers stay clearly below the defense.
+            e.cooldown = (Number(this._gameWeaponConfig(wid).cooldown) || 320) * 6 * Math.max(1, volley.length / 1.5)
+                + Math.random() * 1500;
+            if ((demo.foeFired || 0) + volley.length > (demo.ownFired || 0) * 0.4) return;
+            demo.foeFired = (demo.foeFired || 0) + volley.length;
+            volley.forEach((shot) => {
+                demo.shots.push(Object.assign(shot, { x: shot.x + e.x, y: shot.y + e.y, foe: true }));
+            });
         });
     }
 
@@ -1151,16 +1728,27 @@ class HeroPlanetBackdrop {
         const planetY = stage.cy;
         const planetR = Math.max(24, stage.r || 40);
         // Only open fire once hostiles are close to the rim — not across the whole stage.
-        const fireRange = planetR * 1.75;
+        // Defenders that pushed forward also engage from further out.
+        const fireRange = Math.max(planetR * 1.75, this._sortieY ? this._sortieY - planetY + planetR * 1.5 : 0);
         const speedMul = demo.speedMul || 1;
         const evadeMul = demo.evadeMul || 1;
         const dmgMul = demo.dmgMul || 1;
 
-        if (now >= demo.nextEnemyAt && demo.enemies.length < 3) {
-            this._spawnDemoRival(demo, W, H, planetX, planetY, speedMul);
-            // Kick-start: first wave drops two rivals so the fight reads immediately.
-            if (demo.enemies.length === 1) this._spawnDemoRival(demo, W, H, planetX, planetY, speedMul);
-            demo.nextEnemyAt = now + Math.round((900 + Math.random() * 500) / Math.max(0.7, speedMul));
+        const fleetNow = this._ensureOrbitFleet();
+        // Rivals attack as one squadron; the next one starts shortly after this one is gone.
+        if (demo.enemies.length) {
+            demo.nextEnemyAt = now + Math.round(1400 / Math.max(0.7, speedMul));
+        } else if (now >= demo.nextEnemyAt) {
+            this._spawnDemoSquadron(demo, W, H, planetX, planetY, speedMul);
+            if (fleetNow.fresh) {
+                // Opening wave: the attackers are already in the fight.
+                fleetNow.fresh = false;
+                const top = Math.min(...demo.enemies.map((e) => e.y));
+                const lift = Math.max(0, top - Math.min(H - 60, planetY + planetR * 3));
+                demo.enemies.forEach((e) => { e.y -= lift; });
+            } else {
+                this._rollDefenders();
+            }
         }
 
         // Impact on the planet's lower face (not center) so climbs don't slip past the sides.
@@ -1173,6 +1761,19 @@ class HeroPlanetBackdrop {
         const steps = Math.floor(demo._acc / 16.67);
         demo._acc -= steps * 16.67;
         for (let s = 0; s < steps; s++) {
+            // Smoothed drift per step, so guns can aim ahead.
+            (fleet.ships || []).forEach((o) => {
+                if (o._sx == null) return;
+                this._armDefender(o);
+                if (o._lx != null) {
+                    o._vx = (o._vx || 0) * 0.85 + (o._sx - o._lx) / steps * 0.15;
+                    o._vy = (o._vy || 0) * 0.85 + (o._sy - o._ly) / steps * 0.15;
+                }
+                if (s === 0) { o._nx = o._sx; o._ny = o._sy; }
+                if (s === steps - 1) { o._lx = o._nx; o._ly = o._ny; }
+            });
+            demo.enemies.forEach((e) => { e._ox = e.x; });
+            this._tickFoeFire(demo, fleet);
             demo.enemies.forEach((e) => {
                 // Faction dive signatures: lockstep = straight, weave/skitter = lateral, charge = fast climb.
                 const tx = e.targetX != null ? e.targetX : planetX;
@@ -1185,8 +1786,15 @@ class HeroPlanetBackdrop {
                 else if (style === 'skitter') lat += Math.sin(e.strafePhase * 3.3) * (e.strafeAmp || 12) * 0.35;
                 else if (style === 'lockstep') lat *= 0.12;
                 else if (style === 'charge') lat *= 0.28;
-                e.x = e.homeX + lat;
+                e.x = Math.max(planetX - W * 0.28, Math.min(planetX + W * 0.28, e.homeX + lat + (e.offX || 0)));
                 e.y += e.vy || -0.5;
+            });
+            const foeBoxes = demo.enemies.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h }));
+            this._separate(foeBoxes, W, planetX);
+            demo.enemies.forEach((e, i) => {
+                e.x = foeBoxes[i].x;
+                e.y = foeBoxes[i].y;
+                e._vx = (e._vx || 0) * 0.85 + (e.x - e._ox) * 0.15;
             });
             demo.enemies = demo.enemies.filter((e) => {
                 if (e.hp <= 0) return false;
@@ -1201,54 +1809,29 @@ class HeroPlanetBackdrop {
 
             (fleet.ships || []).forEach((ship) => {
                 if (ship.muzzle > 0) ship.muzzle -= 1;
-                const fire = this._shipFireProfile(ship);
-                const rateMul = Math.max(0.45, speedMul * (fire.fireRateMul || 1) * ((ship.fp && ship.fp.speedMul) || 1));
-                ship.cooldown = (ship.cooldown || 0) - 18 * rateMul;
+                if (ship.away) return;
+                ship.cooldown = (ship.cooldown || 0) - 16.67;
                 if (ship.cooldown > 0) return;
                 const ax = ship._sx;
                 const ay = ship._sy;
                 if (ax == null || ay == null) return;
-                // Fire arc: spray/arc ships engage wider; claw/salvo wait for a tighter lane.
-                const style = fire.fireStyle || 'volley';
-                const laneW = style === 'spray' ? 130 : (style === 'arc' ? 110 : (style === 'claw' || style === 'salvo' ? 70 : 95));
-                const below = inbound.some((e) => e.y > ay + 8 && Math.abs(e.x - ax) < laneW);
-                if (!below) return;
+                // Fire only when the straight course of the gun meets a hostile.
                 const wid = ship.weapon || this._classWeapon(ship.cls, ship);
+                const speed = Math.max(2.5, (Number(this._gameWeaponConfig(wid).speed) || 10) * 0.45);
+                const lined = inbound.some((e) => e.y > ay + 8
+                    && this._lineOfFire(ax, ay + (ship._sh || 18) * 0.45, 1, speed, e.x, e.y, e._vx || 0, e.vy || 0, e.w * 0.4));
+                if (!lined) return;
                 ship.weapon = wid;
-                const cdBase = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeapon)
-                    ? Number((weaponConfigManager.getWeapon(wid) || {}).cooldown) || 320
-                    : 320;
-                const styleCd = style === 'spray' ? 0.55
-                    : style === 'claw' ? 1.35
-                    : style === 'salvo' ? 1.15
-                    : style === 'arc' ? 0.85
-                    : 1;
-                ship.cooldown = Math.round(
-                    (cdBase * (ship.isFocus ? 1.0 : 1.3) * styleCd)
-                    / Math.max(0.55, rateMul)
-                    + (ship.cls === 'capital' && !ship.isFocus ? 70 : 0)
-                    + (ship.cls === 'heavy' && !ship.isFocus ? 40 : 0)
-                );
-                this._emitShipShots(demo, ship, ax, ay, inbound, dmgMul);
+                ship.cooldown = Number(this._gameWeaponConfig(wid).cooldown) || 320;
+                this._emitShipShots(demo, ship, ax, ay);
             });
             demo.allies = [];
 
             demo.shots.forEach((sh) => {
-                // Arc / wave: lateral sine. Salvo missiles gently home on their dive target.
+                // Wave weapons: lateral sine around the straight course.
                 if (sh.waveAmp) {
                     sh.wavePhase = (sh.wavePhase || 0) + 0.22;
                     sh.x += Math.sin(sh.wavePhase) * sh.waveAmp * 0.35;
-                }
-                if (sh.home && sh.target && sh.target.hp > 0) {
-                    const dx = sh.target.x - sh.x;
-                    const dy = sh.target.y - sh.y;
-                    const len = Math.hypot(dx, dy) || 1;
-                    sh.vx += (dx / len) * 0.18;
-                    sh.vy += (dy / len) * 0.18;
-                    const spd = Math.hypot(sh.vx, sh.vy) || 1;
-                    const cap = Math.max(2.5, Math.hypot(sh.vx, sh.vy));
-                    sh.vx = (sh.vx / spd) * Math.min(cap, spd);
-                    sh.vy = (sh.vy / spd) * Math.min(cap, spd);
                 }
                 sh.x += sh.vx;
                 sh.y += sh.vy;
@@ -1256,24 +1839,46 @@ class HeroPlanetBackdrop {
             });
             demo.shots = demo.shots.filter((sh) => {
                 if (sh.life <= 0 || sh.y < -20 || sh.y > H + 20 || sh.x < -20 || sh.x > W + 20) return false;
+                if (sh.foe) {
+                    // Attacker fire hits the first defender it meets: shield bubble, then hull.
+                    let at = null;
+                    let victim = null;
+                    (fleet.ships || []).some((o) => {
+                        if (o.away || o._sx == null) return false;
+                        const sprite = o.kind === 'station' ? null
+                            : this._orbitHullSprite(o.cls, o._sw, o._sh, this._faction, o.playerShipId);
+                        at = this._demoShotContact(sh, o._sx, o._sy, o._sw || 20, o._sh || 14, sprite, false, o.shield > 0);
+                        victim = o;
+                        return !!at;
+                    });
+                    if (at) {
+                        demo.scraps.push({ x: at.x, y: at.y, vx: (Math.random() - 0.5) * 2, vy: 1, life: 8, color: sh.color });
+                        const soak = this._demoShieldBounce(victim, sh);
+                        if (soak) return soak === 'reflected';
+                        const dead = this._damageDemoShip(demo, victim, at.x, at.y, '#94a3b8');
+                        // SETUP and stations only take the sparks.
+                        if (dead && !this._focusShipId && victim.kind !== 'station') {
+                            this._addDemoBoom(demo, victim._sx, victim._sy, victim._sw);
+                            victim.down = victim.away = victim.gone = true;
+                            victim._px = null;
+                        }
+                        return false;
+                    }
+                    return Math.hypot(sh.x - planetX, sh.y - planetY) >= planetR * 0.85;
+                }
                 // Cull shots that reach the planet disc.
                 if (Math.hypot(sh.x - planetX, sh.y - planetY) < planetR * 0.85) return false;
                 for (let i = 0; i < demo.enemies.length; i++) {
                     const e = demo.enemies[i];
-                    if (Math.abs(sh.x - e.x) < (e.w + sh.w) * 0.55
-                        && Math.abs(sh.y - e.y) < (e.h + sh.h) * 0.55) {
-                        e.hp -= 1;
-                        for (let p = 0; p < 3; p++) {
-                            demo.scraps.push({
-                                x: e.x,
-                                y: e.y,
-                                vx: (Math.random() - 0.5) * 2.8,
-                                vy: (Math.random() - 0.5) * 2.8,
-                                life: 8 + Math.floor(Math.random() * 6),
-                                color: '#94a3b8'
-                            });
-                        }
-                        return false;
+                    if (e.hp <= 0 || (sh.hits && sh.hits.has(e))) continue;
+                    const sprite = this._orbitHullSprite(e.cls || 'assault', e.w, e.h, e.faction || this._demoRivalFaction());
+                    const at = this._demoShotContact(sh, e.x, e.y, e.w, e.h, sprite, true, e.shield > 0);
+                    if (at) {
+                        const soak = this._demoShieldBounce(e, sh);
+                        if (soak) return soak === 'reflected';
+                        if (this._damageDemoShip(demo, e, at.x, at.y, '#94a3b8')) this._addDemoBoom(demo, e.x, e.y, e.w);
+                        if (!sh.pierce) return false;
+                        (sh.hits || (sh.hits = new Set())).add(e);
                     }
                 }
                 return true;
@@ -1285,9 +1890,62 @@ class HeroPlanetBackdrop {
                 p.vy += 0.08;
                 p.life -= 1;
             });
+            demo.booms.forEach((b) => { b.age += 1; });
+            demo.booms = demo.booms.filter((b) => b.age < 36);
             if (demo.scraps.length > 24) demo.scraps.length = 24;
             demo.scraps = demo.scraps.filter((p) => p.life > 0);
         }
+    }
+
+    /**
+     * Where a demo shot touches a hull this step, or null. The shot is drawn from its
+     * position forward along its course, so the path runs from the last position to the
+     * drawn nose; only opaque sprite pixels count.
+     */
+    _demoShotContact(sh, cx, cy, w, h, sprite, flipped, shielded) {
+        const speed = Math.hypot(sh.vx || 0, sh.vy || 0) || 1;
+        const ux = (sh.vx || 0) / speed;
+        const uy = (sh.vy || 0) / speed;
+        const round = sh.kind === 'blob' || sh.kind === 'nova';
+        const nose = round ? (sh.w || 2) / 2 : (sh.h || 4);
+        const half = (sh.w || 2) / 2;
+        const reach = speed + nose + half;
+        const shell = shielded ? 3 : 0;
+        if (Math.abs(sh.x - cx) > w / 2 + shell + reach || Math.abs(sh.y - cy) > h / 2 + shell + reach) return null;
+        const mask = sprite ? this._spriteAlpha(sprite) : null;
+        const left = cx - Math.floor(w / 2);
+        const pixel = (x, y) => {
+            const px = Math.floor(x - left);
+            const py = Math.floor(flipped ? cy + Math.floor(h / 2) - y : y - cy + Math.floor(h / 2));
+            if (!mask) return px >= 0 && py >= 0 && px < w && py < h;
+            return px >= 0 && py >= 0 && px < mask.w && py < mask.h && mask.data[(py * mask.w + px) * 4 + 3] > 40;
+        };
+        const solid = (x, y) => pixel(x, y) || (shell > 0 && (pixel(x - shell, y) || pixel(x + shell, y)
+            || pixel(x, y - shell) || pixel(x, y + shell)));
+        for (let d = -speed; d <= nose; d += 1) {
+            const x = sh.x + ux * d;
+            const y = sh.y + uy * d;
+            for (let k = -1; k <= 1; k++) {
+                const px = x - uy * half * k;
+                const py = y + ux * half * k;
+                if (solid(px, py)) return { x: px, y: py };
+            }
+        }
+        return null;
+    }
+
+    /** Pixel data of a baked hull sprite, read once. Null while it is still blank. */
+    _spriteAlpha(sprite) {
+        if (sprite._alpha !== undefined) return sprite._alpha;
+        let mask = null;
+        try {
+            const data = sprite.getContext('2d').getImageData(0, 0, sprite.width, sprite.height).data;
+            for (let i = 3; i < data.length; i += 4) {
+                if (data[i] > 40) { mask = { data, w: sprite.width, h: sprite.height }; break; }
+            }
+        } catch (e) { return null; }
+        if (mask) sprite._alpha = mask;
+        return mask;
     }
 
     _drawWeaponDemo(c, accent) {
@@ -1306,6 +1964,15 @@ class HeroPlanetBackdrop {
         });
 
         // Allies are the orbiting faction hulls (drawn in _drawOrbitShips).
+        demo.enemies.forEach((e) => {
+            const sprite = this._orbitHullSprite(e.cls || 'assault', e.w, e.h, e.faction || this._demoRivalFaction());
+            this._drawDemoShield(c, e.x, e.y, sprite, e, true);
+        });
+        this._ensureOrbitFleet().ships.forEach((o) => {
+            if (o.gone || o.away || o._sx == null || o.kind === 'station') return;
+            const sprite = this._orbitHullSprite(o.cls, o._sw, o._sh, this._faction, o.playerShipId);
+            this._drawDemoShield(c, o._sx, o._sy, sprite, o, false);
+        });
 
         demo.shots.forEach((sh) => {
             c.save();
@@ -1355,6 +2022,7 @@ class HeroPlanetBackdrop {
             c.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
             c.globalAlpha = 1;
         });
+        this._drawDemoBooms(c, demo);
     }
 
     /** Fixed rival per host faction so demo hostiles read as one opposing fleet. */
@@ -1582,17 +2250,24 @@ class HeroPlanetBackdrop {
             });
             ships.uniform = true;
         } else {
-            // Faction homeworld: full class ladder.
-            const classes = (fss && fss.classes)
-                ? fss.classes.slice()
-                : ['scout', 'assault', 'heavy', 'elite', 'capital'];
-            ships = classes.map((cls, i) => mk(cls, i, {
-                orbit: cls === 'capital' ? 1.48 : (1.22 + i * 0.08),
-                sizeMul: cls === 'capital' ? 1.85 : 1.35,
-                baseSpeed: cls === 'capital' ? 0.00022 : undefined,
-                tilt: cls === 'capital' ? 0.42 : undefined,
-                phase: (i / Math.max(1, classes.length)) * Math.PI * 2 + i * 0.55
-            }));
+            // Faction homeworld: the hulls the start profiles fly, in this faction's colours. Class sizes keep
+            // them readable; heavy / assault additionally appear as the capital guard of a full wing of five.
+            const psm = this._profileMgr();
+            const hulls = (psm && psm.startShips) ? psm.startShips()
+                : ['player_scrap', 'player_interceptor', 'player_heavy', 'player_assault'];
+            const roles = { player_scrap: 'scout', player_interceptor: 'assault', player_heavy: 'heavy', player_assault: 'elite' };
+            const wing = hulls.concat(hulls.slice(-1));
+            ships = wing.map((hid, i) => {
+                const cls = i === wing.length - 1 ? 'capital' : (roles[hid] || 'assault');
+                return mk(cls, i, {
+                    playerShipId: hid,
+                    orbit: cls === 'capital' ? 1.48 : (1.22 + i * 0.08),
+                    sizeMul: cls === 'capital' ? 1.85 : 1.35,
+                    baseSpeed: cls === 'capital' ? 0.00022 : undefined,
+                    tilt: cls === 'capital' ? 0.42 : undefined,
+                    phase: (i / wing.length) * Math.PI * 2 + i * 0.55
+                });
+            });
         }
         this._orbitFleet = { faction: this._faction, focus: focusKey, ships, uniform: !!ships.uniform };
         return this._orbitFleet;
@@ -1663,9 +2338,9 @@ class HeroPlanetBackdrop {
             }
             const sx = baseX + strafe;
             const sy = baseY + surge;
-            const mul = scale * (s.sizeMul || 1);
-            const w = uni ? Math.max(8, Math.round(s.baseW * mul)) : Math.max(isF ? 42 : 22, Math.round(s.baseW * mul));
-            const h = uni ? Math.max(8, Math.round(s.baseH * mul)) : Math.max(isF ? 32 : 16, Math.round(s.baseH * mul));
+            const mul = scale * (s.sizeMul || 1) * (uni || this._focusShipId ? 1 : 0.6);
+            const w = uni ? Math.max(8, Math.round(s.baseW * mul)) : Math.max(isF ? 42 : 14, Math.round(s.baseW * mul));
+            const h = uni ? Math.max(8, Math.round(s.baseH * mul)) : Math.max(isF ? 32 : 11, Math.round(s.baseH * mul));
             // Always in front of the disc — no orbit flip behind the planet.
             s._front = true;
             s._baseX = baseX;
@@ -1686,6 +2361,12 @@ class HeroPlanetBackdrop {
                 alpha: 1
             };
         });
+        if (!uni && !this._focusShipId && !this._reduceMotion) {
+            // First frame: the line-up of the first wave is already decided, nobody has to leave.
+            const fleet = this._ensureOrbitFleet();
+            if (!fleet.rolled) { this._rollDefenders(); fleet.rolled = fleet.fresh = true; }
+        }
+        if (!uni && !this._focusShipId && !this._reduceMotion) this._applySortie(out, cx, cy, r);
         // SETUP: soft spacing so wingmen stay near YOU (not shoved off-camera).
         const foc = uni ? null : out.find((o) => o.ship.isFocus);
         if (foc) {
@@ -1714,7 +2395,7 @@ class HeroPlanetBackdrop {
         const hull = (pal && pal.hull) || '#6a5a40';
         const edge = (pal && pal.edge) || '#2a2418';
         orbit.forEach((s) => {
-            if (!!s.front !== !!front) return;
+            if (!!s.front !== !!front || (s.ship && s.ship.gone)) return;
             c.save();
             c.globalAlpha = s.alpha;
             c.imageSmoothingEnabled = false;

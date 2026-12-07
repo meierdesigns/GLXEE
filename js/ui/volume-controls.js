@@ -393,11 +393,6 @@ class VolumeControlsManager {
         }
     }
 
-    /** @deprecated use applyMusicBpm */
-    applyMusicSpeed() {
-        this.applyMusicBpm();
-    }
-
     saveVolumes() {
         const set = (k, v) => {
             if (typeof VFStorage !== 'undefined') VFStorage.set(k, v);

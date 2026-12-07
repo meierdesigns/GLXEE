@@ -49,6 +49,19 @@ extendClass(ShipAssetLoader, {
             && profileManager.getWingStyleSymmetry(shipId)
             ? 'wing'
             : segmentId;
-        return profileManager.getSegmentShapeVariant(shipId, profileSegmentId);
+        const picked = profileManager.getSegmentShapeVariant(shipId, profileSegmentId);
+        if (picked != null) return picked;
+        // No own choice: the default set for this start profile (Asset-Gen → Hull Segments).
+        const profile = profileManager.hasActiveProfile && profileManager.hasActiveProfile() ? profileManager.getActiveProfile() : null;
+        const faction = shipModel.faction || (profile && profile.faction);
+        return this.areaDefaultVariant(faction, shipId, isWing ? 'wing' : segmentId);
+    },
+
+    /** Default style of a hull area per faction and start hull, or null (then the built-in pick applies). */
+    areaDefaultVariant(faction, shipId, area) {
+        let all = null;
+        try { all = JSON.parse(localStorage.getItem('vf_area_defaults_v1') || 'null'); } catch (e) { all = null; }
+        const v = all && all[faction + '|' + shipId + '|' + area];
+        return Number.isInteger(v) ? v : null;
     },
 });

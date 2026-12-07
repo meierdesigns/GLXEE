@@ -93,6 +93,7 @@ COMBAT_PREFIXES = (
     "js/game/charge-system.js",
     "js/game/pickups.js",
     "js/game/power-crates.js",
+    "js/game/active-abilities.js",
     # planet-svgs stay in BOOT: start-screen station-backdrop spins them before combat loads
     "js/core/objective-manager.js",
     "js/core/game-control-system/show-victory-overlay.js",

@@ -50,6 +50,15 @@ const POWER_UPS = {
     stim:        { label: 'STIM PACK',   ms: 7000,  color: '#ff6b9d', light: '#ffd0e0', shape: 'circle', glyph: 'dots' }
 };
 const POWER_UP_IDS = Object.keys(POWER_UPS);
+const AMMO_DROP_MS = [14000, 22000]; // while a weapon runs low, a box also drifts in on its own
+const AMMO_LOW_SHARE = 0.25;
+// Vector icons of the current UI style for the pickups in the field (power-ups and F abilities).
+const PERK_ICONS = {
+    power_shot: 'statDamage', rapid_fire: 'agBatch', barrier: 'statShield', speed_boost: 'statSpeed', magnet: 'navTarget',
+    double_loot: 'resCredits', repair: 'navWrench', overcharge: 'navBolt', focus: 'navCrosshair', spray: 'statWeapon',
+    aegis: 'navShield', turbo: 'navRocket', scrapper: 'resScrap', stim: 'navHeart',
+    hull_patch: 'statHealth', bullet_wipe: 'agTrash', aegis_dome: 'menuDefense', nova_blast: 'navStar'
+};
 
 /**
  * Special abilities (key F): picked up as temporary perks and used a limited
@@ -96,6 +105,8 @@ function pickTrap() {
 extendClass(ObstacleManager, {
     /** Called every frame from update(): spawn a crate on a timer. */
     updateCrates(deltaTime, gameState) {
+        // Ammo supply also in boss fights: without it an empty gun could never come back.
+        if (typeof pickupManager !== 'undefined' && pickupManager.updateAmmoSupply) pickupManager.updateAmmoSupply(deltaTime, gameState);
         const level = this.getCurrentLevel();
         if (level && level.isBoss) return;
         if (this.crateTimer == null) this.crateTimer = this.nextCrateDelay() * 0.5;
@@ -254,7 +265,14 @@ extendClass(ObstacleManager, {
             ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
             ctx.globalAlpha = 1;
         }
-        ctx.drawImage(this.crateImage(), x, y, w, h);
+        const box = typeof iconRenderer !== 'undefined' && iconRenderer.vectorIconImage
+            ? iconRenderer.vectorIconImage('navBox', this.crateAccent()) : null;
+        if (box) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(box, x - 1, y - 1, w + 2, h + 2);
+        } else {
+            ctx.drawImage(this.crateImage(), x, y, w, h);
+        }
         // Fake crate tell: a red pixel in the top-right corner flickers.
         if (o.trap && Math.floor(t / 220) % 2) {
             const px = cell || Math.max(1, Math.round(w / 10));
@@ -281,6 +299,12 @@ extendClass(PickupManager, {
             this.trapBlast(o.x + o.width / 2, o.y + o.height / 2);
             return;
         }
+        // Crates hand out supply for the hold, more often when a gun is nearly out.
+        const type = this.supplyType();
+        if (!(o && o.trap) && type && Math.random() < (this.supplyNeed(type) <= AMMO_LOW_SHARE ? 0.7 : 0.3)) {
+            this.spawnAmmoPickup(o.x + o.width / 2, o.y + o.height / 2, type);
+            return;
+        }
         if (!(o && o.trap) && Math.random() < 0.3) {
             this.spawnAbilityPickup(o.x + o.width / 2, o.y + o.height / 2);
             return;
@@ -301,6 +325,96 @@ extendClass(PickupManager, {
         });
     },
 
+    /** Fill share (0..1) the type is meant for: emptiest ammo weapon, or ship energy. */
+    supplyNeed(type) {
+        if (type === 'cell') {
+            const pm = typeof playerManager !== 'undefined' ? playerManager : null;
+            return pm && pm.maxEnergy > 0 ? pm.energy / pm.maxEnergy : 1;
+        }
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        if (!bm || !bm.ammo) return 1;
+        return Object.keys(bm.ammo).reduce((low, id) => {
+            const max = bm.weaponAmmoMax(id);
+            return max ? Math.min(low, bm.ammo[id] / max) : low;
+        }, 1);
+    },
+
+    /** Supply types the mounted weapons can use and the hold still has room for. */
+    supplyTypes() {
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        if (!bm || !bm.getWeaponFirePositions || !bm.currentShipModel || !bm.currentShipModel.weaponConfig) return [];
+        const slots = bm.getWeaponFirePositions(playerManager.getPosition()) || [];
+        const types = [];
+        if (slots.some((s) => bm.weaponAmmoMax(s.id) > 0)) types.push('ammo');
+        if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
+        return types.filter((t) => profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
+    },
+
+    supplyType() {
+        const types = this.supplyTypes();
+        return types[Math.floor(Math.random() * types.length)] || null;
+    },
+
+    spawnAmmoPickup(x, y, type) {
+        this.pickups.push({ id: 'ammo', ammoBox: true, supply: type || 'ammo', amount: 0, x: x, y: y, vx: 0, vy: 0.6, age: 0, life: 14000, size: 10 });
+    },
+
+    updateAmmoSupply(deltaTime) {
+        // Extra boxes only when a gun is low and the hold has nothing left for it.
+        const low = this.pickups.some((p) => p.ammoBox) ? null : this.supplyTypes()
+            .find((t) => this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
+        if (!low) { this.ammoTimer = null; return; }
+        if (this.ammoTimer == null) this.ammoTimer = 4000;   // first box soon after running low
+        this.ammoTimer -= Math.max(0, Number(deltaTime) || 16.67);
+        if (this.ammoTimer > 0) return;
+        this.ammoTimer = AMMO_DROP_MS[0] + Math.random() * (AMMO_DROP_MS[1] - AMMO_DROP_MS[0]);
+        const pl = typeof playerManager !== 'undefined' && playerManager.getPosition ? playerManager.getPosition() : null;
+        // Near the ship's column, so it can be reached between canyon walls.
+        const x = pl ? pl.x + pl.width / 2 + (Math.random() - 0.5) * 60 : 120;
+        this.spawnAmmoPickup(x, 16, low);
+    },
+
+    /** Collected box: into the hold; with a full hold it is used right away. */
+    collectAmmo(p) {
+        const type = (p && p.supply) || 'ammo';
+        const def = VF_SUPPLY[type];
+        const stored = profileManager.addShipSupply(type);
+        if (!stored && typeof bulletManager !== 'undefined') bulletManager.applySupply(type);
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+    },
+
+    /** Ammo box in the field: an olive crate with three rounds, dark outline and pulsing glow. */
+    drawAmmoBox(ctx, x, y, type) {
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        x = Math.round(x);
+        y = Math.round(y);
+        const fill = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(x + dx, y + dy, w, h); };
+        ctx.save();
+        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(t * 0.008);
+        fill(type === 'cell' ? '#4ac8ff' : '#ffd24a', -9, -9, 18, 18);
+        ctx.globalAlpha = 1;
+        fill('#05060a', -7, -7, 14, 14);
+        if (type === 'cell') {
+            fill('#1d4a6e', -4, -4, 8, 10);
+            fill('#bfeaff', -2, -6, 4, 2);
+            fill('#4ac8ff', 0, -3, 2, 3);
+            fill('#4ac8ff', -2, 0, 4, 2);
+            fill('#4ac8ff', -2, 2, 2, 3);
+            ctx.restore();
+            return;
+        }
+        fill('#6d7a3a', -6, -1, 12, 7);
+        fill('#9aab55', -6, -1, 12, 1);
+        [-4, -1, 2].forEach((dx) => {
+            fill('#ffd24a', dx, -4, 2, 6);
+            fill('#fff2a8', dx, -6, 2, 2);
+        });
+        ctx.restore();
+    },
+
     /** Grants `id` (one of POWER_UPS) for `ms` milliseconds, e.g. an in-stage shop purchase. */
     grantPowerUp(id, ms) {
         if (!POWER_UPS[id]) return false;
@@ -311,13 +425,52 @@ extendClass(PickupManager, {
         return true;
     },
 
+    /** Q / E / F stock belongs to the active ship and stays there until used up (profile.shipStock). */
+    stockHome() {
+        const pm = typeof profileManager !== 'undefined' ? profileManager : null;
+        const profile = pm && pm.getActiveProfile && pm.getActiveProfile();
+        const shipId = profile && pm.getActiveShipId();
+        return shipId ? { profile: profile, shipId: shipId } : null;
+    },
+    loadStock() {
+        const home = this.stockHome();
+        const s = (home && home.profile.shipStock && home.profile.shipStock[home.shipId]) || {};
+        const copy = (list) => (Array.isArray(list) ? list.map((x) => Object.assign({}, x)) : []);
+        this.storedPerks = copy(s.perks);
+        this.weaponStock = copy(s.weapons);
+        this.abilityStock = copy(s.abilities);
+        this._stockShip = home ? home.profile.id + '|' + home.shipId : null;
+    },
+    /** Load once per pilot and ship, so the shop sees the stock before the first stage. */
+    syncStock() {
+        const home = this.stockHome();
+        if (home && this._stockShip !== home.profile.id + '|' + home.shipId) this.loadStock();
+    },
+    /** persist = false: only update the profile object (per shot); the next save writes it. */
+    saveStock(persist) {
+        const home = this.stockHome();
+        if (!home) return;
+        const temp = typeof bulletManager !== 'undefined' && bulletManager.tempWeapon;
+        // A gun in use goes back with its remaining shots.
+        const inUse = temp && temp.shotsLeft > 0 ? [{ id: bulletManager.currentWeapon, shots: temp.shotsLeft }] : [];
+        if (!home.profile.shipStock) home.profile.shipStock = {};
+        home.profile.shipStock[home.shipId] = {
+            perks: (this.storedPerks || []).slice(),
+            weapons: inUse.concat(this.weaponStock || []),
+            abilities: (this.abilityStock || []).slice()
+        };
+        if (persist !== false) profileManager.save();
+    },
+
     /** Weapon perks bought in the in-stage shop wait in stock until the player presses F. */
     WEAPON_PERK_IDS: ['power_shot', 'overcharge', 'focus', 'rapid_fire', 'spray'],
     isWeaponPerk(id) { return this.WEAPON_PERK_IDS.indexOf(id) !== -1; },
     storePerk(id, ms) {
         if (!POWER_UPS[id]) return false;
+        this.syncStock();
         if (!this.storedPerks) this.storedPerks = [];
         this.storedPerks.push({ id: id, ms: Math.max(1000, Number(ms) || POWER_UPS[id].ms) });
+        this.saveStock();
         return true;
     },
     getStoredPerks() { return this.storedPerks || []; },
@@ -336,11 +489,13 @@ extendClass(PickupManager, {
     collectAbility(p) {
         const def = ABILITY_DEFS[p.abilityId];
         if (!def) return false;
+        this.syncStock();
         if (!this.abilityStock) this.abilityStock = [];
         const charges = ABILITY_RARITY[def.rarity].charges;
         const have = this.abilityStock.find((a) => a.id === p.abilityId);
         if (have) have.charges += charges;
         else this.abilityStock.push({ id: p.abilityId, charges: charges, max: charges });
+        this.saveStock();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice('[F] ' + def.label + ' x' + charges + ' · ' + ABILITY_RARITY[def.rarity].label, { color: def.color });
         }
@@ -354,12 +509,14 @@ extendClass(PickupManager, {
 
     /** F key: uses one charge of the first stocked special ability. */
     useAbility() {
+        this.syncStock();
         const st = this.getAbilityStock();
         if (!st.length) return false;
         const a = st[0];
         const def = ABILITY_DEFS[a.id];
         a.charges -= 1;
         if (a.charges <= 0) st.shift();
+        this.saveStock();
         const wipe = () => {
             if (typeof bulletManager === 'undefined' || !bulletManager.enemyBullets) return;
             for (let i = bulletManager.enemyBullets.length - 1; i >= 0; i--) bulletManager.removeEnemyBullet(i);
@@ -393,17 +550,21 @@ extendClass(PickupManager, {
 
     /** Temp weapon picked up: waits in the E slot until E equips it. */
     stockTempWeapon(weaponId, shots) {
+        this.syncStock();
         if (!this.weaponStock) this.weaponStock = [];
         this.weaponStock.push({ id: weaponId, shots: shots });
         if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+        this.saveStock();
         return true;
     },
     getWeaponStock() { return this.weaponStock || []; },
     /** E key: equips the next stocked temp weapon. */
     activateStockedWeapon() {
+        this.syncStock();
         if (!this.weaponStock || !this.weaponStock.length || typeof bulletManager === 'undefined') return false;
         const w = this.weaponStock.shift();
         if (!bulletManager.equipTemporaryWeapon(w.id, w.shots)) return false;
+        this.saveStock();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(String(w.id).toUpperCase() + ' · ' + w.shots + ' SHOTS');
         }
@@ -412,9 +573,11 @@ extendClass(PickupManager, {
     },
     /** Q key: starts the next stored perk for its duration. */
     activateStoredPerk() {
+        this.syncStock();
         if (!this.storedPerks || !this.storedPerks.length) return false;
         const perk = this.storedPerks.shift();
         this.grantPowerUp(perk.id, perk.ms);
+        this.saveStock();
         const def = POWER_UPS[perk.id];
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(def.label + ' ' + Math.round(perk.ms / 1000) + 's' +
@@ -634,6 +797,24 @@ extendClass(PickupManager, {
             y = Math.round(y);
         }
         const step = cell || 1;
+        // Vector icon (dark outline built in) with a pulsing halo; the pixel shape below is only the fallback.
+        const key = !p.trap && PERK_ICONS[p.abilityId || p.powerUp];
+        const icon = key && typeof iconRenderer !== 'undefined' && iconRenderer.vectorIconImage
+            ? iconRenderer.vectorIconImage(key, def.color) : null;
+        if (icon) {
+            const size = 14 + Math.round(Math.sin(t * 0.01));
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.fillStyle = def.color;
+            ctx.globalAlpha = 0.22;
+            ctx.beginPath();
+            ctx.arc(x, y, size * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.drawImage(icon, x - size / 2, y - size / 2, size, size);
+            ctx.restore();
+            return;
+        }
         // Silhouette as pixel rows: half-width per row offset dy.
         const half = (dy, rr) => {
             const a = Math.abs(dy);
@@ -712,7 +893,7 @@ extendClass(PickupManager, {
 
     /**
      * Left HUD under the weapon list: key legend, the temporary weapon in use,
-     * stored perks (F), running power-ups and items collected this run.
+     * stored perks (F) and running power-ups.
      * Called every combat frame; DOM is only rewritten when the content changes.
      */
     updatePickupHud() {
@@ -726,14 +907,8 @@ extendClass(PickupManager, {
             '<span class="ph-info">' + esc(info) + '</span></div>';
         const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
         let html = '';
-        // E: temp weapons (stocked, then in use)
-        const tw = bm && bm.tempWeapon;
-        if (tw && bm.currentWeapon) {
-            html += row('USE', '#ff9a3a', String(bm.currentWeapon).toUpperCase(), tw.shotsLeft + ' SHOTS', 'ph-temp');
-        }
-        this.getWeaponStock().forEach((w, i) => {
-            html += row(i === 0 ? 'E' : '·', '#ff9a3a', String(w.id).toUpperCase(), w.shots + ' SHOTS', i === 0 ? 'ph-ready' : 'ph-queued');
-        });
+        // Temp weapons live in the weapon list, with their key.
+        if (bm && bm.renderTempWeaponCards) bm.renderTempWeaponCards();
         // Q: positive perks
         this.getStoredPerks().forEach((perk, i) => {
             const def = POWER_UPS[perk.id] || { label: perk.id, color: '#ffffff' };
@@ -751,15 +926,6 @@ extendClass(PickupManager, {
             const def = POWER_UPS[id] || { label: 'FROZEN', color: '#9fdcff' };
             html += row('ON', def.color, def.label, Math.ceil(ps.left / 1000) + 's', ps.left < 2500 ? 'ph-ending' : '');
         });
-        const got = this.getCollectedThisRun ? this.getCollectedThisRun() : {};
-        const ids = Object.keys(got);
-        if (ids.length) {
-            html += '<div class="ph-items">' + ids.map((id) => {
-                const label = (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) ? economyConfig.getResourceLabel(id) : id;
-                return '<span class="ph-item" style="--ph:' + (this.resourceColor ? this.resourceColor(id) : '#b8b0a0') + '">' +
-                    esc(String(label).toUpperCase()) + ' ' + got[id] + '</span>';
-            }).join('') + '</div>';
-        }
         // Frame the boxes in the colours of the faction fought on this planet.
         try {
             const lf = (typeof enemyManager !== 'undefined' && enemyManager.levelFactions && enemyManager.levelFactions[0]) || null;

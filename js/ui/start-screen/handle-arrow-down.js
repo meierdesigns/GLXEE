@@ -386,7 +386,7 @@ extendClass(StartScreenManager, {
                 if (assetGenUI.setStatus) {
                     const isFace = o.typeId === 'portrait';
                     const label = isFace
-                        ? 'FACE EDITOR'
+                        ? 'GRAFIKREN · PORTRAITS'
                         : ((o.typeId === 'faction' || o.typeId === 'factionShip')
                             ? 'FACTIONS'
                             : String(o.typeId).toUpperCase());

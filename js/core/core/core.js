@@ -173,6 +173,20 @@ class GameCore {
         }
         if (window.vfBootLoader) window.vfBootLoader.setPhase('menu', 0.95);
 
+        // Fresh app start with the GLXEE boot intro: no profile is loaded and no saved screen is restored, the player
+        // ends up in the main menu. (A refresh of a running session, or a resume straight into the station, skips the intro.)
+        let alreadyRunning = false;
+        try {
+            alreadyRunning = sessionStorage.getItem('vf_app_running_v1') === '1';
+            sessionStorage.setItem('vf_app_running_v1', '1');
+        } catch (e) { /* storage blocked — treat as fresh start */ }
+        const savedScreen = (menuStateManager.get() || {}).screen;
+        const introWillPlay = !alreadyRunning && savedScreen !== 'home-station' && typeof VFStartIntro !== 'undefined';
+        if (introWillPlay) {
+            menuStateManager.setScreen('start');
+            if (typeof profileManager !== 'undefined' && profileManager.logout) profileManager.logout();
+        }
+
         // Feature bundles must be ready before restore touches station/galaxy/profiles/combat.
         const st = menuStateManager.get() || {};
         await new Promise((resolve) => {
@@ -183,7 +197,7 @@ class GameCore {
             window.vfEnsureForScreen(st.screen, st.tab, function () { resolve(); });
         });
 
-        const restored = menuStateManager.restore();
+        const restored = introWillPlay ? false : menuStateManager.restore();
         try {
             if (window.performance && performance.mark) performance.mark('menu-visible');
         } catch (e) { /* ignore */ }
@@ -191,17 +205,9 @@ class GameCore {
             this.showStartScreen({ skipPersist: true });
             menuStateManager.setScreen('start');
         }
-        // Boot intro only on a fresh app start (not a refresh of a running session)
-        // and not when we resume straight into the home station
-        const landedScreen = menuStateManager.get() && menuStateManager.get().screen;
-        let alreadyRunning = false;
-        try {
-            alreadyRunning = sessionStorage.getItem('vf_app_running_v1') === '1';
-            sessionStorage.setItem('vf_app_running_v1', '1');
-        } catch (e) { /* storage blocked — treat as fresh start */ }
-        const inStation = landedScreen === 'home-station'
-            || (typeof homeStationUI !== 'undefined' && homeStationUI.isVisible);
-        if (!alreadyRunning && !inStation && typeof VFStartIntro !== 'undefined') {
+        // Boot intro only on a fresh app start (decided above) and not when we resume straight into the home station
+        const inStation = (typeof homeStationUI !== 'undefined' && homeStationUI.isVisible);
+        if (introWillPlay && !inStation) {
             VFStartIntro.play({
                 title: (typeof startScreenManager !== 'undefined' && startScreenManager.title) || 'GLXEE',
                 subtitle: (typeof startScreenManager !== 'undefined' && startScreenManager.subtitle) || ''

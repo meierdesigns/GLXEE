@@ -26,8 +26,8 @@ extendClass(AssetGenRegistry, {
                 const map = {
                     player: "player-starfighter",
                     enemy: "enemy-fighter",
-                    playerBullet: "laser-basic",
-                    enemyBullet: "enemy-laser-basic",
+                    playerBullet: "laser",
+                    enemyBullet: "laser",
                     obstacle: "medium-asteroid",
                     shield: "energy-shield",
                     obstacleSmall: "small-asteroid",
@@ -200,60 +200,73 @@ extendClass(AssetGenRegistry, {
     },
 
     listShips() {
-        return this.shipNames().map((id) => this.entry("ship", id, {
+        // Current player/enemy hulls are faction-driven. Keep the legacy
+        // single-faction player silhouettes out of the generator library.
+        return this.listFactionShips().map((e) => this.entry("ship", e.id, {
             folder: "ships",
-            fileId: id,
-            size: 64,
+            fileId: e.id,
+            size: e.size,
             filenamePrefix: "ships/vf_ship",
-            spriteKey: id
+            spriteKey: e.spriteKey,
+            label: e.label,
+            faction: e.faction,
+            enemyClass: e.enemyClass,
+            promptSuffix: e.promptSuffix
         }));
     },
 
-    /** Hull segment assets for every ship/enemy/faction hull (wingLeft mirrored → wingRight). */
+    /** Hull segment assets for every faction hull (wingLeft mirrored → wingRight). */
     segmentIds() {
         return ["front", "center", "back", "wingLeft"];
     },
 
+    /** Hull areas of every start profile (kit); areas a profile is built without are left out. */
     listShipSegments() {
-        const parents = this.shipNames()
-            .concat(this.enemyNames())
-            .concat(this.listFactionShips().map((e) => e.spriteKey || e.id));
-        const seen = {};
+        if (typeof profileSelectionManager === "undefined" || !profileSelectionManager.kitDefs) return [];
+        const defs = profileSelectionManager.kitDefs();
+        const areas = [["front", "NOSE"], ["center", "CORE"], ["back", "AFT"], ["wing", "WINGS"]];
         const out = [];
-        parents.forEach((parent) => {
-            const base = String(parent || "");
-            if (!base || seen[base]) return;
-            seen[base] = 1;
-            this.segmentIds().forEach((seg) => {
-                const id = base + "-" + seg;
-                const size = seg === "wingLeft" || seg === "wingRight" ? 32
-                    : (seg === "center" ? 48 : 32);
-                out.push(this.entry("shipSegment", id, {
-                    folder: "ships",
-                    fileId: id,
-                    size: size,
-                    filenamePrefix: "ships/vf_seg",
-                    spriteKey: id,
-                    label: this.formatLabel(base) + " · " + seg.toUpperCase(),
-                    promptSuffix: this.segmentPrompt(id),
-                    kind: "segment",
-                    segment: seg,
-                    parentShip: base,
-                    mirrorOf: seg === "wingLeft" ? (base + "-wingRight") : null,
-                    integrateModes: ["attach", "replace", "insert", "expand"]
-                }));
+        this.factionIds().forEach((faction) => {
+            (defs[faction] || []).forEach((kit) => {
+                areas.forEach(([area, areaLabel]) => {
+                    if ((kit.off || []).indexOf(area) >= 0) return;
+                    const id = "kit-" + faction + "-" + kit.id + "-" + area;
+                    const segment = area === "wing" ? "wingLeft" : area;
+                    out.push(Object.assign(this.entry("shipSegment", id, {
+                        folder: "ships",
+                        fileId: id,
+                        size: area === "center" ? 48 : 32,
+                        filenamePrefix: "ships/vf_seg",
+                        spriteKey: id,
+                        label: String(faction).toUpperCase() + " · " + kit.label + " · " + areaLabel,
+                        promptSuffix: this.segmentPrompt(id),
+                        kind: "segment",
+                        segment: segment,
+                        faction: faction,
+                        area: area,
+                        kitId: kit.id,
+                        kitLabel: kit.label,
+                        kitIcon: kit.icon,
+                        kitShip: kit.ship,
+                        integrateModes: ["attach", "replace", "insert", "expand"]
+                    }), { segment: segment, faction: faction, area: area, kitId: kit.id, kitLabel: kit.label, kitIcon: kit.icon, kitShip: kit.ship }));
+                });
             });
         });
         return out;
     },
 
     listEnemies() {
-        return this.enemyNames().map((id) => this.entry("enemy", id, {
+        return this.listFactionShips().map((e) => this.entry("enemy", e.id, {
             folder: "ships",
-            fileId: id,
-            size: this.enemyAssetSize(id),
+            fileId: e.id,
+            size: e.size,
             filenamePrefix: "ships/vf_enemy",
-            spriteKey: id
+            spriteKey: e.spriteKey,
+            label: e.label,
+            faction: e.faction,
+            enemyClass: e.enemyClass,
+            promptSuffix: e.promptSuffix
         }));
     },
 

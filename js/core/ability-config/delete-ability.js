@@ -57,6 +57,8 @@ extendClass(AbilityConfigManager, {
                     if (saved[field] === OLD_DEFAULTS[id][field]) delete saved[field];
                 });
             });
+            // Saved copies of the old enemy-only "Boss AI" must not override the Autopilot.
+            if (parsed.boss_ai && parsed.boss_ai.name === 'Boss AI') delete parsed.boss_ai;
             Object.keys(defaults).forEach((id) => {
                 if (parsed[id]) {
                     this.configs[id] = this.makeAbility(Object.assign({}, defaults[id], parsed[id], { id: id }));

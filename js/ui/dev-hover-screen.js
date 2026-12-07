@@ -75,6 +75,8 @@
     }
 
     function devOn() {
+        // Hidden during missions, also with DevMode on.
+        if (typeof menuStateManager !== 'undefined' && menuStateManager.getScreen && menuStateManager.getScreen() === 'ingame') return false;
         return typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode;
     }
 

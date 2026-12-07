@@ -1483,6 +1483,7 @@ extendClass(GameControlSystem, {
         // DevMode / cheat: guarantee one random salvage part in FOUND ITEMS for take→ship tests.
         if (this.seedDevVictoryFoundItem) this.seedDevVictoryFoundItem({ onlyIfEmpty: true });
 
+        this._victoryCell = null; this._victoryNoGrow = false; // fresh screen: fit the slot size again
         this.updateVictoryStats();
         if (this.applyOutcomeStepper) this.applyOutcomeStepper(victoryOverlay.querySelector('.victory-header'), 'won');
 
@@ -2038,6 +2039,7 @@ extendClass(GameControlSystem, {
 
     bindVictoryShipGridDrag(victoryOverlay) {
         if (!victoryOverlay || typeof homeStationUI === 'undefined') return;
+        homeStationUI._supplyVictoryRefresh = () => this.updateVictoryStats();
         victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-cell[data-drag-key]').forEach((cell) => {
             cell.setAttribute('draggable', 'false');
             cell.addEventListener('dragstart', (e) => e.preventDefault());
@@ -2087,6 +2089,9 @@ extendClass(GameControlSystem, {
                 let ghost = null;
                 let ghostO = null;
                 let ghostK = 1;
+                let heldW = 0;
+                let heldH = 0;
+                let zoom = 1;
                 try {
                     if (cell.setPointerCapture) cell.setPointerCapture(downEv.pointerId);
                 } catch (err) { /* ignore */ }
@@ -2113,7 +2118,7 @@ extendClass(GameControlSystem, {
                     const t = grid && h && h._storageGridTarget ? h._storageGridTarget(grid, cell, ev.clientX, ev.clientY) : null;
                     const m = t && h._storageGridMetrics ? h._storageGridMetrics(grid) : null;
                     dropTile = null;
-                    if (!t || !m) { if (preview) preview.style.display = 'none'; ghost.style.visibility = ''; return; }
+                    if (!t || !m) { if (preview) preview.style.display = 'none'; ghost.classList.remove('is-faded'); return; }
                     const layout = h._readStorageLayout ? h._readStorageLayout(grid) : {};
                     const free = !Object.keys(layout).some((k) => {
                         const o = layout[k];
@@ -2129,24 +2134,27 @@ extendClass(GameControlSystem, {
                         document.body.appendChild(preview);
                     }
                     const gcs = getComputedStyle(grid);
-                    const cs = parseFloat(gcs.getPropertyValue('--cs')) || h.STORAGE_CELL_PX || 56;
-                    const gap = parseFloat(gcs.getPropertyValue('--hs-gap')) || h.STORAGE_GAP_PX || 2;
-                    preview.style.width = (t.w * cs + (t.w - 1) * gap) + 'px';
-                    preview.style.height = (t.h * cs + (t.h - 1) * gap) + 'px';
+                    const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || h.STORAGE_CELL_PX || 56;
+                    const gap = parseFloat(gcs.columnGap) || parseFloat(gcs.getPropertyValue('--hs-gap')) || h.STORAGE_GAP_PX || 2;
+                    preview.style.width = (t.w * cs + (t.w - 1) * gap) * m.k / ghostK + 'px';
+                    preview.style.height = (t.h * cs + (t.h - 1) * gap) * m.k / ghostK + 'px';
                     preview.style.left = ((m.originX + (t.col - 1) * m.step - ghostO.left) / ghostK) + 'px';
                     preview.style.top = ((m.originY + (t.row - 1) * m.step - ghostO.top) / ghostK) + 'px';
-                    preview.style.opacity = free ? '0.7' : '0.35';
+                    preview.style.opacity = '1';
                     preview.style.display = 'block';
-                    ghost.style.visibility = 'hidden';
+                    ghost.classList.add('is-faded');
                 };
                 const onMove = (ev) => {
                     if (!dragging) {
                         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < THRESH) return;
                         dragging = true;
+                        // On-screen size of the tile; the ghost on <body> is outside the scaled stage.
+                        const rest = cell.getBoundingClientRect();
                         cell.classList.add('is-dragging');
                         ghost = cell.cloneNode(true);
+                        ghost.classList.remove('is-dragging');
                         ghost.classList.add('victory-drag-ghost');
-                        ghost.style.cssText = 'position:fixed;pointer-events:none;z-index:10050;opacity:0.85;margin:0;';
+                        ghost.style.cssText = 'position:fixed;pointer-events:none;z-index:10050;margin:0;transform-origin:0 0;';
                         ghost.style.width = cell.offsetWidth + 'px';
                         ghost.style.height = cell.offsetHeight + 'px';
                         ghost.style.left = '0px';
@@ -2157,10 +2165,13 @@ extendClass(GameControlSystem, {
                         ghostO = ghost.getBoundingClientRect();
                         ghost.style.left = '100px';
                         ghostK = (ghost.getBoundingClientRect().left - ghostO.left) / 100 || 1;
+                        zoom = rest.width / Math.max(1, cell.offsetWidth) / ghostK;
+                        ghost.style.left = '0px';
+                        heldW = cell.offsetWidth * zoom;
+                        heldH = cell.offsetHeight * zoom;
                     }
                     ev.preventDefault();
-                    ghost.style.left = ((ev.clientX - ghostO.left) / ghostK - cell.offsetWidth / 2) + 'px';
-                    ghost.style.top = ((ev.clientY - ghostO.top) / ghostK - cell.offsetHeight / 2) + 'px';
+                    ghost.style.transform = `translate3d(${(ev.clientX - ghostO.left) / ghostK - heldW / 2}px, ${(ev.clientY - ghostO.top) / ghostK - heldH / 2}px, 0) scale(${zoom})`;
                     const overShip = this.victoryShipGridAt(ev.clientX, ev.clientY);
                     victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-grid[data-storage-target="ship"]')
                         .forEach((g) => g.classList.toggle('is-drag-over', g === overShip));
@@ -2215,7 +2226,7 @@ extendClass(GameControlSystem, {
             if (!key) return;
             iconEl.dataset.icon = key;
             if (typeof iconRenderer !== 'undefined') {
-                iconEl.innerHTML = iconRenderer.imgHtml(key, 20, 'victory-pixel-icon');
+                iconEl.innerHTML = iconRenderer.imgHtml(key, victoryOverlay.id === 'gameOver' ? 48 : 20, 'victory-pixel-icon');
             }
         });
     },
@@ -3072,6 +3083,8 @@ extendClass(PlayerManager, {
         this.reflectChance = Math.max(0, reflectChance || 0);
         this.defenseMechanisms = mechs;
         this.shield = this.shieldMax;
+        this.shieldType = shieldTypeFromItems((shipModel.abilities || []).concat(mechs));
+        this.player.shieldColor = this.shieldType.color;
 
         if (typeof chargeSystem !== 'undefined') {
             chargeSystem.syncFromShipModel(shipModel);
@@ -3501,11 +3514,6 @@ var BulletManager = class BulletManager {
         return bullet;
     }
 
-    /** @deprecated alias — keep call sites working */
-    stabilizeBulletSpeed(bullet, fields) {
-        return this.normalizeBulletMotion(bullet, fields);
-    }
-
     getBulletMoveSpeed(bullet, fallback) {
         if (!bullet) return fallback || 6;
         const locked = Number(bullet.moveSpeed);
@@ -3629,11 +3637,21 @@ var BulletManager = class BulletManager {
         return true;
     }
 
+    /** Key that fires temporary guns (SHORTCUTS menu). */
+    getTempFireKey() {
+        const L = this.currentShipModel && this.currentShipModel.loadout;
+        return (L && L.tempFireKey) || 'space';
+    }
+
     /** One shot was just fired while a temporary weapon is active; reverts once shots run out. */
     consumeTemporaryShot() {
         const t = this.tempWeapon;
         if (!t) return;
         t.shotsLeft -= 1;
+        // After the revert below the empty gun is gone from the ship stock as well.
+        if (typeof pickupManager !== 'undefined' && pickupManager.saveStock) {
+            pickupManager.saveStock(t.shotsLeft <= 0);
+        }
         if (t.shotsLeft <= 0) {
             this.currentWeapon = t.previousWeapon;
             this.shotType = t.previousShotType;
@@ -3764,7 +3782,7 @@ var BulletManager = class BulletManager {
                     : 12;
                 if (chargeDrain > 0) {
                     const cost = chargeDrain * (deltaTime / 1000);
-                    if (!playerManager.spendEnergy(cost)) {
+                    if (!this.spendShotEnergy(cost)) {
                         // Out of power — release weak shot or cancel
                         if (this.chargeLevel > 0.05) {
                             this.releaseChargeShot(playerManager.getPosition());
@@ -4362,7 +4380,22 @@ extendClass(BulletManager, {
         return { ready: ready, reloading: reloading, noEnergy: noEnergy, canShoot: !systemsOffline && !noEnergy && !reloading, energyCost: ammoMax > 0 ? 0 : energyCost, ammo: ammo, ammoMax: ammoMax };
     },
     /** Dim cards + drive reload fill (--reload-pct) without rebuilding the list. */
+    /** Long weapon names shrink to the card width instead of being cut off. */
+    fitWeaponNames() {
+        document.querySelectorAll('.game-left-cluster .weapon-card-name').forEach((el) => {
+            const w = el.clientWidth;
+            if (!w || (el._fitW === w && el._fitText === el.textContent)) return;
+            el.style.fontSize = '';
+            if (el.scrollWidth > w) {
+                const base = parseFloat(getComputedStyle(el).fontSize) || 14;
+                el.style.fontSize = Math.floor(base * w / el.scrollWidth * 10) / 10 + 'px';
+            }
+            el._fitW = w;
+            el._fitText = el.textContent;
+        });
+    },
     updateWeaponHudState() {
+        this.fitWeaponNames();
         const list = document.getElementById('weaponList');
         if (!list) return;
         if (typeof pickupManager !== 'undefined' && pickupManager.updatePickupHud) pickupManager.updatePickupHud();
@@ -4379,10 +4412,11 @@ extendClass(BulletManager, {
             const st = this.getWeaponHudState(id, now);
             const dim = !st.canShoot;
             const pct = (st.ready * 100).toFixed(1) + '%';
-            const ammoTxt = st.ammoMax > 0 ? String(st.ammo) : '';
+            const ammoTxt = st.ammoMax > 0 ? (st.ammo > 0 ? 'AMMO ' + st.ammo + '/' + st.ammoMax : 'NO AMMO') + (typeof profileManager !== 'undefined' && profileManager.countShipSupply ? ' +' + profileManager.countShipSupply('ammo') : '') : '';
             if (card._vfHudAmmo !== ammoTxt) {
                 card._vfHudAmmo = ammoTxt;
                 if (ammoTxt) card.setAttribute('data-ammo', ammoTxt); else card.removeAttribute('data-ammo');
+                card.style.setProperty('--ammo-pct', st.ammoMax > 0 ? (100 * st.ammo / st.ammoMax).toFixed(1) + '%' : '0%');
             }
             const title = st.noEnergy
                 ? (st.ammoMax > 0 ? 'OUT OF AMMO' : 'NOT ENOUGH ENERGY')
@@ -4523,7 +4557,7 @@ extendClass(BulletManager, {
         this.updateWeaponKeyBadges();
         this.updateWeaponHudState();
     },
-    /** Show only direct A / S / D fire shortcuts on their weapon cards. */
+    /** Fire shortcut (SPACE / A / S / D) on every weapon card. */
     updateWeaponKeyBadges() {
         const list = document.getElementById('weaponList');
         if (!list) return;
@@ -4546,11 +4580,46 @@ extendClass(BulletManager, {
                         ? shipLoadoutManager.getWeaponKeySet(L, si) : ['space'];
                     ks.forEach((k) => { set[String(k).toLowerCase()] = 1; });
                 });
-                const order = ['a', 's', 'd'];
-                fire = order.filter((k) => set[k]).map((k) => k.toUpperCase()).join('+');
-            } catch (e) { fire = ''; }
+                // The ALL key (default SPACE) fires every weapon, so each card carries it.
+                const all = (L && typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getAllFireKey)
+                    ? shipLoadoutManager.getAllFireKey(L) : 'space';
+                if (!matchedSlot) set[all] = 1;
+                fire = ['space', 'a', 's', 'd'].filter((k) => set[k]).map((k) => k.toUpperCase()).join('+');
+            } catch (e) { fire = 'SPACE'; }
             badge.textContent = fire;
+            badge.classList.toggle('is-vertical', fire.length > 1);
             badge.hidden = !fire;
+        });
+    },
+    /** Temp guns as weapon cards under the list: the one in use (SPACE), then the stock (next: E). */
+    renderTempWeaponCards() {
+        const list = document.getElementById('weaponList');
+        if (!list || typeof pickupManager === 'undefined' || !pickupManager.getWeaponStock) return;
+        const items = (this.tempWeapon ? [{ id: this.currentWeapon, shots: this.tempWeapon.shotsLeft, key: this.getTempFireKey().toUpperCase(), on: true }] : [])
+            .concat(pickupManager.getWeaponStock().map((w, i) => ({ id: w.id, shots: w.shots, key: i ? '' : 'E' })));
+        let box = document.getElementById('weaponTempList');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'weaponTempList';
+            list.insertAdjacentElement('afterend', box);
+        }
+        const sig = items.map((t) => [t.id, t.shots, t.key].join(':')).join('|');
+        if (box._sig === sig) return;
+        box._sig = sig;
+        box.innerHTML = '';
+        items.forEach((t) => {
+            const name = (typeof iconRenderer !== 'undefined' && iconRenderer.weaponIconInfo)
+                ? iconRenderer.weaponIconInfo(t.id).name : t.id;
+            const card = document.createElement('div');
+            card.className = 'weapon-card is-temp' + (t.on ? ' is-active' : '');
+            card.innerHTML = '<div class="weapon-card-body"><div class="weapon-card-head">' +
+                '<span class="weapon-card-name"></span>' +
+                (t.key ? '<span class="weapon-card-key' + (t.key.length > 1 ? ' is-vertical' : '') + '">' + t.key + '</span>' : '') +
+                '</div><div class="weapon-card-artbox"><canvas class="weapon-card-art" width="48" height="16" aria-hidden="true"></canvas></div>' +
+                '<div class="weapon-card-temp-info">TEMP · ' + t.shots + ' SHOTS</div></div>';
+            card.querySelector('.weapon-card-name').textContent = String(name).toUpperCase();
+            box.appendChild(card);
+            this.renderWeaponArt(t.id, card.querySelector('canvas'), this.getShipFactionId());
         });
     },
     updateWeaponDisplay() {
@@ -4597,9 +4666,10 @@ extendClass(BulletManager, {
                     if (fk && fk !== 'all') return keys.indexOf(fk) !== -1;
                     return true;
                 });
-                if (firing.length && firing.every((s) => this.weaponAmmoMax(s.id) > 0)) shotCost = 0;
+                const tempFires = this.tempWeapon && (!fk || fk === 'all' || fk === this.getTempFireKey());
+                if (!tempFires && firing.length && firing.every((s) => this.weaponAmmoMax(s.id) > 0)) shotCost = 0;
             }
-            if (shotCost > 0 && !playerManager.spendEnergy(shotCost)) {
+            if (shotCost > 0 && !this.spendShotEnergy(shotCost)) {
                 return false;
             }
         }
@@ -4658,7 +4728,18 @@ extendClass(BulletManager, {
         // each gated by its own cooldown clock — a twin-cannon loadout
         // fires both guns independently rather than cycling one at a time.
         let firedAny = false;
-        this.getWeaponFirePositions(playerPosition).forEach((slot) => {
+        // A temporary gun fires as an extra front gun on its own key, beside the slotted weapons.
+        let slots = this.getWeaponFirePositions(playerPosition);
+        const temp = this.tempWeapon;
+        if (temp) {
+            const front = slots.find((s) => s.mount !== 'wing');
+            slots = slots.concat({
+                id: this.currentWeapon, key: 'temp', temp: true, mount: 'front', sizeLevel: 1,
+                keys: [this.getTempFireKey()],
+                position: front ? front.position : playerPosition
+            });
+        }
+        slots.forEach((slot) => {
             // The ALL key (default Space) fires every slot; any other key fires
             // only the slots assigned to it. Calls without a key fire all.
             const slotKeys = slot.keys || ['space'];
@@ -4689,10 +4770,13 @@ extendClass(BulletManager, {
             if (currentTime - lastFired < cooldown) return;
             if (this.bullets.length >= maxBullets) return;
             // Ammo weapons: out of rounds = no shot (and no energy use).
-            if (!this.spendAmmo(slot.id, 1)) {
+            if (!slot.temp && !this.spendAmmo(slot.id, 1) && !(this.reloadFromSupply('ammo') && this.spendAmmo(slot.id, 1))) {
                 if (currentTime - (this._ammoEmptyAt || 0) > 900) {
                     this._ammoEmptyAt = currentTime;
                     if (typeof soundManager !== 'undefined' && soundManager.playHit) soundManager.playHit();
+                    if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                        levelInfoManager.showLootNotice('OUT OF AMMO · NO PACKS LEFT', { color: '#ff5d5d' });
+                    }
                 }
                 return;
             }
@@ -4716,7 +4800,7 @@ extendClass(BulletManager, {
             const powerShot = (typeof pickupManager !== 'undefined' && pickupManager.getPowerShot)
                 ? pickupManager.getPowerShot() : null;
             const powerMul = powerShot ? powerShot.damage : 1;
-            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * powerMul * sizeMul.damage));
+            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * sizeMul.damage));
             if (cfg.speed != null && sizeMul.speed !== 1) cfg.speed = Number(cfg.speed) * sizeMul.speed;
             if (opts.chargeMult && opts.chargeMult > 1) {
                 cfg.damage = Math.round((cfg.damage || 10) * opts.chargeMult);
@@ -4727,6 +4811,8 @@ extendClass(BulletManager, {
             if (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.clampWeaponShot) {
                 weaponConfigManager.clampWeaponShot(cfg);
             }
+            // Perks come on top of the weapon cap: applied before it, strong guns got nothing out of them.
+            if (powerMul !== 1) cfg.damage = Math.round(cfg.damage * powerMul);
             const firstNew = this.bullets.length;
             this.fireWeaponByType(slot.id, slot.position, cfg, false);
             // Same size path as enemy shots: fit to the drawn gun barrel, then
@@ -4758,10 +4844,11 @@ extendClass(BulletManager, {
                 if (cfg._charged) sizeMul *= cfg._beatPower ? 1.55 : 1.3;
                 if (sizeMul !== 1) {
                     const cx = b.x + (b.width || 0) / 2;
-                    const maxW = b._powerShot ? 6 : 4;
-                    const maxH = b._powerShot ? 22 : 16;
-                    b.width = Math.max(1, Math.min(maxW, (b.width || 2) * sizeMul));
-                    b.height = Math.max(3, Math.min(maxH, (b.height || 8) * sizeMul));
+                    const maxW = b._powerShot || powerShot ? 6 : 4;
+                    const maxH = b._powerShot || powerShot ? 22 : 16;
+                    // Never smaller than before: wide shots were capped below their own size.
+                    b.width = Math.max(1, b.width || 0, Math.min(maxW, (b.width || 2) * sizeMul));
+                    b.height = Math.max(3, b.height || 0, Math.min(maxH, (b.height || 8) * sizeMul));
                     b.x = cx - b.width / 2;
                 }
                 this.tagPlayerShotAtMuzzle(b, slot.position.y);
@@ -4776,6 +4863,8 @@ extendClass(BulletManager, {
             }
             if (slot.muzzle) this.addMuzzleFlash(slot, cfg);
             firedAny = true;
+            // Only while this same temp gun is still loaded: the last shot reverts it.
+            if (slot.temp && this.tempWeapon === temp) this.consumeTemporaryShot();
         });
         return firedAny;
     },
@@ -5834,6 +5923,63 @@ extendClass(BulletManager, {
         this.ammo[weaponId] = Math.min(max, this.getAmmo(weaponId) + (amount == null ? max : amount));
     },
 
+    /** Effect of one supply item. */
+    applySupply(type) {
+        if (type === 'cell') {
+            if (typeof playerManager !== 'undefined' && playerManager.maxEnergy > 0) {
+                playerManager.energy = Math.min(playerManager.maxEnergy, playerManager.energy + playerManager.maxEnergy * 0.5);
+            }
+            return;
+        }
+        Object.keys(this.ammo || {}).forEach((id) => this.refillAmmo(id, Math.ceil(this.weaponAmmoMax(id) * 0.5)));
+    },
+
+    /** Consume one item from the ship hold and apply it; false when none is left. */
+    reloadFromSupply(type) {
+        if (typeof profileManager === 'undefined' || !profileManager.useShipSupply || !profileManager.useShipSupply(type)) return false;
+        this.applySupply(type);
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(VF_SUPPLY[type].name + ' USED · ' + profileManager.countShipSupply(type) + ' LEFT', { color: VF_SUPPLY[type].color });
+        }
+        return true;
+    },
+
+    /**
+     * Manual reload from one ammo pack. fireKey 'a' / 's' / 'd': the weapons on that key that are not full.
+     * No fireKey (R): every empty weapon at once. A pack gives each of them half a magazine.
+     */
+    reloadWeapons(fireKey) {
+        const model = this.currentShipModel;
+        if (!model || typeof playerManager === 'undefined' || typeof profileManager === 'undefined' || !profileManager.useShipSupply) return false;
+        const slots = this.getWeaponFirePositions(playerManager.getPosition()) || [];
+        const ids = Array.from(new Set(slots
+            .filter((s) => !fireKey || (s.keys || ['space']).indexOf(fireKey) !== -1)
+            .map((s) => s.id)))
+            .filter((id) => {
+                const max = this.weaponAmmoMax(id);
+                return max && (fireKey ? this.getAmmo(id) < max : this.getAmmo(id) < 1);
+            });
+        if (!ids.length) return false;
+        const notice = (text, color) => {
+            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) levelInfoManager.showLootNotice(text, { color: color });
+        };
+        if (!profileManager.useShipSupply('ammo')) {
+            notice('NO AMMO PACKS LEFT', '#ff5d5d');
+            return false;
+        }
+        if (!this.ammo) this.ammo = {};
+        ids.forEach((id) => this.refillAmmo(id, Math.ceil(this.weaponAmmoMax(id) * 0.5)));
+        notice('RELOADED · ' + profileManager.countShipSupply('ammo') + ' PACKS LEFT', VF_SUPPLY.ammo.color);
+        return true;
+    },
+
+    /** Weapon energy: an empty battery pulls a cell from the hold. */
+    spendShotEnergy(cost) {
+        if (playerManager.spendEnergy(cost)) return true;
+        if (playerManager.isSystemsOnline && !playerManager.isSystemsOnline()) return false;
+        return this.reloadFromSupply('cell') && playerManager.spendEnergy(cost);
+    },
+
     reset() {
         // Detach from live lists first — releaseBullet refuses shells that are
         // still indexed on bullets/enemyBullets (dual-membership guard).
@@ -6261,6 +6407,11 @@ extendClass(EnemyManager, {
         if (baseW * fullScale > maxW) fullScale = maxW / baseW;
         const drawW = Math.max(6, baseW * fullScale);
         const drawH = Math.max(6, baseH * fullScale);
+        // The renderer fits the model's own box into the entity (aspect kept), so
+        // the mask is baked from that box, not from the stretched display size.
+        const artModel = model;
+        const artW = Math.max(1, artModel.width || baseW);
+        const artH = Math.max(1, artModel.height || baseH);
         // Local model footprint for hit-mask bake / render sync (do not mutate
         // shared getMergedModel instances).
         if ((model.width || 16) !== baseW || (model.height || 12) !== baseH) {
@@ -6271,7 +6422,7 @@ extendClass(EnemyManager, {
         // Hit mask from the actually rendered ship (voxel segments / PNG crops,
         // vertical enemy flip) — falls back to the logical sprite grid (also
         // flipped, so nose/aft match the on-screen enemy orientation).
-        const baked = this.bakeEnemyHitMask(model);
+        const baked = this.bakeEnemyHitMask(artModel);
         const logical = this.enemyLogicalHitMask(model);
         const maskSprite = baked || logical || sprite;
         const insets = this.computeEnemyMaskInsets(maskSprite, drawW, drawH);
@@ -6286,6 +6437,8 @@ extendClass(EnemyManager, {
                 colors: colors,
                 drawW: drawW,
                 drawH: drawH,
+                artW: artW,
+                artH: artH,
                 insetL: insets.insetL,
                 insetT: insets.insetT,
                 insetR: insets.insetR,
@@ -7491,52 +7644,18 @@ extendClass(EnemyManager, {
                     if (!e.verticalSpeed) e.verticalSpeed = (Math.random() - 0.5) * 0.2;
                     if (!e.lifetimeMs) e.lifetimeMs = 12000 + Math.random() * 6000;
                 }
-                let sx = e.speed * speedMul;
-                let sy = e.verticalSpeed * speedMul;
-                if (e.flightProfile) {
-                    const fp = e.flightProfile;
-                    const style = fp.driftStyle || 'steady';
-                    const amp = Number(fp.wobbleAmp) || 0;
-                    const freq = Number(fp.wobbleFreq) || 0.6;
-                    e.wobblePhase = (e.wobblePhase || 0) + freq * ((deltaTime || 16.67) / 1000)
-                        * (style === 'skitter' ? 1.6 : style === 'weave' ? 1.25 : 1);
-                    const wobbleBoost = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
-                        ? beatSyncManager.getWobbleAmpMul()
-                        : 1;
-                    if (amp > 0) {
-                        let lat = Math.sin(e.wobblePhase) * amp * wobbleBoost;
-                        if (style === 'weave') lat += Math.sin(e.wobblePhase * 2.1) * amp * 0.45 * wobbleBoost;
-                        else if (style === 'skitter') lat += Math.sin(e.wobblePhase * 3.2) * amp * 0.35 * wobbleBoost;
-                        else if (style === 'lockstep') lat *= 0.15;
-                        else if (style === 'charge') lat *= 0.3;
-                        sx += lat * speedMul;
-                    }
-                    if (style === 'charge') sy *= 1.2;
-                    else if (style === 'lockstep') sy *= 0.85;
-                    else if (style === 'weave') sy += Math.sin(e.wobblePhase * 0.7) * amp * 0.35 * speedMul;
-                }
-                e.x += sx;
-                e.y += sy;
+                // Free craft fight on their own, in small swarms or as defenders (chains / pass rows are handled above).
+                const fromX = e.x;
+                const fromY = e.y;
+                this.steerFreeCraft(e, deltaTime, speedMul, canvasWidth, canvasHeight, mainAlive);
                 if (bobY) e.y += bobY * 0.12;
-                // Lazy vertical weave so roaming craft don't just hover.
-                e.y += Math.sin((e.wobblePhase || 0) * 0.6) * 0.35 * speedMul;
                 const push = this.computeObstacleAvoidance(e);
                 if (push) {
                     e.x += push.x * 1.6 * speedMul;
                     e.y += push.y * 1.2 * speedMul;
                 }
-                // Stay in the enemy flight band (top ~38%, same as the champion)
-                // instead of drifting into the midfield; drift back up softly.
-                const bandMaxY = Math.max(pad + 8, Math.round(canvasHeight * 0.38));
-                if (e.y < 10) e.verticalSpeed = Math.abs(e.verticalSpeed || 0.25);
-                if (e.y > bandMaxY) {
-                    e.verticalSpeed = -Math.abs(e.verticalSpeed || 0.25);
-                    e.y -= Math.min(e.y - bandMaxY, 0.8 * speedMul);
-                }
-                if (e.x + w > laneRight - 4 && e.speed > 0) e.speed = -Math.abs(e.speed);
-                if (e.x < laneLeft + 4 && e.speed < 0 && (e.lifetimeMs == null || e.lifetimeMs > 4000)) {
-                    e.speed = Math.abs(e.speed) * 0.85;
-                }
+                e.speed = (e.x - fromX) / Math.max(0.001, speedMul);
+                e.verticalSpeed = (e.y - fromY) / Math.max(0.001, speedMul);
                 if (e.lifetimeMs != null) e.lifetimeMs -= deltaTime;
                 // Active craft stay in the corridor — never into the rock walls.
                 e.x = clampX(e.x);
@@ -7615,12 +7734,121 @@ extendClass(EnemyManager, {
             }
         }
 
+        this.separateFreeCraft(canvasWidth);
+
         this.sideDebuffs.jammer = hasJammer;
         this.sideDebuffs.tether = hasTether;
         if (this.sideFleeing && (!this.sideEnemies || !this.sideEnemies.length)
             && !this.exploding && !this.enemy) {
             this.sideFleeing = false;
         }
+    },
+
+    /** Free = not entering, fleeing, in a chain / pass row, on the intro path or bound to a champion formation. */
+    isFreeCraft(e) {
+        return !!e && !e.entering && !e.fleeing && !e.chain && !e.pass && !e.isEscort && !e.introEntry;
+    },
+
+    /**
+     * Role of a free craft, decided once:
+     *  - guard: heavy / capital and support craft hold back and screen the champion (or the upper field);
+     *  - swarm: loose factions group up (up to 4) and dive together;
+     *  - hunter: goes for the player on its own.
+     */
+    assignFreeRole(e) {
+        const support = e.role === 'repair' || e.role === 'shieldBattery' || e.role === 'blocker' || e.role === 'jammer';
+        const cls = e.enemyClass;
+        e.aiSeed = Math.random();
+        if (support || cls === 'heavy' || cls === 'capital') { e.ai = 'guard'; return; }
+        const tight = e.flightProfile && e.flightProfile.formationTightness != null ? e.flightProfile.formationTightness : 0.7;
+        if (Math.random() < 0.25 + (1 - tight) * 0.5) {
+            e.ai = 'swarm';
+            const mates = this.sideEnemies.filter((o) => o !== e && o.ai === 'swarm' && o.faction === e.faction);
+            const open = mates.find((o) => mates.filter((m) => m.swarmId === o.swarmId).length < 4);
+            e.swarmId = open ? open.swarmId : (this._swarmSeq = (this._swarmSeq || 0) + 1);
+        } else {
+            e.ai = 'hunter';
+        }
+    },
+
+    steerFreeCraft(e, deltaTime, speedMul, canvasWidth, canvasHeight, mainAlive) {
+        if (!e.ai) this.assignFreeRole(e);
+        const fp = e.flightProfile || {};
+        const w = e.width || 8;
+        const style = fp.driftStyle || 'steady';
+        const speed = Math.max(0.4, Number(fp.speedMul) || 1);
+        const tight = fp.formationTightness != null ? Number(fp.formationTightness) : 0.7;
+        const sway = canvasWidth * (0.015 + Math.min(0.8, Number(fp.wobbleAmp) || 0) * 0.12);
+        e.aiTime = (e.aiTime || 0) + (deltaTime || 16.67) / 1000;
+        const p = e.aiTime * (0.6 + (Number(fp.wobbleFreq) || 0.6)) + e.aiSeed * 6.28;
+        const player = (typeof playerManager !== 'undefined' && playerManager.getPosition) ? playerManager.getPosition() : null;
+        const aim = player ? player.x + (player.width || 0) / 2 : canvasWidth / 2;
+        // Own offset beside the player so hunters do not stack on one column; loose factions spread wider.
+        const spread = (e.aiSeed - 0.5) * canvasWidth * (0.25 + (1 - tight) * 0.55);
+        const band = canvasHeight * 0.38;
+        let x;
+        let y;
+        if (e.ai === 'guard') {
+            const boss = mainAlive ? this.enemy : null;
+            const home = boss ? boss.x + boss.width / 2 : canvasWidth / 2;
+            x = home + (e.aiSeed - 0.5) * canvasWidth * 0.6 + (aim - home) * 0.25 + Math.sin(p * 0.5) * sway * 0.5;
+            y = boss ? boss.y + boss.height + 6 + e.aiSeed * 14 : canvasHeight * (0.1 + e.aiSeed * 0.1);
+        } else if (e.ai === 'swarm') {
+            // The swarm shares one centre and one dive rhythm; members circle in it.
+            const clock = Date.now() / 1000 + e.swarmId * 2.3;
+            const dive = Math.max(0, Math.sin(clock * 0.9)); // down together, then regroup
+            const centre = canvasWidth / 2 + Math.sin(clock * 0.45) * canvasWidth * 0.28;
+            const radius = w * (1.2 + (1 - tight) * 1.6);
+            x = centre + (aim - centre) * dive + Math.cos(p * 1.6) * radius;
+            y = canvasHeight * 0.12 + dive * canvasHeight * 0.28 + Math.sin(p * 1.6) * radius * 0.6;
+        } else {
+            x = aim + spread;
+            y = canvasHeight * (0.1 + e.aiSeed * 0.2);
+            if (style === 'charge') y += Math.max(0, Math.sin(p * 1.4)) * canvasHeight * 0.18;
+            if (style === 'weave') x += Math.sin(p) * sway * 2;
+            else if (style === 'skitter') x += (Math.sin(p * 3.3) + Math.sin(p * 1.9)) * sway;
+            else if (style !== 'lockstep') x += Math.sin(p) * sway;
+        }
+        x -= w / 2;
+        y = Math.max(10, Math.min(band, y));
+        // Fly there with a speed limit; no jumps when the target moves.
+        const max = (e.ai === 'guard' ? 0.55 : 0.95) * speed * speedMul;
+        const dx = x - e.x;
+        const dy = y - e.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 0.01) {
+            const step = Math.min(max, len * 0.06 * speedMul);
+            e.x += (dx / len) * step;
+            e.y += (dy / len) * step;
+        }
+    },
+
+    /** Free craft never overlap each other, other craft or the champion. */
+    separateFreeCraft(canvasWidth) {
+        const list = this.sideEnemies || [];
+        const free = list.filter((e) => this.isFreeCraft(e) && e.ai);
+        if (!free.length) return;
+        const others = list.filter((e) => free.indexOf(e) < 0 && !e.introEntry);
+        if (this.enemy && !this.exploding) others.push(this.enemy);
+        for (let pass = 0; pass < 4; pass++) free.forEach((a, i) => {
+            const rest = free.slice(i + 1).concat(others);
+            rest.forEach((b) => {
+                const ox = (a.width + b.width) / 2 + 1 - Math.abs(a.x + a.width / 2 - b.x - b.width / 2);
+                const oy = (a.height + b.height) / 2 + 1 - Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
+                if (ox <= 0 || oy <= 0) return;
+                const horizontal = ox < oy;
+                const key = horizontal ? 'x' : 'y';
+                const size = horizontal ? 'width' : 'height';
+                const dir = a[key] + a[size] / 2 <= b[key] + b[size] / 2 ? 1 : -1;
+                const movable = free.indexOf(b) >= 0;
+                // Eased, so a collision course turns into a swerve instead of a jump.
+                const push = Math.min(2, horizontal ? ox : oy) * dir;
+                a[key] -= movable ? push / 2 : push;
+                if (movable) b[key] += push / 2;
+            });
+            a.x = Math.max(2, Math.min(canvasWidth - a.width - 2, a.x));
+            a.y = Math.max(2, a.y);
+        });
     },
 
     hasJammerDebuff() {
@@ -7990,6 +8218,8 @@ extendClass(EnemyManager, {
             else if (style === 'lockstep') edy *= 0.85;
             else if (style === 'weave') edy += Math.sin(this.enemy.wobblePhase * 0.7) * amp * 0.35 * speedMultiplier;
         }
+        // Bosses move only along their own loop (boss.js).
+        if (this.enemy.isBoss) { edx = 0; edy = 0; }
         const cv = (typeof window !== 'undefined') ? window.combatVoxels : null;
         if (cv && cv.active && cv.active() && cv.stepMove) {
             cv.stepMove(this.enemy, edx, edy);
@@ -8021,7 +8251,7 @@ extendClass(EnemyManager, {
         }
 
         // Enemy evasion behavior
-        this.updateEvasion(deltaTime, game);
+        if (!this.enemy.isBoss) this.updateEvasion(deltaTime, game);
         if (this.enemy.isBoss && this.updateBoss) this.updateBoss(effectiveDeltaTime, gameState);
 
         // Enemy shooting - use model-specific shooting interval (only if not exploding)
@@ -8560,6 +8790,26 @@ var PLANET_TIERS = ['EASY', 'NORMAL', 'HARD', 'EXPERT', 'NIGHTMARE'];
 var BOSS_SIZE_MUL = 1.6;
 var BOSS_MAX_BULLETS = 40;
 
+/**
+ * Fixed flight loops per doctrine, over the whole upper arena. t = loop angle; returns
+ * [across, down] in 0..1. Smooth curves, so a boss never turns on the spot.
+ */
+var BOSS_PATHS = {
+    // Long strafing runs from wall to wall, bobbing twice per run.
+    patrol: (t) => [0.5 - 0.5 * Math.cos(t), 0.25 - 0.25 * Math.cos(4 * t)],
+    // Wide, restless knot (3:5 Lissajous).
+    erratic: (t) => [0.5 + 0.5 * Math.sin(3 * t), 0.5 + 0.5 * Math.sin(5 * t + 0.8)],
+    // Rounded rectangle along the edges of the arena.
+    grid: (t) => {
+        const edge = (v) => 0.5 + Math.max(-0.5, Math.min(0.5, v * 0.7));
+        return [edge(Math.cos(t)), edge(Math.sin(t))];
+    },
+    // Pendulum swoops: high in the corners, deep through the middle.
+    hunter: (t) => [0.5 - 0.5 * Math.cos(t), Math.pow(Math.sin(t), 2)],
+    // Big figure eight.
+    blink: (t) => [0.5 + 0.5 * Math.sin(t), 0.5 + 0.5 * Math.sin(2 * t)]
+};
+
 /** Visual / motion profile per weapon family for boss pattern shots. */
 var BOSS_WEAPON_SHOT = {
     laser:      { type: 'enemy_laser',  w: 2.5, h: 9,  light: 16, spd: 1 },
@@ -8687,103 +8937,40 @@ extendClass(EnemyManager, {
         }
     },
 
-    /** Faction movement doctrine — runs every boss tick. */
+    /** Flies the doctrine's fixed loop; the player's position plays no part. */
     updateBossMovement(e, dt) {
+        // Dive / blink own the position; afterwards the boss glides back onto its loop.
+        if (e.bossSpecial) return;
         const beh = this.bossBehaviorFor(e);
-        const style = beh.style || 'patrol';
-        e.bossMoveTimer = (e.bossMoveTimer || 0) + dt;
-
-        let px = null;
-        if (typeof playerManager !== 'undefined' && playerManager.getPosition) {
-            const p = playerManager.getPosition();
-            if (p) px = p.x + (p.width || 0) / 2;
-        }
-        const track = beh.trackPlayer != null ? beh.trackPlayer : 0;
-        if (px != null && track > 0 && !e.bossSpecial) {
-            const cx = e.x + e.width / 2;
-            if (Math.abs(px - cx) > 8) {
-                e.speed = Math.sign(px - cx) * Math.abs(e.speed || e.bossBaseSpeed || 0.4);
-                // Soft pull toward player X without overriding bounce physics.
-                e.x += Math.sign(px - cx) * track * 0.35 * (dt / 16.67);
-            }
-        }
-
-        if (e.bossGridResume != null) {
-            e.bossGridResume -= dt;
-            if (e.bossGridResume <= 0) {
-                e.bossGridResume = null;
-                e.verticalSpeed = Math.sign(Math.random() - 0.5)
-                    * e.bossBaseVertical * (beh.verticalMul || 1);
-            }
-        }
-
-        if (style === 'erratic' && e.bossMoveTimer > 700) {
-            e.bossMoveTimer = 0;
-            if (Math.random() < 0.45) e.speed = -e.speed;
-            if (Math.random() < 0.35) e.verticalSpeed = -e.verticalSpeed;
-            const burst = 1 + Math.random() * 0.55;
-            e.speed = Math.sign(e.speed || 1) * e.bossBaseSpeed * (beh.speedMul || 1) * burst;
-        } else if (style === 'grid' && e.bossMoveTimer > 1100) {
-            e.bossMoveTimer = 0;
-            // Mechanical lane-step: pause vertical, flip lane, resume after a beat.
-            e.verticalSpeed = 0;
-            e.speed = -Math.sign(e.speed || 1) * e.bossBaseSpeed * (beh.speedMul || 1);
-            e.bossGridResume = 280;
-        } else if (style === 'hunter' && e.bossMoveTimer > 900) {
-            e.bossMoveTimer = 0;
-            // Push lower into the lane while hunting.
-            if (e.maxY != null) {
-                e.y = Math.min(e.maxY, e.y + 4 + e.bossPhase * 2);
-            }
-            e.verticalSpeed = Math.abs(e.verticalSpeed || e.bossBaseVertical) * (Math.random() < 0.5 ? 1 : -1);
-        } else if (style === 'patrol' && e.bossMoveTimer > 1600) {
-            e.bossMoveTimer = 0;
-            // Steady drill — keep speed magnitude locked.
-            const mag = e.bossBaseSpeed * (beh.speedMul || 1) * (1 + 0.12 * (e.bossPhase - 1));
-            e.speed = Math.sign(e.speed || 1) * mag;
-            e.verticalSpeed = Math.sign(e.verticalSpeed || 1) * mag * 0.45;
-        }
-    },
-
-    /** Keeps bosses lively: minimum cruise speed, no sitting on a wall / in a corner. */
-    bossAntiStuck(e, dt) {
-        const MIN_H = 1.1;
-        const MIN_V = 0.55;
+        const path = BOSS_PATHS[beh.style] || BOSS_PATHS.patrol;
         const g = typeof game !== 'undefined' ? game : null;
-        const cw = (g && (g.internalWidth || g.baseWidth || g.width)) || 200;
-        const minY = e.minY != null ? e.minY : 0;
-        const maxY = e.maxY != null ? e.maxY : minY;
-        // Slow doctrines / low-speed levels never drop below a readable cruise speed.
-        if (!e.bossSpecial) {
-            if (Math.abs(e.speed || 0) < MIN_H) e.speed = (Math.sign(e.speed) || 1) * MIN_H;
-            if (maxY - minY > 8 && Math.abs(e.verticalSpeed || 0) < MIN_V) {
-                e.verticalSpeed = (Math.sign(e.verticalSpeed) || 1) * MIN_V;
+        const W = (g && (g.internalWidth || g.baseWidth || g.width)) || 200;
+        const H = (g && (g.internalHeight || g.baseHeight || g.height)) || 300;
+        // The arena starts right under the top edge and reaches to the middle of the screen.
+        e.minY = 4;
+        e.maxY = Math.max(e.minY, H * 0.55 - e.height);
+        const speed = Math.max(1.1, e.bossBaseSpeed * (beh.speedMul || 1)) * (1 + 0.2 * (e.bossPhase - 1));
+        // About one wall-to-wall run per radian-pi at cruise speed.
+        // Join the loop at the point nearest to where the boss appeared, not at its start.
+        if (e.bossPathT == null) {
+            let best = Infinity;
+            for (let i = 0; i < 128; i++) {
+                const t = i / 128 * Math.PI * 2;
+                const [u, v] = path(t);
+                const d = Math.hypot(u * (W - e.width) - e.x, e.minY + v * (e.maxY - e.minY) - e.y);
+                if (d < best) { best = d; e.bossPathT = t; }
             }
         }
-        // Edge guard: heading into a wall within the last stretch -> turn back early.
-        const edge = Math.max(14, cw * 0.06);
-        if (!e.bossSpecial) {
-            if (e.x < edge && e.speed < 0) e.speed = Math.abs(e.speed);
-            else if (e.x > cw - e.width - edge && e.speed > 0) e.speed = -Math.abs(e.speed);
-        }
-        // Stuck watch: barely moved over ~1.2 s -> shove toward the open middle.
-        e.bossStuckT = (e.bossStuckT || 0) + dt;
-        if (e.bossStuckT >= 600) {
-            e.bossStuckT = 0;
-            const last = e.bossStuckPos;
-            e.bossStuckPos = { x: e.x, y: e.y };
-            if (last && !e.bossSpecial && Math.hypot(e.x - last.x, e.y - last.y) < 6) {
-                e.bossStuckN = (e.bossStuckN || 0) + 1;
-                const cx = e.x + e.width / 2;
-                const toMid = Math.sign(cw / 2 - cx) || 1;
-                e.speed = toMid * Math.max(Math.abs(e.speed || 0), MIN_H * 1.4);
-                e.x += toMid * Math.min(16, 6 + e.bossStuckN * 3);
-                const midY = (minY + maxY) / 2;
-                e.verticalSpeed = (Math.sign(midY - e.y) || 1) * Math.max(Math.abs(e.verticalSpeed || 0), MIN_V * 1.4);
-                e.y += Math.sign(midY - e.y) * Math.min(12, 4 + e.bossStuckN * 2);
-            } else if (last) {
-                e.bossStuckN = 0;
-            }
+        e.bossPathT += (dt / 16.67) * speed * 2 / Math.max(80, W);
+        const point = path(e.bossPathT);
+        const tx = point[0] * (W - e.width);
+        const ty = e.minY + point[1] * (e.maxY - e.minY);
+        // Limited glide speed: smooth entry from spawn and after dive / blink.
+        const dist = Math.hypot(tx - e.x, ty - e.y);
+        const step = Math.min(dist, speed * 3 * (dt / 16.67));
+        if (dist > 0) {
+            e.x += (tx - e.x) / dist * step;
+            e.y += (ty - e.y) / dist * step;
         }
     },
 
@@ -8799,7 +8986,6 @@ extendClass(EnemyManager, {
         if (phase > e.bossPhase) this.enterBossPhase(phase, gameState);
 
         this.updateBossMovement(e, dt);
-        this.bossAntiStuck(e, dt);
 
         // Active special (dive / blink / salvo delay) takes the tick.
         if (e.bossSpecial) {
@@ -12988,6 +13174,7 @@ var PickupManager = class PickupManager {
         this.weaponStock = [];
         this.abilityStock = [];
         this.storedPerks = [];
+        if (this.loadStock) this.loadStock();
         if (clearCollected !== false) {
             this.collectedThisRun = {};
         }
@@ -13253,6 +13440,7 @@ var PickupManager = class PickupManager {
 
             p.vx *= 0.96;
             p.vy = p.vy * 0.96 + (p.lootKind === 'tempWeapon' ? 0 : 0.015 * speedMul);
+            if (p.ammoBox) p.vy = 0.6;   // keeps sinking towards the ship
             let pdx = p.vx * speedMul;
             let pdy = p.vy * speedMul;
 
@@ -13312,6 +13500,10 @@ var PickupManager = class PickupManager {
 
     collectOne(pickup) {
         if (!pickup) return;
+        if (pickup.ammoBox) {
+            if (this.collectAmmo) this.collectAmmo(pickup);
+            return;
+        }
         if (pickup.powerUp || pickup.abilityId) {
             if (this.collectPowerUp) this.collectPowerUp(pickup);
             return;
@@ -13473,6 +13665,10 @@ var PickupManager = class PickupManager {
                 x = Math.round(x);
                 y = Math.round(y);
             }
+            if (p.ammoBox && this.drawAmmoBox) {
+                this.drawAmmoBox(ctx, x, y, p.supply);
+                return;
+            }
             if ((p.powerUp || p.abilityId) && this.drawPowerUp) {
                 ctx.save();
                 this.drawPowerUp(ctx, p, x, y);
@@ -13570,6 +13766,15 @@ var POWER_UPS = {
     stim:        { label: 'STIM PACK',   ms: 7000,  color: '#ff6b9d', light: '#ffd0e0', shape: 'circle', glyph: 'dots' }
 };
 var POWER_UP_IDS = Object.keys(POWER_UPS);
+var AMMO_DROP_MS = [14000, 22000]; // while a weapon runs low, a box also drifts in on its own
+var AMMO_LOW_SHARE = 0.25;
+// Vector icons of the current UI style for the pickups in the field (power-ups and F abilities).
+var PERK_ICONS = {
+    power_shot: 'statDamage', rapid_fire: 'agBatch', barrier: 'statShield', speed_boost: 'statSpeed', magnet: 'navTarget',
+    double_loot: 'resCredits', repair: 'navWrench', overcharge: 'navBolt', focus: 'navCrosshair', spray: 'statWeapon',
+    aegis: 'navShield', turbo: 'navRocket', scrapper: 'resScrap', stim: 'navHeart',
+    hull_patch: 'statHealth', bullet_wipe: 'agTrash', aegis_dome: 'menuDefense', nova_blast: 'navStar'
+};
 
 /**
  * Special abilities (key F): picked up as temporary perks and used a limited
@@ -13616,6 +13821,8 @@ function pickTrap() {
 extendClass(ObstacleManager, {
     /** Called every frame from update(): spawn a crate on a timer. */
     updateCrates(deltaTime, gameState) {
+        // Ammo supply also in boss fights: without it an empty gun could never come back.
+        if (typeof pickupManager !== 'undefined' && pickupManager.updateAmmoSupply) pickupManager.updateAmmoSupply(deltaTime, gameState);
         const level = this.getCurrentLevel();
         if (level && level.isBoss) return;
         if (this.crateTimer == null) this.crateTimer = this.nextCrateDelay() * 0.5;
@@ -13774,7 +13981,14 @@ extendClass(ObstacleManager, {
             ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
             ctx.globalAlpha = 1;
         }
-        ctx.drawImage(this.crateImage(), x, y, w, h);
+        const box = typeof iconRenderer !== 'undefined' && iconRenderer.vectorIconImage
+            ? iconRenderer.vectorIconImage('navBox', this.crateAccent()) : null;
+        if (box) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(box, x - 1, y - 1, w + 2, h + 2);
+        } else {
+            ctx.drawImage(this.crateImage(), x, y, w, h);
+        }
         // Fake crate tell: a red pixel in the top-right corner flickers.
         if (o.trap && Math.floor(t / 220) % 2) {
             const px = cell || Math.max(1, Math.round(w / 10));
@@ -13801,6 +14015,12 @@ extendClass(PickupManager, {
             this.trapBlast(o.x + o.width / 2, o.y + o.height / 2);
             return;
         }
+        // Crates hand out supply for the hold, more often when a gun is nearly out.
+        const type = this.supplyType();
+        if (!(o && o.trap) && type && Math.random() < (this.supplyNeed(type) <= AMMO_LOW_SHARE ? 0.7 : 0.3)) {
+            this.spawnAmmoPickup(o.x + o.width / 2, o.y + o.height / 2, type);
+            return;
+        }
         if (!(o && o.trap) && Math.random() < 0.3) {
             this.spawnAbilityPickup(o.x + o.width / 2, o.y + o.height / 2);
             return;
@@ -13821,6 +14041,96 @@ extendClass(PickupManager, {
         });
     },
 
+    /** Fill share (0..1) the type is meant for: emptiest ammo weapon, or ship energy. */
+    supplyNeed(type) {
+        if (type === 'cell') {
+            const pm = typeof playerManager !== 'undefined' ? playerManager : null;
+            return pm && pm.maxEnergy > 0 ? pm.energy / pm.maxEnergy : 1;
+        }
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        if (!bm || !bm.ammo) return 1;
+        return Object.keys(bm.ammo).reduce((low, id) => {
+            const max = bm.weaponAmmoMax(id);
+            return max ? Math.min(low, bm.ammo[id] / max) : low;
+        }, 1);
+    },
+
+    /** Supply types the mounted weapons can use and the hold still has room for. */
+    supplyTypes() {
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        if (!bm || !bm.getWeaponFirePositions || !bm.currentShipModel || !bm.currentShipModel.weaponConfig) return [];
+        const slots = bm.getWeaponFirePositions(playerManager.getPosition()) || [];
+        const types = [];
+        if (slots.some((s) => bm.weaponAmmoMax(s.id) > 0)) types.push('ammo');
+        if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
+        return types.filter((t) => profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
+    },
+
+    supplyType() {
+        const types = this.supplyTypes();
+        return types[Math.floor(Math.random() * types.length)] || null;
+    },
+
+    spawnAmmoPickup(x, y, type) {
+        this.pickups.push({ id: 'ammo', ammoBox: true, supply: type || 'ammo', amount: 0, x: x, y: y, vx: 0, vy: 0.6, age: 0, life: 14000, size: 10 });
+    },
+
+    updateAmmoSupply(deltaTime) {
+        // Extra boxes only when a gun is low and the hold has nothing left for it.
+        const low = this.pickups.some((p) => p.ammoBox) ? null : this.supplyTypes()
+            .find((t) => this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
+        if (!low) { this.ammoTimer = null; return; }
+        if (this.ammoTimer == null) this.ammoTimer = 4000;   // first box soon after running low
+        this.ammoTimer -= Math.max(0, Number(deltaTime) || 16.67);
+        if (this.ammoTimer > 0) return;
+        this.ammoTimer = AMMO_DROP_MS[0] + Math.random() * (AMMO_DROP_MS[1] - AMMO_DROP_MS[0]);
+        const pl = typeof playerManager !== 'undefined' && playerManager.getPosition ? playerManager.getPosition() : null;
+        // Near the ship's column, so it can be reached between canyon walls.
+        const x = pl ? pl.x + pl.width / 2 + (Math.random() - 0.5) * 60 : 120;
+        this.spawnAmmoPickup(x, 16, low);
+    },
+
+    /** Collected box: into the hold; with a full hold it is used right away. */
+    collectAmmo(p) {
+        const type = (p && p.supply) || 'ammo';
+        const def = VF_SUPPLY[type];
+        const stored = profileManager.addShipSupply(type);
+        if (!stored && typeof bulletManager !== 'undefined') bulletManager.applySupply(type);
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+    },
+
+    /** Ammo box in the field: an olive crate with three rounds, dark outline and pulsing glow. */
+    drawAmmoBox(ctx, x, y, type) {
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        x = Math.round(x);
+        y = Math.round(y);
+        const fill = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(x + dx, y + dy, w, h); };
+        ctx.save();
+        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(t * 0.008);
+        fill(type === 'cell' ? '#4ac8ff' : '#ffd24a', -9, -9, 18, 18);
+        ctx.globalAlpha = 1;
+        fill('#05060a', -7, -7, 14, 14);
+        if (type === 'cell') {
+            fill('#1d4a6e', -4, -4, 8, 10);
+            fill('#bfeaff', -2, -6, 4, 2);
+            fill('#4ac8ff', 0, -3, 2, 3);
+            fill('#4ac8ff', -2, 0, 4, 2);
+            fill('#4ac8ff', -2, 2, 2, 3);
+            ctx.restore();
+            return;
+        }
+        fill('#6d7a3a', -6, -1, 12, 7);
+        fill('#9aab55', -6, -1, 12, 1);
+        [-4, -1, 2].forEach((dx) => {
+            fill('#ffd24a', dx, -4, 2, 6);
+            fill('#fff2a8', dx, -6, 2, 2);
+        });
+        ctx.restore();
+    },
+
     /** Grants `id` (one of POWER_UPS) for `ms` milliseconds, e.g. an in-stage shop purchase. */
     grantPowerUp(id, ms) {
         if (!POWER_UPS[id]) return false;
@@ -13831,13 +14141,52 @@ extendClass(PickupManager, {
         return true;
     },
 
+    /** Q / E / F stock belongs to the active ship and stays there until used up (profile.shipStock). */
+    stockHome() {
+        const pm = typeof profileManager !== 'undefined' ? profileManager : null;
+        const profile = pm && pm.getActiveProfile && pm.getActiveProfile();
+        const shipId = profile && pm.getActiveShipId();
+        return shipId ? { profile: profile, shipId: shipId } : null;
+    },
+    loadStock() {
+        const home = this.stockHome();
+        const s = (home && home.profile.shipStock && home.profile.shipStock[home.shipId]) || {};
+        const copy = (list) => (Array.isArray(list) ? list.map((x) => Object.assign({}, x)) : []);
+        this.storedPerks = copy(s.perks);
+        this.weaponStock = copy(s.weapons);
+        this.abilityStock = copy(s.abilities);
+        this._stockShip = home ? home.profile.id + '|' + home.shipId : null;
+    },
+    /** Load once per pilot and ship, so the shop sees the stock before the first stage. */
+    syncStock() {
+        const home = this.stockHome();
+        if (home && this._stockShip !== home.profile.id + '|' + home.shipId) this.loadStock();
+    },
+    /** persist = false: only update the profile object (per shot); the next save writes it. */
+    saveStock(persist) {
+        const home = this.stockHome();
+        if (!home) return;
+        const temp = typeof bulletManager !== 'undefined' && bulletManager.tempWeapon;
+        // A gun in use goes back with its remaining shots.
+        const inUse = temp && temp.shotsLeft > 0 ? [{ id: bulletManager.currentWeapon, shots: temp.shotsLeft }] : [];
+        if (!home.profile.shipStock) home.profile.shipStock = {};
+        home.profile.shipStock[home.shipId] = {
+            perks: (this.storedPerks || []).slice(),
+            weapons: inUse.concat(this.weaponStock || []),
+            abilities: (this.abilityStock || []).slice()
+        };
+        if (persist !== false) profileManager.save();
+    },
+
     /** Weapon perks bought in the in-stage shop wait in stock until the player presses F. */
     WEAPON_PERK_IDS: ['power_shot', 'overcharge', 'focus', 'rapid_fire', 'spray'],
     isWeaponPerk(id) { return this.WEAPON_PERK_IDS.indexOf(id) !== -1; },
     storePerk(id, ms) {
         if (!POWER_UPS[id]) return false;
+        this.syncStock();
         if (!this.storedPerks) this.storedPerks = [];
         this.storedPerks.push({ id: id, ms: Math.max(1000, Number(ms) || POWER_UPS[id].ms) });
+        this.saveStock();
         return true;
     },
     getStoredPerks() { return this.storedPerks || []; },
@@ -13856,11 +14205,13 @@ extendClass(PickupManager, {
     collectAbility(p) {
         const def = ABILITY_DEFS[p.abilityId];
         if (!def) return false;
+        this.syncStock();
         if (!this.abilityStock) this.abilityStock = [];
         const charges = ABILITY_RARITY[def.rarity].charges;
         const have = this.abilityStock.find((a) => a.id === p.abilityId);
         if (have) have.charges += charges;
         else this.abilityStock.push({ id: p.abilityId, charges: charges, max: charges });
+        this.saveStock();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice('[F] ' + def.label + ' x' + charges + ' · ' + ABILITY_RARITY[def.rarity].label, { color: def.color });
         }
@@ -13874,12 +14225,14 @@ extendClass(PickupManager, {
 
     /** F key: uses one charge of the first stocked special ability. */
     useAbility() {
+        this.syncStock();
         const st = this.getAbilityStock();
         if (!st.length) return false;
         const a = st[0];
         const def = ABILITY_DEFS[a.id];
         a.charges -= 1;
         if (a.charges <= 0) st.shift();
+        this.saveStock();
         const wipe = () => {
             if (typeof bulletManager === 'undefined' || !bulletManager.enemyBullets) return;
             for (let i = bulletManager.enemyBullets.length - 1; i >= 0; i--) bulletManager.removeEnemyBullet(i);
@@ -13913,17 +14266,21 @@ extendClass(PickupManager, {
 
     /** Temp weapon picked up: waits in the E slot until E equips it. */
     stockTempWeapon(weaponId, shots) {
+        this.syncStock();
         if (!this.weaponStock) this.weaponStock = [];
         this.weaponStock.push({ id: weaponId, shots: shots });
         if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+        this.saveStock();
         return true;
     },
     getWeaponStock() { return this.weaponStock || []; },
     /** E key: equips the next stocked temp weapon. */
     activateStockedWeapon() {
+        this.syncStock();
         if (!this.weaponStock || !this.weaponStock.length || typeof bulletManager === 'undefined') return false;
         const w = this.weaponStock.shift();
         if (!bulletManager.equipTemporaryWeapon(w.id, w.shots)) return false;
+        this.saveStock();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(String(w.id).toUpperCase() + ' · ' + w.shots + ' SHOTS');
         }
@@ -13932,9 +14289,11 @@ extendClass(PickupManager, {
     },
     /** Q key: starts the next stored perk for its duration. */
     activateStoredPerk() {
+        this.syncStock();
         if (!this.storedPerks || !this.storedPerks.length) return false;
         const perk = this.storedPerks.shift();
         this.grantPowerUp(perk.id, perk.ms);
+        this.saveStock();
         const def = POWER_UPS[perk.id];
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(def.label + ' ' + Math.round(perk.ms / 1000) + 's' +
@@ -14154,6 +14513,24 @@ extendClass(PickupManager, {
             y = Math.round(y);
         }
         const step = cell || 1;
+        // Vector icon (dark outline built in) with a pulsing halo; the pixel shape below is only the fallback.
+        const key = !p.trap && PERK_ICONS[p.abilityId || p.powerUp];
+        const icon = key && typeof iconRenderer !== 'undefined' && iconRenderer.vectorIconImage
+            ? iconRenderer.vectorIconImage(key, def.color) : null;
+        if (icon) {
+            const size = 14 + Math.round(Math.sin(t * 0.01));
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.fillStyle = def.color;
+            ctx.globalAlpha = 0.22;
+            ctx.beginPath();
+            ctx.arc(x, y, size * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.drawImage(icon, x - size / 2, y - size / 2, size, size);
+            ctx.restore();
+            return;
+        }
         // Silhouette as pixel rows: half-width per row offset dy.
         const half = (dy, rr) => {
             const a = Math.abs(dy);
@@ -14232,7 +14609,7 @@ extendClass(PickupManager, {
 
     /**
      * Left HUD under the weapon list: key legend, the temporary weapon in use,
-     * stored perks (F), running power-ups and items collected this run.
+     * stored perks (F) and running power-ups.
      * Called every combat frame; DOM is only rewritten when the content changes.
      */
     updatePickupHud() {
@@ -14246,14 +14623,8 @@ extendClass(PickupManager, {
             '<span class="ph-info">' + esc(info) + '</span></div>';
         const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
         let html = '';
-        // E: temp weapons (stocked, then in use)
-        const tw = bm && bm.tempWeapon;
-        if (tw && bm.currentWeapon) {
-            html += row('USE', '#ff9a3a', String(bm.currentWeapon).toUpperCase(), tw.shotsLeft + ' SHOTS', 'ph-temp');
-        }
-        this.getWeaponStock().forEach((w, i) => {
-            html += row(i === 0 ? 'E' : '·', '#ff9a3a', String(w.id).toUpperCase(), w.shots + ' SHOTS', i === 0 ? 'ph-ready' : 'ph-queued');
-        });
+        // Temp weapons live in the weapon list, with their key.
+        if (bm && bm.renderTempWeaponCards) bm.renderTempWeaponCards();
         // Q: positive perks
         this.getStoredPerks().forEach((perk, i) => {
             const def = POWER_UPS[perk.id] || { label: perk.id, color: '#ffffff' };
@@ -14271,15 +14642,6 @@ extendClass(PickupManager, {
             const def = POWER_UPS[id] || { label: 'FROZEN', color: '#9fdcff' };
             html += row('ON', def.color, def.label, Math.ceil(ps.left / 1000) + 's', ps.left < 2500 ? 'ph-ending' : '');
         });
-        const got = this.getCollectedThisRun ? this.getCollectedThisRun() : {};
-        const ids = Object.keys(got);
-        if (ids.length) {
-            html += '<div class="ph-items">' + ids.map((id) => {
-                const label = (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) ? economyConfig.getResourceLabel(id) : id;
-                return '<span class="ph-item" style="--ph:' + (this.resourceColor ? this.resourceColor(id) : '#b8b0a0') + '">' +
-                    esc(String(label).toUpperCase()) + ' ' + got[id] + '</span>';
-            }).join('') + '</div>';
-        }
         // Frame the boxes in the colours of the faction fought on this planet.
         try {
             const lf = (typeof enemyManager !== 'undefined' && enemyManager.levelFactions && enemyManager.levelFactions[0]) || null;
@@ -14319,6 +14681,228 @@ extendClass(PickupManager, {
         ctx.restore();
     },
 });
+
+
+/* --- js/game/active-abilities.js --- */
+"use strict";
+
+// Activatable ship abilities (ability parts of type 'active'): keys Q/E/F, cooldown per ability.
+// The effects hook into the existing managers; definitions live in ability-config.
+var activeAbilities = {
+    /** ms: how long the effect lasts, cd: cooldown from activation. */
+    DEFS: {
+        time_freeze: { ms: 2500, cd: 18000, color: '#7ec8ff' },
+        phase_shift: { ms: 1500, cd: 12000, color: '#c08cff' },
+        blink: { ms: 250, cd: 6000, color: '#4fd8e8' },
+        decoy: { ms: 4000, cd: 16000, color: '#6dff8a' },
+        mirror_burst: { ms: 1200, cd: 14000, color: '#ffd24a' },
+        emp_pulse: { ms: 1500, cd: 20000, color: '#ff6ad0' },
+        boss_ai: { ms: 5000, cd: 25000, color: '#ff8a4a' }
+    },
+    until: {},
+    ready: {},
+    clock: 0,
+
+    isOn(id) { return (this.until[id] || 0) > this.clock; },
+
+    reset() {
+        this.until = {};
+        this.ready = {};
+        this.clock = 0;
+    },
+
+    /** Equipped active abilities with their key: the player's binding, else the first free of R F Q E. */
+    equipped() {
+        if (typeof shipLoadoutManager === 'undefined' || typeof profileManager === 'undefined') return [];
+        const shipId = profileManager.getActiveShipId && profileManager.getActiveShipId();
+        if (!shipId) return [];
+        const L = shipLoadoutManager.getLoadout(shipId);
+        const ids = (L.abilities || []).filter((id) => this.DEFS[id]);
+        const bound = ids.map((id) => shipLoadoutManager.getAbilityKey(L, id));
+        const free = ['f', 'q', 'e'].filter((k) => bound.indexOf(k) === -1);
+        return ids.map((id, i) => ({ id: id, key: bound[i] || free.shift() }));
+    },
+
+    inCombat() {
+        return typeof game !== 'undefined' && game.gameState && game.gameState.isPlaying
+            && !game.gameState.isPaused && !game.gameState.isGameOver;
+    },
+
+    activate(id) {
+        const def = this.DEFS[id];
+        if (!def || (this.ready[id] || 0) > this.clock) return false;
+        if (typeof playerManager === 'undefined' || !playerManager.isSystemsOnline()) return false;
+        this.until[id] = this.clock + def.ms;
+        this.ready[id] = this.clock + def.cd;
+        const p = playerManager.getPosition();
+        if (id === 'phase_shift') playerManager.invuln = Math.max(playerManager.invuln || 0, def.ms);
+        if (id === 'blink') this.blink(p);
+        if (id === 'emp_pulse') {
+            for (let i = bulletManager.enemyBullets.length - 1; i >= 0; i--) bulletManager.removeEnemyBullet(i);
+        }
+        if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
+            graphicsManager.createHitEffect(p.x + p.width / 2, p.y + p.height / 2, 14, def.color);
+        }
+        if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
+        return true;
+    },
+
+    /** Jump in the held arrow direction; without one, to the side with more room. */
+    blink(p) {
+        const keys = (typeof inputHandler !== 'undefined' && inputHandler.keys) || {};
+        const w = game.internalWidth || game.baseWidth || 200;
+        let dx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+        const dy = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+        if (!dx && !dy) dx = p.x + p.width / 2 < w / 2 ? 1 : -1;
+        p.x = Math.max(0, Math.min(w - p.width, p.x + dx * 70));
+        p.y = Math.max(p.minY || 0, Math.min(p.maxY || p.y, p.y + dy * 70));
+        playerManager.invuln = Math.max(playerManager.invuln || 0, 250);
+    },
+
+    /** Decoy ghosts left and right of the ship; they soak up shots. */
+    decoys() {
+        const p = playerManager.getPosition();
+        return [-1.6, 1.6].map((s) => ({ x: p.x + s * p.width, y: p.y, width: p.width, height: p.height }));
+    },
+
+    /** Shield-type effects on incoming shots, once per frame. */
+    handleShots() {
+        const decoy = this.isOn('decoy');
+        const mirror = this.isOn('mirror_burst');
+        if (!decoy && !mirror) return;
+        const p = playerManager.getPosition();
+        const hits = (b, r, pad) => b.x + (b.width || 2) > r.x - pad && b.x < r.x + r.width + pad
+            && b.y + (b.height || 8) > r.y - pad && b.y < r.y + r.height + pad;
+        const ghosts = decoy ? this.decoys() : [];
+        const shots = bulletManager.enemyBullets;
+        for (let i = shots.length - 1; i >= 0; i--) {
+            const b = shots[i];
+            if (mirror && hits(b, p, 10) && typeof collisionManager !== 'undefined') collisionManager.bounceShot(b, i, true);
+            else if (ghosts.some((g) => hits(b, g, 0))) bulletManager.removeEnemyBullet(i);
+        }
+    },
+
+    /** Autopilot: step out of the nearest incoming shot, else line up under the target. */
+    steer(keys) {
+        const p = playerManager.getPosition();
+        const cx = p.x + p.width / 2;
+        const out = Object.assign({}, keys, { ArrowLeft: false, ArrowRight: false, ArrowUp: false, ArrowDown: false });
+        const threat = bulletManager.enemyBullets
+            .filter((b) => b.y < p.y + p.height && p.y - b.y < 90 && Math.abs(b.x - cx) < p.width)
+            .sort((a, b) => b.y - a.y)[0];
+        let dir = 0;
+        if (threat) {
+            const w = game.internalWidth || game.baseWidth || 200;
+            dir = threat.x > cx ? -1 : 1;
+            if (cx < p.width) dir = 1;
+            if (cx > w - p.width) dir = -1;
+        } else {
+            const e = (enemyManager.getEnemy && enemyManager.getEnemy())
+                || (enemyManager.getSideEnemies && enemyManager.getSideEnemies()[0]);
+            if (e) {
+                const diff = e.x + (e.width || 0) / 2 - cx;
+                if (Math.abs(diff) > 4) dir = diff > 0 ? 1 : -1;
+            }
+        }
+        out.ArrowLeft = dir < 0;
+        out.ArrowRight = dir > 0;
+        return out;
+    },
+
+    /** Small cooldown strip over the playfield. */
+    updateHud() {
+        let el = document.getElementById('vf-ability-hud');
+        const list = this.inCombat() ? this.equipped() : [];
+        if (!list.length) {
+            if (el) el.remove();
+            return;
+        }
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'vf-ability-hud';
+            document.body.appendChild(el);
+        }
+        const html = list.map(({ id, key }) => {
+            const def = this.DEFS[id];
+            const a = abilityConfigManager.getAbility(id);
+            const wait = Math.max(0, Math.ceil(((this.ready[id] || 0) - this.clock) / 1000));
+            const icon = typeof iconRenderer !== 'undefined' ? iconRenderer.imgHtml('ability_' + id, 24, 'hs-pixel', def.color, false) : '';
+            return `<span class="vf-ability-chip${this.isOn(id) ? ' is-on' : ''}${wait ? ' is-wait' : ''}" style="--ab-c:${def.color}">` +
+                `${icon}<b>${String(key || '').toUpperCase()}</b><span>${a ? a.name.toUpperCase() : id}</span><i>${wait ? wait + 's' : 'READY'}</i></span>`;
+        }).join('');
+        if (el._html !== html) el.innerHTML = el._html = html;
+    },
+
+    install() {
+        const self = this;
+        // Capture phase: a key bound to an equipped ability does not also trigger perks / weapon cycling.
+        document.addEventListener('keydown', (e) => {
+            if (!self.inCombat() || e.ctrlKey || e.metaKey || e.altKey) return;
+            const hit = self.equipped().find((a) => a.key === String(e.key).toLowerCase());
+            if (!hit) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!e.repeat) self.activate(hit.id);
+        }, true);
+
+        const wrap = (obj, name, make) => { obj[name] = make(obj[name].bind(obj)); };
+        wrap(playerManager, 'update', (base) => (keys, dt) => {
+            self.clock += dt || 16.67;
+            base(self.isOn('boss_ai') ? self.steer(keys) : keys, dt);
+            self.updateHud();
+        });
+        wrap(playerManager, 'reset', (base) => (...args) => {
+            self.reset();
+            return base(...args);
+        });
+        wrap(bulletManager, 'update', (base) => (dt, keys) => {
+            const fire = keys && self.isOn('boss_ai') ? Object.assign({}, keys, { ' ': true, Space: true }) : keys;
+            const frozen = self.isOn('time_freeze') || self.isOn('emp_pulse');
+            const before = frozen ? bulletManager.enemyBullets.map((b) => [b, b.x, b.y]) : null;
+            base(dt, fire);
+            // Frozen enemy shots keep only a fifth of this frame's movement.
+            if (before) before.forEach(([b, x, y]) => { b.x = x + (b.x - x) * 0.2; b.y = y + (b.y - y) * 0.2; });
+            self.handleShots();
+        });
+        // Effects on the ship: see-through while phased, decoy ghosts, a ring per running effect.
+        if (typeof graphicsManager !== 'undefined' && graphicsManager.renderPlayerShip) {
+            wrap(graphicsManager, 'renderPlayerShip', (base) => (ctx, player, scale) => {
+                if (player !== playerManager.getPosition()) return base(ctx, player, scale);
+                const ghost = (g, alpha) => {
+                    ctx.save();
+                    ctx.globalAlpha *= alpha;
+                    base(ctx, g, scale);
+                    ctx.restore();
+                };
+                if (self.isOn('decoy')) self.decoys().forEach((g) => ghost(Object.assign({}, player, g), 0.45));
+                if (self.isOn('phase_shift')) ghost(player, 0.35);
+                else base(ctx, player, scale);
+                Object.keys(self.DEFS).filter((id) => id !== 'blink' && id !== 'decoy' && self.isOn(id)).forEach((id, i) => {
+                    const r = Math.max(player.width, player.height) * 0.75 + i * 3;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(player.x + player.width / 2, player.y + player.height / 2, r, 0, Math.PI * 2);
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = '#05060a';
+                    ctx.stroke();
+                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = self.DEFS[id].color;
+                    ctx.stroke();
+                    ctx.restore();
+                });
+                return undefined;
+            });
+        }
+        let frame = 0;
+        wrap(enemyManager, 'update', (base) => (dt, state) => {
+            if (self.isOn('emp_pulse')) return;
+            if (self.isOn('time_freeze') && (frame++ % 5)) return;
+            base(dt, state);
+        });
+    }
+};
+if (typeof window !== 'undefined') window.activeAbilities = activeAbilities;
+activeAbilities.install();
 
 
 /* --- js/game/collisions/core.js?v=env-carve-2 --- */
@@ -14588,6 +15172,18 @@ var CollisionManager = class CollisionManager {
                     if (bullet && bullet.chainSlow && enemyManager.applyChainSlow) {
                         enemyManager.applyChainSlow(sides[j]);
                     }
+                    const type = sides[j].shield > 0 ? shieldTypeForFaction(sides[j].faction) : null;
+                    if (type) {
+                        const react = shieldReaction(type, damage, 0.5);
+                        this.shieldHitFx(type, hitX, hitY, react);
+                        if (react.reflected) {
+                            sides[j].hitFlashMs = 110;
+                            sides[j].hitSpark = 'shield';
+                            this.bounceShot(bullet, i, false);
+                            break;
+                        }
+                        damage = react.damage;
+                    }
                     bulletManager.removeBullet(i);
                     this.rocketBlast(bullet, hitX, hitY, sides[j]);
                     const killedByHit = enemyManager.damageSideEnemy
@@ -14599,7 +15195,7 @@ var CollisionManager = class CollisionManager {
                     }
                     if (killedByHit) this.destroySideEnemy(sides, j);
                     else this.spawnEnemyHitFx(hitX, hitY, sides[j]);
-                    return;
+                    break; // next shot — every shot of a volley is tested this frame
                 }
             }
         }
@@ -14722,6 +15318,19 @@ var CollisionManager = class CollisionManager {
                     enemyManager.applyChainSlow(enemy);
                 }
 
+                const type = enemyManager.shield > 0 ? shieldTypeForFaction(enemy.faction) : null;
+                if (type) {
+                    const react = shieldReaction(type, damage, 0.5);
+                    this.shieldHitFx(type, hitX, hitY, react);
+                    if (react.reflected) {
+                        enemy.hitFlashMs = 110;
+                        enemy.hitSpark = 'shield';
+                        this.bounceShot(bullet, i, false);
+                        continue;
+                    }
+                    damage = react.damage;
+                }
+
                 // Remove bullet after reading damage
                 bulletManager.removeBullet(i);
                 this.rocketBlast(bullet, hitX, hitY, enemy);
@@ -14748,7 +15357,7 @@ var CollisionManager = class CollisionManager {
 
                 // Enemy will start exploding, victory will be shown after explosion
                 // No need to call game.playerWins() here anymore
-                break;
+                if (enemyDefeated) break;
             }
         }
     }
@@ -14816,6 +15425,24 @@ var CollisionManager = class CollisionManager {
                     damage = 0; // No damage in god mode
                 }
 
+                const type = playerManager.shieldType;
+                if (damage > 0 && type && playerManager.shield > 0
+                    && (!playerManager.isSystemsOnline || playerManager.isSystemsOnline())) {
+                    const react = shieldReaction(type, damage, 1);
+                    const tip = this.shotImpactXY(enemyBullets[i]);
+                    this.shieldHitFx(type, tip.x, tip.y, react);
+                    playerManager.shieldHitAt = Date.now();
+                    if (react.reflected) {
+                        this.bounceShot(enemyBullets[i], i, true);
+                        continue;
+                    }
+                    damage = react.damage;
+                    if (react.absorbed > 0) {
+                        playerManager.energy = Math.min(playerManager.maxEnergy || 0,
+                            (playerManager.energy || 0) + react.absorbed * type.energy);
+                    }
+                }
+
                 // Remove bullet after reading damage
                 bulletManager.removeEnemyBullet(i);
 
@@ -14834,9 +15461,92 @@ var CollisionManager = class CollisionManager {
 
                 if (playerDefeated) {
                     game.gameOver();
+                    break;
                 }
-                break;
             }
+        }
+    }
+
+    /** Visible reaction of a shield hit: ring flash and sparks in the shield's colour, no words. */
+    shieldHitFx(type, x, y, react) {
+        const kind = react.reflected ? 'reflect' : react.absorbed ? 'absorb' : 'block';
+        const now = performance.now();
+        const list = (this.shieldFx || []).filter((f) => now - f.at < 300);
+        list.push({ x, y, at: now, kind, color: type.color });
+        this.shieldFx = list.slice(-12);
+        const ps = typeof graphicsManager !== 'undefined' && graphicsManager.particleSystem;
+        if (!ps || !ps.createHitParticles) return;
+        ps.createHitParticles(x, y, kind === 'reflect' ? 14 : 10, {
+            speed: kind === 'reflect' ? 2.8 : kind === 'absorb' ? 0.8 : 1.6,
+            life: kind === 'absorb' ? 28 : 20,
+            size: 2.6,
+            fadeOut: true,
+            gravity: 0,
+            colors: [type.color, '#ffffff']
+        });
+    }
+
+    /** Ring: block = one expanding, reflect = two with rays, absorb = shrinking onto the impact. */
+    renderShieldFx(ctx) {
+        if (!this.shieldFx || !this.shieldFx.length) return;
+        const now = performance.now();
+        const stroke = (color, path) => {
+            ctx.beginPath();
+            path();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#05060a';
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+        };
+        ctx.save();
+        this.shieldFx.forEach((f) => {
+            const age = now - f.at;
+            const k = age / 300;
+            if (k < 1) {
+                const r = f.kind === 'absorb' ? 18 - 15 * k : 5 + 15 * k;
+                ctx.globalAlpha = 1 - k * 0.6;
+                stroke(f.color, () => ctx.arc(f.x, f.y, r, 0, Math.PI * 2));
+                if (f.kind === 'reflect') {
+                    stroke('#ffffff', () => {
+                        for (let i = 0; i < 6; i++) {
+                            const a = Math.PI / 3 * i;
+                            ctx.moveTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r);
+                            ctx.lineTo(f.x + Math.cos(a) * (r + 7), f.y + Math.sin(a) * (r + 7));
+                        }
+                    });
+                }
+            }
+        });
+        ctx.restore();
+    }
+
+    /** Send a shot back to its sender: it moves to the other team's list with its course reversed. */
+    bounceShot(bullet, index, fromEnemy) {
+        const tip = this.shotImpactXY(bullet);
+        const h = bullet.height || 8;
+        const speed = Math.abs(Number(bullet.speed || bullet.moveSpeed || bullet.vy)) || 5;
+        const forward = fromEnemy ? -1 : 1;
+        const copy = {
+            x: bullet.x,
+            // Start just clear of the shield, on the side it came from.
+            y: forward < 0 ? tip.y - h - 2 : tip.y + 2,
+            width: bullet.width, height: h,
+            vx: -(Number(bullet.vx) || 0) * 0.5,
+            vy: forward * speed,
+            speed, moveSpeed: speed,
+            damage: bullet.damage,
+            type: bullet.type, weaponId: bullet.weaponId, color: bullet.color,
+            reflected: true, _isShot: true, isEnemyShot: !fromEnemy,
+            _sweepDx: 0, _sweepDy: 0
+        };
+        if (fromEnemy) {
+            bulletManager.removeEnemyBullet(index);
+            bulletManager.pushBullet(bulletManager.getBullets(), copy);
+        } else {
+            bulletManager.removeBullet(index);
+            bulletManager.pushBullet(bulletManager.getEnemyBullets(), copy);
         }
     }
 
@@ -15269,29 +15979,36 @@ extendClass(CollisionManager, {
             && shotBounds.y + shotBounds.height > tight.y;
     },
 
-    /** Sample the shot's motion segment so fast energy bolts cannot tunnel through a mirror. */
-    sweptShotHitsObstacle(shot, obstacle, currentBounds) {
+    /**
+     * Walk the shot along the path it flew this frame, oldest position first, so a fast
+     * shot cannot jump over a hull, a wing or a mirror. Returns the share of the frame's
+     * movement still ahead at first contact (0 = current position), or -1 for a miss.
+     */
+    sweptShotContact(shot, hull, shotBounds, hullBounds) {
         const sx = Number(shot && shot._sweepDx) || 0;
         const sy = Number(shot && shot._sweepDy) || 0;
-        if (!sx && !sy) return false;
-        const cell = typeof renderManager !== 'undefined' && renderManager.getCombatVoxelCell
-            ? renderManager.getCombatVoxelCell() : null;
-        const step = Math.max(1, Math.min(3, Number(cell) || 2));
-        const count = Math.max(1, Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / step));
-        const bounds = currentBounds || this.getCollisionBounds(shot, { x: 0, y: 0, width: 0, height: 0 }, {
-            matchVoxelDraw: false
-        });
-        for (let i = 0; i <= count; i++) {
-            const t = i / count;
-            const sample = {
-                x: bounds.x - sx * t,
-                y: bounds.y - sy * t,
-                width: bounds.width,
-                height: bounds.height
-            };
-            if (this.confirmShotHit(sample, obstacle)) return true;
+        const b = shotBounds;
+        // Cheap reject: the whole flown strip misses the hull footprint.
+        if (Math.min(b.x, b.x - sx) >= hullBounds.x + hullBounds.width
+            || Math.max(b.x, b.x - sx) + b.width <= hullBounds.x
+            || Math.min(b.y, b.y - sy) >= hullBounds.y + hullBounds.height
+            || Math.max(b.y, b.y - sy) + b.height <= hullBounds.y) return -1;
+        const count = Math.ceil(Math.max(Math.abs(sx), Math.abs(sy)) / 2);
+        const sample = _collisionSweptScratch;
+        sample.width = b.width;
+        sample.height = b.height;
+        for (let i = count; i >= 0; i--) {
+            const t = count ? i / count : 0;
+            sample.x = b.x - sx * t;
+            sample.y = b.y - sy * t;
+            if (sample.x >= hullBounds.x + hullBounds.width || sample.x + sample.width <= hullBounds.x
+                || sample.y >= hullBounds.y + hullBounds.height || sample.y + sample.height <= hullBounds.y) continue;
+            // Carved boulders: only their remaining pixels are solid.
+            if (hull._mask && typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect
+                && !obstacleManager.maskOverlapsRect(hull, sample)) continue;
+            if (this.confirmShotHit(sample, hull)) return t;
         }
-        return false;
+        return -1;
     },
 
     /** True when the hull mask has enough solid pixels to safely reject misses. */
@@ -15352,7 +16069,7 @@ extendClass(CollisionManager, {
                 const down = !!(obj.isEnemyShot || obj.isBossShot || Number(obj.vy) > 0);
                 const fullH = Number(obj.height != null ? obj.height : obj.h) || b.height || 4;
                 const fullW = Number(obj.width != null ? obj.width : obj.w) || b.width || 2;
-                const tw = Math.max(2, Math.min(4, fullW));
+                const tw = Math.max(2, fullW); // as wide as drawn: beams must not clip past wings
                 const th = Math.max(3, Math.min(5, fullH));
                 const cx = Number(obj.x) + fullW / 2;
                 b.width = tw;
@@ -15363,38 +16080,30 @@ extendClass(CollisionManager, {
             if (shot1) tipBox(obj1, b1);
             if (shot2) tipBox(obj2, b2);
         }
+        // Shot vs hull / obstacle: test the flown path against the silhouette.
+        if (anyShot && !(shot1 && shot2)) {
+            const shot = shot1 ? obj1 : obj2;
+            const hull = shot1 ? obj2 : obj1;
+            const t = this.sweptShotContact(shot, hull, shot1 ? b1 : b2, shot1 ? b2 : b1);
+            if (t < 0) return false;
+            // Ships stop the shot: pull it back to where it touched, so impact FX
+            // sit on the hull. Obstacles may let it pass (fog), so leave those.
+            if (t > 0 && !this.isObstacleEntity(hull)) {
+                shot.x -= shot._sweepDx * t;
+                shot.y -= shot._sweepDy * t;
+                shot._sweepDx *= 1 - t;
+                shot._sweepDy *= 1 - t;
+            }
+            return true;
+        }
         const basicCollision = b1.x < b2.x + b2.width &&
                                b1.x + b1.width > b2.x &&
                                b1.y < b2.y + b2.height &&
                                b1.y + b1.height > b2.y;
 
-        if (!basicCollision) {
-            if (shot1 && shot2) return false;
-            if (shot1 && this.isObstacleEntity(obj2)) return this.sweptShotHitsObstacle(obj1, obj2, b1);
-            if (shot2 && this.isObstacleEntity(obj1)) return this.sweptShotHitsObstacle(obj2, obj1, b2);
-            // Fast shots: also test the strip swept since last frame so they cannot jump over a target.
-            const sx = obj1 && obj1._sweepDx, sy = obj1 && obj1._sweepDy;
-            if (!(sx || sy)) return false;
-            const x0 = Math.min(b1.x, b1.x - sx), x1 = Math.max(b1.x + b1.width, b1.x + b1.width - sx);
-            const y0 = Math.min(b1.y, b1.y - sy), y1 = Math.max(b1.y + b1.height, b1.y + b1.height - sy);
-            const sweptHit = x0 < b2.x + b2.width && x1 > b2.x && y0 < b2.y + b2.height && y1 > b2.y;
-            if (!sweptHit) return false;
-            // Carved rocks: confirm the swept strip still touches remaining pixels
-            // (previously skipped entirely → shots tunneled through thin lips).
-            const swept = _collisionSweptScratch;
-            swept.x = x0;
-            swept.y = y0;
-            swept.width = Math.max(1, x1 - x0);
-            swept.height = Math.max(1, y1 - y0);
-            if (typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect) {
-                if (obj2 && obj2._mask && !obstacleManager.maskOverlapsRect(obj2, swept)) return false;
-                if (obj1 && obj1._mask && !obstacleManager.maskOverlapsRect(obj1, swept)) return false;
-            }
-            if (anyShot) {
-                return this.confirmShotHit(shot1 ? swept : b2, shot1 ? obj2 : obj1);
-            }
-            return true;
-        }
+        // Shot↔shot clashes are swept separately.
+        if (!basicCollision) return false;
+        if (shot1 && shot2) return false;
         // Optical obstacles are polygonal and rotate independently of their
         // rectangular broadphase bounds. Sample the shared overlap against
         // the same local silhouettes used by their renderers.
@@ -15407,12 +16116,6 @@ extendClass(CollisionManager, {
         if (typeof obstacleManager !== 'undefined' && obstacleManager.maskOverlapsRect) {
             if (obj2 && obj2._mask && !obstacleManager.maskOverlapsRect(obj2, b1)) return false;
             if (obj1 && obj1._mask && !obstacleManager.maskOverlapsRect(obj1, b2)) return false;
-        }
-
-        // Shots vs hull: refine against silhouette (not empty footprint padding).
-        if (anyShot) {
-            if (shot1 && shot2) return false;
-            return this.confirmShotHit(shot1 ? b1 : b2, shot1 ? obj2 : obj1);
         }
 
         const s1 = this.getCollisionSprite(obj1);
@@ -15614,8 +16317,13 @@ extendClass(CollisionManager, {
         const cols = first && first.length;
         if (!cols || !rows) return true;
 
-        const drawW = info.drawW != null ? info.drawW : obj.width;
-        const drawH = info.drawH != null ? info.drawH : obj.height;
+        let drawW = info.drawW != null ? info.drawW : obj.width;
+        let drawH = info.drawH != null ? info.drawH : obj.height;
+        if (info.artW > 0 && info.artH > 0) { // same aspect fit as renderEnemyShip
+            const fit = Math.min(drawW / info.artW, drawH / info.artH);
+            drawW = info.artW * fit;
+            drawH = info.artH * fit;
+        }
         if (!(drawW > 0) || !(drawH > 0)) return true;
         const ox = obj.x + (obj.width - drawW) / 2;
         const oy = obj.y + (obj.height - drawH) / 2;
@@ -16260,7 +16968,7 @@ var RenderManager = class RenderManager {
     constructor() {
         // Empty constructor
     }
-    /** Visible feedback of equipped ability effects (armor ring, speed streaks, damage glow, dodge ghost). */
+    /** Visible feedback of equipped ability effects (armor ring, speed streaks, dodge ghost). */
     drawAbilityAura(ctx, player) {
         if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
         const model = playerManager.getCurrentShipModel();
@@ -16299,15 +17007,6 @@ var RenderManager = class RenderManager {
                 ctx.stroke();
             }
             ctx.globalAlpha = 1;
-        }
-        if (m.damageMul > 1.01 || m.fireRateMul > 1.01) {
-            const pulse = 0.5 + 0.5 * Math.sin(now / 220);
-            const gy = cy - player.height * 0.35;
-            const g = ctx.createRadialGradient(cx, gy, 2, cx, gy, r * 0.9);
-            g.addColorStop(0, 'rgba(255,120,70,' + (0.25 + 0.2 * pulse).toFixed(2) + ')');
-            g.addColorStop(1, 'rgba(255,120,70,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(cx - r, gy - r, r * 2, r * 2);
         }
         const dAge = now - (playerManager.dodgedAt || 0);
         if (m.dodge > 0 && dAge < 450) {
@@ -16774,12 +17473,12 @@ var RenderManager = class RenderManager {
                 if (enemyManager.shieldMax > 0 && enemyManager.shield > 0
                     && graphicsManager.drawShieldHull) {
                     const threat = this.getShieldThreatProximity(enemy, { mode: 'enemy' });
-                    if (threat > 0.01) {
+                    {
                         const strength = enemyManager.shield / enemyManager.shieldMax;
                         graphicsManager.drawShieldHull(
                             ctx,
                             enemy,
-                            threat * (0.45 + 0.55 * strength),
+                            Math.max(0.05, threat) * (0.45 + 0.55 * strength),
                             true,
                             graphicsManager.currentEnemyModel
                         );
@@ -16840,12 +17539,12 @@ var RenderManager = class RenderManager {
                 ctx.restore();
                 if (side.shieldMax > 0 && side.shield > 0 && graphicsManager.drawShieldHull) {
                     const threat = this.getShieldThreatProximity(side, { mode: 'enemy' });
-                    if (threat > 0.01) {
+                    {
                         const strength = side.shield / side.shieldMax;
                         graphicsManager.drawShieldHull(
                             ctx,
                             side,
-                            threat * (0.45 + 0.55 * strength),
+                            Math.max(0.05, threat) * (0.45 + 0.55 * strength),
                             true,
                             null
                         );
@@ -16925,7 +17624,7 @@ var RenderManager = class RenderManager {
                     ? chargeSystem.getShieldChargeVisual()
                     : { active: false, thick: 2, pulse: 1 };
                 const forceShow = chargeVis.active;
-                if (threat > 0.01 || forceShow) {
+                {
                     const strength = playerManager.shield / playerManager.shieldMax;
                     const base = forceShow
                         ? Math.max(threat, 0.35 + 0.55 * (chargeVis.level || 0))
@@ -16933,7 +17632,7 @@ var RenderManager = class RenderManager {
                     graphicsManager.drawShieldHull(
                         ctx,
                         player,
-                        base * (0.45 + 0.55 * strength),
+                        Math.max(0.05, base) * (0.45 + 0.55 * strength),
                         false,
                         playerManager.getCurrentShipModel(),
                         forceShow ? { thick: chargeVis.thick, pulse: chargeVis.pulse } : null
@@ -16948,6 +17647,9 @@ var RenderManager = class RenderManager {
 
         if (typeof graphicsManager !== 'undefined' && graphicsManager.renderParticles) {
             graphicsManager.renderParticles(ctx);
+        }
+        if (typeof collisionManager !== 'undefined' && collisionManager.renderShieldFx) {
+            collisionManager.renderShieldFx(ctx);
         }
         if (typeof explosionSystem !== 'undefined' && explosionSystem.render) {
             explosionSystem.render(ctx);
@@ -18905,7 +19607,8 @@ extendClass(RenderManager, {
             case 'nova': {
                 // Orb: round body, bright centre (nova adds star spikes).
                 // Drawn larger than the hitbox so the orb reads clearly (hitbox unchanged).
-                const r = Math.max(2.5, Math.max(w, h) * 0.7);
+                // Sized by the shot's width (not its tall box) and snapped to whole px so chained orbs stay uniform.
+                const r = Math.max(2, Math.min(4, Math.round(Math.min(w, h) * 0.9)));
                 const cy = y + h / 2;
                 rect(cx - r, cy - r / 2, r * 2, r, color);
                 rect(cx - r / 2, cy - r, r, r * 2, color);
@@ -20430,9 +21133,6 @@ var LevelInfoManager = class LevelInfoManager {
         if (this.panel) {
             this.panel.style.display = 'flex';
         }
-        if (this.under) {
-            this.under.hidden = false;
-        }
         if (this.loadoutSide) {
             this.loadoutSide.hidden = false;
         }
@@ -20881,32 +21581,15 @@ extendClass(LevelInfoManager, {
             : '';
         const mission = this.clusterHtml('MISSION', objCard + dailyRow, 'gi-cluster-mission');
 
-        // Player ship stats; anything an upgrade improves lights up.
-        const stats = this.trackPlayerStats();
-        const combat = this.clusterHtml('SHIP',
-            `<div class="gi-metrics gi-metrics-2x2">` +
-            stats.map((st) => this.statMetricHtml(st)).join('') +
-            `</div>`,
-            'gi-cluster-combat'
-        );
-
-        // Field loot: same 1-row metric tiles as SHIP.
-        const resources = d.resources || [];
-        const field = this.clusterHtml('FIELD',
-            `<div class="gi-metrics gi-metrics-2x2 gi-metrics-loot">` +
-            resources.map((r) => this.lootChipHtml(r)).join('') +
-            `</div>`,
-            'gi-cluster-field'
-        );
-
         this.body.innerHTML = session;
         if (this.loadoutSide) {
             this.loadoutSide.innerHTML = loadout;
             this.loadoutSide.hidden = false;
         }
+        // No stat bar under the playfield.
         if (this.under) {
-            this.under.innerHTML = combat + field;
-            this.under.hidden = false;
+            this.under.innerHTML = '';
+            this.under.hidden = true;
         }
         if (this.missionSide) {
             this.missionSide.innerHTML = mission;

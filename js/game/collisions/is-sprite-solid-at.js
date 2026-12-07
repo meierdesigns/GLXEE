@@ -12,8 +12,13 @@ extendClass(CollisionManager, {
         const cols = first && first.length;
         if (!cols || !rows) return true;
 
-        const drawW = info.drawW != null ? info.drawW : obj.width;
-        const drawH = info.drawH != null ? info.drawH : obj.height;
+        let drawW = info.drawW != null ? info.drawW : obj.width;
+        let drawH = info.drawH != null ? info.drawH : obj.height;
+        if (info.artW > 0 && info.artH > 0) { // same aspect fit as renderEnemyShip
+            const fit = Math.min(drawW / info.artW, drawH / info.artH);
+            drawW = info.artW * fit;
+            drawH = info.artH * fit;
+        }
         if (!(drawW > 0) || !(drawH > 0)) return true;
         const ox = obj.x + (obj.width - drawW) / 2;
         const oy = obj.y + (obj.height - drawH) / 2;

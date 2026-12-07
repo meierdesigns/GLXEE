@@ -104,7 +104,8 @@ extendClass(RenderManager, {
             case 'nova': {
                 // Orb: round body, bright centre (nova adds star spikes).
                 // Drawn larger than the hitbox so the orb reads clearly (hitbox unchanged).
-                const r = Math.max(2.5, Math.max(w, h) * 0.7);
+                // Sized by the shot's width (not its tall box) and snapped to whole px so chained orbs stay uniform.
+                const r = Math.max(2, Math.min(4, Math.round(Math.min(w, h) * 0.9)));
                 const cy = y + h / 2;
                 rect(cx - r, cy - r / 2, r * 2, r, color);
                 rect(cx - r / 2, cy - r, r, r * 2, color);

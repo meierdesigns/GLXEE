@@ -14,6 +14,15 @@ extendClass(ShipLoadoutManager, {
         return Array.isArray(pos) ? pos : ((L && L[key]) || []);
     },
 
+    /** Copies of a part usable on this ship: owned, or what is filed plus installed there
+     *  (starter parts have no owned count). */
+    getPartCopies(shipId, bucket, id) {
+        if (typeof profileManager === 'undefined' || !profileManager.hasActiveProfile()) return 1;
+        const profile = profileManager.getActiveProfile();
+        return Math.max(profileManager._ownedStorageCount(profile, bucket, id),
+            profileManager.getShipStorageQty(profile, shipId, bucket, id));
+    },
+
     setSlotModule(shipId, kind, slotIndex, moduleId) {
         const key = this.kindToLoadoutKey(kind);
         const L = this.getLoadout(shipId);
@@ -60,9 +69,13 @@ extendClass(ShipLoadoutManager, {
             }
             // Move/replace: remove duplicates elsewhere in this category. Weapons are positional and
             // may repeat (twin lasers) — installing into one slot must not wipe the other.
+            // Energy cores may repeat too, but only as often as the player has copies.
             if (key !== 'weapons') {
+                let spare = key === 'energy' ? this.getPartCopies(shipId, key, nextId) - 1 : 0;
                 for (let i = 0; i < list.length; i++) {
-                    if (i !== idx && list[i] === nextId) list[i] = null;
+                    if (i === idx || list[i] !== nextId) continue;
+                    if (spare > 0) spare--;
+                    else list[i] = null;
                 }
             }
             list[idx] = nextId;

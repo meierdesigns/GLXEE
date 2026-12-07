@@ -18,7 +18,8 @@ const TRADING_POST_NAMES = [
 const TRADING_POST_CATEGORIES = ['parts', 'ships', 'blueprints', 'portals', 'styles'];
 
 // Ability ids sold anywhere (same set as the home station shop).
-const TRADING_POST_ABILITY_IDS = ['charge_shot', 'overcharge_core', 'charge_drive', 'drive_charge_dampen', 'spike_drive'];
+const TRADING_POST_ABILITY_IDS = ['charge_shot', 'overcharge_core', 'charge_drive', 'drive_charge_dampen', 'spike_drive',
+    'time_freeze', 'phase_shift', 'blink', 'decoy', 'mirror_burst', 'emp_pulse', 'boss_ai'];
 
 extendClass(ProfileManager, {
     tradingPostHash(text) {

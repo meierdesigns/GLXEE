@@ -85,6 +85,7 @@ class AssetGenUI {
 
     normalizeTypeId(typeId) {
         if (typeId === "factionShip") return "faction";
+        if (typeId === "enemy") return "ship";   // player and enemy hulls are one list (same standard hulls)
         return typeId;
     }
 
@@ -95,17 +96,18 @@ class AssetGenUI {
             const c = parseInt(localStorage.getItem("vf_pixel_colors"), 10);
             if (c >= 2 && c <= 15) colors = c;
             const bg = localStorage.getItem("vf_pixel_bg");
-            if (bg && /^#[0-9A-Fa-f]{6}$/.test(bg)) bgColor = bg.toUpperCase();
+            /* key colour is internal now (not configurable): always #FF00FF */
         } catch (e) { /* ignore */ }
         return {
             outSize: 64,
             genSize: 512,
             steps: 4,
+            direction: 12,
             seed: "",
             colors: colors,
             bgColor: bgColor,
             autoAcceptBatch: true,
-            useEntrySize: true,
+            useEntrySize: false,
             prependStyle: true,
             bridgeUrl: "http://127.0.0.1:8787",
             comfyHost: "127.0.0.1",
@@ -122,6 +124,8 @@ class AssetGenUI {
             if (!raw) return base;
             const parsed = JSON.parse(raw);
             const merged = Object.assign({}, base, parsed || {});
+            // One-time: "Entry size" used to be ON by default and silently overrode the SIZE slider.
+            if (!localStorage.getItem("vf_ag_size_mig_v2")) { merged.useEntrySize = false; localStorage.setItem("vf_ag_size_mig_v2", "1"); }
             // Quicky machine: always prefer Stability Matrix port 6767 over stale 8188
             const root = String(merged.comfyRoot || "");
             if (root.indexOf("/mnt/quicky2/") === 0) {
@@ -168,7 +172,7 @@ class AssetGenUI {
         const comfyPort = this.renderSettings.comfyPort || 6767;
         const face = this.isPortraitLibrary && this.isPortraitLibrary();
         hint.textContent = face
-            ? "DevMode Face Editor · LOAD EXAMPLE → GENERATE / GENERATE ALL · Esc close · Bridge :" +
+            ? "GrafikRen · LOAD EXAMPLE → GENERATE / GENERATE ALL · Esc close · Bridge :" +
                 bridgePort + " · ComfyUI :" + comfyPort
             : "Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :" +
                 bridgePort + " · ComfyUI :" + comfyPort;
@@ -208,6 +212,10 @@ class AssetGenUI {
 
     show(focusEntry) {
         const opts = focusEntry || null;
+        // Portrait prompts are built from the voxel presets (VXP, station chunk): load it, then refresh the prompt.
+        if (typeof VXP === "undefined" && typeof window.ensureVfStation === "function") {
+            window.ensureVfStation(() => { if (this.visible && this.renderDetail) { this.renderList && this.renderList(); this.renderDetail(); } });
+        }
         const skipPersist = !!(opts && opts.skipPersist);
         if (opts && Object.prototype.hasOwnProperty.call(opts, "returnToSettings")) {
             this.returnToSettings = !!opts.returnToSettings;
@@ -250,6 +258,8 @@ class AssetGenUI {
         }
         this.visible = true;
         this.build();
+        this.renderTypes();
+        if (this.applyCollapsedSections) this.applyCollapsedSections();
         if (typeof this._bindPointerTracking === "function") this._bindPointerTracking();
         document.addEventListener("keydown", this._keyHandler, true);
         this.renderList();

@@ -180,6 +180,8 @@ class UiTooltipManager {
         // as a small table; plain tips stay a single text block.
         const head = anchor && anchor.getAttribute && anchor.getAttribute('data-ui-tip-head');
         tip.classList.toggle('ui-tooltip-rich', !!head);
+        // Optional layout variant of one screen (CSS: .ui-tooltip[data-variant="…"]).
+        tip.dataset.variant = (anchor && anchor.getAttribute && anchor.getAttribute('data-ui-tip-variant')) || '';
         tip.classList.toggle('ui-tooltip-compact', !!(anchor && anchor.hasAttribute && anchor.hasAttribute('data-ui-tip-compact')));
         if (head) {
             tip.textContent = '';
@@ -340,9 +342,21 @@ class UiTooltipManager {
                                 sm[3] ? ['shotRapid', sm[3], '#ffa04a', delta[2], 'FIRE RATE'] : null
                             ].filter(Boolean);
                         }
-                        // Weapon energy use per shot "ENERGY 4".
-                        const en = line.match(/^ENERGY (\S+)$/);
-                        if (en) return [['statEnergy', en[1], '#ffd24a', null, 'ENERGY COST']];
+                        // What the weapon consumes is a filled banner, not one stat among others.
+                        const use = line.match(/^(ENERGY|AMMO) (\S+)$/);
+                        if (use) {
+                            const ammo = use[1] === 'AMMO';
+                            const color = ammo ? '#ffd24a' : '#4ac8ff';
+                            const icon = ammo && typeof homeStationUI !== 'undefined' && homeStationUI.supplyIconHtml
+                                ? homeStationUI.supplyIconHtml('ammo')
+                                : (ir ? String(ir.imgHtml('statEnergy', 24, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '');
+                            row.className = 'ui-tooltip-use';
+                            row.style.setProperty('--use-c', color);
+                            row.innerHTML = '<span class="ui-tooltip-use-ico">' + icon + '</span>' +
+                                '<b>' + (ammo ? 'USES AMMO' : 'USES ENERGY') + '</b>' +
+                                '<span>' + Number(use[2]) + (ammo ? ' ROUNDS' : ' PER SHOT') + '</span>';
+                            return 'done';
+                        }
                         // Weapon fire mode "MODE AUTO" / "MODE CHARGE".
                         const mm = line.match(/^MODE (AUTO|CHARGE)$/);
                         if (mm) {
@@ -372,7 +386,9 @@ class UiTooltipManager {
                         }
                         return null;
                     })();
-                    if (chips && ir) {
+                    if (chips === 'done') {
+                        // row already built
+                    } else if (chips && ir) {
                         row.className = 'ui-tooltip-stats';
                         row.style.cssText = 'display:flex;gap:' + (compact ? '8px' : '14px') + ';align-items:center;flex-wrap:' + (chips.some((c) => c[4]) ? 'wrap' : 'nowrap');
                         chips.forEach(([key, val, col, delta, lbl]) => {

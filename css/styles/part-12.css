@@ -1617,7 +1617,6 @@ html body .hs-bay-inv.hs-slot-picker .hs-pick-grid {
     box-sizing: border-box;
     border: 0;
     background: none;
-    opacity: 0.55;
 }
 .hs-inv-drop-preview.is-swap {
     /* Occupied tile that would swap with the dragged item on drop — not a dead end, just a

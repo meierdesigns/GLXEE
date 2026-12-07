@@ -273,6 +273,19 @@
                     ? { l: Math.round(((x - fr.left) / fr.width) * 10000) / 100, t: Math.round(((y - fr.top) / fr.height) * 10000) / 100 }
                     : { fx: Math.round(x), fy: Math.round(y), rx: Math.round(x / innerWidth * 10000) / 10000, ry: Math.round(y / innerHeight * 10000) / 10000 };
                 applyDevBarPos(frame, bar, cur);
+                // Crossing the bezel edge re-parents the bar (different box / scale): measure where it really
+                // landed and nudge it back under the pointer so it never jumps.
+                const r = bar.getBoundingClientRect();
+                const dx = x - r.left, dy = y - r.top;
+                if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+                    if (cur.fx != null) {
+                        const nx = Math.max(0, Math.min(innerWidth - r.width, x + dx)), ny = Math.max(0, Math.min(innerHeight - r.height, y + dy));
+                        cur = { fx: Math.round(nx), fy: Math.round(ny), rx: Math.round(nx / innerWidth * 10000) / 10000, ry: Math.round(ny / innerHeight * 10000) / 10000 };
+                    } else {
+                        cur = { l: Math.round((cur.l + dx / fr.width * 100) * 100) / 100, t: Math.round((cur.t + dy / fr.height * 100) * 100) / 100 };
+                    }
+                    applyDevBarPos(frame, bar, cur);
+                }
             };
             const move = function (m) { last = m; if (!raf) raf = requestAnimationFrame(step); };
             const up = function () {
@@ -675,6 +688,10 @@
                 assetGen: edSvg('<path d="M3 12V5l5-3 5 3v7l-5 3z"/><path d="M8 2v13M3 5l5 3 5-3"/>'),
                 assetGenFaction: edSvg('<path d="M8 2l2 4h4l-3 3 1 4-4-2-4 2 1-4-3-3h4z"/>'),
                 assetGenFactionShips: edSvg('<path d="M2 11l3-7h2l3 7M9 11l2-5h2l2 5"/><path d="M3 11h12"/>'),
+                storyPurposeEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M8 6v4M8 12v.5"/>'),
+                musicEditor: edSvg('<path d="M2 8h2l2-4 3 8 2-4h3"/>'),
+                cardLayoutEditor: edSvg('<rect x="2" y="3" width="12" height="10"/><path d="M2 7h12M6 7v6"/>'),
+                saveDevDefaults: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 2v4h5V2M5 14v-5h6v5"/>'),
                 devLibraryEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 6h6M5 9h6M5 12h4"/>')
             };
             const EDITOR_CLUSTERS = [
@@ -683,34 +700,38 @@
                     ['bezelFrame', 'FRAME'],
                     ['hudLayoutEditor', 'HUD'],
                     ['themeEditor', 'COLORS'],
-                    ['faceEditor', 'FLUX']
+                    ['cardLayoutEditor', 'CARDS']
                 ]],
                 ['COMBAT', [
                     ['shotBehavior', 'SHOT'],
-                    ['difficultyEditor', 'TUNING'],
-                    ['abilityEditor', 'ABILITY']
-                ]],
-                ['SOUND', [
-                    ['soundtrackEditor', 'TRACK'],
-                    ['startupSound', 'STARTUP']
-                ]],
-                ['WORLD', [
-                    ['factionCommand', 'FACTION'],
-                    ['transmissionEditor', 'TX'],
-                    ['storyPurposeEditor', 'PURPOSE'],
-                    ['planetEditor', 'PLANET'],
-                    ['hangarTestArena', 'ARENA']
+                    ['abilityEditor', 'ABILITY'],
+                    ['difficultyEditor', 'DIFFICULTY']
                 ]],
                 ['SHIPS', [
                     ['shipEditor', 'SHIP'],
                     ['enemyEditor', 'ENEMY'],
                     ['componentEditor', 'PART']
                 ]],
+                ['WORLD', [
+                    ['factionCommand', 'FACTION'],
+                    ['planetEditor', 'PLANET'],
+                    ['transmissionEditor', 'TX'],
+                    ['storyPurposeEditor', 'PURPOSE']
+                ]],
+                ['SOUND', [
+                    ['soundtrackEditor', 'SOUNDTRACK'],
+                    ['musicEditor', 'MUSIC'],
+                    ['startupSound', 'STARTUP']
+                ]],
                 ['GEN', [
                     ['assetGen', 'ASSETS'],
+                    ['faceEditor', 'PORTRAITS'],
                     ['assetGenFaction', 'EMBLEMS'],
-                    ['assetGenFactionShips', 'SHIPS'],
-                    ['devLibraryEditor', 'ITEM']
+                    ['assetGenFactionShips', 'FLEET']
+                ]],
+                ['TOOLS', [
+                    ['devLibraryEditor', 'LIBRARY'],
+                    ['hangarTestArena', 'ARENA']
                 ]]
             ];
             const clusterHtml = EDITOR_CLUSTERS.map(function (cl) {
@@ -724,6 +745,8 @@
                     }).join('') +
                     '</div></section>';
             }).join('');
+            const saveHtml = '<footer class="vf-bezel-dd-foot"><button type="button" class="vf-bezel-dd-tile" role="menuitem" data-tools-action="saveDevDefaults" title="SAVE" aria-label="SAVE">' +
+                ED_ICONS.saveDevDefaults + '<span>SAVE</span></button></footer>';
             edLab = document.createElement('div');
             edLab.className = 'vf-bezel-editors';
             edLab.title = 'Editors';
@@ -732,7 +755,7 @@
                 '<em>EDIT</em></button>' +
                 '<div class="vf-bezel-dd-menu vf-bezel-dd-edit" role="menu">' +
                 '<header class="vf-bezel-dd-head"><em>EDIT</em><span>DEV</span></header>' +
-                '<div class="vf-bezel-dd-clusters">' + clusterHtml + '</div>' +
+                '<div class="vf-bezel-dd-clusters">' + clusterHtml + '</div>' + saveHtml +
                 '</div>';
             const grip = devBar.querySelector('.vf-devbar-grip');
             if (grip && grip.nextSibling) devBar.insertBefore(edLab, grip.nextSibling);
@@ -775,8 +798,10 @@
                 dock.id = 'vf-edit-dock';
                 dock.innerHTML = '<header class="vf-edit-dock-head"><em>EDIT</em><span class="vf-edit-dock-current" id="vfEditDockCurrent">CHOOSE EDITOR</span>' +
                     '<span class="vf-edit-dock-btns"><button type="button" class="vf-edit-dock-coll" title="Collapse to icons" aria-label="Collapse">&#9664;</button><button type="button" class="vf-edit-dock-side" title="Switch side" aria-label="Switch side">&#8644;</button>' +
-                    '<button type="button" class="vf-edit-dock-unpin" title="Unpin sidebar" aria-label="Unpin">UNPIN</button></span></header>' +
+                    '<button type="button" class="vf-edit-dock-unpin" title="Unpin sidebar" aria-label="Unpin">UNPIN</button></span>' +
+                    '<button type="button" class="vf-edit-dock-exit" title="Exit DevMode (Shift+C)" aria-label="Exit DevMode"><b>&#10005;</b><span>EXIT DEVMODE</span></button></header>' +
                                         '<div class="vf-edit-dock-body">' + clusters.outerHTML + '</div>' +
+                    (menu.querySelector('.vf-bezel-dd-foot') || { outerHTML: '' }).outerHTML +
                     '<div class="vf-edit-dock-grip" title="Drag to resize"></div>';
                 const grip = dock.querySelector('.vf-edit-dock-grip');
                 grip.addEventListener('pointerdown', function (e) {
@@ -803,6 +828,10 @@
                 });
                 dock.addEventListener('click', function (e) {
                     e.stopPropagation();
+                    if (e.target.closest('.vf-edit-dock-exit')) {
+                        if (devOnNow()) startScreenManager.toggleDevMode();
+                        return;
+                    }
                     if (e.target.closest('.vf-edit-dock-unpin')) { setDock(false); return; }
                     if (e.target.closest('.vf-edit-dock-coll')) {
                         try { localStorage.setItem(COLL_KEY, isColl() ? '0' : '1'); } catch (err) { /* optional */ }
@@ -815,9 +844,14 @@
                         return;
                     }
                     const item = e.target.closest('[data-tools-action]');
+                    if (item && item.closest('.vf-bezel-dd-foot')) { // action only: keep the open editor marked
+                        if (typeof NS.runToolsAction === 'function') NS.runToolsAction(item.getAttribute('data-tools-action'));
+                        return;
+                    }
                     if (item && typeof NS.runToolsAction === 'function') {
                         dock.querySelectorAll('.is-active').forEach(function (n) { n.classList.remove('is-active'); });
                         item.classList.add('is-active');
+                        NS._dockClickAt = Date.now();
                         NS.runToolsAction(item.getAttribute('data-tools-action'));
                     }
                 });
@@ -825,6 +859,167 @@
                 document.documentElement.appendChild(dock); // outside the scaled stage
                 return dock;
             };
+            // Which editor is really open right now (opened from the sidebar, the dropdown, a restore after reload, ...).
+            const isOpenUi = function (ui) {
+                if (!ui) return false;
+                try {
+                    if (typeof ui.isOpen === 'function') return !!ui.isOpen();
+                    if (typeof ui.isVisible === 'function') return !!ui.isVisible();
+                    return ui.visible === true || ui.isVisible === true || ui.active === true;
+                } catch (err) { return false; }
+            };
+            // Editors without a visible flag: judge by their overlay element.
+            const OVERLAY_IDS = { soundtrackEditor: 'soundtrackEditorOverlay', musicEditor: 'musicEditorOverlay', startupSound: 'startupSoundOverlay',
+                transmissionEditor: 'transmissionEditorOverlay', storyPurposeEditor: 'storyPurposeOverlay', planetEditor: 'planetEditorOverlay',
+                shipEditor: 'shipEditorOverlay', enemyEditor: 'enemyEditorOverlay', difficultyEditor: 'difficultyEditorOverlay', abilityEditor: 'abilityEditorOverlay',
+                factionCommand: 'factionCommandOverlay', hangarTestArena: 'hangarTestArenaOverlay' };
+            const overlayShown = function (action) {
+                const el = OVERLAY_IDS[action] && document.getElementById(OVERLAY_IDS[action]);
+                if (!el || el.classList.contains('hidden') || el.hidden) return false;
+                const cs = getComputedStyle(el);
+                return cs.display !== 'none' && cs.visibility !== 'hidden';
+            };
+            const openEditorActions = function () {
+                const out = [];
+                const add = function (action, ui) { if (isOpenUi(ui) || overlayShown(action)) out.push(action); };
+                if (typeof hudLayoutEditor !== 'undefined' && hudLayoutEditor && hudLayoutEditor.isOpen && hudLayoutEditor.isOpen()) out.push('hudLayoutEditor');
+                add('shotBehavior', typeof shotBehaviorEditorUI !== 'undefined' ? shotBehaviorEditorUI : null);
+                add('difficultyEditor', typeof difficultyEditorUI !== 'undefined' ? difficultyEditorUI : null);
+                add('abilityEditor', typeof abilityEditorUI !== 'undefined' ? abilityEditorUI : null);
+                add('themeEditor', typeof themeEditorUI !== 'undefined' ? themeEditorUI : null);
+                add('shipEditor', typeof shipEditorUI !== 'undefined' ? shipEditorUI : null);
+                add('enemyEditor', typeof enemyEditorUI !== 'undefined' ? enemyEditorUI : null);
+                add('planetEditor', typeof planetEditorUI !== 'undefined' ? planetEditorUI : null);
+                add('transmissionEditor', typeof transmissionEditorUI !== 'undefined' ? transmissionEditorUI : null);
+                add('storyPurposeEditor', typeof storyPurposeEditorUI !== 'undefined' ? storyPurposeEditorUI : null);
+                add('factionCommand', typeof factionCommandUI !== 'undefined' ? factionCommandUI : null);
+                add('soundtrackEditor', typeof soundtrackEditorUI !== 'undefined' ? soundtrackEditorUI : null);
+                add('musicEditor', typeof musicEditorUI !== 'undefined' ? musicEditorUI : null);
+                add('startupSound', typeof startupSoundEditorUI !== 'undefined' ? startupSoundEditorUI : null);
+                add('bezelEditor', typeof bezelEditorUI !== 'undefined' ? bezelEditorUI : null);
+                add('componentEditor', typeof componentEditorUI !== 'undefined' ? componentEditorUI : null);
+                add('hangarTestArena', typeof hangarTestArena !== 'undefined' ? hangarTestArena : null);
+                const dl = document.getElementById('devLibraryOverlay');
+                if (dl && !dl.classList.contains('hidden') && dl.offsetParent !== null) out.push('devLibraryEditor');
+                const ag = typeof assetGenUI !== 'undefined' ? assetGenUI : window.assetGenUI;
+                if (ag && ag.visible) {
+                    const t = ag.typeId;
+                    out.push(t === 'portrait' ? 'faceEditor' : t === 'faction' ? 'assetGenFaction' : t === 'factionShip' ? 'assetGenFactionShips' : 'assetGen');
+                }
+                return out;
+            };
+            const syncDockActive = function () {
+                const dock = document.getElementById('vf-edit-dock');
+                if (!dock) return;
+                const open = openEditorActions();
+                if (!open.length && Date.now() - (NS._dockClickAt || 0) < 4000) return;   // an editor chunk may still be loading
+                let label = '';
+                dock.querySelectorAll('.vf-bezel-dd-tile').forEach(function (tile) {
+                    const on = open.indexOf(tile.getAttribute('data-tools-action')) >= 0;
+                    if (tile.classList.contains('is-active') !== on) tile.classList.toggle('is-active', on);
+                    if (on) { tile.setAttribute('aria-current', 'page'); if (!label) label = tile.getAttribute('aria-label') || tile.textContent.trim(); }
+                    else tile.removeAttribute('aria-current');
+                });
+                const cur = dock.querySelector('#vfEditDockCurrent');
+                if (cur) cur.textContent = label || 'CHOOSE EDITOR';
+                // Cluster colour of the open editor -> dock label + a thin accent bar over the editor area.
+                const act = dock.querySelector('.vf-bezel-dd-tile.is-active');
+                const cl = act && act.closest('.vf-bezel-dd-cluster');
+                const name = cl ? cl.getAttribute('data-cluster') : '';
+                let bar = document.getElementById('vf-editor-accent');
+                if (!name) { if (bar) bar.remove(); dock.removeAttribute('data-open-cluster'); return; }
+                dock.setAttribute('data-open-cluster', name);
+                if (!bar) { bar = document.createElement('div'); bar.id = 'vf-editor-accent'; document.body.appendChild(bar); }
+                bar.setAttribute('data-cluster', name);
+                bar.classList.toggle('is-right', dock.classList.contains('is-right'));
+                bar.style.setProperty('--vf-dock-w-px', dock.offsetWidth + 'px');
+                bar.textContent = name + ' \u00b7 ' + label;
+            };
+            NS.syncDockActive = syncDockActive;
+            // Icon-only dock: hovering an item shows just ITS label as a flyout beside the bar (outside the scroll clip).
+            if (!NS._dockTipBound) {
+                NS._dockTipBound = true;
+                const hideTip = function () { const t = document.getElementById('vf-dock-tip'); if (t) t.remove(); };
+                document.addEventListener('mouseover', function (e) {
+                    const tile = e.target && e.target.closest && e.target.closest('#vf-edit-dock.is-collapsed .vf-bezel-dd-tile');
+                    if (!tile) { hideTip(); return; }
+                    hideTip();
+                    const dock = tile.closest('#vf-edit-dock'), cl = tile.closest('.vf-bezel-dd-cluster');
+                    const name = tile.getAttribute('aria-label') || tile.getAttribute('title') || '';
+                    // The native title bubble would double the flyout.
+                    if (tile.hasAttribute('title')) tile.removeAttribute('title');
+                    const tip = document.createElement('div');
+                    tip.id = 'vf-dock-tip';
+                    if (cl) tip.setAttribute('data-cluster', cl.getAttribute('data-cluster'));
+                    tip.textContent = name;
+                    document.documentElement.appendChild(tip);
+                    const r = tile.getBoundingClientRect(), d = dock.getBoundingClientRect();
+                    tip.style.top = Math.round(r.top) + 'px';
+                    tip.style.height = Math.round(r.height) + 'px';
+                    tip.style.left = Math.round(dock.classList.contains('is-right') ? d.left - tip.offsetWidth : d.right) + 'px';
+                }, true);
+                document.addEventListener('scroll', hideTip, true);
+                document.addEventListener('click', hideTip, true);
+                document.documentElement.addEventListener('mouseleave', hideTip);
+            }
+            // Editor labels: category (icon + colour) by keyword, set as data-lbl-cat; the look is pure CSS (::before).
+            const LBL_CATS = [
+                ['time', /speed|velocity|rate|delay|time|cooldown|interval|duration|fire|tempo|bpm|lifetime|life\b/i],
+                ['combat', /damage|dmg|power|health|hp\b|armor|shield|pierce|homing|crit|knock|attack|weapon|bullet|shot/i],
+                ['shape', /count|amount|spread|angle|spacing|wave|amp|size|width|height|radius|scale|length|offset|rotation|curve|layer|pattern|shape|x\b|y\b/i],
+                ['color', /colou?r|hue|sat|light|glow|alpha|opacity|tint|bright|contrast|gradient|palette|theme|frame|bezel/i],
+                ['audio', /sound|volume|pitch|music|freq|audio|track|sfx|voice|mix|reverb/i],
+                ['energy', /energy|cost|mana|price|credit|reward|loot|drop|xp|score/i],
+                ['name', /name|title|text|label|desc|id\b|story|dialog|line|tx\b/i]
+            ];
+            const decorateLabels = function () {
+                document.querySelectorAll('.planet-editor-overlay .pe-row > label:not([data-lbl-cat]), .planet-editor-overlay .pe-ability-group-title:not([data-lbl-cat])').forEach(function (el) {
+                    const t = (el.textContent || '').trim();
+                    let cat = 'misc';
+                    if (el.classList.contains('pe-ability-group-title')) cat = 'group';
+                    else for (let i = 0; i < LBL_CATS.length; i++) if (LBL_CATS[i][1].test(t)) { cat = LBL_CATS[i][0]; break; }
+                    el.setAttribute('data-lbl-cat', cat);
+                    const row = el.closest('.pe-row');
+                    if (row) row.setAttribute('data-lbl-cat', cat);
+                });
+            };
+            if (!NS._lblObs && window.MutationObserver) {
+                let raf = 0;
+                NS._lblObs = new MutationObserver(function () { if (!raf) raf = requestAnimationFrame(function () { raf = 0; decorateLabels(); }); });
+                NS._lblObs.observe(document.body, { childList: true, subtree: true });
+                decorateLabels();
+            }
+            // Close every open editor before another one is opened from the dock (so editors switch instead of stacking).
+            NS.closeOpenEditors = function (exceptAction) {
+                const list = [
+                    ['shotBehavior', typeof shotBehaviorEditorUI !== 'undefined' ? shotBehaviorEditorUI : null],
+                    ['difficultyEditor', typeof difficultyEditorUI !== 'undefined' ? difficultyEditorUI : null],
+                    ['abilityEditor', typeof abilityEditorUI !== 'undefined' ? abilityEditorUI : null],
+                    ['themeEditor', typeof themeEditorUI !== 'undefined' ? themeEditorUI : null],
+                    ['shipEditor', typeof shipEditorUI !== 'undefined' ? shipEditorUI : null],
+                    ['enemyEditor', typeof enemyEditorUI !== 'undefined' ? enemyEditorUI : null],
+                    ['planetEditor', typeof planetEditorUI !== 'undefined' ? planetEditorUI : null],
+                    ['transmissionEditor', typeof transmissionEditorUI !== 'undefined' ? transmissionEditorUI : null],
+                    ['storyPurposeEditor', typeof storyPurposeEditorUI !== 'undefined' ? storyPurposeEditorUI : null],
+                    ['factionCommand', typeof factionCommandUI !== 'undefined' ? factionCommandUI : null],
+                    ['soundtrackEditor', typeof soundtrackEditorUI !== 'undefined' ? soundtrackEditorUI : null],
+                    ['musicEditor', typeof musicEditorUI !== 'undefined' ? musicEditorUI : null],
+                    ['startupSound', typeof startupSoundEditorUI !== 'undefined' ? startupSoundEditorUI : null],
+                    ['bezelEditor', typeof bezelEditorUI !== 'undefined' ? bezelEditorUI : null],
+                    ['componentEditor', typeof componentEditorUI !== 'undefined' ? componentEditorUI : null],
+                    ['assetGen', typeof assetGenUI !== 'undefined' ? assetGenUI : window.assetGenUI]
+                ];
+                list.forEach(function (e) {
+                    const ui = e[1];
+                    if (!ui || e[0] === exceptAction || !(isOpenUi(ui) || overlayShown(e[0]))) return;
+                    try { if (typeof ui.hide === 'function') ui.hide(); else if (typeof ui.close === 'function') ui.close(); } catch (err) { console.error('[editors] close failed', e[0], err); }
+                });
+                const dl = document.getElementById('devLibraryOverlay');
+                if (dl && exceptAction !== 'devLibraryEditor' && !dl.classList.contains('hidden')) {
+                    try { if (window.devLibraryEditorUI && window.devLibraryEditorUI.hide) window.devLibraryEditorUI.hide(); } catch (err) {}
+                }
+            };
+            if (!NS._dockActiveTimer) NS._dockActiveTimer = setInterval(syncDockActive, 400);
             const setDock = function (on) {
                 try { localStorage.setItem(DOCK_KEY, on ? '1' : '0'); } catch (err) { /* optional */ }
                 syncDock();
@@ -833,6 +1028,7 @@
                 const on = isDocked() && devOnNow();
                 const dock = document.getElementById('vf-edit-dock');
                 document.documentElement.classList.toggle('vf-edit-docked', on);
+                if (on && NS.adoptDockEditors) NS.adoptDockEditors();
                 document.documentElement.style.setProperty('--vf-dock-w', dockW() + 'px');
                 document.documentElement.classList.toggle('vf-edit-dock-right', on && dockSide() === 'right');
                 if (dock) dock.classList.toggle('is-collapsed', isColl());
@@ -1109,20 +1305,22 @@
             return { plate: '<span class="vf-pilot-empty" title="No pilot selected"><i></i><b>NO SIGNAL</b></span>', res: '' };
         }
         const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-        const ico = function (key) {
+        const ico = function (key, tint) {
             // These two resource marks were still using the old chunky pixel art in the
             // pilot strip. Keep the renderer's existing icons everywhere else, while
             // giving crystal and voltex clean, matching HUD line work here.
             if (key === 'resCrystal') return '<svg class="vf-pilot-res-modern" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 15.8 6l2.1 4.1-7.9 8.1-7.9-8.1L4.2 6 10 1.8Z"/><path d="m4.2 6 5.8 1.3L15.8 6M10 7.3v10.9M4.2 6l2.1 4.1L10 7.3l3.7 2.8L15.8 6"/></svg>';
             if (key === 'resVoltex') return '<svg class="vf-pilot-res-modern" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.6 2.3 2.1 3.1-.2.5 3 2.5 1.8-1.2 2.9 1.2 2.9-2.5 1.8-.5 3-3.1-.2L10 20l-2.3-2.1-3.1.2-.5-3-2.5-1.8 1.2-2.9-1.2-2.9 2.5-1.8.5-3 3.1.2L10 1.6Z"/><circle cx="10" cy="10.8" r="3.2"/><path d="M10 5.2v1.2m0 8.8v1.2M4.5 10.8h1.2m8.6 0h1.2"/></svg>';
-            return (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml && key) ? iconRenderer.imgHtml(key, 16, 'hs-pixel') : '';
+            return (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml && key) ? iconRenderer.imgHtml(key, 16, 'hs-pixel', tint) : '';
         };
         const ids = (typeof economyConfig !== 'undefined' && economyConfig.resourceIds) ? economyConfig.resourceIds : ['scrap', 'ore', 'crystal', 'voltex'];
         const credits = (typeof profileManager !== 'undefined' && profileManager.getCredits) ? profileManager.getCredits(p) : (Number(p.credits) || 0);
         const res = ['credits'].concat(ids).map(function (id) {
             const key = (typeof homeStationUI !== 'undefined' && homeStationUI.resourceIconKey) ? homeStationUI.resourceIconKey(id) : null;
             const v = id === 'credits' ? credits : Math.round(Number((p.resources || {})[id]) || 0);
-            return '<span class="vf-pilot-res" title="' + esc(id.toUpperCase()) + '">' + ico(key) + '<b>' + v + '</b></span>';
+            // Each resource in its own economy colour (credits keep the icon's own).
+            const tint = (typeof economyConfig !== 'undefined' && economyConfig.resourceColors) ? economyConfig.resourceColors[id] : undefined;
+            return '<span class="vf-pilot-res" title="' + esc(id.toUpperCase()) + '"' + (tint ? ' style="--res-c:' + tint + '"' : '') + '>' + ico(key, tint) + '<b>' + v + '</b></span>';
         }).join('');
         const fac = String(p.faction || 'pirate').toLowerCase();
         // Pilot thumbnail (the look picked at creation), falling back to the faction emblem.
@@ -1614,4 +1812,29 @@
     function sizesClose(a, b, eps) {
         return Math.abs(a - b) < eps;
     }
+})(window.vfFitScope || (window.vfFitScope = {}));
+
+// Docked EDIT sidebar: editor overlays leave the scaled stage (body transform) and fill the area beside the sidebar.
+(function (NS) {
+    const SEL = '.planet-editor-overlay, .difficulty-editor-overlay, .theme-editor-overlay, .ag-overlay, #storyPurposeOverlay, #devLibraryOverlay, #hangarTestArenaOverlay, .component-editor-overlay, .bezel-editor-overlay, .faction-command-overlay';
+    const isDocked = function () { return document.documentElement.classList.contains('vf-edit-docked'); };
+    const adopt = function (el) {
+        if (!el || el.nodeType !== 1 || !el.matches || !el.matches(SEL)) return;
+        el.classList.add('vf-dock-editor');
+        // Editors re-append themselves to <body> on every show(): pull them back out of the scaled stage each time.
+        if (el.parentElement !== document.documentElement) document.documentElement.appendChild(el);
+    };
+    NS.adoptDockEditors = function () { document.querySelectorAll(SEL).forEach(adopt); };
+    new MutationObserver(function (muts) {
+        if (!isDocked()) return;
+        muts.forEach(function (m) { m.addedNodes.forEach(adopt); });
+    }).observe(document.body || document.documentElement, { childList: true });
+    // Dock closed: hand the overlays back to the stage so normal (undocked) editing looks as before.
+    new MutationObserver(function () {
+        if (isDocked()) { NS.adoptDockEditors(); return; }
+        document.querySelectorAll('.vf-dock-editor').forEach(function (el) {
+            el.classList.remove('vf-dock-editor');
+            if (document.body && el.parentElement !== document.body) document.body.appendChild(el);
+        });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 })(window.vfFitScope || (window.vfFitScope = {}));

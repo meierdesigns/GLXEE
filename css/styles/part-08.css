@@ -1551,3 +1551,7 @@ button.hs-shop-cat.active.nav-focused {
     --bay-ship-w: 60%;
     --bay-ship-h: 64%;
 }
+
+/* LAUNCH tab while the galaxy bundle is still loading */
+.hs-play-loading { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 240px; letter-spacing: .12em; font-size: 14px; color: color-mix(in srgb, var(--color-text, #e0e0e0) 60%, transparent); animation: hsPlayLoadingPulse 1s steps(2) infinite; }
+@keyframes hsPlayLoadingPulse { 50% { opacity: .45; } }

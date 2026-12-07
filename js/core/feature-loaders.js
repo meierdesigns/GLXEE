@@ -163,8 +163,10 @@
     window.vfFeaturesForScreen = featuresForScreen;
     window.vfPrefetchMenuFeatures = prefetchForMenuState;
 
+    // The station's LAUNCH tab is the galaxy map: it needs the galaxy bundle too, or the tab opens empty (only the tab
+    // buttons) until that bundle arrives. Station + galaxy are therefore requested together.
     window.vfWithStation = function (fn) {
-        ensure('station', function (err) {
+        ensureAll(['station', 'galaxy'], function (err) {
             if (!err && typeof homeStationUI !== 'undefined' && typeof fn === 'function') fn(homeStationUI);
         });
     };
@@ -202,8 +204,15 @@
     setTimeout(restoreOpenDevLibrary, 0);
 
     // Warm editors if DevMode was left on; prefetch menu features ASAP.
+    // Station + galaxy are fetched in idle time right after the menu is up, so opening the station / LAUNCH tab later finds
+    // them already there (station first: it is the bigger and always needed one).
+    function prefetchPlayFeatures() {
+        var go = function () { ensure('station', function () { ensure('galaxy', function () {}); }); };
+        if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 1200);
+    }
     function warm() {
         prefetchForMenuState();
+        prefetchPlayFeatures();
         try {
             if (localStorage.getItem('vf_dev_mode_v1') === 'true') {
                 ensure('editors', function () {});

@@ -37,8 +37,8 @@
         return out;
     };
 
-    // Executable (active) abilities: abilityKeys[abilityId] = 'q' | 'e' | 'r' | 'f'. No entry = unbound.
-    const ABILITY_KEYS = ['q', 'e', 'r', 'f'];
+    // Executable (active) abilities: abilityKeys[abilityId] = 'q' | 'e' | 'f' (R reloads). No entry = unbound.
+    const ABILITY_KEYS = ['q', 'e', 'f'];
     proto.ABILITY_KEYS = ABILITY_KEYS;
     proto.normalizeAbilityKeys = function (raw) {
         const out = {};
@@ -71,11 +71,25 @@
         L.weaponKeySets = this.normalizeWeaponKeySets(src && src.weaponKeySets);
         const all = String((src && src.allFireKey) || 'space').toLowerCase();
         L.allFireKey = KEYS.indexOf(all) !== -1 ? all : 'space';
+        const temp = String((src && src.tempFireKey) || 'space').toLowerCase();
+        L.tempFireKey = KEYS.indexOf(temp) !== -1 ? temp : 'space';
         // Heal saved loadouts where a slot shares the ALL key.
         Object.keys(L.weaponKeys).forEach((slot) => {
             if (L.weaponKeys[slot] === L.allFireKey) delete L.weaponKeys[slot];
         });
         return L;
+    };
+
+    /** Key that fires a temporary (picked up / bought) weapon, whichever it is: default SPACE. */
+    proto.getTempFireKey = function (L) {
+        return (L && L.tempFireKey) || 'space';
+    };
+    proto.setTempFireKey = function (shipId, key) {
+        const L = this.getLoadout(shipId);
+        const k = String(key || '').toLowerCase();
+        L.tempFireKey = KEYS.indexOf(k) !== -1 ? k : 'space';
+        this.setLoadout(shipId, L);
+        return L.tempFireKey;
     };
 
     /** Key that fires every weapon at once (the ALL tile): default SPACE. */

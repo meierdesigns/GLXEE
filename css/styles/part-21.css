@@ -2290,3 +2290,71 @@ html body .profile-selection-name-mode:not(.is-name-step) .profile-faction-info-
     flex: 0 0 auto;
     width: 100%;
 }
+
+/* Faction focus panel: one row per stat (icon, name, cells, value) in the app-wide stat colours. */
+html body .profile-faction-focus .pff-bars { display: flex !important; flex-direction: column !important; flex: 1 1 auto; justify-content: space-evenly; gap: 6px; min-height: 0; max-height: 280px; }
+html body .profile-faction-focus .pff-stat { display: grid !important; grid-template-columns: 28px 6.5em minmax(0, 1fr) 2.6em !important; gap: 10px !important; align-items: center; width: 100%; opacity: 1; }
+html body .profile-faction-focus .pff-stat-ico-wrap, html body .profile-faction-focus .pff-stat.is-focus .pff-stat-ico-wrap { filter: none; }
+html body .profile-faction-focus .pff-stat-ico-wrap :is(img, canvas, svg, .ui-icon-tip, .pff-stat-ico) { width: 24px; height: 24px; }
+html body .profile-faction-focus .pff-stat .pff-stat-name { font-size: var(--font-small, 12px); letter-spacing: 1.5px; color: var(--stat); }
+html body .profile-faction-focus .pff-stat-val { font-style: normal; text-align: right; font-size: var(--font-small, 12px); color: #fff; }
+html body .profile-faction-focus .pff-stat .pff-cells i { height: 14px; border-color: color-mix(in srgb, var(--stat) 28%, transparent); background: color-mix(in srgb, var(--stat) 9%, #05060a); box-shadow: none; }
+html body .profile-faction-focus .pff-stat .pff-cells i.on { background: var(--stat); box-shadow: 0 0 5px color-mix(in srgb, var(--stat) 55%, transparent); }
+html body .profile-faction-focus :is(.pff-chip, .pff-level)[style] { border-color: var(--stat); background: color-mix(in srgb, var(--stat) 16%, #05060a); color: var(--stat); }
+html body .profile-faction-focus .pff-weapon.is-bonus em { color: #ff6a4a; }
+html body .profile-faction-focus .pff-weapons-cluster { margin-top: auto; }
+
+/* Homeworld header: full-width backdrop behind crest, name and lore so the text stays readable over the planet. */
+html body .onboarding-homeworld-label {
+    top: 0; left: 0; right: 0; max-width: none; box-sizing: border-box; padding: 14px;
+    background: rgba(5, 8, 14, .82);
+    border-bottom: 1px solid color-mix(in srgb, var(--faction-color, var(--color-primary)) 35%, transparent);
+}
+/* The onboarding preview forces two columns with !important at higher specificity: repeat the four-column row for it. */
+html body .onboarding-overlay .onboarding-faction-preview .profile-faction-focus .pff-stat,
+html body .onboarding-overlay .onboarding-faction-preview .pff-stat { display: grid !important; grid-template-columns: 28px 6.5em minmax(0, 1fr) 2.6em !important; gap: 10px !important; }
+html body .onboarding-overlay .onboarding-faction-preview .pff-stat .pff-cells i { height: 14px; }
+html body .onboarding-overlay .onboarding-faction-preview .pff-bars { min-height: max-content; }
+
+/* Focus panel uses the whole height: the dossier is a column (its lore row is empty), stat rows and weapon rows share the rest. */
+html body .onboarding-overlay .onboarding-faction-dossier { display: flex; flex-direction: column; }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus { flex: 1 1 auto; }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus > .pff-bars { flex: 3 1 0 !important; max-height: none; min-height: max-content; justify-content: stretch; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-bars > .pff-stat { flex: 1 1 0; min-height: 28px; max-height: 64px; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-bars .pff-cells { height: 60%; min-height: 14px; align-items: stretch; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-bars .pff-stat .pff-cells i { height: auto; }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus > .pff-weapons-cluster { flex: 2 0 auto; margin-top: 0; max-height: 240px; grid-template-rows: repeat(3, minmax(40px, 1fr)); }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-weapons-row, html body .onboarding-overlay .onboarding-faction-dossier .pff-weapons-row .pff-weapons { height: 100%; min-height: 40px; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-weapon { height: 100%; max-height: 56px; gap: 10px; padding: 0 12px 0 8px; }
+html body .onboarding-overlay .onboarding-faction-dossier .pff-weapon :is(img, canvas, svg, .ui-icon-tip) { width: 36px; height: 36px; }
+
+/* Fits / does not fit / unlockable: green, red, ability violet. Four weapon rows share the cluster. */
+html body .profile-faction-focus .pff-weapon.is-bonus em { color: #6dff8a; }
+html body .profile-faction-focus .pff-weapon.is-weak { border-color: #ff6a4a; }
+html body .profile-faction-focus .pff-weapon.is-weak em { color: #ff6a4a; }
+html body .profile-faction-focus .pff-weapon.pff-ability { border-color: color-mix(in srgb, #c08cff 60%, transparent); }
+html body .onboarding-overlay .onboarding-faction-dossier > .profile-faction-focus > .pff-weapons-cluster { grid-template-rows: repeat(4, minmax(40px, auto)); max-height: 300px; }
+html body .profile-faction-focus .pff-weapons-cluster .pff-unlocks { height: auto; flex-wrap: wrap !important; }
+html body .profile-faction-focus .pff-weapons-cluster .pff-unlock-row { height: auto; }
+
+/* One label column for stats and weapon rows: labels stay on one line with air before bars and chips, both start at the same x. */
+html body .profile-faction-focus { --pff-label-w: 132px; }
+html body .profile-faction-focus .pff-label { white-space: nowrap; letter-spacing: 1.5px; }
+html body .onboarding-overlay .profile-faction-focus .pff-row > .pff-label,
+html body .profile-faction-focus .pff-row > .pff-label { flex: 0 0 var(--pff-label-w); min-width: var(--pff-label-w); }
+html body .onboarding-overlay .onboarding-faction-preview .profile-faction-focus .pff-weapons-row,
+html body .profile-faction-focus .pff-weapons-row { grid-template-columns: var(--pff-label-w) minmax(0, 1fr) !important; gap: 12px; }
+html body .profile-faction-focus .pff-row:not(.pff-weapons-row), html body .profile-faction-focus .pff-bars { box-sizing: border-box; padding-left: 9px; padding-right: 9px; }
+html body .profile-faction-focus .pff-row:not(.pff-weapons-row) { gap: 12px; }
+html body .onboarding-overlay .onboarding-faction-preview .profile-faction-focus .pff-stat,
+html body .onboarding-overlay .onboarding-faction-preview .pff-stat,
+html body .profile-faction-focus .pff-stat { grid-template-columns: 28px calc(var(--pff-label-w) - 36px) minmax(0, 1fr) 2.6em !important; }
+html body .profile-faction-focus .pff-stat .pff-stat-name { white-space: nowrap; letter-spacing: 1px; }
+
+/* Faction panel tooltips: description on top, then a two-column table with left-aligned values. */
+.ui-tooltip.ui-tooltip-rich[data-variant="pff"] { width: 380px; min-width: 0; gap: 3px; padding: 12px 14px; font-size: var(--font-text, 14px); line-height: 1.35; }
+.ui-tooltip.ui-tooltip-rich[data-variant="pff"] .ui-tooltip-head { margin-bottom: 4px; }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-row { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-key { opacity: .65; font-size: .85em; }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-val { text-align: left; color: #fff; text-transform: none; }
+.ui-tooltip[data-variant="pff"] .ui-tooltip-note { opacity: .9; margin: 0 0 4px; font-size: 1em; }

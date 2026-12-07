@@ -348,7 +348,22 @@ extendClass(BulletManager, {
         return { ready: ready, reloading: reloading, noEnergy: noEnergy, canShoot: !systemsOffline && !noEnergy && !reloading, energyCost: ammoMax > 0 ? 0 : energyCost, ammo: ammo, ammoMax: ammoMax };
     },
     /** Dim cards + drive reload fill (--reload-pct) without rebuilding the list. */
+    /** Long weapon names shrink to the card width instead of being cut off. */
+    fitWeaponNames() {
+        document.querySelectorAll('.game-left-cluster .weapon-card-name').forEach((el) => {
+            const w = el.clientWidth;
+            if (!w || (el._fitW === w && el._fitText === el.textContent)) return;
+            el.style.fontSize = '';
+            if (el.scrollWidth > w) {
+                const base = parseFloat(getComputedStyle(el).fontSize) || 14;
+                el.style.fontSize = Math.floor(base * w / el.scrollWidth * 10) / 10 + 'px';
+            }
+            el._fitW = w;
+            el._fitText = el.textContent;
+        });
+    },
     updateWeaponHudState() {
+        this.fitWeaponNames();
         const list = document.getElementById('weaponList');
         if (!list) return;
         if (typeof pickupManager !== 'undefined' && pickupManager.updatePickupHud) pickupManager.updatePickupHud();
@@ -365,10 +380,11 @@ extendClass(BulletManager, {
             const st = this.getWeaponHudState(id, now);
             const dim = !st.canShoot;
             const pct = (st.ready * 100).toFixed(1) + '%';
-            const ammoTxt = st.ammoMax > 0 ? String(st.ammo) : '';
+            const ammoTxt = st.ammoMax > 0 ? (st.ammo > 0 ? 'AMMO ' + st.ammo + '/' + st.ammoMax : 'NO AMMO') + (typeof profileManager !== 'undefined' && profileManager.countShipSupply ? ' +' + profileManager.countShipSupply('ammo') : '') : '';
             if (card._vfHudAmmo !== ammoTxt) {
                 card._vfHudAmmo = ammoTxt;
                 if (ammoTxt) card.setAttribute('data-ammo', ammoTxt); else card.removeAttribute('data-ammo');
+                card.style.setProperty('--ammo-pct', st.ammoMax > 0 ? (100 * st.ammo / st.ammoMax).toFixed(1) + '%' : '0%');
             }
             const title = st.noEnergy
                 ? (st.ammoMax > 0 ? 'OUT OF AMMO' : 'NOT ENOUGH ENERGY')
@@ -509,7 +525,7 @@ extendClass(BulletManager, {
         this.updateWeaponKeyBadges();
         this.updateWeaponHudState();
     },
-    /** Show only direct A / S / D fire shortcuts on their weapon cards. */
+    /** Fire shortcut (SPACE / A / S / D) on every weapon card. */
     updateWeaponKeyBadges() {
         const list = document.getElementById('weaponList');
         if (!list) return;
@@ -532,11 +548,46 @@ extendClass(BulletManager, {
                         ? shipLoadoutManager.getWeaponKeySet(L, si) : ['space'];
                     ks.forEach((k) => { set[String(k).toLowerCase()] = 1; });
                 });
-                const order = ['a', 's', 'd'];
-                fire = order.filter((k) => set[k]).map((k) => k.toUpperCase()).join('+');
-            } catch (e) { fire = ''; }
+                // The ALL key (default SPACE) fires every weapon, so each card carries it.
+                const all = (L && typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getAllFireKey)
+                    ? shipLoadoutManager.getAllFireKey(L) : 'space';
+                if (!matchedSlot) set[all] = 1;
+                fire = ['space', 'a', 's', 'd'].filter((k) => set[k]).map((k) => k.toUpperCase()).join('+');
+            } catch (e) { fire = 'SPACE'; }
             badge.textContent = fire;
+            badge.classList.toggle('is-vertical', fire.length > 1);
             badge.hidden = !fire;
+        });
+    },
+    /** Temp guns as weapon cards under the list: the one in use (SPACE), then the stock (next: E). */
+    renderTempWeaponCards() {
+        const list = document.getElementById('weaponList');
+        if (!list || typeof pickupManager === 'undefined' || !pickupManager.getWeaponStock) return;
+        const items = (this.tempWeapon ? [{ id: this.currentWeapon, shots: this.tempWeapon.shotsLeft, key: this.getTempFireKey().toUpperCase(), on: true }] : [])
+            .concat(pickupManager.getWeaponStock().map((w, i) => ({ id: w.id, shots: w.shots, key: i ? '' : 'E' })));
+        let box = document.getElementById('weaponTempList');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'weaponTempList';
+            list.insertAdjacentElement('afterend', box);
+        }
+        const sig = items.map((t) => [t.id, t.shots, t.key].join(':')).join('|');
+        if (box._sig === sig) return;
+        box._sig = sig;
+        box.innerHTML = '';
+        items.forEach((t) => {
+            const name = (typeof iconRenderer !== 'undefined' && iconRenderer.weaponIconInfo)
+                ? iconRenderer.weaponIconInfo(t.id).name : t.id;
+            const card = document.createElement('div');
+            card.className = 'weapon-card is-temp' + (t.on ? ' is-active' : '');
+            card.innerHTML = '<div class="weapon-card-body"><div class="weapon-card-head">' +
+                '<span class="weapon-card-name"></span>' +
+                (t.key ? '<span class="weapon-card-key' + (t.key.length > 1 ? ' is-vertical' : '') + '">' + t.key + '</span>' : '') +
+                '</div><div class="weapon-card-artbox"><canvas class="weapon-card-art" width="48" height="16" aria-hidden="true"></canvas></div>' +
+                '<div class="weapon-card-temp-info">TEMP · ' + t.shots + ' SHOTS</div></div>';
+            card.querySelector('.weapon-card-name').textContent = String(name).toUpperCase();
+            box.appendChild(card);
+            this.renderWeaponArt(t.id, card.querySelector('canvas'), this.getShipFactionId());
         });
     },
     updateWeaponDisplay() {
@@ -583,9 +634,10 @@ extendClass(BulletManager, {
                     if (fk && fk !== 'all') return keys.indexOf(fk) !== -1;
                     return true;
                 });
-                if (firing.length && firing.every((s) => this.weaponAmmoMax(s.id) > 0)) shotCost = 0;
+                const tempFires = this.tempWeapon && (!fk || fk === 'all' || fk === this.getTempFireKey());
+                if (!tempFires && firing.length && firing.every((s) => this.weaponAmmoMax(s.id) > 0)) shotCost = 0;
             }
-            if (shotCost > 0 && !playerManager.spendEnergy(shotCost)) {
+            if (shotCost > 0 && !this.spendShotEnergy(shotCost)) {
                 return false;
             }
         }

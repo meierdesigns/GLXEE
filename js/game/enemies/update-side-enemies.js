@@ -238,52 +238,18 @@ extendClass(EnemyManager, {
                     if (!e.verticalSpeed) e.verticalSpeed = (Math.random() - 0.5) * 0.2;
                     if (!e.lifetimeMs) e.lifetimeMs = 12000 + Math.random() * 6000;
                 }
-                let sx = e.speed * speedMul;
-                let sy = e.verticalSpeed * speedMul;
-                if (e.flightProfile) {
-                    const fp = e.flightProfile;
-                    const style = fp.driftStyle || 'steady';
-                    const amp = Number(fp.wobbleAmp) || 0;
-                    const freq = Number(fp.wobbleFreq) || 0.6;
-                    e.wobblePhase = (e.wobblePhase || 0) + freq * ((deltaTime || 16.67) / 1000)
-                        * (style === 'skitter' ? 1.6 : style === 'weave' ? 1.25 : 1);
-                    const wobbleBoost = (typeof beatSyncManager !== 'undefined' && beatSyncManager.drivesGameplay())
-                        ? beatSyncManager.getWobbleAmpMul()
-                        : 1;
-                    if (amp > 0) {
-                        let lat = Math.sin(e.wobblePhase) * amp * wobbleBoost;
-                        if (style === 'weave') lat += Math.sin(e.wobblePhase * 2.1) * amp * 0.45 * wobbleBoost;
-                        else if (style === 'skitter') lat += Math.sin(e.wobblePhase * 3.2) * amp * 0.35 * wobbleBoost;
-                        else if (style === 'lockstep') lat *= 0.15;
-                        else if (style === 'charge') lat *= 0.3;
-                        sx += lat * speedMul;
-                    }
-                    if (style === 'charge') sy *= 1.2;
-                    else if (style === 'lockstep') sy *= 0.85;
-                    else if (style === 'weave') sy += Math.sin(e.wobblePhase * 0.7) * amp * 0.35 * speedMul;
-                }
-                e.x += sx;
-                e.y += sy;
+                // Free craft fight on their own, in small swarms or as defenders (chains / pass rows are handled above).
+                const fromX = e.x;
+                const fromY = e.y;
+                this.steerFreeCraft(e, deltaTime, speedMul, canvasWidth, canvasHeight, mainAlive);
                 if (bobY) e.y += bobY * 0.12;
-                // Lazy vertical weave so roaming craft don't just hover.
-                e.y += Math.sin((e.wobblePhase || 0) * 0.6) * 0.35 * speedMul;
                 const push = this.computeObstacleAvoidance(e);
                 if (push) {
                     e.x += push.x * 1.6 * speedMul;
                     e.y += push.y * 1.2 * speedMul;
                 }
-                // Stay in the enemy flight band (top ~38%, same as the champion)
-                // instead of drifting into the midfield; drift back up softly.
-                const bandMaxY = Math.max(pad + 8, Math.round(canvasHeight * 0.38));
-                if (e.y < 10) e.verticalSpeed = Math.abs(e.verticalSpeed || 0.25);
-                if (e.y > bandMaxY) {
-                    e.verticalSpeed = -Math.abs(e.verticalSpeed || 0.25);
-                    e.y -= Math.min(e.y - bandMaxY, 0.8 * speedMul);
-                }
-                if (e.x + w > laneRight - 4 && e.speed > 0) e.speed = -Math.abs(e.speed);
-                if (e.x < laneLeft + 4 && e.speed < 0 && (e.lifetimeMs == null || e.lifetimeMs > 4000)) {
-                    e.speed = Math.abs(e.speed) * 0.85;
-                }
+                e.speed = (e.x - fromX) / Math.max(0.001, speedMul);
+                e.verticalSpeed = (e.y - fromY) / Math.max(0.001, speedMul);
                 if (e.lifetimeMs != null) e.lifetimeMs -= deltaTime;
                 // Active craft stay in the corridor — never into the rock walls.
                 e.x = clampX(e.x);
@@ -362,12 +328,121 @@ extendClass(EnemyManager, {
             }
         }
 
+        this.separateFreeCraft(canvasWidth);
+
         this.sideDebuffs.jammer = hasJammer;
         this.sideDebuffs.tether = hasTether;
         if (this.sideFleeing && (!this.sideEnemies || !this.sideEnemies.length)
             && !this.exploding && !this.enemy) {
             this.sideFleeing = false;
         }
+    },
+
+    /** Free = not entering, fleeing, in a chain / pass row, on the intro path or bound to a champion formation. */
+    isFreeCraft(e) {
+        return !!e && !e.entering && !e.fleeing && !e.chain && !e.pass && !e.isEscort && !e.introEntry;
+    },
+
+    /**
+     * Role of a free craft, decided once:
+     *  - guard: heavy / capital and support craft hold back and screen the champion (or the upper field);
+     *  - swarm: loose factions group up (up to 4) and dive together;
+     *  - hunter: goes for the player on its own.
+     */
+    assignFreeRole(e) {
+        const support = e.role === 'repair' || e.role === 'shieldBattery' || e.role === 'blocker' || e.role === 'jammer';
+        const cls = e.enemyClass;
+        e.aiSeed = Math.random();
+        if (support || cls === 'heavy' || cls === 'capital') { e.ai = 'guard'; return; }
+        const tight = e.flightProfile && e.flightProfile.formationTightness != null ? e.flightProfile.formationTightness : 0.7;
+        if (Math.random() < 0.25 + (1 - tight) * 0.5) {
+            e.ai = 'swarm';
+            const mates = this.sideEnemies.filter((o) => o !== e && o.ai === 'swarm' && o.faction === e.faction);
+            const open = mates.find((o) => mates.filter((m) => m.swarmId === o.swarmId).length < 4);
+            e.swarmId = open ? open.swarmId : (this._swarmSeq = (this._swarmSeq || 0) + 1);
+        } else {
+            e.ai = 'hunter';
+        }
+    },
+
+    steerFreeCraft(e, deltaTime, speedMul, canvasWidth, canvasHeight, mainAlive) {
+        if (!e.ai) this.assignFreeRole(e);
+        const fp = e.flightProfile || {};
+        const w = e.width || 8;
+        const style = fp.driftStyle || 'steady';
+        const speed = Math.max(0.4, Number(fp.speedMul) || 1);
+        const tight = fp.formationTightness != null ? Number(fp.formationTightness) : 0.7;
+        const sway = canvasWidth * (0.015 + Math.min(0.8, Number(fp.wobbleAmp) || 0) * 0.12);
+        e.aiTime = (e.aiTime || 0) + (deltaTime || 16.67) / 1000;
+        const p = e.aiTime * (0.6 + (Number(fp.wobbleFreq) || 0.6)) + e.aiSeed * 6.28;
+        const player = (typeof playerManager !== 'undefined' && playerManager.getPosition) ? playerManager.getPosition() : null;
+        const aim = player ? player.x + (player.width || 0) / 2 : canvasWidth / 2;
+        // Own offset beside the player so hunters do not stack on one column; loose factions spread wider.
+        const spread = (e.aiSeed - 0.5) * canvasWidth * (0.25 + (1 - tight) * 0.55);
+        const band = canvasHeight * 0.38;
+        let x;
+        let y;
+        if (e.ai === 'guard') {
+            const boss = mainAlive ? this.enemy : null;
+            const home = boss ? boss.x + boss.width / 2 : canvasWidth / 2;
+            x = home + (e.aiSeed - 0.5) * canvasWidth * 0.6 + (aim - home) * 0.25 + Math.sin(p * 0.5) * sway * 0.5;
+            y = boss ? boss.y + boss.height + 6 + e.aiSeed * 14 : canvasHeight * (0.1 + e.aiSeed * 0.1);
+        } else if (e.ai === 'swarm') {
+            // The swarm shares one centre and one dive rhythm; members circle in it.
+            const clock = Date.now() / 1000 + e.swarmId * 2.3;
+            const dive = Math.max(0, Math.sin(clock * 0.9)); // down together, then regroup
+            const centre = canvasWidth / 2 + Math.sin(clock * 0.45) * canvasWidth * 0.28;
+            const radius = w * (1.2 + (1 - tight) * 1.6);
+            x = centre + (aim - centre) * dive + Math.cos(p * 1.6) * radius;
+            y = canvasHeight * 0.12 + dive * canvasHeight * 0.28 + Math.sin(p * 1.6) * radius * 0.6;
+        } else {
+            x = aim + spread;
+            y = canvasHeight * (0.1 + e.aiSeed * 0.2);
+            if (style === 'charge') y += Math.max(0, Math.sin(p * 1.4)) * canvasHeight * 0.18;
+            if (style === 'weave') x += Math.sin(p) * sway * 2;
+            else if (style === 'skitter') x += (Math.sin(p * 3.3) + Math.sin(p * 1.9)) * sway;
+            else if (style !== 'lockstep') x += Math.sin(p) * sway;
+        }
+        x -= w / 2;
+        y = Math.max(10, Math.min(band, y));
+        // Fly there with a speed limit; no jumps when the target moves.
+        const max = (e.ai === 'guard' ? 0.55 : 0.95) * speed * speedMul;
+        const dx = x - e.x;
+        const dy = y - e.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 0.01) {
+            const step = Math.min(max, len * 0.06 * speedMul);
+            e.x += (dx / len) * step;
+            e.y += (dy / len) * step;
+        }
+    },
+
+    /** Free craft never overlap each other, other craft or the champion. */
+    separateFreeCraft(canvasWidth) {
+        const list = this.sideEnemies || [];
+        const free = list.filter((e) => this.isFreeCraft(e) && e.ai);
+        if (!free.length) return;
+        const others = list.filter((e) => free.indexOf(e) < 0 && !e.introEntry);
+        if (this.enemy && !this.exploding) others.push(this.enemy);
+        for (let pass = 0; pass < 4; pass++) free.forEach((a, i) => {
+            const rest = free.slice(i + 1).concat(others);
+            rest.forEach((b) => {
+                const ox = (a.width + b.width) / 2 + 1 - Math.abs(a.x + a.width / 2 - b.x - b.width / 2);
+                const oy = (a.height + b.height) / 2 + 1 - Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
+                if (ox <= 0 || oy <= 0) return;
+                const horizontal = ox < oy;
+                const key = horizontal ? 'x' : 'y';
+                const size = horizontal ? 'width' : 'height';
+                const dir = a[key] + a[size] / 2 <= b[key] + b[size] / 2 ? 1 : -1;
+                const movable = free.indexOf(b) >= 0;
+                // Eased, so a collision course turns into a swerve instead of a jump.
+                const push = Math.min(2, horizontal ? ox : oy) * dir;
+                a[key] -= movable ? push / 2 : push;
+                if (movable) b[key] += push / 2;
+            });
+            a.x = Math.max(2, Math.min(canvasWidth - a.width - 2, a.x));
+            a.y = Math.max(2, a.y);
+        });
     },
 
     hasJammerDebuff() {

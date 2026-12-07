@@ -19,7 +19,18 @@ extendClass(BulletManager, {
         // each gated by its own cooldown clock — a twin-cannon loadout
         // fires both guns independently rather than cycling one at a time.
         let firedAny = false;
-        this.getWeaponFirePositions(playerPosition).forEach((slot) => {
+        // A temporary gun fires as an extra front gun on its own key, beside the slotted weapons.
+        let slots = this.getWeaponFirePositions(playerPosition);
+        const temp = this.tempWeapon;
+        if (temp) {
+            const front = slots.find((s) => s.mount !== 'wing');
+            slots = slots.concat({
+                id: this.currentWeapon, key: 'temp', temp: true, mount: 'front', sizeLevel: 1,
+                keys: [this.getTempFireKey()],
+                position: front ? front.position : playerPosition
+            });
+        }
+        slots.forEach((slot) => {
             // The ALL key (default Space) fires every slot; any other key fires
             // only the slots assigned to it. Calls without a key fire all.
             const slotKeys = slot.keys || ['space'];
@@ -50,10 +61,13 @@ extendClass(BulletManager, {
             if (currentTime - lastFired < cooldown) return;
             if (this.bullets.length >= maxBullets) return;
             // Ammo weapons: out of rounds = no shot (and no energy use).
-            if (!this.spendAmmo(slot.id, 1)) {
+            if (!slot.temp && !this.spendAmmo(slot.id, 1) && !(this.reloadFromSupply('ammo') && this.spendAmmo(slot.id, 1))) {
                 if (currentTime - (this._ammoEmptyAt || 0) > 900) {
                     this._ammoEmptyAt = currentTime;
                     if (typeof soundManager !== 'undefined' && soundManager.playHit) soundManager.playHit();
+                    if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                        levelInfoManager.showLootNotice('OUT OF AMMO · NO PACKS LEFT', { color: '#ff5d5d' });
+                    }
                 }
                 return;
             }
@@ -77,7 +91,7 @@ extendClass(BulletManager, {
             const powerShot = (typeof pickupManager !== 'undefined' && pickupManager.getPowerShot)
                 ? pickupManager.getPowerShot() : null;
             const powerMul = powerShot ? powerShot.damage : 1;
-            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * powerMul * sizeMul.damage));
+            cfg.damage = Math.max(1, Math.round((cfg.damage || 10) * mountMul * classMul * factionMul * abilityDmg * sizeMul.damage));
             if (cfg.speed != null && sizeMul.speed !== 1) cfg.speed = Number(cfg.speed) * sizeMul.speed;
             if (opts.chargeMult && opts.chargeMult > 1) {
                 cfg.damage = Math.round((cfg.damage || 10) * opts.chargeMult);
@@ -88,6 +102,8 @@ extendClass(BulletManager, {
             if (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.clampWeaponShot) {
                 weaponConfigManager.clampWeaponShot(cfg);
             }
+            // Perks come on top of the weapon cap: applied before it, strong guns got nothing out of them.
+            if (powerMul !== 1) cfg.damage = Math.round(cfg.damage * powerMul);
             const firstNew = this.bullets.length;
             this.fireWeaponByType(slot.id, slot.position, cfg, false);
             // Same size path as enemy shots: fit to the drawn gun barrel, then
@@ -119,10 +135,11 @@ extendClass(BulletManager, {
                 if (cfg._charged) sizeMul *= cfg._beatPower ? 1.55 : 1.3;
                 if (sizeMul !== 1) {
                     const cx = b.x + (b.width || 0) / 2;
-                    const maxW = b._powerShot ? 6 : 4;
-                    const maxH = b._powerShot ? 22 : 16;
-                    b.width = Math.max(1, Math.min(maxW, (b.width || 2) * sizeMul));
-                    b.height = Math.max(3, Math.min(maxH, (b.height || 8) * sizeMul));
+                    const maxW = b._powerShot || powerShot ? 6 : 4;
+                    const maxH = b._powerShot || powerShot ? 22 : 16;
+                    // Never smaller than before: wide shots were capped below their own size.
+                    b.width = Math.max(1, b.width || 0, Math.min(maxW, (b.width || 2) * sizeMul));
+                    b.height = Math.max(3, b.height || 0, Math.min(maxH, (b.height || 8) * sizeMul));
                     b.x = cx - b.width / 2;
                 }
                 this.tagPlayerShotAtMuzzle(b, slot.position.y);
@@ -137,6 +154,8 @@ extendClass(BulletManager, {
             }
             if (slot.muzzle) this.addMuzzleFlash(slot, cfg);
             firedAny = true;
+            // Only while this same temp gun is still loaded: the last shot reverts it.
+            if (slot.temp && this.tempWeapon === temp) this.consumeTemporaryShot();
         });
         return firedAny;
     },

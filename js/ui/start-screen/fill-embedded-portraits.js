@@ -11,10 +11,10 @@ extendClass(StartScreenManager, {
         const editor = document.createElement('div');
         editor.className = 'hs-portrait-face-editor';
         editor.innerHTML =
-            '<h2 class="hs-menu-panel-section-title">FACE EDITOR</h2>' +
+            '<h2 class="hs-menu-panel-section-title">GRAFIKREN</h2>' +
             '<p class="hs-menu-panel-copy">Flux + ComfyUI · reference image → img2img → assets/factions/*/portraits/</p>' +
             '<div class="hs-portrait-face-actions">' +
-            '<button type="button" class="hs-portrait-face-open" id="hsFaceEditorOpen">OPEN FACE EDITOR ›</button>' +
+            '<button type="button" class="hs-portrait-face-open" id="hsFaceEditorOpen">OPEN GRAFIKREN ›</button>' +
             '</div>';
         panel.appendChild(editor);
         const openBtn = editor.querySelector('#hsFaceEditorOpen');

@@ -739,6 +739,8 @@ extendClass(HomeStationUI, {
         this.hide();
         if (typeof profileManager !== 'undefined') profileManager.logout();
         if (typeof startScreenManager !== 'undefined') {
+            // Dev-editor restore is for page reloads only, not for a logout.
+            startScreenManager._purposeRestored = true;
             startScreenManager.show({ forceMenu: true });
         }
     },

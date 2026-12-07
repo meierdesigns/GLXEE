@@ -25,6 +25,7 @@ class AssetGenRegistry {
             filenamePrefix: o.filenamePrefix || (folder + "/vf_" + type),
             spriteKey: o.spriteKey || id
         };
+        if (o.fileId != null) out.fileId = o.fileId;   // portrait slot number ("01" …): used for state files NN_wounded.png etc.
         if (o.faction != null) out.faction = o.faction;
         if (o.enemyClass != null) out.enemyClass = o.enemyClass;
         if (o.kind != null) out.kind = o.kind;
@@ -64,10 +65,12 @@ class AssetGenRegistry {
                     + "16x16 pixel feel, grayscale only, no text"
                 );
             case "ability":
+                // Same look as the game's own ability icons: one bold flat glyph, tinted in the game.
                 return (
-                    "retro sci-fi ship-system icon, " + name
-                    + ", tactical holographic circuitry, reactor or control-system motif, "
-                    + "16x16 pixel feel, grayscale only, no text"
+                    "a single flat white pictogram symbol representing " + name + ", minimal game ability icon, "
+                    + "very bold thick simple geometric shapes, large chunky forms readable at 16x16 pixels, centered, "
+                    + "fills the frame, pure white and light grey on a solid magenta background #FF00FF, flat front view, "
+                    + "no shading, no gradient, no fine detail, no frame, no border, no object photo, no text"
                 );
             case "ship":
                 return (
@@ -119,31 +122,71 @@ class AssetGenRegistry {
         }
     }
 
-    /** Faction + variant prompt for a painted pilot portrait (color pixel art). */
+    /** Nearest colour word for a #rrggbb value (used to describe skin / glow / hair of the actual voxel preset). */
+    _colourWord(hex, table) {
+        const h = String(hex || "#000000");
+        const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) || 0);
+        let best = table[0], bd = 1e9;
+        table.forEach((t) => {
+            const d = Math.abs(c[0] - t[1][0]) + Math.abs(c[1] - t[1][1]) + Math.abs(c[2] - t[1][2]);
+            if (d < bd) { bd = d; best = t; }
+        });
+        return best[0];
+    }
+
+    /**
+     * Prompt for a painted pilot portrait. It is built from the SAME preset the animated voxel portrait uses
+     * (VXP.preset(faction, variant)), so the generated picture shows that pilot: faction look, helmet, visor, gender,
+     * build, gear, glow colour. Falls back to generic faction text when the voxel engine is not loaded.
+     */
     portraitPrompt(id) {
         const raw = String(id || "");
         const m = raw.match(/^portrait-([a-z]+)-(\d{2})$/i);
         const faction = m ? m[1].toLowerCase() : "terran";
         const idx = m ? (parseInt(m[2], 10) - 1) : 0;
-        const traits = {
-            terran: "human terran fleet pilot, disciplined military helmet, clean armor collar, stern expression",
-            kronax: "brutal kronax raider pilot, serrated helmet crest, claw-motif visor, aggressive stare",
-            voidborn: "ancient voidborn pilot, hollow alien eyes, crescent helm apertures, eerie calm",
-            pirate: "salvage pirate pilot, mismatched junk helm plates, scavenged goggles, wry grin",
-            machine: "machine-cult pilot, circuit-etched faceplate, glowing optic slits, precise android look"
+        const base = {
+            terran: "human terran fleet pilot in a closed grey-steel flight helmet with a tinted visor, clean armor collar, disciplined military look",
+            kronax: "menacing space-biker bounty hunter of the kronax, chalk-white pale skin, heavy square scarred jaw, deep black sunken eye sockets with glowing red-orange eyes, long wild black hair, leather and chain armor with bronze-orange trim and a spiked shoulder pad, rugged anti-hero look; not an orc, no horns, no tusks, not green-skinned",
+            voidborn: "truly alien PLANT-LIKE voidborn creature, NOT human: no human face, no nose, no mouth, no skin, no hair; a living botanical being grown from dark indigo-violet vines, thorny roots and woven leaf-petal layers forming a hooded bud or flower-pod head with an inhuman elongated shape, moss and fungal growths, bark-like texture, hanging tendril vines and drifting spores around the neck, a glowing void-portal slit or cluster of 3 to 5 luminous bioluminescent eyes deep inside the petals, eerie and unsettling",
+            pirate: "salvage pirate pilot in a scrap-metal helm with mismatched junk plates, scavenged goggles, bandana, worn leather and brass trim",
+            machine: "machine-cult pilot, steel-grey chassis head with a circuit-etched faceplate, glowing optic slits, cyan trim, android look"
         };
-        const trait = traits[faction] || (faction + " sci-fi pilot");
-        const variants = [
-            "young", "scarred", "veteran", "narrow face", "broad jaw", "short crew cut",
-            "long hair under helm", "visor down", "visor up", "asymmetric paint",
-            "battle-worn", "fresh recruit", "cyber implant", "tattooed cheek",
-            "heavy brow", "slim features"
-        ];
-        const v = variants[((idx % variants.length) + variants.length) % variants.length];
+        const SKIN = [["pale", [224, 191, 166]], ["tan", [185, 138, 104]], ["brown", [147, 104, 74]], ["dark brown", [106, 70, 50]], ["olive green", [102, 121, 76]], ["grey-green", [90, 106, 88]], ["lavender-grey", [170, 164, 200]], ["steel grey", [138, 148, 164]]];
+        const GLOW = [["magenta", [255, 46, 200]], ["violet", [154, 92, 255]], ["cyan", [52, 224, 255]], ["red", [255, 58, 74]], ["green", [76, 255, 154]], ["amber", [255, 192, 64]], ["orange", [255, 122, 42]], ["lime", [122, 255, 58]], ["blue", [58, 122, 255]], ["white", [240, 240, 255]]];
+        const HAIR = [["black", [22, 17, 14]], ["dark brown", [58, 40, 28]], ["brown", [107, 74, 42]], ["blond", [160, 122, 68]], ["grey", [138, 141, 150]], ["white", [200, 196, 184]], ["red", [90, 28, 24]]];
+        let detail = "";
+        if (typeof VXP !== "undefined" && VXP.preset) {
+            const p = VXP.preset(faction, idx);
+            const bits = [];
+            const body = { 1: "very masculine, broad-shouldered", 2: "very feminine, slender", 3: "bookish, slim, round glasses", 4: "heavy-set, thick neck" }[p.build];
+            if (faction !== "voidborn" && faction !== "machine") bits.push((p.female ? "female" : "male") + (body ? ", " + body : ""));
+            else if (body && faction === "machine") bits.push(body.replace(/, round glasses/, ""));
+            if (p.soft) bits.push("soft feminine form with flowing tendrils");
+            const gear = { helmet: "closed flight helmet", headset: "comm headset under the helmet", cap: "officer cap", bandana: "bandana", headband: "headband", horns: "tall curved horns", mohawk: "mohawk crest", helm: "plate helm", hood: "deep hood", plate: "face plate", dome: "smooth dome helm", crest: "crested helm" }[p.gear];
+            if (gear) bits.push(gear);
+            if (faction !== "voidborn") bits.push({ bar: "wide bar visor", dual: "twin eye visors", round: "round lens visor" }[p.visor] || "visor");
+            if (p.beard && !p.female && faction !== "voidborn" && faction !== "machine") bits.push("stubble beard");
+            if (faction !== "voidborn") {
+                if (p.scar) bits.push("scar across the face");
+                if (p.earring) bits.push("gold earring");
+                if (p.patch) bits.push("eye patch");
+            }
+            if (p.tusks) bits.push("small tusks");
+            if (p.antenna) bits.push("short antenna");
+            if (p.lamp) bits.push("small helmet lamp");
+            if (p.canister) bits.push("breathing canister");
+            bits.push(faction === "voidborn" ? "dark violet-indigo bark, leaves and vines" : "skin tone " + this._colourWord(p.skin, SKIN));
+            bits.push(this._colourWord(p.glow, GLOW) + " glow accents");
+            if (!/hood|helm|plate|dome|crest|horns/.test(p.gear || "") && faction !== "voidborn") bits.push(this._colourWord(p.hair, HAIR) + " hair");
+            detail = ", " + bits.join(", ");
+        } else {
+            const variants = ["young", "scarred", "veteran", "narrow face", "broad jaw", "visor down", "visor up", "battle-worn"];
+            detail = ", variant " + variants[((idx % variants.length) + variants.length) % variants.length];
+        }
         return (
-            "color pixel-art bust portrait of a " + trait
-            + ", variant " + v + ", head and shoulders only, solid magenta background #FF00FF, "
-            + "crisp pixels, limited palette, match the art style of the reference image, "
+            "color pixel-art bust portrait of " + (/^(alien|voidborn)/.test(base[faction]) ? "an " : "a ") + (base[faction] || (faction + " sci-fi pilot")) + detail
+            + ", bust portrait, head and shoulders with the full upper torso and chest visible, broad shoulders reaching both side edges of the frame, the torso fills the whole lower half and runs off the bottom edge (cropped by the frame, no empty space below the shoulders, never a floating head or narrow neck column), solid magenta background #FF00FF, "
+            + "crisp pixels, limited palette, match only the pixel-art style of the reference image, not its human anatomy, "
             + "game UI portrait, no text, no UI"
         );
     }
@@ -186,15 +229,18 @@ class AssetGenRegistry {
     getTypes() {
         return [
             { id: "portrait", label: "PORTRAITS" },
+            { id: "backdrop", label: "BACKDROPS" },
             { id: "mount", label: "MOUNTS" },
+            { id: "item", label: "ITEMS" },
             { id: "icon", label: "ICONS" },
             { id: "ability", label: "ABILITIES" },
-            { id: "ship", label: "SHIPS" },
-            { id: "shipSegment", label: "SHIP SEGMENTS" },
-            { id: "enemy", label: "ENEMIES" },
+            { id: "ship", label: "STANDARD HULLS" },
+            { id: "shipSegment", label: "HULL SEGMENTS" },
             { id: "faction", label: "FACTIONS" },
             { id: "weapon", label: "WEAPONS" },
             { id: "planet", label: "PLANETS" },
+            { id: "environment", label: "ENVIRONMENTS" },
+            { id: "station", label: "STATIONS" },
             { id: "obstacle", label: "OBSTACLES" },
             { id: "bezel", label: "BEZELS" }
         ];
@@ -237,12 +283,20 @@ class AssetGenRegistry {
                 return this.listFactionShips();
             case "weapon":
                 return this.listWeapons();
+            case "item":
+                return this.listItems();
             case "planet":
                 return this.listPlanets();
             case "obstacle":
                 return this.listObstacles();
+            case "environment":
+                return this.listEnvironments();
+            case "station":
+                return this.listStations();
             case "portrait":
                 return this.listPortraits();
+            case "backdrop":
+                return this.listPortraitBackdrops();
             case "bezel":
                 return this.listBezels();
             default:

@@ -524,9 +524,19 @@ html body .game-container .game-stage #gameCanvas {
     min-width: 0;
 }
 .gi-under-stage .gi-metrics-2x2 {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 1px repeat(3, minmax(0, 1fr));
     grid-auto-rows: auto;
     gap: 4px;
+}
+.gi-under-stage .gi-metric-sep {
+    align-self: stretch;
+    width: 1px;
+    margin: 2px 0;
+    background: color-mix(in srgb, currentColor 35%, transparent);
+    opacity: 0.5;
+}
+.gi-under-stage .gi-metrics-2x2.gi-metrics-loot {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .gi-under-stage .gi-metrics-loot {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2600,13 +2610,6 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 .pickup-hud .ph-ready .ph-key { animation: ph-blink 0.7s ease-in-out infinite alternate; }
 .pickup-hud .ph-queued { opacity: 0.65; }
 .pickup-hud .ph-ending { animation: ph-blink 0.3s ease-in-out infinite alternate; }
-.pickup-hud .ph-items { display: flex; flex-wrap: wrap; gap: 3px; }
-.pickup-hud .ph-item {
-    padding: 1px 4px;
-    color: var(--ph);
-    border: 1px solid var(--pf, var(--ph));
-    background: #05060a;
-}
 @keyframes ph-blink { from { opacity: 1; } to { opacity: 0.45; } }
 
 /* Weapon card: shortcut badge right of the title, deactivated look until charged, glowing bar when ready */
@@ -2632,6 +2635,26 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
     box-shadow: 0 0 4px color-mix(in srgb, var(--faction-accent, var(--color-primary)) 60%, transparent);
 }
 .game-left-cluster .weapon-card-key[hidden] { display: none; }
+/* Shortcut sits in its own column left of the weapon: a letter upright, SPACE running vertically. */
+.game-left-cluster .weapon-card:has(.weapon-card-key:not([hidden])) { padding-left: 24px; }
+.game-left-cluster .weapon-card .weapon-card-key {
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+    min-width: 1.3em;
+    text-align: center;
+    line-height: 1.2;
+    z-index: 2;
+}
+.game-left-cluster .weapon-card .weapon-card-key.is-vertical {
+    writing-mode: vertical-rl;
+    transform: translateY(-50%) rotate(180deg);
+    min-width: 0;
+    padding: 4px 1px;
+    letter-spacing: 1px;
+}
 .game-left-cluster .weapon-card.is-dim,
 .game-left-cluster .weapon-card.is-dim.is-active { opacity: 0.55; filter: grayscale(0.85) brightness(0.7); }
 .game-left-cluster .weapon-card.is-dim .weapon-card-key { background: #5a5f6a; box-shadow: none; }
@@ -2657,3 +2680,11 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 .gi-transit-arrived .gi-transit-goal { opacity: 0; }
 
 .pickup-hud .ph-legend { flex-wrap: wrap; row-gap: 2px; font-size: calc(var(--font-text) * 0.85); }
+
+/* Perk rows: large solid text on a dark plate; the name wraps instead of being squeezed. */
+.pickup-hud { gap: 6px; font-size: max(15px, var(--font-text)); line-height: 1.25; }
+.pickup-hud .ph-row { gap: 8px; padding: 6px 8px; background: #05060a; box-shadow: none; }
+.pickup-hud .ph-key { min-width: 1.8em; padding: 3px 4px; }
+.pickup-hud .ph-name { white-space: normal; color: color-mix(in srgb, var(--ph) 55%, #fff); }
+.pickup-hud .ph-info { color: #fff; font-weight: bold; opacity: 1; }
+.pickup-hud .ph-queued { opacity: 0.8; }

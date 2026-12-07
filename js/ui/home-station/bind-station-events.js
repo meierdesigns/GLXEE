@@ -455,7 +455,7 @@ extendClass(HomeStationUI, {
         // element's offsetLeft/top don't line up 1:1 with that scaled coordinate space.
         const syncGhostVisibility = () => {
             // While the drop preview shows the item in its target tile, the item at the cursor hides.
-            if (ghost) ghost.style.visibility = (previewBox && previewBox.style.display === 'block') ? 'hidden' : '';
+            if (ghost) ghost.classList.toggle('is-faded', !!(previewBox && previewBox.style.display === 'block'));
         };
         const markDropCell = (x, y) => {
             const grid = gridAt(x, y);
@@ -507,6 +507,12 @@ extendClass(HomeStationUI, {
             }
             ghostInner.classList.add('hs-storage-drag-ghost-inner');
             ghost.appendChild(ghostInner);
+            // Measure now: the source changes its look once the drag is running.
+            const restBody = (partBox || cell).querySelector('.hs-item-body');
+            // The grid sits in a scaled stage, the ghost on <body> does not: s = viewport px per grid px.
+            const s = cell.getBoundingClientRect().width / Math.max(1, cell.offsetWidth);
+            const restW = restBody ? restBody.offsetWidth * s : 0;
+            const restH = restBody ? restBody.offsetHeight * s : 0;
             // Inline, not left to CSS: the dev server hot-rebuilds the JS bundle but not
             // the stylesheet, so a stale/missing .hs-storage-drag-ghost rule must not be
             // able to leave this sitting in normal flow (wrong spot) or eating hit-tests
@@ -524,13 +530,23 @@ extendClass(HomeStationUI, {
             cal = { o, k };
             // Ghost size follows the part footprint when dragging out of a larger slot.
             const gcs = getComputedStyle(cell.closest('.hs-storage-grid') || cell);
-            const cs = parseFloat(gcs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
-            const gap = parseFloat(gcs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
-            const ghostW = partBox ? partBox.offsetWidth : (spanW * cs + (spanW - 1) * gap);
-            const ghostH = partBox ? partBox.offsetHeight : (spanH * cs + (spanH - 1) * gap);
+            const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
+            const gap = parseFloat(gcs.columnGap) || parseFloat(gcs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
+            // Held item = its body alone, exactly as big on screen as it rests in the tile.
+            const ghostW = restBody ? restW / k : (spanW * cs + (spanW - 1) * gap) * s / k;
+            const ghostH = restBody ? restH / k : (spanH * cs + (spanH - 1) * gap) * s / k;
+            if (restBody) {
+                const held = restBody.cloneNode(true);
+                const css = { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', width: ghostW + 'px', height: ghostH + 'px', margin: '0', transform: 'none', scale: 'none', visibility: 'visible', opacity: '1' };
+                Object.keys(css).forEach((n) => held.style.setProperty(n, css[n], 'important'));
+                ghost.textContent = '';
+                ghost.appendChild(held);
+            }
+            ghost.style.left = '0px';
+            ghost.style.willChange = 'transform';
+            // transform only: moving by left/top re-lays out the whole screen on every pointer move.
             place = (x, y) => {
-                ghost.style.left = `${(x - o.left) / k - (ghostW / 2)}px`;
-                ghost.style.top = `${(y - o.top) / k - (ghostH / 2)}px`;
+                ghost.style.transform = `translate3d(${(x - o.left) / k - (ghostW / 2)}px, ${(y - o.top) / k - (ghostH / 2)}px, 0)`;
             };
             ghost.style.width = ghostW + 'px';
             ghost.style.height = ghostH + 'px';
@@ -541,8 +557,8 @@ extendClass(HomeStationUI, {
             previewBox = document.createElement('div');
             previewBox.className = 'hs-storage-cell hs-storage-drop-preview';
             previewBox.style.cssText = 'position:fixed;left:0;top:0;margin:0;pointer-events:none;z-index:10049;box-sizing:border-box;display:none;';
-            previewBox.style.width = (spanW * cs + (spanW - 1) * gap) + 'px';
-            previewBox.style.height = (spanH * cs + (spanH - 1) * gap) + 'px';
+            previewBox.style.width = (spanW * cs + (spanW - 1) * gap) * s / k + 'px';
+            previewBox.style.height = (spanH * cs + (spanH - 1) * gap) * s / k + 'px';
             const previewPart = partBox || cell.querySelector('.hs-item-body');
             if (previewPart) previewBox.appendChild(previewPart.cloneNode(true));
         };
@@ -625,6 +641,7 @@ extendClass(HomeStationUI, {
             cell.addEventListener('click', suppressClick, { capture: true, once: true });
             setTimeout(() => cell.removeEventListener('click', suppressClick, true), 0);
             if (grid && dropTarget) this._storageDragDrop(key, source, shipId, grid, dropTarget);
+            else if (cell.hasAttribute('data-supply') && dropEl && dropEl.closest('#victoryLootSell')) this.sellSupplyCell(cell);
         };
         const onCancel = () => cleanup();
         const onEsc = (e) => {
@@ -661,8 +678,8 @@ extendClass(HomeStationUI, {
         const cs = getComputedStyle(grid);
         const originX = gr.left + ((parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0)) * k;
         const originY = gr.top + ((parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0)) * k;
-        const cellPx = parseFloat(cs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
-        const gapPx = parseFloat(cs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
+        const cellPx = parseFloat(cs.gridTemplateColumns) || parseFloat(cs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
+        const gapPx = parseFloat(cs.columnGap) || parseFloat(cs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
         return { originX, originY, step: (cellPx + gapPx) * k, k };
     },
 
@@ -735,6 +752,24 @@ extendClass(HomeStationUI, {
     },
 
     _storageDragDrop(key, source, shipId, grid, dropTarget) {
+        // Steps inside a drop (transfer, unequip, slot choice) ask for a re-render before the target
+        // tile is saved. Hold those back and rebuild exactly once, after everything is written.
+        const own = Object.prototype.hasOwnProperty.call(this, 'createUI');
+        const render = this.createUI;
+        const overlay = this.overlay;
+        let dirty = false;
+        this.createUI = () => { dirty = true; };
+        try {
+            this._storageDragDropRun(key, source, shipId, grid, dropTarget);
+        } finally {
+            if (own) this.createUI = render;
+            else delete this.createUI;
+            this.overlay = overlay;
+        }
+        if (dirty) render.call(this);
+    },
+
+    _storageDragDropRun(key, source, shipId, grid, dropTarget) {
         if (source === 'ship-slot') {
             // Equipped mount dragged out: unequip it, then file it into the target storage.
             // Hull slots themselves stay fixed; dropping on the same ship grid does nothing.
@@ -916,6 +951,12 @@ extendClass(HomeStationUI, {
             profileManager.setStoragePos(profile, scope, scopeShip, k, destLayout[k].col, destLayout[k].row);
         });
         profileManager.setStoragePos(profile, scope, scopeShip, pinnedKey, dropTarget.col, dropTarget.row);
+        if (!overlapKeys.length && bucket !== 'blueprints' && bucket !== 'supply') {
+            this._pinAfterTransfer(profile, bucket, id,
+                { scope: source, ship: shipId, layout: sourceLayout },
+                { scope: scope, ship: scopeShip, layout: destLayout },
+                key, [dropTarget.col, dropTarget.row]);
+        }
         if (oldPos && overlapKeys.length) {
             overlapKeys.forEach((ok) => {
                 const osep = ok.indexOf(':');
@@ -948,11 +989,15 @@ extendClass(HomeStationUI, {
      *  so that specific copy keeps its EQUIPMENT levels. */
     _transferStorageItem(profile, fromScope, fromShip, toScope, toShip, bucket, id) {
         if (fromScope === toScope && (fromScope !== 'ship' || fromShip === toShip)) return { ok: true };
+        if (bucket === 'supply') {
+            return profileManager.moveSupply(profile, id, fromScope === 'ship' ? fromShip : null, toScope === 'ship' ? toShip : null);
+        }
         const parsed = (profileManager.parsePartInstanceId)
             ? profileManager.parsePartInstanceId(id)
             : { defId: id, unit: null };
         const defId = parsed.defId || id;
         const movedUnit = parsed.unit;
+        const keysBefore = this._storageUnitKeys(profile, toScope, toShip, bucket, defId);
         let res;
         if (fromScope === 'ship' && toScope === 'ship') {
             const r = profileManager.moveToStationStorage(profile, fromShip, bucket, defId, 1);
@@ -977,7 +1022,58 @@ extendClass(HomeStationUI, {
         } else if (res && res.ok) {
             res.instanceKey = bucket + ':' + defId + (movedUnit != null ? '#' + movedUnit : '');
         }
+        // The drop position is pinned under this key: it has to be the one the destination grid
+        // actually renders for the arriving copy (each grid numbers its copies its own way).
+        if (res && res.ok) {
+            const added = this._storageUnitKeys(profile, toScope, toShip, bucket, defId)
+                .filter((k) => keysBefore.indexOf(k) === -1);
+            if (added.length) res.instanceKey = added[0];
+        }
         return res;
+    },
+
+    /**
+     * After one copy moved between two grids: everything keeps its tile. Copies of the moved part are
+     * renumbered by the transfer, so their new keys are handed the tiles the copies occupied before
+     * (plus the drop tile in the destination). `src` / `dst`: { scope, ship, layout }, layouts read before.
+     */
+    _pinAfterTransfer(profile, bucket, id, src, dst, movedKey, dropPos) {
+        const defId = String(id).replace(/#\d+$/, '');
+        const prefix = bucket + ':' + defId;
+        const isCopy = (k) => k === prefix || k.indexOf(prefix + '#') === 0;
+        [src, dst].forEach((side) => {
+            const scope = side.scope === 'ship' ? 'ship' : 'station';
+            const ship = scope === 'ship' ? side.ship : null;
+            const spots = [];
+            Object.keys(side.layout).forEach((k) => {
+                if (side === src && k === movedKey) return;
+                const at = [side.layout[k].col, side.layout[k].row];
+                if (isCopy(k)) spots.push(at);
+                else if (k.indexOf('slot:') !== 0) profileManager.setStoragePos(profile, scope, ship, k, at[0], at[1]);
+            });
+            if (side === dst) spots.push(dropPos);
+            const keys = this._storageUnitKeys(profile, scope, ship, bucket, defId);
+            // The drop tile (last spot) must be taken even if there are fewer keys than tiles seen.
+            if (side === dst && keys.length && keys.length < spots.length) spots.splice(0, spots.length - keys.length);
+            keys.slice(0, spots.length).forEach((k, i) => {
+                profileManager.setStoragePos(profile, scope, ship, k, spots[i][0], spots[i][1]);
+            });
+        });
+        profileManager.save();
+    },
+
+    /** Cell keys one storage grid renders for the loose copies of a part. */
+    _storageUnitKeys(profile, scope, shipId, bucket, defId) {
+        if (bucket === 'blueprints') return [];
+        if (scope === 'ship') {
+            // Ship grid: copies are numbered 0..n-1.
+            const entry = profileManager.getShipStorageEntry(profile, shipId);
+            const n = (entry && entry[bucket] && entry[bucket][defId]) || 0;
+            return Array.from({ length: n }, (_, i) => bucket + ':' + defId + '#' + i);
+        }
+        // Station grid: copies carry their ownership-wide unit number.
+        const layout = profileManager.getPartInstanceLayout ? profileManager.getPartInstanceLayout(profile, bucket, defId) : null;
+        return ((layout && layout.station) || []).map((u) => bucket + ':' + defId + '#' + u);
     },
 
     /** Same transfer as _transferStorageItem, but pins every item that's staying in either

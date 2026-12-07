@@ -333,12 +333,6 @@ extendClass(StartScreenManager, {
         content.appendChild(this.buildControlsShowBtn());
     },
 
-    // Legacy method - no longer needed with HSL system
-    getColorValue(colorName) {
-        console.warn('getColorValue is deprecated - use HSL system instead');
-        return 'var(--current-primary)';
-    },
-
     createCreditsUI(content) {
         const title = document.createElement('h2');
         title.textContent = 'CREDITS';

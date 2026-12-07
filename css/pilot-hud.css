@@ -147,6 +147,8 @@
     width: calc(220 * var(--bz-u));
     padding-left: calc(var(--ph-res-pad) * var(--bz-u));
     padding-right: calc(var(--ph-res-pad) * var(--bz-u));
+    /* No pilot (start screen): hide the NO SIGNAL plate entirely. */
+    display: none !important;
 }
 .vf-pilot-name {
     flex: 1 1 auto;
@@ -245,7 +247,8 @@ html[data-vf-gui-voxel="on"] .vf-pilot-crest {
 .vf-bezel-fx.vf-ph-remote .vf-fx-cluster-keys button { flex: 1 1 0; min-width: 0; }
 .vf-pilot-res { display: inline-flex; align-items: center; gap: calc(6 * var(--bz-u)); flex: none; }
 .vf-pilot-res img { width: calc(var(--ph-res-icon) * var(--bz-u)) !important; height: calc(var(--ph-res-icon) * var(--bz-u)) !important; image-rendering: pixelated; }
-.vf-pilot-res .vf-pilot-res-modern { width: calc(16px * var(--bz-u)); height: calc(16px * var(--bz-u)); flex: 0 0 auto; fill: none; stroke: #d7a83d; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px #c38a3040); }
+.vf-pilot-res .vf-pilot-res-modern { width: calc(var(--ph-res-icon) * var(--bz-u)); height: calc(var(--ph-res-icon) * var(--bz-u)); flex: 0 0 auto; fill: none; stroke: var(--res-c, #d7a83d); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px color-mix(in srgb, var(--res-c, #c38a30) 25%, transparent)); }
+.vf-pilot-res[style] b { color: var(--res-c) !important; }
 .vf-pilot-res b { font-weight: normal; }
 
 /* ---- Dev Mode hover readout (bottom strip) — js/ui/dev-hover-screen.js ---- */

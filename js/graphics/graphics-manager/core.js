@@ -64,16 +64,6 @@ class GraphicsManager {
         }, 100);
     }
 
-    setOverlayColor(color) {
-        // Deprecated: Use ColorManager HSL system instead
-        console.warn('setOverlayColor is deprecated, use ColorManager HSL system instead');
-    }
-
-    setOverlayIntensity(intensity) {
-        // Deprecated: Use ColorManager HSL system instead
-        console.warn('setOverlayIntensity is deprecated, use ColorManager HSL system instead');
-    }
-
     // Initialize ship assets
     async initializeShipAssets() {
         try {

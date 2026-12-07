@@ -227,7 +227,7 @@ extendClass(ShipAssetLoader, {
         } else {
             shapeVariant = this.defaultWingVariant(shapeSeed, factionStyle);
         }
-        const grid = this.buildWingGrid(seg, resW, resH, factionStyle, shapeVariant);
+        const grid = this.withAreaArt(this.buildWingGrid(seg, resW, resH, factionStyle, shapeVariant), factionStyle, shapeSeed, seg.id, shapeVariant);
         this.applyWingCrop(grid, seg, crop);
         const colors = this.buildHullPartPalette(colorOverlay, overlayIntensity, factionStyle);
         const angle = Math.max(-180, Math.min(180, Number(rotation) || 0)) * Math.PI / 180;

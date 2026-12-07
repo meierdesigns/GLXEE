@@ -194,7 +194,10 @@ extendClass(HomeStationUI, {
         if (!this.overlay) return null;
         const body = this.overlay.querySelector('.hs-body');
         const tree = this.overlay.querySelector('.hs-upg-tree-scroll');
+        // Part inventory scrollers (hangar): a drop re-renders them and must not jump back to the top.
+        const inv = Array.from(this.overlay.querySelectorAll('.hs-hangar-inv, .hs-hangar-inv .hs-bay-inv')).map((el) => el.scrollTop);
         return {
+            inv,
             bodyTop: body ? body.scrollTop : 0,
             bodyLeft: body ? body.scrollLeft : 0,
             treeTop: tree ? tree.scrollTop : 0,
@@ -205,6 +208,9 @@ extendClass(HomeStationUI, {
     restoreScrollState(state) {
         if (!state || !this.overlay) return;
         const apply = () => {
+            this.overlay.querySelectorAll('.hs-hangar-inv, .hs-hangar-inv .hs-bay-inv').forEach((el, i) => {
+                if (state.inv && state.inv[i]) el.scrollTop = state.inv[i];
+            });
             const body = this.overlay.querySelector('.hs-body');
             const tree = this.overlay.querySelector('.hs-upg-tree-scroll');
             if (body) {

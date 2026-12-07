@@ -203,9 +203,12 @@ class ShipLoadoutManager {
         // Enemy-only abilities are dropped from player loadouts (old saves too).
         const abilities = uniq(src.abilities).filter((id) => !this.isEnergyId(id)
             && !(this.isEnemyOnlyAbility && this.isEnemyOnlyAbility(id)));
-        const energyFromSrc = uniq(src.energy).filter((id) => this.isEnergyId(id));
-        const energyFromAbilities = uniq(src.abilities).filter((id) => this.isEnergyId(id));
-        const energy = uniq(energyFromSrc.concat(energyFromAbilities));
+        // Energy cores may repeat (two identical cores stack their output). Older saves
+        // kept the core in the ability list — only add those not already installed.
+        const energyFromSrc = compact(src.energy).filter((id) => this.isEnergyId(id));
+        const energyFromAbilities = uniq(src.abilities).filter((id) => this.isEnergyId(id)
+            && energyFromSrc.indexOf(id) === -1);
+        const energy = energyFromSrc.concat(energyFromAbilities);
         const defensesList = uniq(src.defenses).filter((id) => !this.isEnergyId(id));
         // Positional (hole-preserving) copies of the non-weapon lists: slot i keeps its part when
         // another slot is emptied. Dropped (→ null) whenever it disagrees with the compact list.

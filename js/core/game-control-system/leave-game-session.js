@@ -242,7 +242,8 @@ extendClass(GameControlSystem, {
             enemiesElement.textContent = String(stats.enemiesKilled || 0);
         }
 
-        this._victoryCell = null; this._victoryNoGrow = false; // slot size is fitted to the screen after this render (fitVictoryGrids)
+        // The fitted slot size stays across re-renders (a drop must not shrink and regrow the grids);
+        // showVictoryOverlay resets it for a fresh screen.
         const lootList = document.getElementById('victoryLootList');
         if (lootList) {
             lootList.innerHTML = this.renderVictoryLootHtml();

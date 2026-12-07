@@ -17,6 +17,16 @@ class AbilityConfigManager {
         ];
         this.configs = this.createDefaults();
         this.load();
+        this.applyOwnIcons();
+    }
+
+    /** Abilities that used to share an icon get their own (also over old saved configs; custom picks are kept). */
+    applyOwnIcons() {
+        const shared = ['ability_energy_shield', 'ability_evasion_boost', 'ability_agile_maneuver', 'ability_high_speed', 'ability_adaptive_shield', 'ability_powerful_cannon', 'ability_devastating_cannon', 'ability_heavy_armor'];
+        ['energy_core','energy_core_terran_t1','energy_core_terran_t2','energy_core_kronax_t1','energy_core_kronax_t2','energy_core_voidborn_t1','energy_core_voidborn_t2','energy_core_pirate_t1','energy_core_pirate_t2','energy_core_machine_t1','energy_core_machine_t2','charge_shot','overcharge_core','charge_shield_sync','shield_divert','charge_drive','drive_charge_dampen','carapace_armor','reflex_shell','spike_drive','dodge_reflex','dodge_sidestep','dodge_gyro_roll','dodge_phase_skin','dodge_ghost_drive','dodge_afterimage','dodge_blink_jets','dodge_predictive','dodge_void_slip','dodge_mirage'].forEach((id) => {
+            const c = this.configs[id];
+            if (c && shared.indexOf(c.icon) >= 0) c.icon = 'ability_x_' + id;
+        });
     }
 
     createDefaults() {
@@ -440,6 +450,39 @@ class AbilityConfigManager {
                 tier: 2,
                 uiDescription: 'Adaptive shield + REGEN',
                 faction: 'terran'
+            }),
+            mirror_shield: this.makeAbility({
+                id: 'mirror_shield',
+                name: 'Mirror Shield',
+                description: 'Gold mirror field. While it holds, 35% of incoming shots bounce back at the shooter.',
+                icon: 'ability_adaptive_shield',
+                cluster: 'defense',
+                type: 'passive',
+                tier: 3,
+                uiDescription: 'Reflects 35% of shots',
+                faction: null
+            }),
+            absorber_shield: this.makeAbility({
+                id: 'absorber_shield',
+                name: 'Absorber Shield',
+                description: 'Green capture field. Swallows 35% of every hit and feeds it back into the energy pool.',
+                icon: 'ability_capacitor_shield',
+                cluster: 'defense',
+                type: 'passive',
+                tier: 2,
+                uiDescription: 'Absorbs 35% damage into energy',
+                faction: null
+            }),
+            prism_shield: this.makeAbility({
+                id: 'prism_shield',
+                name: 'Prism Shield',
+                description: 'Violet hybrid field. Reflects 18% of shots and absorbs 20% of the rest.',
+                icon: 'ability_energy_shield',
+                cluster: 'defense',
+                type: 'passive',
+                tier: 3,
+                uiDescription: 'Reflects 18%, absorbs 20%',
+                faction: null
             }),
             shield_regen: this.makeAbility({
                 id: 'shield_regen',

@@ -173,9 +173,9 @@ extendClass(HangarTestArena, {
             if (e.shieldMax > 0) {
                 this.drawBar(ctx, e.x, e.y - 3, e.width, e.shield / e.shieldMax, accent);
                 const threat = this.getShieldThreatProximity(e, 'enemy');
-                if (threat > 0.01) {
+                {
                     const strength = e.shield / e.shieldMax;
-                    this.drawShieldHull(ctx, e.model, e, true, threat * (0.45 + 0.55 * strength));
+                    this.drawShieldHull(ctx, e.model, e, true, Math.max(0.05, threat) * (0.45 + 0.55 * strength));
                 }
             }
         });
@@ -200,7 +200,7 @@ extendClass(HangarTestArena, {
                 const maxMs = cs.maxChargeMs || 900;
                 const level = p.charging ? Math.min(1, p.charge / maxMs) : 0;
                 const syncVis = !!(p.charging && cs.shieldSync && p.shield > 0);
-                if (threat > 0.01 || syncVis) {
+                {
                     const strength = p.shield / p.shieldMax;
                     const pulseSpeed = 2 + level * 6;
                     const pulse = syncVis
@@ -212,7 +212,7 @@ extendClass(HangarTestArena, {
                         : threat;
                     this.drawShieldHull(
                         ctx, p.model, p, false,
-                        base * (0.45 + 0.55 * strength),
+                        Math.max(0.05, base) * (0.45 + 0.55 * strength),
                         syncVis ? { thick: thick, pulse: pulse } : null
                     );
                 }

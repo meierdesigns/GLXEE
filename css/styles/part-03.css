@@ -599,11 +599,6 @@
     opacity: 0.4;
 }
 
-.hs-storage-grid.is-drag-over {
-    outline: 2px dashed var(--color-primary);
-    outline-offset: -2px;
-}
-
 .victory-loot-empty {
     color: var(--color-text-secondary);
     font-size: var(--font-text);

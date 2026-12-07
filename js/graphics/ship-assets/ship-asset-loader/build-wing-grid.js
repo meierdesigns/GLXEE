@@ -46,7 +46,7 @@ extendClass(ShipAssetLoader, {
                 } else if (silhouette === 'circuit') {
                     // Rectangular machined slab (no sweep) with square
                     // notches cut into the trailing edge.
-                    const mix = Math.min(1, 0.45 * k);
+                    const mix = Math.min(0.35, 0.18 * k);   // more would turn every planform into the same slab
                     lead = lead * (1 - mix) + 0.2 * mix;
                     trail = trail * (1 - mix) + 0.8 * mix;
                     // One square notch at mid-span (a comb of them read as a pattern).
@@ -191,6 +191,7 @@ extendClass(ShipAssetLoader, {
         if (seg.id === 'front') grid = this.buildNoseGrid(resW, resH, factionStyle, shapeVariant);
         else if (seg.id === 'back') grid = this.buildAftGrid(resW, resH, factionStyle, shapeVariant);
         else grid = this.buildCenterGrid(resW, resH, factionStyle, shapeVariant);
+        grid = this.withAreaArt(grid, factionStyle, shapeSeed, seg.id, shapeVariant);
         this.drawPixelGridHull(ctx, grid, colors, x, y, w, h, cell);
     },
 

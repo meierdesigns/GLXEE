@@ -16,8 +16,6 @@ extendClass(HomeStationUI, {
     slotGlyphHtml(kind, extraClass) {
         return `<span class="hs-slot-glyph${extraClass ? ' ' + extraClass : ''}" data-slot-kind="${kind}" aria-hidden="true"></span>`;
     },
-    /** @deprecated Toggle removed — slots + parts are one merged sidebar. */
-    renderHangarLeftViewToggle() { return ''; },
     /** One slot box (optional mirror half for split wing weapons). */
     /** Kind fallback tint, or the preferred-faction / weapon-family color when a part is installed. */
     hangarPartColor(kind, id) {
@@ -568,7 +566,7 @@ extendClass(HomeStationUI, {
         const factionMul = weaponConfigManager.getFactionWeaponMul ? weaponConfigManager.getFactionWeaponMul(faction, id) : 1;
         const sources = [];
         if (classMul > 1) sources.push('SHIP +' + Math.round((classMul - 1) * 100) + '%');
-        if (factionMul > 1) sources.push(String(faction).toUpperCase() + ' +' + Math.round((factionMul - 1) * 100) + '%');
+        if (factionMul !== 1) sources.push(String(faction).toUpperCase() + (factionMul > 1 ? ' +' : ' −') + Math.round(Math.abs(factionMul - 1) * 100) + '%');
         const dmg = Math.round((w.damage || 0) * classMul * factionMul * (mul.dmgMul || 1));
         const dmgTip = sources.length ? 'DAMAGE ' + w.damage + ' → ' + dmg + ' (' + sources.join(' · ') + ')' : 'DAMAGE';
         const cmp = (compareId && compareId !== id) ? weaponConfigManager.getWeapon(compareId) : null;
@@ -858,6 +856,7 @@ extendClass(HomeStationUI, {
                 });
             });
         }
+        if (this.supplyCellSpecs) cellSpecs.push(...this.supplyCellSpecs(profile, shipId));
         const used = cellSpecs.reduce((n, c) => n + c.span[0] * c.span[1], 0);
         cellSpecs.forEach((c) => {
             if (c.pos) rows = Math.max(rows, (c.pos[1] || 1) + (c.span[1] || 1) - 1);

@@ -8,7 +8,7 @@ class RenderManager {
     constructor() {
         // Empty constructor
     }
-    /** Visible feedback of equipped ability effects (armor ring, speed streaks, damage glow, dodge ghost). */
+    /** Visible feedback of equipped ability effects (armor ring, speed streaks, dodge ghost). */
     drawAbilityAura(ctx, player) {
         if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
         const model = playerManager.getCurrentShipModel();
@@ -47,15 +47,6 @@ class RenderManager {
                 ctx.stroke();
             }
             ctx.globalAlpha = 1;
-        }
-        if (m.damageMul > 1.01 || m.fireRateMul > 1.01) {
-            const pulse = 0.5 + 0.5 * Math.sin(now / 220);
-            const gy = cy - player.height * 0.35;
-            const g = ctx.createRadialGradient(cx, gy, 2, cx, gy, r * 0.9);
-            g.addColorStop(0, 'rgba(255,120,70,' + (0.25 + 0.2 * pulse).toFixed(2) + ')');
-            g.addColorStop(1, 'rgba(255,120,70,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(cx - r, gy - r, r * 2, r * 2);
         }
         const dAge = now - (playerManager.dodgedAt || 0);
         if (m.dodge > 0 && dAge < 450) {
@@ -522,12 +513,12 @@ class RenderManager {
                 if (enemyManager.shieldMax > 0 && enemyManager.shield > 0
                     && graphicsManager.drawShieldHull) {
                     const threat = this.getShieldThreatProximity(enemy, { mode: 'enemy' });
-                    if (threat > 0.01) {
+                    {
                         const strength = enemyManager.shield / enemyManager.shieldMax;
                         graphicsManager.drawShieldHull(
                             ctx,
                             enemy,
-                            threat * (0.45 + 0.55 * strength),
+                            Math.max(0.05, threat) * (0.45 + 0.55 * strength),
                             true,
                             graphicsManager.currentEnemyModel
                         );
@@ -588,12 +579,12 @@ class RenderManager {
                 ctx.restore();
                 if (side.shieldMax > 0 && side.shield > 0 && graphicsManager.drawShieldHull) {
                     const threat = this.getShieldThreatProximity(side, { mode: 'enemy' });
-                    if (threat > 0.01) {
+                    {
                         const strength = side.shield / side.shieldMax;
                         graphicsManager.drawShieldHull(
                             ctx,
                             side,
-                            threat * (0.45 + 0.55 * strength),
+                            Math.max(0.05, threat) * (0.45 + 0.55 * strength),
                             true,
                             null
                         );
@@ -673,7 +664,7 @@ class RenderManager {
                     ? chargeSystem.getShieldChargeVisual()
                     : { active: false, thick: 2, pulse: 1 };
                 const forceShow = chargeVis.active;
-                if (threat > 0.01 || forceShow) {
+                {
                     const strength = playerManager.shield / playerManager.shieldMax;
                     const base = forceShow
                         ? Math.max(threat, 0.35 + 0.55 * (chargeVis.level || 0))
@@ -681,7 +672,7 @@ class RenderManager {
                     graphicsManager.drawShieldHull(
                         ctx,
                         player,
-                        base * (0.45 + 0.55 * strength),
+                        Math.max(0.05, base) * (0.45 + 0.55 * strength),
                         false,
                         playerManager.getCurrentShipModel(),
                         forceShow ? { thick: chargeVis.thick, pulse: chargeVis.pulse } : null
@@ -696,6 +687,9 @@ class RenderManager {
 
         if (typeof graphicsManager !== 'undefined' && graphicsManager.renderParticles) {
             graphicsManager.renderParticles(ctx);
+        }
+        if (typeof collisionManager !== 'undefined' && collisionManager.renderShieldFx) {
+            collisionManager.renderShieldFx(ctx);
         }
         if (typeof explosionSystem !== 'undefined' && explosionSystem.render) {
             explosionSystem.render(ctx);

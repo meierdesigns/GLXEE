@@ -6,13 +6,14 @@ extendClass(GraphicsManager, {
      * Draw an energy-shield outline that follows the ship silhouette.
      * Built on the ship's own voxel grid (detected from its silhouette): one
      * voxel of gap, rim one voxel thick, so it has the ship's resolution.
-     * Color follows --current-primary.
+     * Color follows the shield type (entity.shieldColor, else the type of its faction).
      * @param {CanvasRenderingContext2D} ctx
      * @param {object} entity - { x, y, width, height }
      * @param {number} ratio - visibility 0..1 (proximity fade × shield strength)
      * @param {boolean} [flip] - enemy orientation
      * @param {object} [model] - optional ship model override
-     * @param {object} [opts] - optional { thick, pulse }
+     * @param {object} [opts] - optional { thick, pulse, silhouette: canvas, silhouetteFlip };
+     *   a silhouette is wrapped instead of the rendered ship model (menu preview sprites).
      */
     drawShieldHull(ctx, entity, ratio, flip = false, model = null, opts = null) {
         if (!ctx || !entity || !(ratio > 0.01)) return;
@@ -24,7 +25,7 @@ extendClass(GraphicsManager, {
         // Whole px only: detectShieldVoxelGrid sizes an array with it (a fractional or NaN cell threw RangeError).
         const MAX_CELL = sharedCell > 0 && isFinite(sharedCell) ? Math.max(1, Math.ceil(sharedCell)) : 8;
         const gapCells = 1;  // freiraum between hull and shield rim
-        const thickCells = Math.max(1, Math.round(((opts && opts.thick) || 2) / 2));
+        const thickCells = Math.max(2, Math.round(((opts && opts.thick) || 2) / 2) + 1);
         const pulse = (opts && opts.pulse != null) ? opts.pulse : 1;
         // Euclidean dilation wraps the silhouette; Chebyshev looked like a padded box.
         const DIST_MODE = 'eu';
@@ -50,7 +51,9 @@ extendClass(GraphicsManager, {
             : '';
         const modelId = ((shipModel && (shipModel.id || shipModel.name)) || 'ship') + factionSig;
         const layoutSig = this.getShieldLayoutSignature(shipModel);
-        const cacheKey = modelId + '|' + ew + 'x' + eh + '|g' + gapCells + 't' + thickCells
+        const silhouette = opts && opts.silhouette;
+        if (silhouette && !silhouette._shieldId) silhouette._shieldId = (this._shieldSilhouetteSeq = (this._shieldSilhouetteSeq || 0) + 1);
+        const cacheKey = (silhouette ? 's' + silhouette._shieldId + (opts.silhouetteFlip ? 'f|' : '|') : '') + modelId + '|' + ew + 'x' + eh + '|g' + gapCells + 't' + thickCells
             + '|p' + padX + 'x' + padY + '|' + (flip ? 1 : 0) + '|' + layoutSig + '|' + DIST_MODE;
 
         let rim = this._shieldHullCache[cacheKey];
@@ -80,7 +83,15 @@ extendClass(GraphicsManager, {
                 if (flip) this.currentEnemyModel = model;
                 else this.currentPlayerModel = model;
             }
-            if (flip) this.renderEnemyShip(octx, ghost, 1);
+            if (silhouette) {
+                octx.save();
+                if (opts.silhouetteFlip) {
+                    octx.translate(0, padY * 2 + silhouette.height);
+                    octx.scale(1, -1);
+                }
+                octx.drawImage(silhouette, padX, padY);
+                octx.restore();
+            } else if (flip) this.renderEnemyShip(octx, ghost, 1);
             else this.renderPlayerShip(octx, ghost, 1);
             this.currentPlayerModel = prevPlayer;
             this.currentEnemyModel = prevEnemy;
@@ -140,7 +151,7 @@ extendClass(GraphicsManager, {
                     const dist = Math.sqrt(minD2);
                     const edge = (dist - gapFine) / Math.max(0.001, R - gapFine);
                     // Peak in the middle of the rim so it reads as a wrap, not a hard box edge.
-                    const a = Math.max(0.35, Math.sin(Math.max(0, Math.min(1, edge)) * Math.PI));
+                    const a = Math.max(0.75, Math.sin(Math.max(0, Math.min(1, edge)) * Math.PI));
                     const alpha = Math.round(255 * a);
                     const x0 = Math.max(0, gx0 + q * c);
                     const y0 = Math.max(0, gy0 + r * c);
@@ -166,14 +177,7 @@ extendClass(GraphicsManager, {
             this._shieldHullCache[cacheKey] = rim;
         }
 
-        let themeColor = '#b44dff';
-        if (this.colorPalette && this.colorPalette.resolveCssColor) {
-            themeColor = this.colorPalette.resolveCssColor('var(--current-primary)') || themeColor;
-        } else if (typeof getComputedStyle !== 'undefined') {
-            const root = getComputedStyle(document.documentElement);
-            themeColor = (root.getPropertyValue('--current-primary')
-                || root.getPropertyValue('--color-primary') || themeColor).trim() || themeColor;
-        }
+        const themeColor = entity.shieldColor || shieldTypeForFaction(entity.faction).color;
 
         if (!this._shieldTintCanvas) {
             this._shieldTintCanvas = document.createElement('canvas');
@@ -191,11 +195,29 @@ extendClass(GraphicsManager, {
         tctx.fillRect(0, 0, w, h);
         tctx.globalCompositeOperation = 'source-over';
 
-        // Soft fade: alpha tracks proximity (no hard floor); pulse from charge-sync
+        // A raised shield is always clearly visible; proximity / strength only add to it.
         const vis = Math.max(0, Math.min(1, ratio)) * Math.max(0.2, Math.min(1.2, pulse));
+        const x = Math.round(entity.x) - padX;
+        const y = Math.round(entity.y) - padY;
+        if (!this._shieldEdgeCanvas) this._shieldEdgeCanvas = document.createElement('canvas');
+        const edgeCv = this._shieldEdgeCanvas;
+        if (edgeCv.width !== w) edgeCv.width = w;
+        if (edgeCv.height !== h) edgeCv.height = h;
+        const ectx = edgeCv.getContext('2d');
+        ectx.globalCompositeOperation = 'source-over';
+        ectx.clearRect(0, 0, w, h);
+        ectx.drawImage(rim, 0, 0);
+        ectx.globalCompositeOperation = 'source-in';
+        ectx.fillStyle = '#05060a';
+        ectx.fillRect(0, 0, w, h);
         ctx.save();
-        ctx.globalAlpha = Math.min(1, vis * 0.9);
-        ctx.drawImage(tint, Math.round(entity.x) - padX, Math.round(entity.y) - padY);
+        const outer = ctx.globalAlpha;
+        ctx.globalAlpha = outer * Math.min(1, 0.65 + 0.35 * vis);
+        // Dark outline first, then the coloured rim with its glow.
+        [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => ctx.drawImage(edgeCv, x + dx, y + dy));
+        ctx.shadowColor = themeColor;
+        ctx.shadowBlur = 6 + 8 * Math.min(1, vis);
+        ctx.drawImage(tint, x, y);
         ctx.restore();
     },
 

@@ -173,11 +173,6 @@ extendClass(StartScreenManager, {
         });
     },
 
-    // Legacy method - no longer needed with palette system
-    loadColorCSS(colorName) {
-        console.warn('loadColorCSS is deprecated - use palette system instead');
-    },
-
     // Start game with selected level and ship
     startGameWithLevelAndShip(selectedLevel, selectedShip) {
 

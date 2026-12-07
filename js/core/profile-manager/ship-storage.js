@@ -50,7 +50,7 @@ extendClass(ProfileManager, {
         const L = shipLoadoutManager.getLoadout(shipId);
         if (!L) return 0;
         if (bucket === 'weapons') return (L.weaponSlots || []).filter((wid) => wid === id).length;
-        return (L[bucket] || []).indexOf(id) !== -1 ? 1 : 0;
+        return (L[bucket] || []).filter((pid) => pid === id).length;
     },
 
     /** How many of a bucket/id are equipped across every ship the player owns. */
@@ -250,7 +250,7 @@ extendClass(ProfileManager, {
         // push occupied cells past the budget is refused — the item stays filed on the ship.
         const stats = this.getStationStats(profile);
         const configuredCap = Math.max(8, Math.round((stats && stats.storageSlots) || 12));
-        let used = 0;
+        let used = this.getSupplyList ? this.getSupplyList(profile, null).length : 0;
         const spanOf = (b, itemId) => {
             // Match HomeStationUI._storageItemSpan sizing when the UI is available.
             if (typeof homeStationUI !== 'undefined' && homeStationUI._storageItemSpan) {

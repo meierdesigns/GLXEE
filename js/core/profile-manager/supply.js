@@ -1,0 +1,128 @@
+"use strict";
+
+// Supply items: ammo packs (ammo weapons) and energy cells (energy weapons).
+// Every unit is a real 1×1 inventory item with a stable id, either in a ship's hold or at the station.
+const VF_SUPPLY = {
+    ammo: { name: 'AMMO PACK', color: '#ffd24a', sell: 8, buy: 25, tip: 'RELOADS AMMO WEAPONS +50%' },
+    cell: { name: 'ENERGY CELL', color: '#4ac8ff', sell: 10, tip: 'RECHARGES SHIP ENERGY +50%' }
+};
+const VF_SUPPLY_SHIP_MAX = 6; // per type
+
+extendClass(ProfileManager, {
+    /** Item list of the station (shipId null) or of one ship's hold: [{ id, type }]. */
+    getSupplyList(profile, shipId) {
+        if (!profile) return [];
+        if (!profile.supply || typeof profile.supply !== 'object') profile.supply = {};
+        const s = profile.supply;
+        if (!Array.isArray(s.station)) s.station = [];
+        if (!s.ships || typeof s.ships !== 'object') s.ships = {};
+        if (!shipId) return s.station;
+        if (!Array.isArray(s.ships[shipId])) s.ships[shipId] = [];
+        return s.ships[shipId];
+    },
+
+    countShipSupply(type) {
+        const shipId = this.getActiveShipId ? this.getActiveShipId() : null;
+        if (!shipId) return 0;
+        return this.getSupplyList(this.getActiveProfile(), shipId).filter((u) => u.type === type).length;
+    },
+
+    /** A collected box goes into the active ship's hold; false when the hold is full. */
+    addShipSupply(type) {
+        const profile = this.getActiveProfile();
+        const shipId = this.getActiveShipId ? this.getActiveShipId() : null;
+        if (!profile || !shipId || !VF_SUPPLY[type] || this.countShipSupply(type) >= VF_SUPPLY_SHIP_MAX) return false;
+        profile.supply.seq = (profile.supply.seq || 0) + 1;
+        this.getSupplyList(profile, shipId).push({ id: profile.supply.seq, type: type });
+        this.save();
+        return true;
+    },
+
+    useShipSupply(type) {
+        const shipId = this.getActiveShipId ? this.getActiveShipId() : null;
+        if (!shipId) return false;
+        const list = this.getSupplyList(this.getActiveProfile(), shipId);
+        const i = list.findIndex((u) => u.type === type);
+        if (i === -1) return false;
+        list.splice(i, 1);
+        this.save();
+        return true;
+    },
+
+    /** Move the unit "type#id" between station (shipId null) and ship holds. */
+    moveSupply(profile, key, fromShip, toShip) {
+        const [type, id] = String(key).split('#');
+        const from = this.getSupplyList(profile, fromShip);
+        const i = from.findIndex((u) => u.id === Number(id) && u.type === type);
+        if (i === -1) return { ok: false, reason: 'NONE LEFT' };
+        const to = this.getSupplyList(profile, toShip);
+        if (toShip && to.filter((u) => u.type === type).length >= VF_SUPPLY_SHIP_MAX) {
+            return { ok: false, reason: 'SHIP HOLD FULL' };
+        }
+        if (!toShip && typeof homeStationUI !== 'undefined' && homeStationUI._stationRejectsItem
+            && homeStationUI._stationRejectsItem(profile, 'supply', key)) {
+            return { ok: false, reason: 'BAY FULL' };
+        }
+        to.push(from.splice(i, 1)[0]);
+        this.save();
+        return { ok: true, moved: 1, instanceKey: 'supply:' + key };
+    },
+
+    /** Almost every shop stocks ammo: seeded per shop, about 1 in 8 has none. */
+    shopSellsAmmo(seed) {
+        let h = 2166136261;
+        const s = String(seed || '') + '|ammo';
+        for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+        return ((h >>> 0) >>> 5) % 8 !== 0;
+    },
+
+    /** Buy one unit: into the active ship's hold, to the station once the hold is full. */
+    buySupply(type) {
+        const profile = this.getActiveProfile();
+        const def = VF_SUPPLY[type];
+        if (!profile || !def || !def.buy) return { ok: false, reason: 'NOT SOLD' };
+        const toShip = !!this.getActiveShipId() && this.countShipSupply(type) < VF_SUPPLY_SHIP_MAX;
+        if (!toShip && typeof homeStationUI !== 'undefined' && homeStationUI._stationRejectsItem
+            && homeStationUI._stationRejectsItem(profile, 'supply', type + '#new')) {
+            return { ok: false, reason: 'BAY FULL' };
+        }
+        if (!this.spendCredits(def.buy)) return { ok: false, reason: 'NOT ENOUGH CREDITS' };
+        if (toShip) this.addShipSupply(type);
+        else {
+            const list = this.getSupplyList(profile, null);
+            profile.supply.seq = (profile.supply.seq || 0) + 1;
+            list.push({ id: profile.supply.seq, type: type });
+            this.save();
+        }
+        return { ok: true, credits: def.buy, toShip: toShip };
+    },
+
+    /** "Buy ammo" bar for a shop; empty when this shop has none. */
+    shopAmmoBarHtml(seed) {
+        if (!this.shopSellsAmmo(seed)) return '';
+        const def = VF_SUPPLY.ammo;
+        const have = this.countShipSupply('ammo');
+        const icon = typeof homeStationUI !== 'undefined' && homeStationUI.supplyIconHtml
+            ? homeStationUI.supplyIconHtml('ammo') : '';
+        const pips = Array.from({ length: VF_SUPPLY_SHIP_MAX }, (_, i) => `<i${i < have ? ' class="is-on"' : ''}></i>`).join('');
+        return `<button type="button" class="vf-shop-ammo" style="--ammo-c:${def.color}" data-buy-supply="ammo" data-nav-item ` +
+            `data-ui-tip="${def.tip}" aria-label="Buy ${def.name} for ${def.buy} credits, ${have} of ${VF_SUPPLY_SHIP_MAX} on ship" ` +
+            `${this.canAffordCredits(def.buy) ? '' : 'disabled'}>` +
+            `<span class="vf-shop-ammo-ico">${icon}</span>` +
+            `<span class="vf-shop-ammo-name">${def.name}</span>` +
+            `<span class="vf-shop-ammo-hold">ON SHIP <span class="vf-shop-ammo-pips">${pips}</span> ${have}/${VF_SUPPLY_SHIP_MAX}</span>` +
+            `<span class="vf-shop-ammo-price">BUY · ${def.buy}c</span></button>`;
+    },
+
+    sellSupply(key, shipId) {
+        const profile = this.getActiveProfile();
+        const [type, id] = String(key).split('#');
+        const list = this.getSupplyList(profile, shipId);
+        const i = list.findIndex((u) => u.id === Number(id) && u.type === type);
+        if (i === -1 || !VF_SUPPLY[type]) return { ok: false, reason: 'NONE LEFT' };
+        list.splice(i, 1);
+        this.addCredits(VF_SUPPLY[type].sell, true);
+        this.save();
+        return { ok: true, credits: VF_SUPPLY[type].sell };
+    }
+});

@@ -9,7 +9,7 @@ class UIManager {
     constructor(gameState) {
         this.gameState = gameState;
         this.pauseMenuIndex = 0;
-        this.pauseMenuItems = ['RESUME', 'SETTINGS', 'QUIT'];
+        this.pauseMenuItems = ['RESUME', 'SHORTCUTS', 'SETTINGS', 'QUIT'];
         this.gameOverMenuIndex = 0;
         this.gameOverMenuItems = ['restart', 'mainMenu'];
         this.victoryMenuIndex = 0;

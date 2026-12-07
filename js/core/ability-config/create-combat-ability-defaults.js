@@ -14,17 +14,76 @@ extendClass(AbilityConfigManager, {
                 type: 'passive',
                 tier: 1
             }),
+            // Id stays boss_ai so owned copies and enemy configs keep working.
             boss_ai: this.makeAbility({
                 id: 'boss_ai',
-                name: 'Boss AI',
-                description: 'Advanced tactical combat routines',
+                name: 'Autopilot',
+                description: 'Takes over for 5s: dodges shots, lines up and fires',
                 icon: 'ability_boss_ai',
                 cluster: 'other',
-                type: 'passive',
+                type: 'active',
                 tier: 3,
-                uiDescription: 'Intelligent enemy behavior patterns',
-                // Enemy behaviour — the player flies the ship themselves.
-                enemyOnly: true
+                uiDescription: 'Active · 25s cooldown'
+            }),
+            time_freeze: this.makeAbility({
+                id: 'time_freeze',
+                name: 'Time Freeze',
+                description: 'Slows enemies and their shots for 2.5s',
+                icon: 'ability_time_freeze',
+                cluster: 'offense',
+                type: 'active',
+                tier: 3,
+                uiDescription: 'Active · 18s cooldown'
+            }),
+            phase_shift: this.makeAbility({
+                id: 'phase_shift',
+                name: 'Phase Shift',
+                description: 'Shots pass through the ship for 1.5s',
+                icon: 'ability_phase_shift',
+                cluster: 'mobility',
+                type: 'active',
+                tier: 2,
+                uiDescription: 'Active · 12s cooldown'
+            }),
+            blink: this.makeAbility({
+                id: 'blink',
+                name: 'Blink',
+                description: 'Teleport in the held arrow direction',
+                icon: 'ability_blink',
+                cluster: 'mobility',
+                type: 'active',
+                tier: 2,
+                uiDescription: 'Active · 6s cooldown'
+            }),
+            decoy: this.makeAbility({
+                id: 'decoy',
+                name: 'Decoy',
+                description: 'Two ghost ships soak up enemy shots for 4s',
+                icon: 'ability_decoy',
+                cluster: 'mobility',
+                type: 'active',
+                tier: 2,
+                uiDescription: 'Active · 16s cooldown'
+            }),
+            mirror_burst: this.makeAbility({
+                id: 'mirror_burst',
+                name: 'Mirror Burst',
+                description: 'Throws incoming shots back for 1.2s',
+                icon: 'ability_mirror_burst',
+                cluster: 'offense',
+                type: 'active',
+                tier: 3,
+                uiDescription: 'Active · 14s cooldown'
+            }),
+            emp_pulse: this.makeAbility({
+                id: 'emp_pulse',
+                name: 'EMP Pulse',
+                description: 'Wipes enemy shots and stalls enemies for 1.5s',
+                icon: 'ability_emp_pulse',
+                cluster: 'offense',
+                type: 'active',
+                tier: 3,
+                uiDescription: 'Active · 20s cooldown'
             }),
             charge_shot: this.makeAbility({
                 id: 'charge_shot',

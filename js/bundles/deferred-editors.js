@@ -28,6 +28,7 @@ var AssetGenRegistry = class AssetGenRegistry {
             filenamePrefix: o.filenamePrefix || (folder + "/vf_" + type),
             spriteKey: o.spriteKey || id
         };
+        if (o.fileId != null) out.fileId = o.fileId;   // portrait slot number ("01" …): used for state files NN_wounded.png etc.
         if (o.faction != null) out.faction = o.faction;
         if (o.enemyClass != null) out.enemyClass = o.enemyClass;
         if (o.kind != null) out.kind = o.kind;
@@ -67,10 +68,12 @@ var AssetGenRegistry = class AssetGenRegistry {
                     + "16x16 pixel feel, grayscale only, no text"
                 );
             case "ability":
+                // Same look as the game's own ability icons: one bold flat glyph, tinted in the game.
                 return (
-                    "retro sci-fi ship-system icon, " + name
-                    + ", tactical holographic circuitry, reactor or control-system motif, "
-                    + "16x16 pixel feel, grayscale only, no text"
+                    "a single flat white pictogram symbol representing " + name + ", minimal game ability icon, "
+                    + "very bold thick simple geometric shapes, large chunky forms readable at 16x16 pixels, centered, "
+                    + "fills the frame, pure white and light grey on a solid magenta background #FF00FF, flat front view, "
+                    + "no shading, no gradient, no fine detail, no frame, no border, no object photo, no text"
                 );
             case "ship":
                 return (
@@ -122,31 +125,71 @@ var AssetGenRegistry = class AssetGenRegistry {
         }
     }
 
-    /** Faction + variant prompt for a painted pilot portrait (color pixel art). */
+    /** Nearest colour word for a #rrggbb value (used to describe skin / glow / hair of the actual voxel preset). */
+    _colourWord(hex, table) {
+        const h = String(hex || "#000000");
+        const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) || 0);
+        let best = table[0], bd = 1e9;
+        table.forEach((t) => {
+            const d = Math.abs(c[0] - t[1][0]) + Math.abs(c[1] - t[1][1]) + Math.abs(c[2] - t[1][2]);
+            if (d < bd) { bd = d; best = t; }
+        });
+        return best[0];
+    }
+
+    /**
+     * Prompt for a painted pilot portrait. It is built from the SAME preset the animated voxel portrait uses
+     * (VXP.preset(faction, variant)), so the generated picture shows that pilot: faction look, helmet, visor, gender,
+     * build, gear, glow colour. Falls back to generic faction text when the voxel engine is not loaded.
+     */
     portraitPrompt(id) {
         const raw = String(id || "");
         const m = raw.match(/^portrait-([a-z]+)-(\d{2})$/i);
         const faction = m ? m[1].toLowerCase() : "terran";
         const idx = m ? (parseInt(m[2], 10) - 1) : 0;
-        const traits = {
-            terran: "human terran fleet pilot, disciplined military helmet, clean armor collar, stern expression",
-            kronax: "brutal kronax raider pilot, serrated helmet crest, claw-motif visor, aggressive stare",
-            voidborn: "ancient voidborn pilot, hollow alien eyes, crescent helm apertures, eerie calm",
-            pirate: "salvage pirate pilot, mismatched junk helm plates, scavenged goggles, wry grin",
-            machine: "machine-cult pilot, circuit-etched faceplate, glowing optic slits, precise android look"
+        const base = {
+            terran: "human terran fleet pilot in a closed grey-steel flight helmet with a tinted visor, clean armor collar, disciplined military look",
+            kronax: "menacing space-biker bounty hunter of the kronax, chalk-white pale skin, heavy square scarred jaw, deep black sunken eye sockets with glowing red-orange eyes, long wild black hair, leather and chain armor with bronze-orange trim and a spiked shoulder pad, rugged anti-hero look; not an orc, no horns, no tusks, not green-skinned",
+            voidborn: "truly alien PLANT-LIKE voidborn creature, NOT human: no human face, no nose, no mouth, no skin, no hair; a living botanical being grown from dark indigo-violet vines, thorny roots and woven leaf-petal layers forming a hooded bud or flower-pod head with an inhuman elongated shape, moss and fungal growths, bark-like texture, hanging tendril vines and drifting spores around the neck, a glowing void-portal slit or cluster of 3 to 5 luminous bioluminescent eyes deep inside the petals, eerie and unsettling",
+            pirate: "salvage pirate pilot in a scrap-metal helm with mismatched junk plates, scavenged goggles, bandana, worn leather and brass trim",
+            machine: "machine-cult pilot, steel-grey chassis head with a circuit-etched faceplate, glowing optic slits, cyan trim, android look"
         };
-        const trait = traits[faction] || (faction + " sci-fi pilot");
-        const variants = [
-            "young", "scarred", "veteran", "narrow face", "broad jaw", "short crew cut",
-            "long hair under helm", "visor down", "visor up", "asymmetric paint",
-            "battle-worn", "fresh recruit", "cyber implant", "tattooed cheek",
-            "heavy brow", "slim features"
-        ];
-        const v = variants[((idx % variants.length) + variants.length) % variants.length];
+        const SKIN = [["pale", [224, 191, 166]], ["tan", [185, 138, 104]], ["brown", [147, 104, 74]], ["dark brown", [106, 70, 50]], ["olive green", [102, 121, 76]], ["grey-green", [90, 106, 88]], ["lavender-grey", [170, 164, 200]], ["steel grey", [138, 148, 164]]];
+        const GLOW = [["magenta", [255, 46, 200]], ["violet", [154, 92, 255]], ["cyan", [52, 224, 255]], ["red", [255, 58, 74]], ["green", [76, 255, 154]], ["amber", [255, 192, 64]], ["orange", [255, 122, 42]], ["lime", [122, 255, 58]], ["blue", [58, 122, 255]], ["white", [240, 240, 255]]];
+        const HAIR = [["black", [22, 17, 14]], ["dark brown", [58, 40, 28]], ["brown", [107, 74, 42]], ["blond", [160, 122, 68]], ["grey", [138, 141, 150]], ["white", [200, 196, 184]], ["red", [90, 28, 24]]];
+        let detail = "";
+        if (typeof VXP !== "undefined" && VXP.preset) {
+            const p = VXP.preset(faction, idx);
+            const bits = [];
+            const body = { 1: "very masculine, broad-shouldered", 2: "very feminine, slender", 3: "bookish, slim, round glasses", 4: "heavy-set, thick neck" }[p.build];
+            if (faction !== "voidborn" && faction !== "machine") bits.push((p.female ? "female" : "male") + (body ? ", " + body : ""));
+            else if (body && faction === "machine") bits.push(body.replace(/, round glasses/, ""));
+            if (p.soft) bits.push("soft feminine form with flowing tendrils");
+            const gear = { helmet: "closed flight helmet", headset: "comm headset under the helmet", cap: "officer cap", bandana: "bandana", headband: "headband", horns: "tall curved horns", mohawk: "mohawk crest", helm: "plate helm", hood: "deep hood", plate: "face plate", dome: "smooth dome helm", crest: "crested helm" }[p.gear];
+            if (gear) bits.push(gear);
+            if (faction !== "voidborn") bits.push({ bar: "wide bar visor", dual: "twin eye visors", round: "round lens visor" }[p.visor] || "visor");
+            if (p.beard && !p.female && faction !== "voidborn" && faction !== "machine") bits.push("stubble beard");
+            if (faction !== "voidborn") {
+                if (p.scar) bits.push("scar across the face");
+                if (p.earring) bits.push("gold earring");
+                if (p.patch) bits.push("eye patch");
+            }
+            if (p.tusks) bits.push("small tusks");
+            if (p.antenna) bits.push("short antenna");
+            if (p.lamp) bits.push("small helmet lamp");
+            if (p.canister) bits.push("breathing canister");
+            bits.push(faction === "voidborn" ? "dark violet-indigo bark, leaves and vines" : "skin tone " + this._colourWord(p.skin, SKIN));
+            bits.push(this._colourWord(p.glow, GLOW) + " glow accents");
+            if (!/hood|helm|plate|dome|crest|horns/.test(p.gear || "") && faction !== "voidborn") bits.push(this._colourWord(p.hair, HAIR) + " hair");
+            detail = ", " + bits.join(", ");
+        } else {
+            const variants = ["young", "scarred", "veteran", "narrow face", "broad jaw", "visor down", "visor up", "battle-worn"];
+            detail = ", variant " + variants[((idx % variants.length) + variants.length) % variants.length];
+        }
         return (
-            "color pixel-art bust portrait of a " + trait
-            + ", variant " + v + ", head and shoulders only, solid magenta background #FF00FF, "
-            + "crisp pixels, limited palette, match the art style of the reference image, "
+            "color pixel-art bust portrait of " + (/^(alien|voidborn)/.test(base[faction]) ? "an " : "a ") + (base[faction] || (faction + " sci-fi pilot")) + detail
+            + ", bust portrait, head and shoulders with the full upper torso and chest visible, broad shoulders reaching both side edges of the frame, the torso fills the whole lower half and runs off the bottom edge (cropped by the frame, no empty space below the shoulders, never a floating head or narrow neck column), solid magenta background #FF00FF, "
+            + "crisp pixels, limited palette, match only the pixel-art style of the reference image, not its human anatomy, "
             + "game UI portrait, no text, no UI"
         );
     }
@@ -189,15 +232,18 @@ var AssetGenRegistry = class AssetGenRegistry {
     getTypes() {
         return [
             { id: "portrait", label: "PORTRAITS" },
+            { id: "backdrop", label: "BACKDROPS" },
             { id: "mount", label: "MOUNTS" },
+            { id: "item", label: "ITEMS" },
             { id: "icon", label: "ICONS" },
             { id: "ability", label: "ABILITIES" },
-            { id: "ship", label: "SHIPS" },
-            { id: "shipSegment", label: "SHIP SEGMENTS" },
-            { id: "enemy", label: "ENEMIES" },
+            { id: "ship", label: "STANDARD HULLS" },
+            { id: "shipSegment", label: "HULL SEGMENTS" },
             { id: "faction", label: "FACTIONS" },
             { id: "weapon", label: "WEAPONS" },
             { id: "planet", label: "PLANETS" },
+            { id: "environment", label: "ENVIRONMENTS" },
+            { id: "station", label: "STATIONS" },
             { id: "obstacle", label: "OBSTACLES" },
             { id: "bezel", label: "BEZELS" }
         ];
@@ -240,12 +286,20 @@ var AssetGenRegistry = class AssetGenRegistry {
                 return this.listFactionShips();
             case "weapon":
                 return this.listWeapons();
+            case "item":
+                return this.listItems();
             case "planet":
                 return this.listPlanets();
             case "obstacle":
                 return this.listObstacles();
+            case "environment":
+                return this.listEnvironments();
+            case "station":
+                return this.listStations();
             case "portrait":
                 return this.listPortraits();
+            case "backdrop":
+                return this.listPortraitBackdrops();
             case "bezel":
                 return this.listBezels();
             default:
@@ -332,8 +386,8 @@ extendClass(AssetGenRegistry, {
                 const map = {
                     player: "player-starfighter",
                     enemy: "enemy-fighter",
-                    playerBullet: "laser-basic",
-                    enemyBullet: "enemy-laser-basic",
+                    playerBullet: "laser",
+                    enemyBullet: "laser",
                     obstacle: "medium-asteroid",
                     shield: "energy-shield",
                     obstacleSmall: "small-asteroid",
@@ -506,60 +560,73 @@ extendClass(AssetGenRegistry, {
     },
 
     listShips() {
-        return this.shipNames().map((id) => this.entry("ship", id, {
+        // Current player/enemy hulls are faction-driven. Keep the legacy
+        // single-faction player silhouettes out of the generator library.
+        return this.listFactionShips().map((e) => this.entry("ship", e.id, {
             folder: "ships",
-            fileId: id,
-            size: 64,
+            fileId: e.id,
+            size: e.size,
             filenamePrefix: "ships/vf_ship",
-            spriteKey: id
+            spriteKey: e.spriteKey,
+            label: e.label,
+            faction: e.faction,
+            enemyClass: e.enemyClass,
+            promptSuffix: e.promptSuffix
         }));
     },
 
-    /** Hull segment assets for every ship/enemy/faction hull (wingLeft mirrored → wingRight). */
+    /** Hull segment assets for every faction hull (wingLeft mirrored → wingRight). */
     segmentIds() {
         return ["front", "center", "back", "wingLeft"];
     },
 
+    /** Hull areas of every start profile (kit); areas a profile is built without are left out. */
     listShipSegments() {
-        const parents = this.shipNames()
-            .concat(this.enemyNames())
-            .concat(this.listFactionShips().map((e) => e.spriteKey || e.id));
-        const seen = {};
+        if (typeof profileSelectionManager === "undefined" || !profileSelectionManager.kitDefs) return [];
+        const defs = profileSelectionManager.kitDefs();
+        const areas = [["front", "NOSE"], ["center", "CORE"], ["back", "AFT"], ["wing", "WINGS"]];
         const out = [];
-        parents.forEach((parent) => {
-            const base = String(parent || "");
-            if (!base || seen[base]) return;
-            seen[base] = 1;
-            this.segmentIds().forEach((seg) => {
-                const id = base + "-" + seg;
-                const size = seg === "wingLeft" || seg === "wingRight" ? 32
-                    : (seg === "center" ? 48 : 32);
-                out.push(this.entry("shipSegment", id, {
-                    folder: "ships",
-                    fileId: id,
-                    size: size,
-                    filenamePrefix: "ships/vf_seg",
-                    spriteKey: id,
-                    label: this.formatLabel(base) + " · " + seg.toUpperCase(),
-                    promptSuffix: this.segmentPrompt(id),
-                    kind: "segment",
-                    segment: seg,
-                    parentShip: base,
-                    mirrorOf: seg === "wingLeft" ? (base + "-wingRight") : null,
-                    integrateModes: ["attach", "replace", "insert", "expand"]
-                }));
+        this.factionIds().forEach((faction) => {
+            (defs[faction] || []).forEach((kit) => {
+                areas.forEach(([area, areaLabel]) => {
+                    if ((kit.off || []).indexOf(area) >= 0) return;
+                    const id = "kit-" + faction + "-" + kit.id + "-" + area;
+                    const segment = area === "wing" ? "wingLeft" : area;
+                    out.push(Object.assign(this.entry("shipSegment", id, {
+                        folder: "ships",
+                        fileId: id,
+                        size: area === "center" ? 48 : 32,
+                        filenamePrefix: "ships/vf_seg",
+                        spriteKey: id,
+                        label: String(faction).toUpperCase() + " · " + kit.label + " · " + areaLabel,
+                        promptSuffix: this.segmentPrompt(id),
+                        kind: "segment",
+                        segment: segment,
+                        faction: faction,
+                        area: area,
+                        kitId: kit.id,
+                        kitLabel: kit.label,
+                        kitIcon: kit.icon,
+                        kitShip: kit.ship,
+                        integrateModes: ["attach", "replace", "insert", "expand"]
+                    }), { segment: segment, faction: faction, area: area, kitId: kit.id, kitLabel: kit.label, kitIcon: kit.icon, kitShip: kit.ship }));
+                });
             });
         });
         return out;
     },
 
     listEnemies() {
-        return this.enemyNames().map((id) => this.entry("enemy", id, {
+        return this.listFactionShips().map((e) => this.entry("enemy", e.id, {
             folder: "ships",
-            fileId: id,
-            size: this.enemyAssetSize(id),
+            fileId: e.id,
+            size: e.size,
             filenamePrefix: "ships/vf_enemy",
-            spriteKey: id
+            spriteKey: e.spriteKey,
+            label: e.label,
+            faction: e.faction,
+            enemyClass: e.enemyClass,
+            promptSuffix: e.promptSuffix
         }));
     },
 
@@ -608,7 +675,15 @@ extendClass(AssetGenRegistry, {
         const factions = this.factionIds();
         const out = [];
         factions.forEach((faction) => {
-            for (let i = 1; i <= 16; i++) {
+            // 16 base slots + every extra portrait file already saved as portraits/17.png, 18.png, …
+            let count = 16;
+            if (typeof factionPacks !== "undefined" && factionPacks.files) {
+                factionPacks.files(faction).forEach((n) => {
+                    const m = /^portraits\/(\d{2})\.png$/.exec(n);
+                    if (m) count = Math.max(count, parseInt(m[1], 10));
+                });
+            }
+            for (let i = 1; i <= count; i++) {
                 const nn = String(i).padStart(2, "0");
                 const id = "portrait-" + faction + "-" + nn;
                 out.push(this.entry("portrait", id, {
@@ -618,7 +693,7 @@ extendClass(AssetGenRegistry, {
                     targetPath: "assets/factions/" + faction + "/portraits/" + nn + ".png",
                     filenamePrefix: "portraits/vf_" + faction,
                     spriteKey: id,
-                    label: String(faction).toUpperCase() + " · " + nn,
+                    label: String(faction).toUpperCase() + " · " + nn + (i > 16 ? " ★" : ""),
                     promptSuffix: this.portraitPrompt(id),
                     faction: faction,
                     kind: "portrait",
@@ -627,6 +702,23 @@ extendClass(AssetGenRegistry, {
             }
         });
         return out;
+    },
+
+    listPortraitBackdrops() {
+        return this.factionIds().flatMap((faction) => Array.from({ length: 32 }, (_, i) => {
+            const id = "backdrop-" + faction + "-" + String(i + 1).padStart(2, "0");
+            return this.entry("backdrop", id, {
+                label: String(faction).toUpperCase() + " · BACKDROP " + String(i + 1).padStart(2, "0"),
+                folder: "factions/" + faction + "/backdrops",
+                fileId: String(i + 1).padStart(2, "0"),
+                size: 96,
+                targetPath: "assets/factions/" + faction + "/backdrops/" + String(i + 1).padStart(2, "0") + ".png",
+                filenamePrefix: "backdrops/vf_" + faction,
+                faction,
+                variant: i,
+                promptSuffix: "animated pixel-art environment backdrop behind a " + faction + " pilot portrait, variant " + (i + 1) + ", no character, no text, layered architecture and atmosphere, seamless pixel style"
+            });
+        }));
     },
 
     listFactions() {
@@ -689,56 +781,207 @@ extendClass(AssetGenRegistry, {
         return out;
     },
 
+    /** The weapons the game really has (weaponConfigManager, incl. the newest ones); their art is the shot icon of each weapon. */
     listWeapons() {
-        const names = [
-            "laser-basic", "laser-advanced", "laser-heavy",
-            "rapid-fire-basic", "rapid-fire-advanced", "rapid-fire-heavy",
-            "spread-shot-basic", "spread-shot-advanced", "spread-shot-heavy",
-            "plasma-basic", "plasma-advanced", "plasma-heavy",
-            "missile-basic", "missile-advanced", "missile-heavy",
-            "ion-cannon", "photon-torpedo", "quantum-torpedo",
-            "disruptor-beam", "antimatter-cannon", "gravity-bomb",
-            "energy-burst", "shield-breaker",
-            "enemy-laser-basic", "enemy-laser-advanced", "enemy-laser-heavy"
-        ];
-        return names.map((id) => this.entry("weapon", id, {
-            folder: "weapons",
-            fileId: id,
-            size: 32,
-            filenamePrefix: "weapons/vf_shot",
-            spriteKey: id
-        }));
+        const wm = (typeof weaponConfigManager !== "undefined") ? weaponConfigManager : null;
+        if (!wm || !wm.getIds) return [];
+        return wm.getIds().map((id) => {
+            const w = wm.getWeapon(id) || {};
+            const iconKey = w.iconKey || ("shot_" + id);
+            const name = w.name || this.formatLabel(id);
+            return this.entry("weapon", id, {
+                folder: "icons",
+                fileId: iconKey,
+                size: 16,
+                filenamePrefix: "weapons/vf_shot",
+                spriteKey: iconKey,
+                label: String(name).toUpperCase() + (w.faction ? " · " + String(w.faction).toUpperCase() : ""),
+                promptSuffix: "retro sci-fi weapon shot icon, " + name
+                    + (w.description ? " (" + w.description + ")" : "")
+                    + ", compact readable silhouette of the projectile and its muzzle flash, 16x16 pixel feel, pure grayscale luminance only, no color, no text"
+            });
+        });
     },
 
+    /** Style options of the ITEM STYLE card (first option of each = default / "auto"). */
+    ITEM_STYLE_OPTS: {
+        shape: ["boxy", "rounded", "angular", "hexagonal", "slim"],
+        material: ["painted metal", "brushed steel", "ceramic plating", "carbon fiber", "crystal", "organic bio-plating"],
+        palette: ["auto", "red", "orange", "gold", "green", "teal", "blue", "purple", "pink", "white and grey"],
+        glow: ["auto", "none", "cyan", "orange", "green", "magenta", "red", "white"],
+        wear: ["clean", "used", "battered"],
+        detail: ["medium", "simple", "intricate"],
+        outline: ["thin dark", "thick dark", "none"],
+        shading: ["soft", "flat", "hard cel"],
+        light: ["top-left", "top", "top-right"]
+    },
+
+    /** Prompt per part kind. The view is ALWAYS straight top-down (like the parts in the game); style = ITEM STYLE card. */
+    itemPrompt(kind, name, style) {
+        const st = Object.assign({}, style || {});
+        const o = this.ITEM_STYLE_OPTS;
+        const pick = (k) => (st[k] && o[k].indexOf(st[k]) >= 0) ? st[k] : o[k][0];
+        const by = {
+            weapon: "a ship-mounted weapon turret block, a short barrel pointing straight up the image, glowing muzzle at the tip, NOT a handheld gun, no grip, no hand",
+            ability: "a square circuit-board chip core, gold contacts along the edges, glowing circuit traces",
+            defense: "an armored shield-generator block, glowing emitter dome in the middle, heavy plating",
+            energy: "a sealed energy cell canister, bright glowing core, metal end caps"
+        };
+        const palette = pick("palette"), glow = pick("glow"), outline = pick("outline");
+        const parts = [
+            (by[kind] || by.ability),
+            "game inventory item icon of a spaceship " + kind + " module called " + name,
+            "strictly top-down orthographic view looking straight down onto the part, flat plan view, no perspective, no side view",
+            "one single compact object centered, subject fills the frame",
+            pick("shape") + " casing, " + pick("material"),
+            palette === "auto" ? "vivid colored panel plating" : palette + " colored panel plating",
+            glow === "none" ? "no glow" : (glow === "auto" ? "a glowing accent" : glow + " glowing accent"),
+            pick("wear") + " surface, " + pick("detail") + " detail",
+            outline === "none" ? "no outline" : outline + " outline",
+            pick("shading") + " shading lit from the " + pick("light"),
+            "crisp 16-bit pixel art, no hands, no person, no text"
+        ];
+        return parts.join(", ");
+    },
+
+    /** Parts as the inventory shows them (casing + icon): every weapon and ability/defense/energy part the game has. */
+    listItems() {
+        const out = [];
+        const wm = (typeof weaponConfigManager !== "undefined") ? weaponConfigManager : null;
+        const am = (typeof abilityConfigManager !== "undefined") ? abilityConfigManager : null;
+        const slm = (typeof shipLoadoutManager !== "undefined") ? shipLoadoutManager : null;
+        const add = (kind, id, name, iconKey) => {
+            const e = this.entry("item", kind + "-" + id, {
+                folder: "icons", fileId: iconKey, size: 16, filenamePrefix: "items/vf_item", spriteKey: iconKey,
+                label: String(name || id).toUpperCase() + " · " + kind.toUpperCase(),
+                promptSuffix: this.itemPrompt(kind, name || id)
+            });
+            e.partKind = kind; e.partId = id; e.itemName = name || id;
+            out.push(e);
+        };
+        if (wm && wm.getIds) {
+            wm.getIds().forEach((id) => {
+                const w = wm.getWeapon(id) || {};
+                add("weapon", id, w.name || id, w.iconKey || ("shot_" + id));
+            });
+        }
+        if (am && am.getIds) {
+            am.getIds().forEach((id) => {
+                const a = am.getAbility ? (am.getAbility(id) || {}) : {};
+                let kind = "ability";
+                if (slm && slm.isEnergyId && slm.isEnergyId(id)) kind = "energy";
+                else if (slm && slm.isDefenseId && slm.isDefenseId(id)) kind = "defense";
+                add(kind, id, a.name || id, a.icon || ("ability_" + id));
+            });
+        }
+        return out;
+    },
+
+    /** The planets the game really has (planetConfigManager), each with its base colour; falls back to the old fixed list. */
     listPlanets() {
-        const names = [
-            "mars-surface", "mars-canyon", "mars-volcano", "mars-dust-storm",
-            "jupiter-atmosphere", "jupiter-red-spot", "jupiter-moons",
-            "saturn-rings", "saturn-storm", "saturn-titan",
-            "neptune-storm", "neptune-ice", "neptune-dark-spot",
-            "pluto-surface", "pluto-ice", "pluto-charon"
-        ];
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (pm && pm.getPlanetIds && pm.getConfig) {
+            const ids = pm.getPlanetIds();
+            if (ids.length) {
+                return ids.map((id) => {
+                    const c = pm.getConfig(id) || {};
+                    const e = this.entry("planet", id, {
+                        folder: "levels", fileId: id, size: 128, filenamePrefix: "planets/vf_planet", spriteKey: id,
+                        label: String(c.name || id).toUpperCase() + (c.galaxyId ? " · " + String(c.galaxyId).replace(/_/g, " ").toUpperCase() : "")
+                    });
+                    e.baseColor = c.baseColor || null;
+                    return e;
+                });
+            }
+        }
+        const names = ["mars", "jupiter", "saturn", "neptune", "pluto"];
         return names.map((id) => this.entry("planet", id, {
-            folder: "levels",
-            fileId: id,
-            size: 128,
-            filenamePrefix: "planets/vf_planet",
-            spriteKey: id
+            folder: "levels", fileId: id, size: 128, filenamePrefix: "planets/vf_planet", spriteKey: id
         }));
     },
 
+    /** Every obstacle type the planets really use (asteroids, shields, fragmented ones) with the sprite the game draws for it. */
     listObstacles() {
-        const names = [
-            "small-asteroid", "medium-asteroid", "large-asteroid", "energy-shield"
-        ];
-        return names.map((id) => this.entry("obstacle", id, {
-            folder: "obstacles",
-            fileId: id,
-            size: 32,
-            filenamePrefix: "obstacles/vf_obstacle",
-            spriteKey: id
-        }));
+        const found = {};
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (pm && pm.getPlanetIds && pm.getConfig) {
+            pm.getPlanetIds().forEach((pid) => {
+                ((pm.getConfig(pid) || {}).obstacles || []).forEach((o) => {
+                    if (!o || !o.type) return;
+                    const f = found[o.type] || (found[o.type] = { type: o.type, kind: o.kind, sprite: o.sprite, planets: 0, size: o.width || 8 });
+                    f.planets += 1;
+                });
+            });
+        }
+        const ids = Object.keys(found);
+        if (!ids.length) ["small_asteroid", "medium_asteroid", "large_asteroid", "small_shield"].forEach((t) => { found[t] = { type: t, kind: /shield/.test(t) ? "shield" : "asteroid", sprite: null, planets: 0, size: 8 }; });
+        return Object.keys(found).map((t) => {
+            const f = found[t];
+            const e = this.entry("obstacle", t, {
+                folder: "obstacles", fileId: t, size: 32, filenamePrefix: "obstacles/vf_obstacle", spriteKey: t,
+                label: this.formatLabel(t) + (f.planets ? " · " + f.planets + " use" : "")
+            });
+            e.obstacleSprite = f.sprite || null; e.obstacleKind = f.kind;
+            return e;
+        });
     },
+
+    /** The orbital station of every faction, one entry per build-out stage. */
+    listStations() {
+        // Each faction grows in its own way: shared stage texts made them all look alike.
+        const stage = {
+            terran: {1: "a small navy outpost module with one radar dish and two short docking arms", 2: "grown into a station with a big rotating habitat wheel, flat flight decks and solar panels", 3: "a huge naval fortress with tall command tower, several wheels and wide solar wings"},
+            kronax: {1: "a small horned war camp, one jagged armored block with two tusks", 2: "grown into a fortress with many huge curved horns, pincer claws and hanging chains", 3: "a colossal war citadel crowned with gigantic horns and blades"},
+            voidborn: {1: "a small living seed pod with a few short tentacles", 2: "grown into a large soft jellyfish-like creature with a bulb body and many long curling tentacles", 3: "a gigantic alien hive organism with swollen sacs, a glowing eye and a mass of long tentacles"},
+            pirate: {1: "a small rough asteroid rock with a shack and one crooked antenna bolted on", 2: "a bigger asteroid hideout with wrecked ship hulls welded on, crooked piers and hanging chains", 3: "a huge lopsided scrap fortress of many mismatched wrecks around the asteroid, ragged black sails"},
+            machine: {1: "a single plain hexagonal prism with one round lens in the middle", 2: "a honeycomb cluster of seven identical hexagons around the lens", 3: "a vast perfect honeycomb of many identical hexagons with thin needle antennas"}
+        };
+        const look = {
+            terran: "Earth navy engineering: right angles, white-steel modules, rotating habitat wheels, flat decks, radar dishes, solar panels",
+            kronax: "brutal warlord fortress: jagged horns, pincer claws, fanged shapes, thick layered armor, aggressive triangular silhouette",
+            voidborn: "living alien organism, not built: soft curved flesh and shell, tentacles, thorns, no straight lines, no metal panels",
+            pirate: "crude outlaw scrapyard: rock and wreck parts welded together, crooked, patched, chains, nothing matches",
+            machine: "cold artificial intelligence construct: pure geometry, hexagons and cubes, repeating identical modules, no windows, no crew parts"
+        };
+        const out = [];
+        this.factionIds().forEach((faction) => {
+            FACTION_STATION_TIERS.forEach((tier) => {
+                const id = factionStationKey(faction, tier);
+                out.push(this.entry("station", id, {
+                    folder: "stations", fileId: id, size: 192, filenamePrefix: "stations/vf_station", spriteKey: id,
+                    label: "STAGE " + tier + " · " + String(faction).toUpperCase(),
+                    // One prompt for all stages of a faction: they are rendered together in one picture.
+                    // The faction character leads, so it is not drowned out by the sheet instructions.
+                    promptSuffix: (look[faction] || faction + " design") + ". Sprite sheet of the same space base in three growth stages, three separate objects "
+                        + "in one horizontal row with wide empty gaps, seen from the front, " + (look[faction] || faction + " design")
+                        + ", identical design language, materials and lighting in all three. Left: " + stage[faction][1]
+                        + ". Middle: " + stage[faction][2] + ". Right: " + stage[faction][3]
+                        + ". Each has an open launch opening at the bottom center. Every object floats freely in empty space with a complete rounded or pointed underside: no ground, no flat base line, not standing on anything. Clean 16-bit pixel art, "
+                        + "bold readable silhouette, large flat shaded surfaces, few big details, no tiny greebles, no noise, no dithering, grayscale only, plain flat magenta #FF00FF background, no planet, no text",
+                    faction: faction,
+                    kind: "station",
+                    variant: tier
+                }));
+            });
+        });
+        return out;
+    },
+
+    /** One environment per planet: its background layers + obstacle set, editable in the detail view. */
+    listEnvironments() {
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (!pm || !pm.getPlanetIds) return [];
+        return pm.getPlanetIds().map((id) => {
+            const c = pm.getConfig(id) || {};
+            const e = this.entry("environment", id, {
+                folder: "levels", fileId: id, size: 128, filenamePrefix: "environments/vf_env", spriteKey: id,
+                label: String(c.name || id).toUpperCase() + (c.galaxyId ? " · " + String(c.galaxyId).replace(/_/g, " ").toUpperCase() : "")
+            });
+            e.baseColor = c.baseColor || null;
+            return e;
+        });
+    },
+
 });
 
 
@@ -807,6 +1050,14 @@ var AssetGenClient = class AssetGenClient {
             this._offlineUntil = Date.now() + 30000;
             return this._offlineResult;
         }
+    }
+
+    /** Model files ComfyUI offers: { unet:[], clip:[], vae:[] }. */
+    async models() {
+        const res = await fetch(this.baseUrl + "/api/models", { method: "GET" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error((data && data.error) || ("Models HTTP " + res.status));
+        return data;
     }
 
     async comfyStatus() {
@@ -929,6 +1180,31 @@ var AssetGenClient = class AssetGenClient {
      * @param {string|object} promptOrOpts prompt string OR { prompt, size, genSize, steps, seed, prependStyle }
      * @param {number} [seed] legacy seed arg
      */
+    /** Live render progress of the running ComfyUI job: { active, value, max, seq, hasPreview }. */
+    async progress() {
+        const res = await fetch(this.baseUrl + "/api/progress", { cache: "no-store" });
+        return res.json();
+    }
+
+    /** Latest denoise preview frame of the running job as an object URL (or null). */
+    async progressPreviewUrl() {
+        const res = await fetch(this.baseUrl + "/api/progress/preview?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return null;
+        return URL.createObjectURL(await res.blob());
+    }
+
+    async normalMap(targetPath, strength) {
+        if (!this._bridgeAllowed()) throw new Error("Asset bridge is local-dev only");
+        const res = await fetch(this.baseUrl + "/api/normal-map", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetPath: targetPath, strength: strength || 2.2 })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || ("Normal map failed (" + res.status + ")"));
+        return data;
+    }
+
     async generate(entry, promptOrOpts, seed) {
         let opts = {};
         if (promptOrOpts && typeof promptOrOpts === "object" && !Array.isArray(promptOrOpts)) {
@@ -951,12 +1227,26 @@ var AssetGenClient = class AssetGenClient {
             mode: mode
         };
         if (opts.prependStyle === false) body.prependStyle = false;
+        if (opts.unetName) body.unetName = String(opts.unetName);
+        if (opts.clipName) body.clipName = String(opts.clipName);
+        if (opts.vaeName) body.vaeName = String(opts.vaeName);
         if (opts.colors != null) {
             const maxC = mode === "portrait" ? 48 : 15;
             body.colors = Math.max(2, Math.min(maxC, Number(opts.colors) || (mode === "portrait" ? 24 : 15)));
         }
+        if (opts.colorMode != null) body.colorMode = !!opts.colorMode;
+        if (opts.glyph) body.glyph = true;
+        if (opts.symmetric) body.symmetric = true;
+        if (opts.keep != null) body.keep = Number(opts.keep);
+        if (opts.direction != null) body.direction = Number(opts.direction);
         if (opts.bgColor) body.bgColor = String(opts.bgColor);
         if (opts.referenceDataUrl) body.referenceDataUrl = String(opts.referenceDataUrl);
+        if (opts.referenceFallbackDataUrl) body.referenceFallbackDataUrl = String(opts.referenceFallbackDataUrl);
+        if (opts.keepFallback) body.keepFallback = true;
+        if (opts.faceZone) body.faceZone = Number(opts.faceZone);
+        if (opts.faceX != null) body.faceX = Number(opts.faceX);
+        if (opts.faceY != null) body.faceY = Number(opts.faceY);
+        if (opts.baseDataUrl) body.baseDataUrl = String(opts.baseDataUrl);
         if (opts.referencePath) body.referencePath = String(opts.referencePath);
         if (opts.outWidth != null) body.outWidth = Number(opts.outWidth);
         if (opts.outHeight != null) body.outHeight = Number(opts.outHeight);
@@ -971,13 +1261,23 @@ var AssetGenClient = class AssetGenClient {
         const res = await fetch(this.baseUrl + "/api/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
+            signal: opts.signal || undefined
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
             throw new Error((data && data.error) || ("Generate failed HTTP " + res.status));
         }
         return data;
+    }
+
+    /** Stop the running ComfyUI job and clear its queue (batch STOP button). */
+    async interrupt() {
+        if (!this._bridgeAllowed()) return { ok: false };
+        try {
+            const res = await fetch(this.baseUrl + "/api/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+            return await res.json().catch(() => ({}));
+        } catch (e) { return { ok: false }; }
     }
 
     async accept(stagingId, targetPath) {
@@ -991,6 +1291,32 @@ var AssetGenClient = class AssetGenClient {
         if (!res.ok || !data.ok) {
             throw new Error((data && data.error) || ("Accept failed HTTP " + res.status));
         }
+        return data;
+    }
+
+    /** Put the original back (the file that existed before the first accepted generation, or the procedural voxel portrait). */
+    async restoreOriginal(targetPath) {
+        if (!this._bridgeAllowed()) throw new Error("Asset bridge is local-dev only");
+        const res = await fetch(this.baseUrl + "/api/restore-original", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetPath: targetPath })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error((data && data.error) || ("Restore failed HTTP " + res.status));
+        return data;
+    }
+
+    /** Undo every accepted generation below the given folders (originals come back, new files are removed). */
+    async restoreAll(prefixes) {
+        if (!this._bridgeAllowed()) throw new Error("Asset bridge is local-dev only");
+        const res = await fetch(this.baseUrl + "/api/restore-all", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prefixes: prefixes })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error((data && data.error) || ("Restore all failed HTTP " + res.status));
         return data;
     }
 
@@ -2333,6 +2659,7 @@ var AssetGenUI = class AssetGenUI {
 
     normalizeTypeId(typeId) {
         if (typeId === "factionShip") return "faction";
+        if (typeId === "enemy") return "ship";   // player and enemy hulls are one list (same standard hulls)
         return typeId;
     }
 
@@ -2343,17 +2670,18 @@ var AssetGenUI = class AssetGenUI {
             const c = parseInt(localStorage.getItem("vf_pixel_colors"), 10);
             if (c >= 2 && c <= 15) colors = c;
             const bg = localStorage.getItem("vf_pixel_bg");
-            if (bg && /^#[0-9A-Fa-f]{6}$/.test(bg)) bgColor = bg.toUpperCase();
+            /* key colour is internal now (not configurable): always #FF00FF */
         } catch (e) { /* ignore */ }
         return {
             outSize: 64,
             genSize: 512,
             steps: 4,
+            direction: 12,
             seed: "",
             colors: colors,
             bgColor: bgColor,
             autoAcceptBatch: true,
-            useEntrySize: true,
+            useEntrySize: false,
             prependStyle: true,
             bridgeUrl: "http://127.0.0.1:8787",
             comfyHost: "127.0.0.1",
@@ -2370,6 +2698,8 @@ var AssetGenUI = class AssetGenUI {
             if (!raw) return base;
             const parsed = JSON.parse(raw);
             const merged = Object.assign({}, base, parsed || {});
+            // One-time: "Entry size" used to be ON by default and silently overrode the SIZE slider.
+            if (!localStorage.getItem("vf_ag_size_mig_v2")) { merged.useEntrySize = false; localStorage.setItem("vf_ag_size_mig_v2", "1"); }
             // Quicky machine: always prefer Stability Matrix port 6767 over stale 8188
             const root = String(merged.comfyRoot || "");
             if (root.indexOf("/mnt/quicky2/") === 0) {
@@ -2416,7 +2746,7 @@ var AssetGenUI = class AssetGenUI {
         const comfyPort = this.renderSettings.comfyPort || 6767;
         const face = this.isPortraitLibrary && this.isPortraitLibrary();
         hint.textContent = face
-            ? "DevMode Face Editor · LOAD EXAMPLE → GENERATE / GENERATE ALL · Esc close · Bridge :" +
+            ? "GrafikRen · LOAD EXAMPLE → GENERATE / GENERATE ALL · Esc close · Bridge :" +
                 bridgePort + " · ComfyUI :" + comfyPort
             : "Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :" +
                 bridgePort + " · ComfyUI :" + comfyPort;
@@ -2456,6 +2786,10 @@ var AssetGenUI = class AssetGenUI {
 
     show(focusEntry) {
         const opts = focusEntry || null;
+        // Portrait prompts are built from the voxel presets (VXP, station chunk): load it, then refresh the prompt.
+        if (typeof VXP === "undefined" && typeof window.ensureVfStation === "function") {
+            window.ensureVfStation(() => { if (this.visible && this.renderDetail) { this.renderList && this.renderList(); this.renderDetail(); } });
+        }
         const skipPersist = !!(opts && opts.skipPersist);
         if (opts && Object.prototype.hasOwnProperty.call(opts, "returnToSettings")) {
             this.returnToSettings = !!opts.returnToSettings;
@@ -2498,6 +2832,8 @@ var AssetGenUI = class AssetGenUI {
         }
         this.visible = true;
         this.build();
+        this.renderTypes();
+        if (this.applyCollapsedSections) this.applyCollapsedSections();
         if (typeof this._bindPointerTracking === "function") this._bindPointerTracking();
         document.addEventListener("keydown", this._keyHandler, true);
         this.renderList();
@@ -2523,6 +2859,24 @@ var AssetGenUI = class AssetGenUI {
 
 /* --- js/ui/asset-gen-ui/hide.js --- */
 "use strict";
+
+// Type menu clusters (order = menu order).
+var AG_TYPE_GROUPS = [
+    { id: "people", label: "PEOPLE", color: "#5cb8ff", types: ["portrait", "backdrop", "faction"] },
+    { id: "parts", label: "PARTS", color: "#e0a050", types: ["item", "weapon", "ability", "mount"] },
+    { id: "ships", label: "SHIPS", color: "#6fe08a", types: ["ship", "shipSegment"] },
+    { id: "world", label: "WORLD", color: "#b784ff", types: ["planet", "environment", "station", "obstacle"] },
+    { id: "ui", label: "UI", color: "#ffd86a", types: ["icon", "bezel"] }
+];
+
+// Asset-type buttons: [icon key, colour] per type.
+var AG_TYPE_STYLE = {
+    portrait: ["menuPeoples", "#5cb8ff"], backdrop: ["agBg", "#4fd1b8"], mount: ["hsComponents", "#f2c14e"],
+    item: ["hsCargo", "#e0a050"], icon: ["hsStar", "#ffd86a"], ability: ["menuAbilities", "#c07cff"], ship: ["hsShip", "#6fe08a"],
+    shipSegment: ["hsBlueprint", "#4fbf9a"], enemy: ["menuEnemies", "#ff6a5c"], faction: ["factionTerran", "#ff9a4f"],
+    weapon: ["menuWeapons", "#ff7a7a"], planet: ["menuPlanets", "#7aa6f0"], obstacle: ["resOre", "#b9a58a"], environment: ["hsExplore", "#4fd1b8"],
+    bezel: ["agTab", "#9fb4d0"], station: ["hsBlueprint", "#8fe0ff"]
+};
 
 // AssetGenUI methods, split from asset-gen-ui.js.
 extendClass(AssetGenUI, {
@@ -2566,6 +2920,65 @@ extendClass(AssetGenUI, {
         }
     },
 
+    /** The files ACCEPT writes for this entry: a hull area per style, a station per build-out stage. */
+    restorePaths(entry) {
+        if (entry.kitId) {
+            const checked = [...this.checkedStyles(entry)];
+            return (checked.length ? checked : [this.areaStyleIndex(entry)]).map((i) => this.areaPath(entry, i));
+        }
+        if (entry.type === "station") {
+            return FACTION_STATION_TIERS.map((tier) => "assets/stations/sprites/" + factionStationKey(entry.faction, tier) + ".png");
+        }
+        return [entry.targetPath];
+    },
+
+    async onRestoreOriginal() {
+        const entry = this.currentEntry();
+        if (!entry || !entry.targetPath || this.busy) { this.setStatus("Select an entry first."); return; }
+        this.busy = true;
+        this.setStatus("Restoring original…");
+        let restored = 0;
+        const errors = [];
+        try {
+            for (const path of this.restorePaths(entry)) {
+                try {
+                    const result = await assetGenClient.restoreOriginal(path);
+                    restored += 1;
+                    if (typeof voxelPortrait !== "undefined" && voxelPortrait.invalidatePainted) voxelPortrait.invalidatePainted(result.url);
+                } catch (e) {
+                    const msg = String((e && e.message) || e);
+                    if (msg.indexOf("never replaced") < 0) { errors.push(msg); continue; }   // nothing stored = already the original
+                }
+                if (entry.kitId) {
+                    const sel = this.areaSelection();
+                    if (sel.saved) delete sel.saved[path];
+                    if (sel.results) delete sel.results[path];
+                    delete this.areaPending()[path];
+                    this.saveAreaSelection();
+                    this._areaBust = Date.now();
+                    this.syncAreaArt();
+                }
+            }
+            this.clearStaging();
+            this._areaBust = Date.now();
+            // The game still holds the generated picture: load the original, or drop the sprite if there is no file.
+            if (typeof spriteLoader !== "undefined" && spriteLoader.reloadSprite && restored && !entry.kitId) {
+                for (const path of this.restorePaths(entry)) {
+                    const key = entry.type === "station" ? path.split("/").pop().replace(".png", "") : (entry.spriteKey || entry.id);
+                    await spriteLoader.reloadSprite(key, path + "?v=" + this._areaBust).catch(() => null);
+                }
+            }
+            if (entry.type === "portrait" && typeof factionPacks !== "undefined" && factionPacks.reload) await factionPacks.reload();
+            if (typeof iconRenderer !== "undefined" && iconRenderer.clearCache) iconRenderer.clearCache();
+            this.renderList();
+            this.renderDetail();
+            this.setStatus(errors.length ? "Restore failed · " + errors[0]
+                : restored ? "Original restored · " + restored + " file(s)" : "Already the original — nothing had been replaced");
+        } finally {
+            this.busy = false;
+        }
+    },
+
     handleKeyDown(e) {
         if (!this.visible) return;
         if (e.key === "Escape") {
@@ -2588,18 +3001,61 @@ extendClass(AssetGenUI, {
         root.innerHTML = `
 <div class="ag-panel">
   <h2 class="ag-title">ASSET GENERATOR · FLUX2</h2>
-  <p class="ag-hint">Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :8787 · ComfyUI :6767</p>
-  <div class="ag-row ag-tabs" id="agMainTabs">
-    <button type="button" data-tab="library">LIBRARY</button>
-    <button type="button" data-tab="settings">SETTINGS</button>
+  <div class="ag-topbar">
+    <div class="ag-row ag-tabs" id="agMainTabs">
+      <button type="button" data-tab="library">LIBRARY</button>
+      <button type="button" data-tab="settings">SETTINGS</button>
+    </div>
+    <p class="ag-hint">Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :8787 · ComfyUI :6767</p>
   </div>
   <div class="ag-body">
     <div class="ag-library" id="agLibraryPane">
-      <div class="ag-row ag-types" id="agTypes">
-        <label class="ag-types-label" for="agTypeSelect">TYPE</label>
-        <select id="agTypeSelect" class="ag-type-select" aria-label="Asset type"></select>
-      </div>
       <div class="ag-col">
+        <aside class="ag-side" id="agSide">
+          <div class="ag-side-types ag-card" id="agSectionTypes" data-section="types">
+            <button type="button" class="ag-card-header" data-collapse="types" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">TYPE</span>
+            </button>
+            <div class="ag-card-body">
+              <select id="agTypeSelect" class="ag-type-select" aria-label="Asset type" hidden></select>
+              <div class="ag-type-list" id="agTypeList" role="listbox" aria-label="Asset type"></div>
+            </div>
+          </div>
+          <div class="ag-list-card ag-card" id="agSectionFaces" data-section="faces">
+            <button type="button" class="ag-card-header" data-collapse="faces" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">LIST</span>
+            </button>
+            <div class="ag-card-body ag-list-body">
+            <div class="ag-list-tools">
+            <div class="ag-faction-tabs" id="agPortraitFactionTabs"></div>
+          <div class="ag-toolbar">
+            <div class="ag-view-toggle" id="agViewToggle" role="group" aria-label="List view">
+              <button type="button" class="ag-view-btn" data-view="list" title="List view">LIST</button>
+              <button type="button" class="ag-view-btn" data-view="grid" title="Grid view">GRID</button>
+            </div>
+            <label title="Select all / none">
+              <input type="checkbox" id="agSelectAll">
+              <span>SELECT ALL</span>
+            </label>
+            <button type="button" id="agClearChecks">CLEAR</button>
+            <button type="button" id="agUsageBtn" title="Where is each graphic category used in the game, and how often (references, files, sections)">USAGE</button>
+            <span class="ag-label" id="agCheckCount">0 selected</span>
+            <label class="ag-names-toggle" id="agNamesToggle" title="Show names under the thumbnails" hidden>
+              <input type="checkbox" id="agShowNames" checked>
+              <span>NAMES</span>
+            </label>
+            <div class="ag-zoom-control" id="agZoomControl" hidden>
+              <label for="agGridZoom" title="Thumbnail size">ZOOM</label>
+              <input type="range" id="agGridZoom" min="48" max="160" step="4" value="72" aria-label="Thumbnail size">
+            </div>
+          </div>
+            </div>
+          <div class="ag-list" id="agList"></div>
+            </div>
+          </div>
+        </aside>
         <div class="ag-list-wrap">
           <div class="ag-faction-chrome" id="agFactionChrome" hidden>
             <div class="ag-faction-tabs" id="agFactionTabs"></div>
@@ -2616,14 +3072,50 @@ extendClass(AssetGenUI, {
                   <div class="ag-portrait-ref-preview" id="agPortraitRefPreview">(none)</div>
                   <div class="ag-portrait-ref-actions">
                     <input type="file" id="agPortraitRefFile" accept="image/png,image/jpeg,image/webp" hidden>
-                    <button type="button" id="agPortraitRefPick">LOAD EXAMPLE</button>
-                    <input type="url" class="ag-portrait-ref-url" id="agPortraitRefUrl" placeholder="or paste image URL…" autocomplete="off">
-                    <button type="button" id="agPortraitRefUrlLoad">LOAD LINK</button>
+                    <button type="button" id="agPortraitRefPick" title="Load an example image from disk">LOAD</button>
+                    <input type="url" class="ag-portrait-ref-url" id="agPortraitRefUrl" placeholder="image URL…" autocomplete="off">
+                    <button type="button" id="agPortraitRefUrlLoad" title="Load the example from the pasted URL">LINK</button>
                     <button type="button" id="agPortraitRefClear">CLEAR</button>
-                    <button type="button" id="agPortraitGenerateAll">GENERATE ALL</button>
+                    
+                    <button type="button" id="agPortraitGenerateAll" title="Replace every checked / all portraits">ALL</button>
                   </div>
                 </div>
+                <div class="ag-field ag-field-range ag-keep">
+                  <label title="How much of the portrait that is in the game now is kept. 0 = only the reference image is used for style, 100 = only small changes">KEEP CURRENT<output id="agPortraitKeepOut">0%</output></label>
+                  <input type="range" id="agPortraitKeep" min="0" max="100" step="5" value="0">
+                </div>
                 <p class="ag-portrait-hint">One example image → Flux img2img → replaces every checked / all portraits under assets/factions/*/portraits/</p>
+              </div>
+            </div>
+            <div class="ag-portrait-look ag-card" id="agSectionLook" data-section="look">
+              <button type="button" class="ag-card-header" data-collapse="look" aria-expanded="true">
+                <span class="ag-card-chevron" aria-hidden="true">▾</span>
+                <span class="ag-card-title">LOOK (changes the prompt)</span>
+              </button>
+              <div class="ag-card-body">
+                <div class="ag-look-grid" id="agPortraitTraits"></div>
+                <button type="button" id="agPortraitTraitsReset">RESET LOOK</button>
+              </div>
+            </div>
+            <div class="ag-portrait-light ag-card" id="agSectionLight" data-section="light">
+              <button type="button" class="ag-card-header" data-collapse="light" aria-expanded="true">
+                <span class="ag-card-chevron" aria-hidden="true">▾</span>
+                <span class="ag-card-title">LIGHT (normal map)</span>
+              </button>
+              <div class="ag-card-body">
+                <div class="ag-light-row">
+                  <button type="button" id="agLightToggle" aria-pressed="false" title="Light the portraits (preview + in game)">LIGHT: OFF</button>
+                  <button type="button" id="agNormalOne" title="Render the normal map of the selected portrait (needs an accepted portrait file)">NORMAL MAP</button>
+                  <button type="button" id="agNormalFaction" title="Render normal maps for every portrait file of this faction">ALL OF FACTION</button>
+                </div>
+                <div class="ag-look-grid" id="agLightGrid">
+                  <div class="ag-field ag-field-range"><label>ANGLE<output id="agLightAngleOut"></output></label><input type="range" id="agLightAngle" min="0" max="360" step="5"></div>
+                  <div class="ag-field ag-field-range"><label>HEIGHT<output id="agLightHeightOut"></output></label><input type="range" id="agLightHeight" min="5" max="85" step="5"></div>
+                  <div class="ag-field ag-field-range"><label>INTENSITY<output id="agLightIntensityOut"></output></label><input type="range" id="agLightIntensity" min="0" max="400" step="5"></div>
+                  <div class="ag-field ag-field-range"><label>AMBIENT<output id="agLightAmbientOut"></output></label><input type="range" id="agLightAmbient" min="0" max="100" step="5"></div>
+                  <div class="ag-field ag-field-range"><label title="Hard light bands, 0 = smooth">BANDS<output id="agLightStepsOut"></output></label><input type="range" id="agLightSteps" min="0" max="8" step="1"></div>
+                  <div class="ag-field"><label>COLOUR</label><input type="color" id="agLightColor" value="#ffffff"></div>
+                </div>
               </div>
             </div>
             <div class="ag-portrait-bg ag-card" id="agSectionBackdrop" data-section="backdrop">
@@ -2645,47 +3137,126 @@ extendClass(AssetGenUI, {
                 <p class="ag-portrait-hint">Backdrop + motion speed — same controls as Pilot create (BACKDROP / ANIMATION).</p>
               </div>
             </div>
-            <div class="ag-faction-tabs" id="agPortraitFactionTabs"></div>
           </div>
-          <div class="ag-toolbar">
-            <label title="Select all / none">
-              <input type="checkbox" id="agSelectAll">
-              <span>SELECT ALL</span>
-            </label>
-            <button type="button" id="agClearChecks">CLEAR</button>
-            <span class="ag-label" id="agCheckCount">0 selected</span>
-            <div class="ag-zoom-control" id="agZoomControl" hidden>
-              <label for="agGridZoom" title="Thumbnail size">ZOOM</label>
-              <input type="range" id="agGridZoom" min="48" max="160" step="4" value="72" aria-label="Thumbnail size">
-            </div>
-            <div class="ag-view-toggle" id="agViewToggle" role="group" aria-label="List view">
-              <button type="button" class="ag-view-btn" data-view="list" title="List view">LIST</button>
-              <button type="button" class="ag-view-btn" data-view="grid" title="Grid view">GRID</button>
-            </div>
-          </div>
-          <div class="ag-list" id="agList"></div>
         </div>
         <div class="ag-preview-wrap">
-          <div class="ag-preview-top">
+          <div class="ag-card ag-card-preview" data-section="preview">
+            <button type="button" class="ag-card-header" data-collapse="preview" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">PREVIEW</span>
+            </button>
+            <div class="ag-card-body">
+          <div class="ag-preview-pair">
             <div>
-              <div class="ag-label">CURRENT</div>
               <div class="ag-preview" id="agCurrent"></div>
             </div>
-            <div>
-              <div class="ag-label">GENERATED</div>
+            <div class="ag-new">
               <div class="ag-preview" id="agGenerated"></div>
+              <button type="button" class="ag-rerender" id="agRerender" title="Render again" aria-label="Render again">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3v5h-5"/></svg>
+              </button>
             </div>
-            <div style="flex:1;min-width:220px">
-              <div class="ag-label">PROMPT</div>
-              <textarea class="ag-prompt" id="agPrompt"></textarea>
-              <div class="ag-row ag-actions" style="margin-top:8px">
-                <button type="button" id="agGenerate">GENERATE</button>
-                <button type="button" id="agGenerateChecked">GENERATE CHECKED</button>
-                <button type="button" id="agAccept">ACCEPT</button>
-                <button type="button" id="agDiscard">DISCARD</button>
-                <button type="button" id="agNewTab" title="Open this editor in its own browser tab">NEW TAB</button>
-                <button type="button" id="agClose">CLOSE</button>
+          </div>
+            </div>
+          </div>
+          <div class="ag-preview-top">
+            <div class="ag-card ag-card-item" data-section="item" id="agItemCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="item" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ITEM</span>
+            </button>
+              <div class="ag-card-body"><div class="ag-item-stats" id="agItemStats"></div></div>
+            </div>
+            <div class="ag-card ag-card-station" data-section="station" id="agStationCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="station" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STATION</span>
+            </button>
+              <div class="ag-card-body"><div id="agStationSettings"></div></div>
+            </div>
+            <div class="ag-card ag-card-areastates" data-section="areastates" id="agAreaStatesCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="areastates" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STATES</span>
+            </button>
+              <div class="ag-card-body"><div id="agAreaStates"></div></div>
+            </div>
+            <div class="ag-prompt-col" style="flex:1;min-width:220px">
+            <div class="ag-card ag-card-prompt" data-section="prompt">
+              <button type="button" class="ag-card-header" data-collapse="prompt" aria-expanded="true">
+                <span class="ag-card-chevron" aria-hidden="true">▾</span>
+                <span class="ag-card-title">PROMPT</span>
+              </button>
+              <div class="ag-card-body">
+              <textarea class="ag-prompt" id="agPrompt" aria-label="Prompt"></textarea>
               </div>
+            </div>
+            <div class="ag-card ag-card-actions" data-section="actions">
+              <button type="button" class="ag-card-header" data-collapse="actions" aria-expanded="true">
+                <span class="ag-card-chevron" aria-hidden="true">▾</span>
+                <span class="ag-card-title">ACTIONS</span>
+              </button>
+              <div class="ag-card-body">
+              <div class="ag-row ag-actions">
+                <div class="ag-act-group ag-act-run">
+                <button type="button" id="agGenerate" title="Generate the selected item">GENERATE</button>
+                <button type="button" id="agGenerateChecked" title="Generate all checked items">BATCH</button>
+                <button type="button" id="agStop" title="Stop the running batch / state rendering (the current job is interrupted)" hidden>STOP</button>
+                <button type="button" id="agStatesAll" title="Render every state portrait (wounded, dead, joy, anger) of the selected portrait: same figure, only the face changes" hidden>RENDER ALL STATES</button>
+                </div>
+                <div class="ag-act-group ag-act-save">
+                <button type="button" id="agAccept">ACCEPT</button>
+                <button type="button" id="agAcceptNew" title="Keep the current portrait and save this result as an additional one (next free number)" hidden>ADD AS NEW</button>
+                </div>
+                <div class="ag-act-group ag-act-undo">
+                <button type="button" id="agDiscard">DISCARD</button>
+                <button type="button" id="agRestore" title="Put the original back (undo every accepted generation for this entry)">RESTORE ORIGINAL</button>
+                <button type="button" id="agRestoreChecked" title="Undo every accepted generation of all SELECTED (checked) items: originals come back" hidden>RESTORE SELECTED <b class="ag-cnt"></b></button>
+                <button type="button" id="agRestoreAll" title="Undo ALL accepted portraits of the shown faction(s) in one go: originals come back, extra portraits and state portraits are removed" hidden>RESTORE ALL</button>
+                </div>
+                <div class="ag-act-group ag-act-view">
+                <button type="button" id="agNewTab" title="Open this editor in its own browser tab">TAB</button>
+                <button type="button" id="agClose">CLOSE</button>
+                </div>
+              </div>
+              </div>
+            </div>
+            </div>
+          </div>
+          <div class="ag-states ag-card" id="agSectionStates" data-section="states" hidden>
+            <button type="button" class="ag-card-header" data-collapse="states" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STATES (same face)</span>
+            </button>
+            <div class="ag-card-body">
+              <div class="ag-states-row" id="agStatesRow"></div>
+              <div class="ag-field ag-field-range ag-states-keep">
+                <label title="How much of the base portrait is kept. Higher = same face, smaller expression change. Lower = stronger expression, face may drift">KEEP FACE<output id="agStatesKeepOut">84%</output></label>
+                <input type="range" id="agStatesKeep" min="60" max="98" step="1" value="84">
+                <p class="ag-states-help" id="agStatesKeepHelp"></p>
+              </div>
+              <div class="ag-field ag-field-range ag-states-keep">
+                <label title="Only this oval over the face is taken from the new picture; helmet, body, outline and backdrop stay pixel-identical to the base. 0 = off (whole picture from the model)">FACE ZONE<output id="agStatesZoneOut">34%</output></label>
+                <input type="range" id="agStatesZone" min="0" max="50" step="1" value="34">
+                <p class="ag-states-help" id="agStatesZoneHelp"></p>
+              </div>
+              <div class="ag-label ag-states-msg" id="agStatesMsg"></div>
+              <div class="ag-row ag-actions">
+                <label class="ag-states-over"><input type="checkbox" id="agStatesOverwrite"> <span>REPLACE EXISTING</span></label>
+                <label class="ag-states-over"><input type="checkbox" id="agStatesInBatch" checked> <span>STATES IN BATCH</span></label>
+              </div>
+              <p class="ag-states-help" id="agStatesBoxHelp"></p>
+            </div>
+          </div>
+          <div class="ag-item-style ag-card" id="agSectionItemStyle" data-section="itemstyle" hidden>
+            <button type="button" class="ag-card-header" data-collapse="itemstyle" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ITEM STYLE (changes the prompt)</span>
+            </button>
+            <div class="ag-card-body">
+              <div class="ag-item-view" title="Fixed: every part is drawn straight from above, like in the game">VIEW <b>TOP-DOWN</b> <i>locked</i></div>
+              <div class="ag-look-grid" id="agItemStyleGrid"></div>
+              <button type="button" id="agItemStyleReset">RESET STYLE</button>
             </div>
           </div>
           <div class="ag-library-render ag-card" id="agLibraryRender" data-section="render">
@@ -2733,10 +3304,83 @@ extendClass(AssetGenUI, {
       </div>
     </div>
   </div>
-  <div class="ag-status" id="agStatus"></div>
+  <div class="ag-status ag-footer" id="agStatus" role="status" aria-live="polite">
+    <span class="ag-footer-icon" aria-hidden="true">◉</span>
+    <span class="ag-footer-message" id="agFooterMessage"></span>
+    <span class="ag-status-services" id="agStatusServices" aria-label="Service status">
+      <span class="ag-service-state" id="agBridgeIndicator" data-state="unknown" title="Asset bridge status" aria-label="Asset bridge status">◉</span>
+      <span class="ag-service-state" id="agComfyIndicator" data-state="unknown" title="ComfyUI status" aria-label="ComfyUI status">◉</span>
+      <button type="button" class="ag-status-action" id="agBridgeRestart" title="Stop and start the asset bridge (loads changed bridge code)">RESTART BRIDGE</button>
+      <button type="button" class="ag-status-action" id="agComfyQuickStart">START COMFYUI</button>
+      <a class="ag-status-action" id="agComfyQuickOpen" href="http://127.0.0.1:6767" target="_blank" rel="noopener">OPEN COMFYUI ↗</a>
+    </span>
+  </div>
 </div>`;
         document.body.appendChild(root);
         this.overlay = root;
+        // Pixel icons on section headers and the main action buttons.
+        if (typeof iconRenderer !== "undefined") {
+            const ico = (key, tint) => iconRenderer.imgHtml(key, 24, "ag-icon-img", tint || undefined);
+            const cardIcons = { reference: "agRef", states: "agLook", look: "agLook", light: "agLight", backdrop: "agBg", faces: "agFaces", types: "navGrid", comfy: "agComfy", render: "agRender", preview: "agBg", item: "agt_item", prompt: "agRef", itemstyle: "agLook", "render-settings": "agRender" };
+            const cardColors = { reference: "#4fb3ff", states: "#ff7a6e", look: "#b784ff", light: "#ffe14a", backdrop: "#52e0d0", faces: "#6fe07a", types: "#4fb3ff",
+                comfy: "#4fb3ff", render: "#f2c14e", preview: "#4fb3ff", item: "#e0a050", prompt: "#4fb3ff", itemstyle: "#ffb347", station: "#8fe0ff", "render-settings": "#f2c14e" };
+            const groupColors = { "ag-act-run": "#4fb3ff", "ag-act-save": "#5fd070", "ag-act-undo": "#ff7a5a", "ag-act-view": "#8a94a8" };
+            root.querySelectorAll(".ag-card-header").forEach((h) => {
+                const key = cardIcons[h.dataset.collapse];
+                if (!key || h.querySelector(".ag-icon")) return;
+                const col = cardColors[h.dataset.collapse];   // fixed: at boot the stylesheet may not be applied yet (icons came out cream)
+                h.insertAdjacentHTML("afterbegin", '<span class="ag-icon">' + ico(key, col) + "</span>");
+            });
+            const btnIcons = { agGenerate: "agPlay", agGenerateChecked: "agBatch", agStop: "agStop", agStatesAll: "agStates", agAccept: "agCheck", agAcceptNew: "agPlus", agNewTab: "agTab", agClose: "agClose", agDiscard: "agTrash", agRestore: "agUndo", agRestoreChecked: "agUndo", agRestoreAll: "agUndoAll", agComfyStart: "agPlay", agComfyRefresh: "agRetry", agSettingsSave: "agStar", agSettingsReset: "agRetry" };
+            Object.keys(btnIcons).forEach((id) => {
+                const b = root.querySelector("#" + id);
+                if (b && !b.querySelector(".ag-icon")) {
+                    // Icon-only mode needs a real tooltip (the icon image must not answer with its own key like "AG TRASH").
+                    const tips = {
+                        agGenerate: "GENERATE: render the selected item",
+                        agGenerateChecked: "BATCH: render all checked items",
+                        agStop: "STOP: interrupt the running batch / state rendering",
+                        agStatesAll: "RENDER ALL STATES: wounded, dead, joy, anger of this portrait (same face)",
+                        agAccept: "ACCEPT: save the generated result as the new file",
+                        agAcceptNew: "ADD AS NEW: keep the current portrait and save this result as an additional one",
+                        agDiscard: "DISCARD: throw the generated result away",
+                        agRestore: "RESTORE ORIGINAL: undo every accepted generation of this entry",
+                        agNewTab: "TAB: open this editor in its own browser tab",
+                        agClose: "CLOSE the editor (Esc)"
+                    };
+                    if (!b.title && tips[id]) b.title = tips[id];
+                    else if (!b.title) b.title = (b.textContent || "").trim();
+                    const grp = b.closest(".ag-act-group");
+                    const cls = grp && Object.keys(groupColors).find((c) => grp.classList.contains(c));
+                    const col = cls ? groupColors[cls] : "#4fb3ff";   // colour of the button group
+                    b.insertAdjacentHTML("afterbegin", '<span class="ag-icon">' + ico(btnIcons[id], col) + "</span>");
+                }
+            });
+        }
+
+        if (this.bindCardSorting) this.bindCardSorting();
+        if (this.bindColumnCollapse) this.bindColumnCollapse();
+        if (this.bindScrollCache) this.bindScrollCache();
+
+        // Too narrow for the labelled action buttons → icon-only (tooltips keep the names).
+        const actRow = root.querySelector("#agGenerate") && root.querySelector("#agGenerate").closest(".ag-actions");
+        if (actRow && typeof ResizeObserver !== "undefined") {
+            // Always icon-only; the hovered button shows its label as an overlay (nothing else moves).
+            const fit = () => {
+                actRow.classList.add("ag-compact");
+                actRow.querySelectorAll("button").forEach((b) => {
+                    const label = b.textContent.replace(/\s+/g, " ").trim();
+                    if (!label) return;
+                    b.dataset.lbl = label;
+                    b.setAttribute("aria-label", label);
+                    b.removeAttribute("title");   // no second tooltip on top of the label
+                });
+            };
+            new ResizeObserver(fit).observe(actRow);
+            actRow.addEventListener("pointerover", fit);   // counters in labels and re-set titles stay current
+            this._fitActions = fit;
+            requestAnimationFrame(fit);
+        }
 
         root.querySelectorAll("#agMainTabs button").forEach((btn) => {
             btn.addEventListener("click", () => {
@@ -2757,6 +3401,63 @@ extendClass(AssetGenUI, {
                 if (t.id === this.typeId) opt.selected = true;
                 typeSelect.appendChild(opt);
             });
+            const tl = root.querySelector("#agTypeList");
+            if (tl) {
+                // Clustered by category: a heading per group (click to fold), types in group order.
+                const allTypes = (assetGenRegistry.getTypes() || []).slice();
+                const grpOf = (id) => AG_TYPE_GROUPS.findIndex((g) => g.types.indexOf(id) >= 0);
+                const rank = (id) => { const gi = grpOf(id); return gi < 0 ? 999 : gi * 100 + AG_TYPE_GROUPS[gi].types.indexOf(id); };
+                allTypes.sort((x, y) => rank(x.id) - rank(y.id));
+                let foldState = {};
+                try { foldState = JSON.parse(localStorage.getItem("vf_asset_gen_typegrp_v1") || "{}") || {}; } catch (e) { foldState = {}; }
+                const groupBodies = {};
+                let lastGrp = -2;
+                allTypes.forEach((t) => {
+                    const gi = grpOf(t.id);
+                    if (gi !== lastGrp) {
+                        lastGrp = gi;
+                        const g = AG_TYPE_GROUPS[gi] || { id: "other", label: "OTHER", color: "#8aa0c0" };
+                        const hd = document.createElement("button");
+                        hd.type = "button"; hd.className = "ag-type-group";
+                        hd.style.setProperty("--tc", g.color);
+                        hd.innerHTML = '<span class="ag-type-group-ch">' + (foldState[g.id] ? "▸" : "▾") + "</span><span>" + g.label + "</span>";
+                        const body = document.createElement("div");
+                        body.className = "ag-type-group-body"; body.hidden = !!foldState[g.id];
+                        groupBodies[gi] = body;
+                        hd.addEventListener("click", () => {
+                            body.hidden = !body.hidden;
+                            hd.firstChild.textContent = body.hidden ? "▸" : "▾";
+                            foldState[g.id] = body.hidden;
+                            try { localStorage.setItem("vf_asset_gen_typegrp_v1", JSON.stringify(foldState)); } catch (e) { /* ignore */ }
+                        });
+                        tl.appendChild(hd); tl.appendChild(body);
+                    }
+                    const host = groupBodies[gi] || tl;
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.className = "ag-type-btn";
+                    b.dataset.type = t.id;
+                    b.title = String(t.label || t.name || t.id).toUpperCase();   // icon-only (narrow column): label on hover
+                    const style = AG_TYPE_STYLE[t.id] || ["menuAssets", "#8aa0c0"];
+                    const tm = [style[0], (AG_TYPE_GROUPS[gi] || {}).color || style[1]];   // one colour per group
+                    b.style.setProperty("--tc", tm[1]);
+                    // Vector icon as <img> (a canvas drawn before the SVG is loaded kept showing the old pixel sprite).
+                    const ic = document.createElement("img");
+                    ic.className = "ag-type-ico"; ic.alt = "";
+                    const vec = typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl
+                        && iconRenderer.vectorIconUrl("agt_" + (t.id === "shipSegment" ? "segment" : t.id), 24, tm[1]);
+                    if (vec) ic.src = vec.url;
+                    b.appendChild(ic);
+                    const lb = document.createElement("span");
+                    lb.textContent = t.label;
+                    b.appendChild(lb);
+                    b.addEventListener("click", () => {
+                        typeSelect.value = t.id;
+                        typeSelect.dispatchEvent(new Event("change"));
+                    });
+                    host.appendChild(b);
+                });
+            }
             typeSelect.addEventListener("change", () => {
                 this.typeId = this.normalizeTypeId(typeSelect.value);
                 this.selectedId = null;
@@ -2806,12 +3507,39 @@ extendClass(AssetGenUI, {
         root.querySelector("#agGenerate").addEventListener("click", () => this.onGenerate());
         root.querySelector("#agGenerateChecked").addEventListener("click", () => this.onGenerateChecked());
         root.querySelector("#agAccept").addEventListener("click", () => this.onAccept());
+        const stKeep = root.querySelector("#agStatesKeep");
+        stKeep.addEventListener("input", () => { root.querySelector("#agStatesKeepOut").textContent = stKeep.value + "%"; this.updateStatesHelp(); });
+        const stZone = root.querySelector("#agStatesZone");
+        stZone.addEventListener("input", () => { root.querySelector("#agStatesZoneOut").textContent = stZone.value + "%"; this.updateStatesHelp(); });
+        root.querySelector("#agStop").addEventListener("click", () => this.cancelBatch());
+        root.querySelector("#agStatesAll").addEventListener("click", () => this.renderAllPortraitStates());
+        root.querySelector("#agAcceptNew").addEventListener("click", () => this.onAcceptNew());
         const refPick = root.querySelector("#agPortraitRefPick");
         const refFile = root.querySelector("#agPortraitRefFile");
         const refUrlInput = root.querySelector("#agPortraitRefUrl");
         const refUrlLoad = root.querySelector("#agPortraitRefUrlLoad");
         const refClear = root.querySelector("#agPortraitRefClear");
         const refAll = root.querySelector("#agPortraitGenerateAll");
+        const keep = root.querySelector("#agPortraitKeep");
+        if (keep) {
+            let v = 0;
+            try { v = parseInt(localStorage.getItem("vf_ag_portrait_keep"), 10) || 0; } catch (err) { /* ignore */ }
+            this.portraitKeep = Math.max(0, Math.min(100, v));
+            keep.value = String(this.portraitKeep);
+            const out = root.querySelector("#agPortraitKeepOut");
+            const show = () => { if (out) out.textContent = this.portraitKeep + "%"; };
+            show();
+            keep.addEventListener("input", () => {
+                this.portraitKeep = parseInt(keep.value, 10) || 0;
+                try { localStorage.setItem("vf_ag_portrait_keep", String(this.portraitKeep)); } catch (err) { /* ignore */ }
+                show();
+            });
+        }
+        this.bindPortraitLightUi(root);
+        const itemReset = root.querySelector("#agItemStyleReset");
+        if (itemReset) itemReset.addEventListener("click", () => this.resetItemStyle());
+        const traitsReset = root.querySelector("#agPortraitTraitsReset");
+        if (traitsReset) traitsReset.addEventListener("click", () => this.resetPortraitTraits());
         if (refPick && refFile) {
             refPick.addEventListener("click", () => refFile.click());
             refFile.addEventListener("change", () => this.onPortraitReferenceFile(refFile));
@@ -2849,11 +3577,39 @@ extendClass(AssetGenUI, {
                 this.setPortraitBga(Number(bgaSl.value) || 0);
             });
         }
+        root.querySelector("#agPrompt").addEventListener("input", () => { this._promptEdited = true; });
+        root.querySelector("#agUsageBtn").addEventListener("click", () => this.showUsageReport());
+        root.querySelector("#agRestoreChecked").addEventListener("click", async () => {
+            const list = this.checkedEntries().filter((e) => e.targetPath);
+            if (!list.length || this.busy) { this.setStatus("Select (check) some items first."); return; }
+            if (!window.confirm("Restore the originals of " + list.length + " selected item(s)?\n\nEvery accepted generation of these items is undone.")) return;
+            this.busy = true;
+            let ok = 0, none = 0;
+            try {
+                for (const e of list) {
+                    this.setStatus("Restoring " + (ok + none + 1) + " / " + list.length + "…");
+                    try { await assetGenClient.restoreOriginal(e.targetPath); ok++; } catch (err) { none++; }
+                }
+                if (typeof factionPacks !== "undefined" && factionPacks.reload) await factionPacks.reload();
+                if (typeof voxelPortrait !== "undefined" && voxelPortrait.invalidatePainted) voxelPortrait.invalidatePainted();
+                if (typeof iconRenderer !== "undefined" && iconRenderer.clearCache) iconRenderer.clearCache();
+                this.clearStaging();
+                this.statesBust = Date.now();
+                this.setStatus("Restored " + ok + " of " + list.length + " selected" + (none ? " (" + none + " had nothing to restore)" : ""));
+                this.renderList();
+                this.renderDetail();
+            } finally {
+                this.busy = false;
+            }
+        });
+        root.querySelector("#agRestore").addEventListener("click", () => this.onRestoreOriginal());
+        root.querySelector("#agRestoreAll").addEventListener("click", () => this.onRestoreAll());
         root.querySelector("#agDiscard").addEventListener("click", () => {
             this.clearStaging();
             this.setStatus("Discarded.");
             this.renderDetail();
         });
+        root.querySelector("#agRerender").addEventListener("click", () => this.onGenerate());
         root.querySelector("#agNewTab").addEventListener("click", () => this.openInNewTab());
         root.querySelector("#agClose").addEventListener("click", () => this.hide());
         root.querySelector("#agSettingsSave").addEventListener("click", () => {
@@ -2873,12 +3629,19 @@ extendClass(AssetGenUI, {
             this.setStatus("Settings reset.");
         });
         root.querySelector("#agComfyStart").addEventListener("click", () => this.onComfyStart());
+        root.querySelector("#agComfyQuickStart").addEventListener("click", () => this.onComfyStart());
+        root.querySelector("#agBridgeRestart").addEventListener("click", () => this.onBridgeRestart());
         root.querySelector("#agComfyStop").addEventListener("click", () => this.onComfyStop());
         root.querySelector("#agComfyRefresh").addEventListener("click", () => this.refreshComfyStatusLine());
         root.querySelector("#agComfyOpen").addEventListener("click", () => {
             const host = this.renderSettings.comfyHost || "127.0.0.1";
             const port = this.renderSettings.comfyPort || 6767;
             window.open("http://" + host + ":" + port, "_blank", "noopener");
+        });
+        root.querySelector("#agComfyQuickOpen").addEventListener("click", (e) => {
+            const host = this.renderSettings.comfyHost || "127.0.0.1";
+            const port = this.renderSettings.comfyPort || 6767;
+            e.currentTarget.href = "http://" + host + ":" + port;
         });
         root.addEventListener("click", (e) => {
             if (e.target === root) this.hide();
@@ -2916,6 +3679,9 @@ extendClass(AssetGenUI, {
         if (!sel) return;
         const id = this.normalizeTypeId(this.typeId);
         if (sel.value !== id) sel.value = id;
+        this.overlay.querySelectorAll(".ag-type-btn").forEach((b) => {
+            b.classList.toggle("ag-on", b.dataset.type === id);
+        });
     },
 
     updateSelectAllState() {
@@ -2926,6 +3692,13 @@ extendClass(AssetGenUI, {
         const total = entries.length;
         const n = entries.filter((e) => this.checkedIds.has(e.id)).length;
         if (countEl) countEl.textContent = this.checkedIds.size + " selected";
+        const rc = this.overlay.querySelector("#agRestoreChecked");
+        if (rc) {
+            rc.hidden = this.checkedIds.size === 0;
+            const cnt = rc.querySelector(".ag-cnt");
+            if (cnt) cnt.textContent = "(" + this.checkedIds.size + ")";
+            if (this._fitActions) this._fitActions();
+        }
         if (!master) return;
         master.indeterminate = n > 0 && n < total;
         master.checked = total > 0 && n === total;
@@ -3022,6 +3795,12 @@ extendClass(AssetGenUI, {
         if (this.isPortraitLibrary && this.isPortraitLibrary() && this.filteredPortraitEntries) {
             return this.filteredPortraitEntries();
         }
+        if (this.typeId === "backdrop") {
+            // Faction tabs filter the 32 backdrops per faction (otherwise all 160 are listed at once).
+            const cat = this.factionCategory || "all";
+            const all = this.libraryEntriesForType();
+            return cat === "all" ? all : all.filter((e) => e.faction === cat);
+        }
         return this.libraryEntriesForType();
     },
 
@@ -3086,6 +3865,7 @@ extendClass(AssetGenUI, {
     selectLibraryEntry(entry) {
         if (!entry) return;
         this.selectedId = entry.id;
+        if (entry.kitId) { this.areaSelection().id = entry.id; this.saveAreaSelection(); }
         this.clearStaging();
         this.renderList();
         this.renderDetail();
@@ -3186,7 +3966,7 @@ extendClass(AssetGenUI, {
     setListView(view) {
         this.listView = (view === "grid") ? "grid" : "list";
         this.saveListView();
-        this.applyListView();
+        this.renderList();   // the parts grid has its own (inventory) layout
     },
 
     applyListView() {
@@ -3201,6 +3981,32 @@ extendClass(AssetGenUI, {
         const toggleHost = this.overlay.querySelector("#agViewToggle");
         if (toggleHost) toggleHost.hidden = this.isFactionLibrary();
         this.applyGridZoom();
+        this.applyNamesToggle();
+    },
+
+    /** Grid view: names under the thumbnails can be hidden (remembered). */
+    applyNamesToggle() {
+        if (!this.overlay) return;
+        const box = this.overlay.querySelector("#agShowNames");
+        const host = this.overlay.querySelector("#agNamesToggle");
+        const list = this.overlay.querySelector("#agList");
+        if (!box || !list) return;
+        if (this.showNames === undefined) {
+            let v = true;
+            try { v = localStorage.getItem("vf_asset_gen_show_names_v1") !== "0"; } catch (e) { /* ignore */ }
+            this.showNames = v;
+        }
+        if (!box._bound) {
+            box._bound = true;
+            box.addEventListener("change", () => {
+                this.showNames = box.checked;
+                try { localStorage.setItem("vf_asset_gen_show_names_v1", this.showNames ? "1" : "0"); } catch (e) { /* ignore */ }
+                this.applyNamesToggle();
+            });
+        }
+        box.checked = !!this.showNames;
+        list.classList.toggle("ag-hide-names", !this.showNames);
+        if (host) host.hidden = !(this.listView === "grid" && !this.isFactionLibrary());
     },
 
     loadGridZoom() {
@@ -3227,7 +4033,7 @@ extendClass(AssetGenUI, {
         if (!this.overlay) return;
         this.overlay.style.setProperty("--ag-grid-zoom", this.gridZoom + "px");
         const zoomHost = this.overlay.querySelector("#agZoomControl");
-        if (zoomHost) zoomHost.hidden = !(this.listView === "grid" && this.isPortraitLibrary());
+        if (zoomHost) zoomHost.hidden = !(this.listView === "grid");
         const zoomInput = this.overlay.querySelector("#agGridZoom");
         if (zoomInput && Number(zoomInput.value) !== this.gridZoom) zoomInput.value = String(this.gridZoom);
     },
@@ -3277,6 +4083,25 @@ extendClass(AssetGenUI, {
         this._thumbObserver.observe(thumb);
     },
 
+    /** Repaint one list thumbnail after its file changed (accept / batch), without rebuilding the whole list. */
+    refreshThumb(entry) {
+        if (!this.overlay || !entry) return;
+        const row = this.overlay.querySelector('.ag-list-item[data-id="' + entry.id + '"] .ag-thumb');
+        if (!row) return;
+        const face = entry.type === "portrait" || entry.kind === "portrait";
+        row.innerHTML = "";
+        row.dataset.lazyDone = "1";
+        this.drawThumbInto(row, entry, face ? 72 : 56);
+    },
+
+    /** Keep the selected row visible by scrolling ONLY the list itself (scrollIntoView would also scroll the whole column). */
+    scrollWithinList(list, el) {
+        if (!list || !el) return;
+        const lr = list.getBoundingClientRect(), er = el.getBoundingClientRect();
+        if (er.top < lr.top) list.scrollTop -= (lr.top - er.top);
+        else if (er.bottom > lr.bottom) list.scrollTop += (er.bottom - lr.bottom);
+    },
+
     renderList() {
         if (!this.overlay) return;
         const list = this.overlay.querySelector("#agList");
@@ -3284,7 +4109,21 @@ extendClass(AssetGenUI, {
         if (this._lazyThumbEntries) this._lazyThumbEntries.clear();
         list.innerHTML = "";
         this.syncFactionChrome();
+        // The sticky toolbar sits right below the sticky card header (see asset-gen-ui.css).
+        requestAnimationFrame(() => {
+            const card = this.overlay && this.overlay.querySelector("#agSectionFaces");
+            const head = card && card.querySelector(":scope > .ag-card-header");
+            if (head && head.offsetHeight) card.style.setProperty("--ag-list-head", head.offsetHeight + "px");
+        });
 
+        // Hull segments are built from the start profiles, which live in the lazy profiles bundle.
+        if (this.typeId === "shipSegment" && typeof profileSelectionManager === "undefined" && window.ensureVfProfiles) {
+            window.ensureVfProfiles(() => { if (this.visible && typeof profileSelectionManager !== "undefined") { this.renderList(); this.renderDetail(); } });
+        }
+        // Back in the list: the area that was selected last.
+        if (this.typeId === "shipSegment" && String(this.selectedId || "").indexOf("kit-") !== 0) {
+            this.selectedId = this.areaSelection().id || null;
+        }
         const entries = this.visibleLibraryEntries();
         if (!this.selectedId && entries[0]) this.selectedId = entries[0].id;
         const valid = new Set(this.libraryEntriesForType().map((e) => e.id));
@@ -3295,7 +4134,7 @@ extendClass(AssetGenUI, {
             this.updateSelectAllState();
             this.applyListView();
             const on = list.querySelector("tr.ag-on");
-            if (on) on.scrollIntoView({ block: "nearest" });
+            if (on) this.scrollWithinList(list, on);
             return;
         }
 
@@ -3319,10 +4158,11 @@ extendClass(AssetGenUI, {
             const face = entry.type === "portrait" || entry.kind === "portrait";
             thumb.className = "ag-thumb" + (face ? " ag-thumb-face" : "");
             // Defer expensive VXP/getImageData thumbs until the row is near the list viewport.
-            this._observeLazyThumb(thumb, entry, face ? 72 : 28);
-            thumb.addEventListener("mouseenter", () => {
+            if (entry.kitId) { thumb.className = "ag-area-icon"; thumb.innerHTML = agSegmentIcon(entry.segment); }
+            else this._observeLazyThumb(thumb, entry, face ? 72 : 56);
+            if (!entry.kitId) thumb.addEventListener("mouseenter", () => {
                 if (thumb.dataset.lazyDone !== "1") {
-                    this.drawThumbInto(thumb, entry, face ? 72 : 28);
+                    this.drawThumbInto(thumb, entry, face ? 72 : 56);
                     thumb.dataset.lazyDone = "1";
                 }
                 this.showHoverZoom(thumb, entry);
@@ -3332,18 +4172,34 @@ extendClass(AssetGenUI, {
             const label = document.createElement("span");
             label.className = "ag-list-label";
             label.textContent = entry.label;
+            // Hull segments: icon label (hull with the part lit); faction and class are in the cluster heads.
+            const seg = entry.type === "shipSegment" && AG_SEGMENT_LABELS[entry.segment];
+            if (seg) {
+                label.classList.add("ag-seg-label");
+                label.innerHTML = agSegmentIcon(entry.segment);   // icon only, the name is in the row tooltip
+                label.setAttribute("aria-label", seg);
+                row.title = entry.label;
+            }
 
             row.appendChild(cb);
             row.appendChild(thumb);
-            row.appendChild(label);
+            if (!entry.kitId) row.appendChild(label);
+            if (this.addUsageBadge) this.addUsageBadge(row, entry);
+            if (entry.kitId) this.addStyleStates(row, entry);
+            if (face && this.showStatesHover) {
+                row.addEventListener("mouseenter", () => this.showStatesHover(row, entry));
+                row.addEventListener("mouseleave", () => this.hideStatesHover());
+            }
             row.addEventListener("click", () => this.selectLibraryEntry(entry));
             list.appendChild(row);
         });
 
+        this.applyListClusters(list, entries);
+        this.applyListInventory(list, entries);
         this.updateSelectAllState();
         this.applyListView();
         const on = list.querySelector(".ag-list-item.ag-on");
-        if (on) on.scrollIntoView({ block: "nearest" });
+        if (on) this.scrollWithinList(list, on);
     },
 
     currentEntry() {
@@ -3364,6 +4220,1122 @@ extendClass(AssetGenUI, {
 });
 
 
+/** Pixels across a hull area picture (the voxel grid the game draws areas with). */
+var AG_AREA_GRID = 18;
+/** Shades of gray in a hull area picture. */
+var AG_AREA_GRAYS = 8;
+
+/** Gray picture → faction colour (dark to the hull colour, lights towards white). */
+function agFactionTint(canvas, factionId) {
+    const style = typeof factionShipStyles !== "undefined" && factionShipStyles.getFactionStyle(factionId);
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec((style && style.hull) || "");
+    if (!m) return;
+    const hull = [1, 2, 3].map((i) => parseInt(m[i], 16));
+    const ctx = canvas.getContext("2d");
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data, mid = 0.55;
+    for (let i = 0; i < d.length; i += 4) {
+        const t = d[i] / 255;
+        for (let k = 0; k < 3; k++) d[i + k] = t <= mid ? hull[k] * (t / mid) : hull[k] + (255 - hull[k]) * ((t - mid) / (1 - mid));
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
+/** Preview canvas size; "important" because general preview rules would otherwise pin the size. */
+function agCanvasSize(canvas, px) {
+    ["width", "height", "min-width", "min-height", "max-width", "max-height"].forEach((k) => canvas.style.setProperty(k, px + "px", "important"));
+}
+
+/** A wing of the right side: the broad root at the hull (left half), the tip outward. */
+function agWingOutward(source) {
+    const w = source.width, d = source.getContext("2d").getImageData(0, 0, w, source.height).data;
+    let inner = 0, outer = 0;
+    for (let i = 3, p = 0; i < d.length; i += 4, p++) {
+        if (d[i] < 128) continue;
+        if (p % w < w / 2) inner++;
+        else outer++;
+    }
+    if (inner >= outer) return source;
+    const out = document.createElement("canvas");
+    out.width = w;
+    out.height = source.height;
+    const g = out.getContext("2d");
+    g.translate(w, 0);
+    g.scale(-1, 1);
+    g.drawImage(source, 0, 0);
+    return out;
+}
+
+/** Left/right symmetry for body parts: the fuller half is mirrored over the other (same rule as the render service). */
+function agMirrorHalf(canvas) {
+    const w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d");
+    const img = ctx.getImageData(0, 0, w, h), d = img.data;
+    const half = Math.ceil(w / 2);
+    let left = 0, right = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < half; x++) {
+        if (d[4 * (y * w + x) + 3] >= 128) left++;
+        if (d[4 * (y * w + w - 1 - x) + 3] >= 128) right++;
+    }
+    const src = new Uint8ClampedArray(d);
+    for (let y = 0; y < h; y++) for (let x = 0; x < half; x++) {
+        const a = 4 * (y * w + x), b = 4 * (y * w + w - 1 - x);
+        const from = right > left ? b : a;
+        for (let k = 0; k < 4; k++) d[a + k] = d[b + k] = src[from + k];
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
+/** Make every magenta-hued pixel (key colour and its blends) transparent. */
+function agDropKey(canvas) {
+    const ctx = canvas.getContext("2d");
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+        if (d[i] - d[i + 1] > 28 && d[i + 2] - d[i + 1] > 14 && Math.min(d[i], d[i + 2]) - d[i + 1] > 14) d[i + 3] = 0;
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
+/** Snap a canvas to the area grays with hard transparency. */
+function agAreaGrays(canvas) {
+    const ctx = canvas.getContext("2d");
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data, step = 255 / (AG_AREA_GRAYS - 1);
+    for (let i = 0; i < d.length; i += 4) {
+        const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        d[i] = d[i + 1] = d[i + 2] = Math.round(Math.round(l / step) * step);
+        d[i + 3] = d[i + 3] >= 128 ? 255 : 0;
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
+// ---- Hull segment icon labels ---------------------------------------------------------------------------------------------
+var AG_SEGMENT_LABELS = { front: "FRONT", center: "CENTER", back: "BACK", wingLeft: "WING L" };
+function agSegmentIcon(segment) {
+    const parts = {
+        front: "M12 2 L15 9 H9 Z",
+        center: "M9 10 H15 V16 H9 Z",
+        back: "M9 17 H15 L14 22 H10 Z",
+        wingLeft: "M8 10 V16 L2 19 V15 Z",
+        wingRight: "M16 10 V16 L22 19 V15 Z"
+    };
+    return '<svg class="ag-seg-ico" viewBox="0 0 24 24" aria-hidden="true">' + Object.keys(parts)
+        .map((k) => '<path d="' + parts[k] + '"' + (k === segment ? ' class="on"' : "") + "/>").join("") + "</svg>";
+}
+
+// ---- LIST clusters: group the rows by part kind (else faction), foldable, each softly tinted -----------------------------
+var AG_CLUSTER_KEY = "vf_ag_list_cluster_v1";
+var AG_CLUSTER_COLORS = {
+    weapon: "#ff6a4a", defense: "#4fb3ff", energy: "#ffd84a", ability: "#b784ff",
+    terran: "#4fb3ff", kronax: "#ff6a5a", voidborn: "#b784ff", pirate: "#ffa04a", machine: "#6fe0c0"
+};
+extendClass(AssetGenUI, {
+    clusterState() {
+        if (!this._cluster) {
+            let v = null;
+            try { v = JSON.parse(localStorage.getItem(AG_CLUSTER_KEY) || "null"); } catch (e) { v = null; }
+            this._cluster = Object.assign({ off: {}, closed: {} }, v || {});
+        }
+        return this._cluster;
+    },
+
+    saveClusterState() {
+        try { localStorage.setItem(AG_CLUSTER_KEY, JSON.stringify(this._cluster)); } catch (e) { /* ignore */ }
+    },
+
+    applyListClusters(list, entries) {
+        const state = this.clusterState();
+        // The switch is remembered per category: ungrouping one list leaves the others grouped.
+        state.off = state.off || {};
+        const type = this.typeId;
+        const on = !state.off[type];
+        // Hull segments: faction, then start profile.
+        const keyOf = (e) => (e.kitId ? e.faction : e.partKind || (e.type === "weapon" || e.type === "ability" ? e.type : e.faction)) || "";
+        const subOf = (e) => e.kitId || "";
+        const kitById = new Map(entries.filter((e) => e.kitId).map((e) => [e.id, e]));
+        const groups = new Map();
+        const subById = new Map();
+        entries.forEach((e) => {
+            const k = keyOf(e);
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(e.id);
+            subById.set(e.id, subOf(e));
+        });
+        const useful = groups.size > 1 && !groups.has("");
+        // Toolbar switch, shown only where there is something to group.
+        const toggle = this.overlay.querySelector("#agViewToggle");
+        let btn = this.overlay.querySelector("#agClusterBtn");
+        if (!btn && toggle) {
+            btn = document.createElement("button");
+            btn.type = "button"; btn.id = "agClusterBtn"; btn.className = "ag-view-btn"; btn.textContent = "CLUSTER";
+            btn.title = "Group the list";
+            btn.addEventListener("click", () => { state.off[this.typeId] = !state.off[this.typeId]; this.saveClusterState(); this.renderList(); });
+            toggle.after(btn);
+        }
+        if (btn) { btn.hidden = !useful; btn.classList.toggle("ag-on", on); btn.setAttribute("aria-pressed", on ? "true" : "false"); }
+        if (!useful || !on) return;
+
+        const rows = new Map();
+        list.querySelectorAll(":scope > .ag-list-item").forEach((r) => rows.set(r.dataset.id, r));
+        groups.forEach((ids, k) => {
+            const color = AG_CLUSTER_COLORS[k] || "#8aa0c0";
+            const head = document.createElement("button");
+            head.type = "button";
+            head.className = "ag-cluster-head";
+            head.style.setProperty("--cl", color);
+            const members = ids.map((id) => rows.get(id)).filter(Boolean);
+            const iconKey = { weapon: "agt_weapon", defense: "menuDefense", energy: "agt_ability", ability: "menuAbilities" }[k] || "agt_faction";
+            const icon = typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(iconKey, 16, "ag-cluster-ico", color, false) : "";
+            const text = document.createElement("span");
+            head.innerHTML = icon;
+            head.appendChild(text);
+            // Second level (hull class), only where the entries have one.
+            const subs = new Map();
+            members.forEach((r) => {
+                const sk = subById.get(r.dataset.id) || "";
+                if (!subs.has(sk)) subs.set(sk, []);
+                subs.get(sk).push(r);
+            });
+            const subHeads = [];
+            const setBtns = [];
+            state.only = state.only || {};
+            const show = () => {
+                const closed = !!state.closed[k];
+                text.textContent = k.toUpperCase() + " · " + members.length;
+                head.classList.toggle("is-closed", closed);
+                head.setAttribute("aria-expanded", closed ? "false" : "true");
+                // A picked profile shows exactly its set.
+                const only = setBtns.some((b) => b.dataset.kit === state.only[k]) ? state.only[k] : null;
+                members.forEach((r) => {
+                    const sk = subById.get(r.dataset.id);
+                    r.hidden = closed || (only ? sk !== only : !!state.closed[k + "/" + sk]);
+                });
+                setBtns.forEach((b) => {
+                    b.classList.toggle("is-on", b.dataset.kit === only);
+                    b.setAttribute("aria-pressed", b.dataset.kit === only ? "true" : "false");
+                });
+                subHeads.forEach(({ el, key }) => {
+                    el.hidden = closed || (!!only && key !== k + "/" + only);
+                    el.classList.toggle("is-closed", !!state.closed[key]);
+                    el.setAttribute("aria-expanded", state.closed[key] ? "false" : "true");
+                });
+            };
+            const toggleFold = (key) => { state.closed[key] = !state.closed[key]; this.saveClusterState(); show(); };
+            head.addEventListener("click", () => toggleFold(k));
+            // Start profiles of the faction as buttons in the header: show that set only, click again for all.
+            subs.forEach((subRows) => {
+                const kit = kitById.get(subRows[0].dataset.id);
+                if (!kit) return;
+                const b = document.createElement("span");
+                b.className = "ag-set-btn";
+                b.dataset.kit = kit.kitId;
+                b.setAttribute("role", "button");
+                b.tabIndex = 0;
+                b.title = kit.kitLabel;
+                b.setAttribute("aria-label", kit.kitLabel);
+                b.innerHTML = typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(kit.kitIcon, 24, "ag-set-ico", color, false) : kit.kitLabel.charAt(0);
+                const pick = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const on = state.only[k] !== kit.kitId;
+                    if (on) { state.only[k] = kit.kitId; state.closed[k] = false; }
+                    else delete state.only[k];
+                    this.saveClusterState();
+                    show();
+                    const first = on && entries.find((x) => x.id === subRows[0].dataset.id);
+                    if (first) this.selectLibraryEntry(first);
+                };
+                b.addEventListener("click", pick);
+                b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") pick(e); });
+                setBtns.push(b);
+                head.appendChild(b);
+            });
+            list.appendChild(head);
+            subs.forEach((subRows, sk) => {
+                if (sk) {
+                    const el = document.createElement("button");
+                    el.type = "button";
+                    el.className = "ag-cluster-head ag-cluster-sub";
+                    el.style.setProperty("--cl", color);
+                    const kit = kitById.get(subRows[0].dataset.id);
+                    const kitIco = kit && typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(kit.kitIcon, 28, "ag-class-ico", color, false) : "";
+                    el.innerHTML = kitIco + "<span>" + (kit ? kit.kitLabel : sk.toUpperCase()) + " · " + subRows.length + "</span>";
+                    const key = k + "/" + sk;
+                    el.addEventListener("click", () => toggleFold(key));
+                    subHeads.push({ el: el, key: key });
+                    list.appendChild(el);
+                }
+                subRows.forEach((r) => { r.classList.add("ag-clustered"); r.classList.toggle("ag-subclustered", !!sk); r.style.setProperty("--cl", color); list.appendChild(r); });
+            });
+            show();
+        });
+    }
+});
+
+
+// ---- LIST grid for parts = an inventory: slot grid, every part with its real footprint (S 1×1 · M 1×2 · L 2×2) -----------
+extendClass(AssetGenUI, {
+    applyListInventory(list, entries) {
+        const isPart = (e) => e.type === "item" || e.type === "weapon" || e.type === "ability";
+        const on = this.listView === "grid" && entries.length > 0 && entries.every(isPart)
+            && typeof physicalItem !== "undefined" && !!this.itemPartOf;
+        list.classList.toggle("is-slots", on);
+        if (!on) return;
+        const byId = new Map(entries.map((e) => [e.id, e]));
+        const spans = [[1, 1], [1, 2], [2, 2]];
+        let box = null;
+        Array.from(list.children).forEach((el) => {
+            if (!el.classList.contains("ag-list-item")) { box = null; return; }   // cluster header: next slot grid
+            const entry = byId.get(el.dataset.id);
+            if (!entry) return;
+            if (!box) { box = document.createElement("div"); box.className = "ag-slots"; list.insertBefore(box, el); }
+            box.appendChild(el);
+            const part = this.itemPartOf(entry);
+            const lv = Math.max(0, Math.min(2, part.level | 0)), span = spans[lv];
+            el.classList.add("ag-slot");
+            el.style.gridColumn = "span " + span[0];
+            el.style.gridRow = "span " + span[1];
+            el.title = entry.label;
+            const old = el.querySelector(".ag-thumb");
+            if (!old) return;
+            const art = document.createElement("div");   // new node: the lazy thumbnail drawing must not overwrite it
+            art.className = "ag-thumb ag-slot-art";
+            const color = (physicalItem.partColor && physicalItem.partColor(part.kind, part.id, "#c08cff")) || "#c08cff";
+            art.innerHTML = physicalItem.wrap(part.kind, part.id, span[0] * 48 - 6, span[1] * 48 - 6, color, "", { plain: true, clean: true });
+            art.addEventListener("mouseenter", () => this.showHoverZoom(art, entry));
+            art.addEventListener("mouseleave", () => this.hideHoverZoom());
+            old.replaceWith(art);
+        });
+    }
+});
+
+
+// ---- Hull areas of a start profile: every style of the area as a state tile -----------------------------------------------
+extendClass(AssetGenUI, {
+    /** Cached selection of the hull areas: last entry and the picked style per entry. */
+    areaSelection() {
+        if (!this._areaSel) {
+            let v = null;
+            try { v = JSON.parse(localStorage.getItem("vf_ag_area_sel_v1") || "null"); } catch (e) { v = null; }
+            this._areaSel = Object.assign({ id: null, styles: {} }, v || {});
+        }
+        return this._areaSel;
+    },
+
+    saveAreaSelection() {
+        try { localStorage.setItem("vf_ag_area_sel_v1", JSON.stringify(this._areaSel)); } catch (e) { /* ignore */ }
+    },
+
+    /** Style names of the entry's area and the one the profile's hull wears by default (null without the ship loader). */
+    styleStatesInfo(entry) {
+        const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+        if (!loader || typeof factionShipStyles === "undefined") return null;
+        const wing = entry.area === "wing";
+        const labels = wing ? loader.wingShapeVariants.map((v) => v.label) : loader.bodyShapeVariantLabels(entry.area);
+        const faction = factionShipStyles.getFactionStyle(entry.faction);
+        const seed = loader.resolveHullShapeSeed({ id: entry.kitShip });
+        const builtin = loader.hullShapeVariantIndex(seed, wing ? "wingLeft" : entry.area, labels.length, faction);
+        const set = loader.areaDefaultVariant ? loader.areaDefaultVariant(entry.faction, entry.kitShip, entry.area) : null;
+        const active = set != null && set < labels.length ? set : builtin;
+        // The picked tile wins over the profile's default (view only, the game is not changed).
+        const picked = this.areaSelection().styles[entry.id];
+        return { loader: loader, labels: labels, faction: faction, seed: seed, active: active, shown: picked != null ? picked : active, wing: wing };
+    },
+
+    drawStyleState(canvas, info, entry, index) {
+        const ctx = canvas.getContext("2d");
+        const loader = info.loader;
+        const aspect = info.wing ? 1.4 : 1.1;
+        const boxW = canvas.width - 4, boxH = canvas.height - 4;
+        const w = Math.min(boxW, boxH * aspect), h = Math.min(boxH, boxW / aspect);
+        const x = 2 + (boxW - w) / 2, y = 2 + (boxH - h) / 2;
+        const cell = loader._shipVoxelCell, anchor = loader._shipVoxelAnchor;
+        loader._shipVoxelCell = Math.max(1, Math.round(canvas.width / AG_AREA_GRID));
+        loader._noAreaArt = true;
+        try {
+            if (info.wing) loader.renderProceduralWing(ctx, { id: "wingRight" }, x, y, w, h, null, 0, info.faction, info.seed, index, null, 0, 1, 1);
+            else loader.renderProceduralBodyBand(ctx, { id: entry.area }, x, y, w, h, null, 0, info.faction, info.seed, index, 1, 1);
+        } finally {
+            loader._noAreaArt = false;
+            loader._shipVoxelCell = cell;
+            loader._shipVoxelAnchor = anchor;
+        }
+    },
+
+    /** The profile's whole hull in neutral gray; only the entry's area wears the faction colour. */
+    drawShipWithArea(entry, size, render, solo) {
+        const info = this.styleStatesInfo(entry);
+        if (!info) return null;
+        const mine = this.libraryEntriesForType().filter((e) => e.kitId === entry.kitId && e.faction === entry.faction);
+        const byArea = {};
+        mine.forEach((e) => { byArea[e.area] = e; });
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const u = size / 96;
+        const loader = info.loader;
+        // [area, side, x, y, w, h] on a 96 grid; drawn back to front.
+        [["wing", "wingLeft", 0, 36, 36, 34], ["wing", "wingRight", 60, 36, 36, 34],
+            ["back", "back", 33, 60, 30, 28], ["center", "center", 31, 33, 34, 31], ["front", "front", 33, 6, 30, 30]
+        ].forEach(([area, side, x, y, w, h]) => {
+            const part = byArea[area];
+            const st = part && this.styleStatesInfo(part);
+            if (!st || (solo && (area !== entry.area || side === "wingLeft"))) return;
+            // A new render replaces the area: never resized, one render pixel = one voxel of the ship.
+            if (render && area === entry.area) {
+                const voxel = Math.max(1, Math.round(2 * u));
+                const rw = render.width * voxel, rh = render.height * voxel;
+                ctx.save();
+                ctx.imageSmoothingEnabled = false;
+                const rx = Math.round((x + w / 2) * u - rw / 2), ry = Math.round((y + h / 2) * u - rh / 2);
+                const art = area === "wing" ? agWingOutward(render) : render;
+                if (side === "wingLeft") { ctx.translate(rx + rw, ry); ctx.scale(-1, 1); ctx.drawImage(art, 0, 0, rw, rh); }
+                else ctx.drawImage(art, rx, ry, rw, rh);
+                ctx.restore();
+                return;
+            }
+            const layer = document.createElement("canvas");
+            layer.width = layer.height = size;
+            const g = layer.getContext("2d");
+            const cell = loader._shipVoxelCell, anchor = loader._shipVoxelAnchor;
+            loader._shipVoxelCell = Math.max(1, Math.round(2 * u));
+            loader._noAreaArt = true;
+            try {
+                if (area === "wing") loader.renderProceduralWing(g, { id: side }, x * u, y * u, w * u, h * u, null, 0, st.faction, st.seed, st.shown, null, 0, 1, 1);
+                else loader.renderProceduralBodyBand(g, { id: area }, x * u, y * u, w * u, h * u, null, 0, st.faction, st.seed, st.shown, 1, 1);
+            } finally {
+                loader._noAreaArt = false;
+                loader._shipVoxelCell = cell;
+                loader._shipVoxelAnchor = anchor;
+            }
+            if (area !== entry.area) {
+                const img = g.getImageData(0, 0, size, size), d = img.data;
+                for (let i = 0; i < d.length; i += 4) {
+                    d[i] = d[i + 1] = d[i + 2] = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * 0.7;
+                }
+                g.putImageData(img, 0, 0);
+            }
+            ctx.drawImage(layer, 0, 0);
+        });
+        if (!solo) return canvas;
+        // Without the ship: cut out the half-size window around the area (same pixels, nothing resized).
+        const centre = { front: [48, 21], center: [48, 48], back: [48, 74], wing: [78, 53] }[entry.area];
+        const crop = document.createElement("canvas");
+        crop.width = crop.height = size / 2;
+        crop.getContext("2d").drawImage(canvas, Math.round(size / 4 - centre[0] * u), Math.round(size / 4 - centre[1] * u));
+        return crop;
+    },
+
+    /** The row shows only the picked style (the one that gets rendered); a slider picks it while hovering. */
+    addStyleStates(row, entry) {
+        const info = this.styleStatesInfo(entry);
+        if (!info) return;
+        const strip = document.createElement("div");
+        strip.className = "ag-style-states";
+        const tile = document.createElement("canvas");
+        tile.width = tile.height = 36;
+        const range = document.createElement("input");
+        range.type = "range";
+        range.min = 0; range.max = info.labels.length - 1; range.step = 1; range.value = info.active;
+        range.setAttribute("aria-label", "Default style in game");
+        range.title = "Default style of this start profile in the game";
+        const name = document.createElement("span");
+        name.className = "ag-style-name";
+        ["click", "pointerdown", "dblclick"].forEach((t) => range.addEventListener(t, (e) => e.stopPropagation()));
+        range.addEventListener("input", () => this.setAreaDefault(entry, Number(range.value)));
+        strip.append(tile, range, name);
+        row.classList.add("ag-has-states");
+        row.appendChild(strip);
+        // Draw only once the row scrolls into reach.
+        if (!this._styleObserver) {
+            this._styleObserver = new IntersectionObserver((hits) => hits.forEach((hit) => {
+                if (!hit.isIntersecting) return;
+                this._styleObserver.unobserve(hit.target);
+                if (hit.target._drawStates) hit.target._drawStates();
+            }), { rootMargin: "200px" });
+        }
+        strip._drawStates = () => this.refreshStyleRow(entry, row);
+        this.paintStyleName(strip, info);
+        this._styleObserver.observe(strip);
+    },
+
+    paintStyleName(strip, info) {
+        strip.querySelector(".ag-style-name").textContent = "DEFAULT " + info.labels[info.active];
+        strip.querySelector("canvas").title = info.labels[info.shown] + (info.shown === info.active ? " (default)" : "");
+        strip.querySelector("input").value = info.active;
+    },
+
+    refreshStyleRow(entry, host) {
+        const row = host || (this.overlay && this.overlay.querySelector('#agList [data-id="' + entry.id + '"]'));
+        const strip = row && row.querySelector(".ag-style-states");
+        const info = strip && this.styleStatesInfo(entry);
+        if (!info) return;
+        const tile = strip.querySelector("canvas");
+        tile.getContext("2d").clearRect(0, 0, tile.width, tile.height);
+        tile.dataset.style = String(info.shown);
+        try { this.drawStyleState(tile, info, entry, info.shown); this.drawSavedArea(tile, entry, info.shown); } catch (e) { /* a picture failing must not break the list */ }
+        this.paintStyleName(strip, info);
+    },
+
+    /** Sets the default the game uses for this faction, start hull and area; null = built-in again. */
+    storeAreaDefault(entry, index) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf_area_defaults_v1") || "{}") || {}; } catch (e) { all = {}; }
+        const key = entry.faction + "|" + entry.kitShip + "|" + entry.area;
+        if (index == null) delete all[key]; else all[key] = index;
+        try { localStorage.setItem("vf_area_defaults_v1", JSON.stringify(all)); } catch (e) { /* ignore */ }
+    },
+
+    setAreaDefault(entry, index) {
+        this.storeAreaDefault(entry, index);
+        this.pickAreaStyle(entry, index);
+    },
+
+    pickAreaStyle(entry, index) {
+        const sel = this.areaSelection();
+        if (index !== this.areaStyleIndex(entry)) this.clearStaging();
+        sel.styles[entry.id] = index;
+        sel.id = entry.id;
+        this.saveAreaSelection();
+        this.refreshStyleRow(entry);
+        if (this.selectedId === entry.id) { this.renderDetail(); this.refreshAreaPrompt(entry); }
+        else this.selectLibraryEntry(entry);
+    }
+});
+
+
+// ---- Hull areas: STYLE card (same look as the station settings) -----------------------------------------------------------
+var AG_AREA_TRAITS_KEY = "vf_ag_area_traits_v1";
+var AG_AREA_TRAITS = [
+    { k: "plating", label: "PLATING", opts: ["smooth", "paneled", "riveted", "layered"], text: ["completely smooth seamless surface, no seams at all", "surface split into big square panels with deep dark seams", "big round bright rivets in rows all over the surface", "thick stacked armor slabs stepping over each other like scales"] },
+    { k: "armor", label: "ARMOR", opts: ["light", "medium", "heavy"], text: ["very thin skeletal frame with big open gaps", "solid compact body with a thick outer rim", "extremely bulky massive block, very wide and fat, huge armor plates"] },
+    { k: "detail", label: "DETAIL", opts: ["clean", "vents", "pipes", "antennas"], text: ["plain empty surface without any details", "several large black vent slits side by side", "thick bright pipes running along the whole part", "long thin antennas sticking far out of the outline"] },
+    { k: "wear", label: "WEAR", opts: ["new", "used", "battered"], text: ["pristine bright clean metal", "many long dark scratches and stains", "heavily wrecked, big bite-shaped holes in the outline, mismatched patches"] }
+];
+/** What the shape names look like, for the render model. */
+var AG_SHAPE_WORDS = {
+    POINTED: "triangular pointed tip", BLUNT: "flat blunt rounded end", FORKED: "forked into two long prongs", NEEDLE: "very thin long needle spike",
+    SHOVEL: "wide flat shovel blade", BULB: "round bulbous dome", STEPPED: "staircase stepped outline", ARROWHEAD: "arrowhead with backward barbs",
+    SLAB: "plain rectangular slab", PANELED: "rectangle with panel bays", SLIM: "narrow slim bar", HOURGLASS: "hourglass with a pinched waist",
+    BARREL: "round barrel bulging sideways", WEDGE: "wedge widening to one end", KEEL: "central keel ridge", RIBBED: "horizontal ribs",
+    BLOCK: "square block", TAPER: "tapering narrower to the rear", SKIRT: "flared skirt at the rear", FLARE: "wide flaring exhaust bells",
+    NOTCHED: "rear with deep notches", WAIST: "pinched middle", STUB: "short stubby end", FAN: "fan of spreading nozzles"
+};
+extendClass(AssetGenUI, {
+    loadAreaTraits() {
+        try { return JSON.parse(localStorage.getItem(AG_AREA_TRAITS_KEY) || "{}") || {}; } catch (e) { return {}; }
+    },
+
+    saveAreaTraits(entry, traits) {
+        const all = this.loadAreaTraits();
+        if (traits) all[entry.id] = traits; else delete all[entry.id];
+        try { localStorage.setItem(AG_AREA_TRAITS_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+        this.refreshAreaPrompt(entry);
+    },
+
+    refreshAreaPrompt(entry) {
+        const prompt = this.overlay && this.overlay.querySelector("#agPrompt");
+        if (prompt) { prompt.value = this.composePrompt(entry); this._promptEdited = false; this._promptFor = entry.id; }
+    },
+
+    composeAreaPrompt(entry) {
+        const info = this.styleStatesInfo(entry);
+        const chosen = this.loadAreaTraits()[entry.id] || {};
+        const extra = AG_AREA_TRAITS.filter((d) => chosen[d.k]).map((d) => d.text[d.opts.indexOf(chosen[d.k])]);
+        const part = { front: "nose", center: "core fuselage", back: "aft engine section", wing: "wing" }[entry.area];
+        const name = info ? info.labels[info.shown] : "";
+        const shape = (entry.area !== "wing" && AG_SHAPE_WORDS[name]) || (name.toLowerCase() + " wing planform");
+        const style = typeof factionShipStyles !== "undefined" && factionShipStyles.getFactionStyle(entry.faction);
+        // The choices lead and are repeated: the model weighs the start most, and 18 px only keep big forms.
+        const strong = extra.length ? extra.join(", ") + ". " : "";
+        return "One detached spaceship " + part + " part, top-down view, " + shape + " silhouette. " + strong
+            + (style && style.prompt ? "Design language: " + style.prompt + ". " : "")
+            + (strong ? "Clearly exaggerated: " + strong : "")
+            + "Only this single part, no complete ship, huge simple forms, strong contrast, solid magenta background #FF00FF, grayscale pixel art";
+    },
+
+    /** One stepped slider with a dropdown value; index 0 .. names.length - 1. */
+    areaStyleField(label, names, value, onPick) {
+        const field = document.createElement("div");
+        field.className = "ag-field ag-field-range";
+        const head = document.createElement("label");
+        head.textContent = label;
+        const out = document.createElement("select");
+        out.className = "ag-trait-select";
+        names.forEach((t, n) => { const o = document.createElement("option"); o.value = String(n); o.textContent = t; out.appendChild(o); });
+        head.appendChild(out);
+        const range = document.createElement("input");
+        range.type = "range"; range.min = 0; range.max = names.length - 1; range.step = 1; range.value = value;
+        range.setAttribute("aria-label", label);
+        out.value = String(value);
+        const commit = (v) => { range.value = v; out.value = v; onPick(Number(v)); };
+        range.addEventListener("input", () => commit(range.value));
+        out.addEventListener("change", () => commit(out.value));
+        field.append(head, range);
+        return field;
+    },
+
+    renderAreaStylePanel(entry, box) {
+        box.innerHTML = "";
+        const info = this.styleStatesInfo(entry);
+        if (!info) return;
+        const head = document.createElement("div");
+        head.className = "ag-st-cap";
+        head.textContent = entry.label;
+        const group = document.createElement("div");
+        group.className = "ag-station-group ag-station-design ag-look-grid";
+        group.style.gridColumn = "1 / -1";
+        const legend = document.createElement("b");
+        legend.textContent = "DESIGN (changes the prompt — generate to apply)";
+        group.appendChild(legend);
+        // SHAPE is the same pick as the style tiles in the list.
+        group.appendChild(this.areaStyleField("SHAPE", info.labels, info.shown, (n) => {
+            if (n !== this.areaStyleIndex(entry)) this.clearStaging();
+            this.areaSelection().styles[entry.id] = n;
+            this.saveAreaSelection();
+            this.refreshStyleRow(entry);
+            this.renderAreaStatesCard(entry);
+            this.drawCurrentPreview(entry);
+            this.refreshAreaPrompt(entry);
+        }));
+        const KEEPS = [0, 25, 40, 55, 70, 85];
+        group.appendChild(this.areaStyleField("KEEP SHAPE", KEEPS.map((k) => (k ? k + "%" : "free")), Math.max(0, KEEPS.indexOf(this.areaKeep(entry))), (n) => {
+            const sel = this.areaSelection();
+            sel.keep = sel.keep || {};
+            sel.keep[entry.id] = KEEPS[n];
+            this.saveAreaSelection();
+        }));
+        const chosen = Object.assign({}, this.loadAreaTraits()[entry.id]);
+        AG_AREA_TRAITS.forEach((d) => {
+            group.appendChild(this.areaStyleField(d.label, ["auto"].concat(d.opts), d.opts.indexOf(chosen[d.k]) + 1, (n) => {
+                if (n) chosen[d.k] = d.opts[n - 1]; else delete chosen[d.k];
+                this.saveAreaTraits(entry, chosen);
+            }));
+        });
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "ag-st-btn";
+        reset.textContent = "RESET";
+        reset.addEventListener("click", () => {
+            delete this.areaSelection().styles[entry.id];
+            this.storeAreaDefault(entry, null);
+            if (this.areaSelection().keep) delete this.areaSelection().keep[entry.id];
+            this.saveAreaSelection();
+            this.saveAreaTraits(entry, null);
+            this.renderList();
+            this.renderDetail();
+        });
+        box.append(head, group, reset);
+    }
+});
+
+
+// ---- Hull areas: one preview container (ship before / with the new render), like the station renderer ----------------------
+extendClass(AssetGenUI, {
+    /** The staged render as the area sprite: key colour out, grid size, grays, faction colour. */
+    areaSprite(img, factionId, mirror) {
+        const full = document.createElement("canvas");
+        full.width = img.naturalWidth;
+        full.height = img.naturalHeight;
+        full.getContext("2d").drawImage(img, 0, 0);
+        agDropKey(full);
+        const low = document.createElement("canvas");
+        low.width = low.height = AG_AREA_GRID;
+        const g = low.getContext("2d");
+        g.imageSmoothingEnabled = false;
+        g.drawImage(full, 0, 0, AG_AREA_GRID, AG_AREA_GRID);   // a new render already has this size
+        agAreaGrays(low);
+        agFactionTint(low, factionId);
+        if (mirror) agMirrorHalf(low);
+        return low;
+    },
+
+    drawAreaStage(box, entry) {
+        if (!this._areaView) {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem("vf_ag_area_view_v1") || "null"); } catch (e) { saved = null; }
+            this._areaView = Object.assign({ compare: "side", ship: true, split: 50 }, saved || {}, { z: 0, x: 0, y: 0 });
+        }
+        const v = this._areaView;
+        const remember = () => { try { localStorage.setItem("vf_ag_area_view_v1", JSON.stringify({ compare: v.compare, ship: v.ship, split: v.split })); } catch (e) { /* ignore */ } };
+        const redraw = () => { v.z = 0; v.x = 0; v.y = 0; remember(); box.innerHTML = ""; this.drawAreaStage(box, entry); };
+        if (v.id !== entry.id) { v.id = entry.id; v.z = 0; v.x = 0; v.y = 0; }
+        const staged = !!this.previewDataUrl;
+        const el = (tag, cls, text) => {
+            const n = document.createElement(tag);
+            n.className = cls;
+            if (text) n.textContent = text;
+            return n;
+        };
+        const root = el("div", "ag-st ag-area-st");
+        const bar = el("div", "ag-st-bar");
+        const view = el("div", "ag-st-view");
+        view.title = "Wheel down: zoom in · wheel up: zoom out · drag: move · double-click: reset";
+        if (staged) {
+            [["side", "SIDE BY SIDE"], ["slider", "SLIDER"], ["stack", "TOP / BOTTOM"], ["result", "ONLY RESULT"]].forEach(([compare, label]) => {
+                const btn = el("button", "ag-st-btn" + (v.compare === compare ? " is-on" : ""), label);
+                btn.type = "button";
+                btn.addEventListener("click", () => { v.compare = compare; redraw(); });
+                bar.appendChild(btn);
+            });
+        }
+        const shipBtn = el("button", "ag-st-btn ag-st-first" + (v.ship ? " is-on" : ""), "SHIP");
+        shipBtn.type = "button";
+        shipBtn.title = "Show the area on the ship or on its own";
+        shipBtn.setAttribute("aria-pressed", v.ship ? "true" : "false");
+        shipBtn.addEventListener("click", () => { v.ship = !v.ship; redraw(); });
+        bar.appendChild(shipBtn);
+        const stacked = staged && v.compare === "stack";
+        const sideBySide = staged && v.compare === "side";
+        const onlyResult = staged && v.compare === "result";
+        const before = el("div", "ag-st-layer"), after = el("div", "ag-st-layer");
+        view.append(before, after);
+        const SIZE = v.ship ? 96 : 48;
+        const place = () => {
+            // Whole zoom factors only, so every pixel stays square and equal.
+            const w = sideBySide ? view.clientWidth / 2 : view.clientWidth;
+            const h = stacked ? view.clientHeight / 2 : view.clientHeight;
+            const fit = Math.max(1, Math.floor(Math.min(w - 12, h - 12) / SIZE));
+            const z = v.z || fit;
+            view.querySelectorAll("canvas").forEach((c) => {
+                agCanvasSize(c, SIZE * z);
+                c.style.transform = "translate(-50%, -50%) translate(" + Math.round(v.x) + "px," + Math.round(v.y) + "px)";
+            });
+            return z;
+        };
+        const show = (layer, canvas) => {
+            if (!canvas) return;
+            canvas.className = "ag-area-ship";
+            const old = layer.querySelector("canvas");
+            if (old) old.remove();
+            layer.appendChild(canvas);
+            place();
+        };
+        show(before, this.drawShipWithArea(entry, 96, null, !v.ship));
+        // An accepted render is the current state of this area (switch SAVED off to see the built-in shape).
+        const savedImg = new Image();
+        savedImg.onload = () => {
+            if (!root.isConnected) return;
+            const btn = el("button", "ag-st-btn" + (v.builtin ? "" : " is-on"), "SAVED");
+            btn.type = "button";
+            btn.title = "Show the saved picture or the built-in shape";
+            btn.addEventListener("click", () => { v.builtin = !v.builtin; redraw(); });
+            shipBtn.after(btn);
+            if (!v.builtin) show(before, this.drawShipWithArea(entry, 96, this.areaSprite(savedImg, entry.faction, entry.area !== "wing"), !v.ship));
+        };
+        const shownStyle = this.areaStyleIndex(entry);
+        if (this.hasSavedStyle(entry, shownStyle)) savedImg.src = this.areaPath(entry, shownStyle) + "?v=" + Date.now();
+        let line = null;
+        const split = () => {
+            if (!line) return;
+            before.style.clipPath = "inset(0 0 " + (100 - v.split) + "% 0)";
+            after.style.clipPath = "inset(" + v.split + "% 0 0 0)";
+            line.style.top = v.split + "%";
+        };
+        if (staged) {
+            const img = new Image();
+            img.onload = () => show(after, this.drawShipWithArea(entry, 96, this.areaSprite(img, entry.faction, entry.area !== "wing"), !v.ship));
+            img.src = this.previewDataUrl;
+        }
+        if (stacked || sideBySide) {
+            view.classList.add(stacked ? "is-stacked" : "is-side");
+            before.appendChild(el("span", "ag-st-tag is-corner", "BEFORE"));
+            after.appendChild(el("span", "ag-st-tag is-corner", "NEW"));
+        } else if (onlyResult) {
+            before.style.visibility = "hidden";
+        } else if (staged) {
+            line = el("div", "ag-st-split");
+            line.append(el("span", "ag-st-tag is-before", "BEFORE ▲"), el("span", "ag-st-tag is-after", "NEW ▼"));
+            view.appendChild(line);
+            split();
+        }
+        view.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            v.z = Math.max(1, Math.min(24, place() + (e.deltaY > 0 ? 1 : -1)));
+            place();
+        }, { passive: false });
+        view.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const onLine = !!(line && line.contains(e.target));
+            const x0 = e.clientX - v.x, y0 = e.clientY - v.y;
+            const mv = (ev) => {
+                if (onLine) {
+                    const r = view.getBoundingClientRect();
+                    v.split = Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100));
+                    split();
+                } else { v.x = ev.clientX - x0; v.y = ev.clientY - y0; place(); }
+            };
+            const up = () => { if (onLine) remember(); window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", mv);
+            window.addEventListener("pointerup", up);
+        });
+        view.addEventListener("dblclick", () => { v.z = 0; v.x = 0; v.y = 0; place(); });
+        root.append(bar, view);
+        box.appendChild(root);
+        requestAnimationFrame(place);
+    }
+});
+
+
+// ---- Hull areas: running render (morphing hologram that denoises into the new area), like the station renderer ------------
+var AG_AREA_CENTRES = { front: [48, 21], center: [48, 48], back: [48, 74], wing: [78, 53] };   // on the 96 ship grid
+extendClass(AssetGenUI, {
+    /** A denoise frame as area picture (48 grid): background cut away, one render pixel = one ship voxel. */
+    areaFrame(img, wing) {
+        const low = document.createElement("canvas");
+        low.width = low.height = AG_AREA_GRID;
+        const g = low.getContext("2d");
+        g.drawImage(img, 0, 0, AG_AREA_GRID, AG_AREA_GRID);
+        agDropKey(low);
+        const data = g.getImageData(0, 0, AG_AREA_GRID, AG_AREA_GRID), d = data.data, n = AG_AREA_GRID;
+        const corners = [0, n - 1, n * (n - 1), n * n - 1].map((p) => p * 4);
+        const bg = [0, 1, 2].map((c) => corners.reduce((sum, i) => sum + d[i + c], 0) / 4);
+        for (let i = 0; i < d.length; i += 4) {
+            if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) < 60) d[i + 3] = 0;
+        }
+        g.putImageData(data, 0, 0);
+        const out = document.createElement("canvas");
+        out.width = out.height = 48;
+        const o = out.getContext("2d");
+        o.imageSmoothingEnabled = false;
+        if (!wing) agMirrorHalf(low);
+        o.drawImage(wing ? agWingOutward(low) : low, 24 - n, 24 - n, n * 2, n * 2);
+        return out;
+    },
+
+    /** Re-render: morph from the current result (staged, else the last one of this entry) instead of the built-in shape. */
+    startAreaLiveFromResult(live) {
+        const url = this.previewDataUrl || (this.areaSelection().results || {})[this.areaPath(live.entry, this.areaStyleIndex(live.entry))];
+        if (!url) return;
+        const img = new Image();
+        img.onload = () => {
+            let sprite = this.areaSprite(img, live.entry.faction, live.entry.area !== "wing");
+            if (live.entry.area === "wing") sprite = agWingOutward(sprite);
+            const out = document.createElement("canvas");
+            out.width = out.height = 48;
+            const g = out.getContext("2d");
+            g.imageSmoothingEnabled = false;
+            g.drawImage(sprite, 24 - sprite.width, 24 - sprite.height, sprite.width * 2, sprite.height * 2);
+            live.result = out;
+        };
+        img.src = url;
+    },
+
+    /** The shown style of an area entry (the picked tile, else the profile's default). */
+    areaStyleIndex(entry) {
+        const info = this.styleStatesInfo(entry);
+        return info ? info.shown : 0;
+    },
+
+    /** Every style of an area has its own picture file. */
+    areaPath(entry, index) {
+        return entry.targetPath.replace(/\.png$/, "-s" + index + ".png");
+    },
+
+    hasSavedStyle(entry, index) {
+        return !!(this.areaSelection().saved || {})[this.areaPath(entry, index)];
+    },
+
+    markStyleSaved(path) {
+        const sel = this.areaSelection();
+        sel.saved = sel.saved || {};
+        sel.saved[path] = 1;
+        this.saveAreaSelection();
+        this._areaBust = Date.now();
+        delete this.areaPending()[path];
+        this.syncAreaArt();
+    },
+
+    /** Tell the game which pictures replace which hull styles (all saved renders). */
+    syncAreaArt() {
+        const saved = this.areaSelection().saved || {};
+        const all = {};
+        const registry = typeof assetGenRegistry !== "undefined" && assetGenRegistry.listShipSegments ? assetGenRegistry.listShipSegments() : this.libraryEntriesForType();
+        registry.filter((e) => e.kitId).forEach((e) => {
+            Object.keys(saved).forEach((path) => {
+                const m = /-s(\d+)\.png$/.exec(path);
+                if (m && this.areaPath(e, Number(m[1])) === path) all[e.faction + "|" + e.kitShip + "|" + e.area + "|" + m[1]] = path;
+            });
+        });
+        try { localStorage.setItem("vf_area_art_v1", JSON.stringify(all)); } catch (err) { /* ignore */ }
+        const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+        if (loader && loader.reloadAreaArt) loader.reloadAreaArt(this._areaBust || Date.now());
+    },
+
+    /** Rendered but not yet saved styles: path -> { entry, index, stagingId, dataUrl }. */
+    areaPending() {
+        return this._areaPending || (this._areaPending = {});
+    },
+
+    async saveAllAreaChanges() {
+        if (this.busy) return;
+        const list = Object.values(this.areaPending());
+        if (!list.length) return;
+        this.busy = true;
+        let ok = 0;
+        let error = "";
+        try {
+            for (const item of list) {
+                this.setStatus("Saving " + (ok + 1) + "/" + list.length + "…");
+                try {
+                    this._areaStagedPath = this.areaPath(item.entry, item.index);
+                    await this.acceptStaged(item.entry, item.stagingId);
+                    ok += 1;
+                } catch (e) { error = String((e && e.message) || e); }
+            }
+            this.clearStaging();
+            this.renderList();
+            this.renderDetail();
+            this.setStatus("Saved " + ok + "/" + list.length + (error ? " · " + error : ""));
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    /** Render one style and apply it right away: saved and worn by this start profile in the game. */
+    async quickRenderArea(entry, index) {
+        if (this.busy) { this.setStatus("A render is already running."); return; }
+        this.pickAreaStyle(entry, index);
+        this.clearStaging();
+        await this.onGenerate();
+        if (!this.stagingId || this._areaStagedPath !== this.areaPath(entry, index)) return;   // failed: the status says why
+        this.busy = true;
+        try {
+            this.storeAreaDefault(entry, index);
+            await this.acceptStaged(entry, this.stagingId);
+            this.clearStaging();
+            this.renderList();
+            this.renderDetail();
+            this.setStatus("Applied · " + entry.label + " · " + this.styleStatesInfo(entry).labels[index]);
+        } catch (e) {
+            this.setStatus(String((e && e.message) || e));
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    /** An accepted render replaces the built-in shape of exactly this style. */
+    drawSavedArea(canvas, entry, index) {
+        const pending = this.areaPending()[this.areaPath(entry, index)];
+        if (!pending && !this.hasSavedStyle(entry, index)) return;
+        const img = new Image();
+        img.onload = () => {
+            let sprite = this.areaSprite(img, entry.faction, entry.area !== "wing");
+            if (entry.area === "wing") sprite = agWingOutward(sprite);
+            const z = Math.max(1, Math.floor(canvas.width / sprite.width));
+            const ctx = canvas.getContext("2d");
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingEnabled = false;
+            const px = sprite.width * z;
+            ctx.drawImage(sprite, (canvas.width - px) / 2, (canvas.height - px) / 2, px, px);
+        };
+        img.src = pending ? pending.dataUrl : this.areaPath(entry, index) + "?v=" + (this._areaBust || (this._areaBust = Date.now()));
+    },
+
+    /** The picked style as render reference: large, gray, on the key colour. */
+    areaReference(entry) {
+        const info = this.styleStatesInfo(entry);
+        if (!info) return null;
+        const part = document.createElement("canvas");
+        part.width = part.height = 36;
+        this.drawStyleState(part, info, entry, info.shown);
+        agAreaGrays(part);
+        const out = document.createElement("canvas");
+        out.width = out.height = 512;
+        const g = out.getContext("2d");
+        g.fillStyle = "#FF00FF";
+        g.fillRect(0, 0, 512, 512);
+        g.imageSmoothingEnabled = false;
+        g.drawImage(part, 40, 40, 432, 432);
+        return out.toDataURL("image/png");
+    },
+
+    /** How closely the render follows the picked shape (percent). */
+    areaKeep(entry) {
+        const v = (this.areaSelection().keep || {})[entry.id];
+        return v == null ? 55 : v;
+    },
+
+    /** STATES card: every style of the selected area; click = pick (that one gets rendered). */
+    renderAreaStatesCard(entry) {
+        const card = this.overlay && this.overlay.querySelector("#agAreaStatesCard");
+        if (!card) return;
+        const info = entry && this.styleStatesInfo(entry);
+        card.hidden = !info;
+        if (!info) return;
+        if (!this._areaArtSynced) { this._areaArtSynced = true; this.syncAreaArt(); }   // renders saved before the game knew them
+        const box = card.querySelector("#agAreaStates");
+        box.innerHTML = "";
+        const checked = this.checkedStyles(entry);
+        const bar = document.createElement("div");
+        bar.className = "ag-area-bar";
+        const button = (text, cls, onClick) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "ag-st-btn" + (cls ? " " + cls : "");
+            b.textContent = text;
+            b.addEventListener("click", onClick);
+            bar.appendChild(b);
+            return b;
+        };
+        // Cancel / clear left, the render actions right.
+        button("CLEAR", "", () => { checked.clear(); this.renderAreaStatesCard(entry); });
+        button("SELECT ALL", "", () => { info.labels.forEach((l, i) => checked.add(i)); this.renderAreaStatesCard(entry); });
+        const selected = button("", "ag-st-first", () => this.renderAreaStyles(entry, [...checked].sort((x, y) => x - y)));
+        const syncSelected = () => { selected.textContent = "RENDER SELECTED · " + checked.size; selected.disabled = !checked.size; };
+        syncSelected();
+        button("RENDER ALL · " + info.labels.length, "", () => this.renderAreaStyles(entry, info.labels.map((l, i) => i)));
+        const unsaved = Object.keys(this.areaPending()).length;
+        const saveAll = button("SAVE ALL CHANGES" + (unsaved ? " · " + unsaved : ""), unsaved ? "is-on" : "", () => this.saveAllAreaChanges());
+        saveAll.disabled = !unsaved;
+        box.appendChild(bar);
+        info.labels.forEach((label, index) => {
+            const tile = document.createElement("div");
+            tile.className = "ag-area-state" + (index === info.shown ? " is-selected" : "") + (index === info.active ? " is-default" : "");
+            tile.dataset.style = String(index);
+            if (this.areaPending()[this.areaPath(entry, index)]) tile.classList.add("is-unsaved");
+            tile.title = (this.areaPending()[this.areaPath(entry, index)] ? "UNSAVED · " : "") + label + (index === info.active ? " (default)" : "") + (this.hasSavedStyle(entry, index) ? " · saved render" : "");
+            const check = document.createElement("input");
+            check.type = "checkbox";
+            check.checked = checked.has(index);
+            check.setAttribute("aria-label", "Select " + label);
+            check.addEventListener("click", (e) => e.stopPropagation());
+            check.addEventListener("change", () => { if (check.checked) checked.add(index); else checked.delete(index); syncSelected(); });
+            const quick = document.createElement("button");
+            quick.type = "button";
+            quick.className = "ag-area-quick";
+            quick.textContent = "\u25B6";
+            quick.title = "Quick render " + label;
+            quick.setAttribute("aria-label", "Quick render " + label);
+            quick.addEventListener("click", (e) => {
+                e.stopPropagation();
+                this.quickRenderArea(entry, index);
+            });
+            const pick = document.createElement("button");
+            pick.type = "button";
+            pick.className = "ag-area-pick";
+            pick.setAttribute("aria-pressed", index === info.shown ? "true" : "false");
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 72;
+            const name = document.createElement("span");
+            name.textContent = label;
+            pick.append(canvas, name);
+            tile.append(check, quick, pick);
+            try { this.drawStyleState(canvas, info, entry, index); this.drawSavedArea(canvas, entry, index); } catch (e) { /* tile stays empty */ }
+            tile.addEventListener("click", () => this.pickAreaStyle(entry, index));
+            box.appendChild(tile);
+        });
+    },
+
+    checkedStyles(entry) {
+        const all = this._areaChecked || (this._areaChecked = {});
+        return all[entry.id] || (all[entry.id] = new Set());
+    },
+
+    /** Render several styles one after the other; the results wait for SAVE ALL CHANGES. */
+    async renderAreaStyles(entry, indices) {
+        if (this.busy || !indices.length) return;
+        this.busy = true;
+        this.beginCancelable();
+        let ok = 0, fail = 0;
+        let stop = null;
+        try {
+            for (let i = 0; i < indices.length && !this.cancelRequested; i++) {
+                const index = indices[i];
+                this.clearStaging();
+                this.areaSelection().styles[entry.id] = index;
+                this.saveAreaSelection();
+                this.refreshStyleRow(entry);
+                this.renderDetail();
+                this.refreshAreaPrompt(entry);
+                this.setStatus("Generating " + (i + 1) + "/" + indices.length + " · " + entry.label + " · " + this.styleStatesInfo(entry).labels[index]);
+                try {
+                    const opts = this.buildGenerateOptions(entry, this.composePrompt(entry));
+                    if (this._abort) opts.signal = this._abort.signal;
+                    stop = this.startDenoisePreview();
+                    const result = await assetGenClient.generate(entry, opts);
+                    stop(); stop = null;
+                    this._areaStagedPath = this.areaPath(entry, index);
+                    this.areaPending()[this._areaStagedPath] = { entry: entry, index: index, stagingId: result.stagingId, dataUrl: result.previewDataUrl };
+                    const sel = this.areaSelection();
+                    sel.results = sel.results || {};
+                    sel.results[this._areaStagedPath] = result.previewDataUrl;
+                    this.saveAreaSelection();
+                    ok += 1;
+                } catch (err) {
+                    if (stop) { stop(); stop = null; }
+                    if (this.cancelRequested) break;
+                    fail += 1;
+                    this.setStatus("Failed · " + String((err && err.message) || err));
+                }
+            }
+            this.clearStaging();
+            this.refreshStyleRow(entry);
+            this.renderDetail();
+            this.setStatus((this.cancelRequested ? "Batch STOPPED · " : "Batch done · ") + "rendered " + ok + (fail ? " · fail " + fail : "") + (ok ? " · SAVE ALL CHANGES to apply" : ""));
+            this.renderAreaStatesCard(entry);
+        } finally {
+            if (stop) stop();
+            this.endCancelable();
+            this.busy = false;
+        }
+    },
+
+    paintAreaLive() {
+        const view = this.overlay && this.overlay.querySelector("#agCurrent .ag-area-st .ag-st-view");
+        if (!view) return;
+        let layer = view.querySelector(".ag-area-live");
+        const live = this._areaLive, v = this._areaView;
+        if (!live || !v || live.entry.id !== v.id) {
+            if (layer) layer.remove();
+            view.classList.remove("is-area-rendering");
+            return;
+        }
+        const entry = live.entry;
+        if (!live.start) {
+            live.start = this.drawShipWithArea(entry, 96, null, true);
+            const empty = document.createElement("canvas");
+            empty.width = empty.height = 1;
+            live.hull = this.drawShipWithArea(entry, 96, empty);   // the ship without this area
+        }
+        if (!layer) {
+            layer = document.createElement("div");
+            layer.className = "ag-st-layer ag-area-live";
+            const c = document.createElement("canvas");
+            c.className = "ag-area-ship";
+            layer.appendChild(c);
+            view.appendChild(layer);
+        }
+        view.classList.add("is-area-rendering");
+        const canvas = layer.firstChild;
+        const size = v.ship ? 96 : 48;
+        if (canvas.width !== size) canvas.width = canvas.height = size;
+        live.shown = live.shown === undefined ? live.noise : live.shown + (live.noise - live.shown) * 0.15;
+        const morph = this._areaMorph || (this._areaMorph = document.createElement("canvas"));
+        morph.width = morph.height = 48;
+        const base = live.result || live.start;
+        const to = live.frame || base;
+        const from = live.last || base;
+        const t = live.frame ? Math.min(1, (Date.now() - live.since) / 900) : 1;
+        const style = factionShipStyles.getFactionStyle(entry.faction);
+        this.paintStationMorph(morph, from, to, t * t * (3 - 2 * t), Math.min(1, live.shown / 0.45), entry.faction, 48, style.hull);
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, size, size);
+        if (v.ship) {
+            const [cx, cy] = AG_AREA_CENTRES[entry.area];
+            ctx.drawImage(live.hull, 0, 0);
+            ctx.drawImage(morph, cx - 24, cy - 24);
+            if (entry.area === "wing") { ctx.save(); ctx.translate(96, 0); ctx.scale(-1, 1); ctx.drawImage(morph, cx - 24, cy - 24); ctx.restore(); }
+        } else {
+            ctx.drawImage(morph, 0, 0);
+        }
+        const z = Math.max(1, Math.floor(Math.min(view.clientWidth - 12, view.clientHeight - 12) / size));
+        agCanvasSize(canvas, size * z);
+        canvas.style.transform = "translate(-50%, -50%)";
+    }
+});
+
+
 /* --- js/ui/asset-gen-ui/portraits.js --- */
 "use strict";
 
@@ -3374,7 +5346,7 @@ extendClass(AssetGenUI, {
         const title = this.overlay.querySelector(".ag-title");
         if (!title) return;
         const face = this.isPortraitLibrary && this.isPortraitLibrary();
-        title.textContent = face ? "FACE EDITOR · FLUX + COMFYUI" : "ASSET GENERATOR · FLUX2";
+        title.textContent = "GRAFIKREN · FLUX + COMFYUI" + (face ? " · FACES" : "");
         this.updateHintPorts && this.updateHintPorts();
     },
 
@@ -3470,6 +5442,12 @@ extendClass(AssetGenUI, {
         chrome.hidden = !on;
         this.overlay.classList.toggle("is-portraits", !!on);
         this.syncEditorTitle();
+        // The faction tabs also filter the BACKDROPS list; hidden for every other type.
+        const tabs = this.overlay.querySelector("#agPortraitFactionTabs");
+        if (tabs) {
+            tabs.hidden = !(on || this.typeId === "backdrop");
+            if (!tabs.hidden && !on) this.renderPortraitFactionTabs();
+        }
         if (!on) return;
         this.renderPortraitFactionTabs();
         this.renderPortraitReferencePreview();
@@ -3479,15 +5457,16 @@ extendClass(AssetGenUI, {
 
     loadCollapsedSections() {
         try {
-            const raw = localStorage.getItem("vf_asset_gen_collapsed_v1");
+            const raw = localStorage.getItem("vf_asset_gen_collapsed_v2");
             if (raw) return JSON.parse(raw) || {};
         } catch (e) { /* ignore */ }
-        return {};
+        // First run: reference + backdrop start collapsed so the portrait list gets the room.
+        return { look: true, light: true, backdrop: true };
     },
 
     saveCollapsedSections() {
         try {
-            localStorage.setItem("vf_asset_gen_collapsed_v1", JSON.stringify(this.collapsedSections || {}));
+            localStorage.setItem("vf_asset_gen_collapsed_v2", JSON.stringify(this.collapsedSections || {}));
         } catch (e) { /* ignore */ }
     },
 
@@ -3505,7 +5484,7 @@ extendClass(AssetGenUI, {
         const collapsed = this.collapsedSections || {};
         this.overlay.querySelectorAll(".ag-card[data-section]").forEach((card) => {
             const name = card.dataset.section;
-            const on = !!collapsed[name];
+            const on = name !== "actions" && !!collapsed[name];   // ACTIONS is always open
             card.classList.toggle("is-collapsed", on);
             const header = card.querySelector(".ag-card-header");
             if (header) header.setAttribute("aria-expanded", on ? "false" : "true");
@@ -3522,7 +5501,17 @@ extendClass(AssetGenUI, {
             btn.type = "button";
             btn.dataset.category = cat;
             if (cat === (this.factionCategory || "all")) btn.classList.add("ag-on");
-            btn.textContent = cat === "all" ? "ALL" : this.factionLabel(cat);
+            const label = cat === "all" ? "ALL" : this.factionLabel(cat);
+            // iconRenderer directly: profileSelectionManager is lazy-loaded and may not exist here.
+            const emblem = (cat !== "all" && typeof iconRenderer !== "undefined" && iconRenderer.imgHtml)
+                ? iconRenderer.imgHtml("faction" + cat.charAt(0).toUpperCase() + cat.slice(1), 24, "ag-fac-img", this.factionColor(cat) || undefined, false) : "";
+            if (emblem) {
+                btn.innerHTML = '<span class="ag-fac-ico">' + emblem + "</span>";
+                btn.title = label;
+                btn.setAttribute("aria-label", label);
+            } else {
+                btn.textContent = label;
+            }
             const color = cat !== "all" ? this.factionColor(cat) : null;
             if (color) {
                 btn.style.setProperty("--ag-faction-color", color);
@@ -3627,9 +5616,8 @@ extendClass(AssetGenUI, {
     },
 
     requirePortraitReference() {
-        if (this.portraitReferenceDataUrl) return true;
-        this.setStatus("Load an example / reference image first (PORTRAITS → LOAD EXAMPLE)");
-        return false;
+        // A reference image is optional: without one the bridge renders plain text-to-image.
+        return true;
     },
 
     async onGenerateAllPortraits() {
@@ -3657,6 +5645,2043 @@ extendClass(AssetGenUI, {
         }
     },
 });
+
+// ---- LOOK: faction-typical options that rewrite the portrait prompt --------------------------------------------------
+var PORTRAIT_GLOWS = ["magenta", "violet", "cyan", "red", "green", "amber", "orange", "lime", "blue", "white"];
+var PORTRAIT_GENDER = { k: "gender", label: "GENDER", opts: ["male", "female"], strip: [/,\s*(fe)?male(?=,)/g, /,\s*very (masculine|feminine)(, (broad-shouldered|slender|heavy-set, thick neck))?/g, /,\s*(broad-shouldered|slender)(?=,)/g, /,\s*soft feminine form with flowing tendrils/g] };
+var PORTRAIT_BUILD = { k: "build", label: "BUILD", opts: ["broad, masculine", "slender, feminine", "bookish, slim", "heavy-set, thick neck"], strip: [/,\s*(bookish, slim|heavy-set, thick neck|broad-shouldered)(?=,)/g] };
+var PORTRAIT_GLOW = { k: "glow", label: "GLOW", opts: PORTRAIT_GLOWS, tpl: "# glow accents", strip: [/,\s*[a-z]+ glow accents/g] };
+var PORTRAIT_MOOD = { k: "mood", label: "MOOD", opts: ["stern", "calm", "angry", "grinning", "tired", "proud"], tpl: "# expression", strip: [] };
+var PORTRAIT_AGE = { k: "age", label: "AGE", opts: ["young", "middle-aged", "weathered veteran", "ancient"], strip: [] };
+var PORTRAIT_EXTRA = { k: "extra", label: "EXTRA", opts: ["scar across the face", "gold earring", "eye patch", "small antenna", "small helmet lamp", "breathing canister", "none"], strip: [/,\s*(scar across the face|gold earring|eye patch|small tusks|short antenna|small helmet lamp|breathing canister)/g] };
+var PORTRAIT_TRAITS = {
+    terran: [PORTRAIT_GENDER, PORTRAIT_BUILD, PORTRAIT_AGE, PORTRAIT_MOOD, PORTRAIT_GLOW,
+        { k: "skin", label: "SKIN", opts: ["pale", "tan", "brown", "dark brown"], tpl: "skin tone #", strip: [/,\s*skin tone [a-z -]+/g] },
+        { k: "gear", label: "HEADGEAR", opts: ["closed flight helmet", "comm headset", "officer cap", "bare head with short hair"], strip: [/,\s*(closed flight helmet|comm headset under the helmet|officer cap)/g, /,\s*[a-z -]+ hair/g] }, PORTRAIT_EXTRA],
+    kronax: [PORTRAIT_GENDER, PORTRAIT_BUILD, PORTRAIT_AGE, PORTRAIT_MOOD, PORTRAIT_GLOW,
+        { k: "skin", label: "SKIN", opts: ["chalk white", "ash grey", "pale bone", "grey-blue"], tpl: "skin tone #", strip: [/,\s*skin tone [a-z -]+/g] },
+        { k: "gear", label: "HAIR / GEAR", opts: ["long wild black hair", "black mohawk with shaved sides", "spiked scrap-metal helm", "shaved head with a metal brow plate"], strip: [/,\s*(long wild black hair|black mohawk with shaved sides|spiked scrap-metal helm|shaved head with a metal brow plate)/g] },
+        { k: "tusks", label: "FEATURE", opts: ["jagged facial scars", "sharp fangs", "metal jaw plate", "none"], strip: [/,\s*(jagged facial scars|sharp fangs|metal jaw plate)/g] }, PORTRAIT_EXTRA],
+    pirate: [PORTRAIT_GENDER, PORTRAIT_BUILD, PORTRAIT_AGE, PORTRAIT_MOOD, PORTRAIT_GLOW,
+        { k: "skin", label: "SKIN", opts: ["pale", "tan", "brown", "dark brown"], tpl: "skin tone #", strip: [/,\s*skin tone [a-z -]+/g] },
+        { k: "gear", label: "HEADGEAR", opts: ["bandana", "headband", "scrap-metal helm", "goggles on forehead"], strip: [/,\s*(bandana|headband|scrap-metal helm)/g] }, PORTRAIT_EXTRA],
+    machine: [PORTRAIT_BUILD, PORTRAIT_GLOW,
+        { k: "gear", label: "FACEPLATE", opts: ["smooth dome helm", "circuit-etched faceplate", "crested helm", "plate helm"], strip: [/,\s*(smooth dome helm|face plate|crested helm|plate helm)/g] },
+        { k: "optic", label: "OPTICS", opts: ["one wide optic bar", "twin glowing optics", "three small optics", "a single round lens"], strip: [/,\s*(wide bar visor|twin eye visors|round lens visor|visor)/g] },
+        { k: "wear", label: "CONDITION", opts: ["pristine and polished", "battle-damaged", "rusted and patched", "cracked faceplate"], strip: [] }],
+    voidborn: [
+        { k: "form", label: "FORM", opts: ["a closed flower bud head", "an open flower head", "a vine-wrapped pod head", "a thorny seed-pod head", "a fungal cap head"], tpl: "head shaped like #", strip: [/forming a hooded bud or flower-pod head with an inhuman elongated shape,?/g] },
+        { k: "eyes", label: "EYES", opts: ["one void-portal slit", "three glowing eyes", "five glowing eyes", "no eyes, faint glow"], strip: [/a glowing void-portal slit or cluster of 3 to 5 luminous bioluminescent eyes deep inside the petals,?/g] },
+        PORTRAIT_GLOW,
+        { k: "growth", label: "GROWTH", opts: ["moss and ferns", "glowing fungus", "thorny vines", "drifting spores", "hanging roots", "crystal-like seed pods"], tpl: "covered in #", strip: [] },
+        { k: "tone", label: "COLOUR", opts: ["deep violet", "teal and indigo", "blood red and black", "pale ghostly white", "toxic green"], tpl: "# colour scheme", strip: [/dark indigo-violet/g] }],
+};
+
+// Intensity sliders per faction (0 = auto, then weaker → stronger); the word is put into the template at "#".
+var PS = (k, label, words, tpl) => ({ k: k, label: label, opts: words, tpl: tpl, strip: [] });
+var PORTRAIT_SLIDERS = {
+    terran: [PS("armor", "ARMOR", ["light", "medium", "heavy", "massive"], "# armor plating"), PS("wear", "WEAR", ["pristine", "used", "scuffed", "battle-worn"], "# gear"), PS("gloww", "GLOW POWER", ["faint", "soft", "bright", "blazing"], "# glowing accents")],
+    kronax: [PS("scarw", "SCARS", ["a few thin", "several deep", "heavy", "criss-cross"], "# scars"), PS("wear", "WEAR", ["polished", "used", "scarred", "battered"], "# armor"), PS("chain", "CHAINS", ["thin", "heavy", "thick", "spiked"], "# chain collar and bandolier")],
+    pirate: [PS("junk", "SCRAP", ["a little", "some", "lots of", "piled-on"], "# scrap metal plating"), PS("grime", "GRIME", ["clean", "dusty", "dirty", "filthy and oil-stained"], "# look"), PS("trim", "BRASS TRIM", ["a touch of", "some", "much", "gaudy"], "# brass trim")],
+    machine: [PS("dmg", "DAMAGE", ["minor scratches", "dents", "exposed wiring", "heavy, with sparks"], "#"), PS("optw", "OPTIC GLOW", ["dim", "steady", "bright", "blinding"], "# glowing optics"), PS("cables", "CABLES", ["a few cables", "several cables", "many cables", "a tangle of cables"], "# trailing from the head")],
+    voidborn: [PS("tend", "TENDRILS", ["a few", "several", "many", "a writhing mass of"], "# tendrils around the neck"), PS("fol", "FOLIAGE", ["sparse", "some", "dense", "overgrown"], "# leaves and petals"), PS("gloww", "GLOW POWER", ["faint", "soft", "bright", "blazing"], "# bioluminescence"), PS("alien", "ALIENNESS", ["slightly", "clearly", "very", "utterly"], "# inhuman, alien proportions")],
+};
+Object.keys(PORTRAIT_SLIDERS).forEach((f) => { PORTRAIT_TRAITS[f] = PORTRAIT_TRAITS[f].concat(PORTRAIT_SLIDERS[f]); });
+
+extendClass(AssetGenUI, {
+    loadPortraitTraits() {
+        if (this._portraitTraits) return this._portraitTraits;
+        let t = {};
+        try { t = JSON.parse(localStorage.getItem("vf_ag_portrait_traits_v1") || "{}") || {}; } catch (e) { t = {}; }
+        this._portraitTraits = t;
+        return t;
+    },
+
+    savePortraitTraits() {
+        try { localStorage.setItem("vf_ag_portrait_traits_v1", JSON.stringify(this._portraitTraits || {})); } catch (e) { /* ignore */ }
+    },
+
+    /** Default prompt of the entry with the chosen LOOK options applied (later options override the generated detail). */
+    composePortraitPrompt(entry) {
+        const base = String((entry && entry.promptSuffix) || "");
+        const faction = entry && entry.faction;
+        const defs = PORTRAIT_TRAITS[faction];
+        const chosen = (this.loadPortraitTraits()[faction]) || {};
+        if (!defs || !Object.keys(chosen).length) return base;
+        const cut = base.indexOf(", head and shoulders only");
+        let head = cut >= 0 ? base.slice(0, cut) : base;
+        const tail = cut >= 0 ? base.slice(cut) : "";
+        const add = [];
+        defs.forEach((d) => {
+            const v = chosen[d.k];
+            if (v == null || v === "") return;
+            (d.strip || []).forEach((re) => { head = head.replace(re, ""); });
+            if (v === "none") return;
+            add.push(d.tpl ? d.tpl.replace("#", v) : v);
+        });
+        return head + (add.length ? ", " + add.join(", ") : "") + tail;
+    },
+
+    renderPortraitTraits(entry) {
+        const host = this.overlay && this.overlay.querySelector("#agPortraitTraits");
+        if (!host) return;
+        const faction = entry && entry.faction;
+        const defs = PORTRAIT_TRAITS[faction] || [];
+        const key = faction + "|" + JSON.stringify(this.loadPortraitTraits()[faction] || {});
+        if (host.dataset.key === key) return;
+        host.dataset.key = key;
+        host.innerHTML = "";
+        const chosen = this.loadPortraitTraits()[faction] || {};
+        defs.forEach((d) => {
+            const f = document.createElement("div");
+            f.className = "ag-field";
+            f.classList.add("ag-field-range");
+            const l = document.createElement("label");
+            // The value label is a dropdown: click it to pick an option directly (the slider stays in sync).
+            const out = document.createElement("select");
+            out.className = "ag-trait-select";
+            out.title = "Click to choose";
+            ["auto"].concat(d.opts).forEach((t, n) => { const o = document.createElement("option"); o.value = String(n); o.textContent = t; out.appendChild(o); });
+            l.textContent = d.label;
+            l.appendChild(out);
+            // Stepped slider: 0 = auto (generated detail stays), 1..n = the options in order.
+            const sel = document.createElement("input");
+            sel.type = "range"; sel.min = "0"; sel.max = String(d.opts.length); sel.step = "1";
+            const cur0 = d.opts.indexOf(chosen[d.k]);
+            sel.value = String(cur0 >= 0 ? cur0 + 1 : 0);
+            const show = () => { out.value = String(Number(sel.value)); };
+            show();
+            sel.addEventListener("input", show);
+            out.addEventListener("change", () => {
+                sel.value = out.value;
+                sel.dispatchEvent(new Event("input", { bubbles: true }));
+                sel.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+            sel.addEventListener("change", () => {
+                const i = Number(sel.value);
+                const all = this.loadPortraitTraits();
+                const cur = Object.assign({}, all[faction] || {});
+                if (i) cur[d.k] = d.opts[i - 1]; else delete cur[d.k];
+                all[faction] = cur;
+                this.savePortraitTraits();
+                host.dataset.key = faction + "|" + JSON.stringify(cur);
+                const prompt = this.overlay.querySelector("#agPrompt");
+                const e = this.currentEntry && this.currentEntry();
+                if (prompt && e) { prompt.value = this.composePortraitPrompt(e); this._promptEdited = false; this._promptFor = e.id; }
+            });
+            f.appendChild(l); f.appendChild(sel);
+            host.appendChild(f);
+        });
+    },
+
+    resetPortraitTraits() {
+        const e = this.currentEntry && this.currentEntry();
+        if (!e) return;
+        const all = this.loadPortraitTraits();
+        delete all[e.faction];
+        this.savePortraitTraits();
+        const prompt = this.overlay && this.overlay.querySelector("#agPrompt");
+        if (prompt) { prompt.value = this.composePortraitPrompt(e); this._promptEdited = false; this._promptFor = e.id; }
+        this.renderPortraitTraits(e);
+    },
+});
+
+// ---- LIGHT card: global portrait light + normal map rendering -------------------------------------------------------
+extendClass(AssetGenUI, {
+    bindPortraitLightUi(root) {
+        if (typeof voxelPortrait === "undefined" || !voxelPortrait.getLight) return;
+        const L = voxelPortrait.getLight();
+        const $ = (id) => root.querySelector("#" + id);
+        const toggle = $("agLightToggle");
+        if (!toggle) return;
+        const paintToggle = () => {
+            const on = !!voxelPortrait.getLight().on;
+            toggle.textContent = "LIGHT: " + (on ? "ON" : "OFF");
+            toggle.setAttribute("aria-pressed", on ? "true" : "false");
+            toggle.classList.toggle("active", on);
+        };
+        paintToggle();
+        toggle.addEventListener("click", () => { voxelPortrait.setLight({ on: !voxelPortrait.getLight().on }); paintToggle(); });
+        const sliders = [
+            ["agLightAngle", "angle", 1, (v) => v + "°"],
+            ["agLightHeight", "height", 1, (v) => v + "°"],
+            ["agLightIntensity", "intensity", 100, (v) => Math.round(v * 100) + "%"],
+            ["agLightAmbient", "ambient", 100, (v) => Math.round(v * 100) + "%"],
+            ["agLightSteps", "steps", 1, (v) => (v ? String(v) : "smooth")],
+        ];
+        sliders.forEach(([id, key, div, fmt]) => {
+            const el = $(id), out = $(id + "Out");
+            if (!el) return;
+            el.value = String(Math.round(L[key] * div));
+            if (out) out.textContent = fmt(L[key]);
+            el.addEventListener("input", () => {
+                const v = (parseFloat(el.value) || 0) / div;
+                if (out) out.textContent = fmt(v);
+                voxelPortrait.setLight({ [key]: v });
+            });
+        });
+        const col = $("agLightColor");
+        if (col) {
+            col.value = L.color || "#ffffff";
+            col.addEventListener("input", () => voxelPortrait.setLight({ color: col.value }));
+        }
+        const refresh = () => { if (typeof voxelPortrait.invalidatePainted === "function") voxelPortrait.invalidatePainted(); };
+        const one = $("agNormalOne"), all = $("agNormalFaction");
+        if (one) one.addEventListener("click", async () => {
+            const e = this.currentEntry && this.currentEntry();
+            if (!e || e.type !== "portrait" || !e.targetPath) { this.setStatus("Select a portrait first"); return; }
+            try {
+                this.setStatus("Rendering normal map…");
+                const r = await assetGenClient.normalMap(e.targetPath);
+                this.setStatus("Normal map saved: " + r.path);
+                refresh();
+            } catch (err) { this.setStatus(String(err.message || err)); }
+        });
+        if (all) all.addEventListener("click", async () => {
+            const e = this.currentEntry && this.currentEntry();
+            if (!e || !e.faction) { this.setStatus("Select a portrait first"); return; }
+            const list = ((typeof assetGenRegistry !== "undefined" && assetGenRegistry.listPortraits) ? assetGenRegistry.listPortraits() : []).filter((x) => x.type === "portrait" && x.faction === e.faction && x.targetPath);
+            let ok = 0, fail = 0;
+            for (const x of list) {
+                try { await assetGenClient.normalMap(x.targetPath); ok++; } catch (err) { fail++; }
+                this.setStatus("Normal maps " + (ok + fail) + " / " + list.length);
+            }
+            this.setStatus("Normal maps: " + ok + " rendered" + (fail ? ", " + fail + " without a portrait file" : ""));
+            refresh();
+        });
+    },
+});
+
+
+// ---- STATES card: wounded / dead / joy / anger variants of one portrait, rendered from the saved base file ----------------
+// Files live next to the base portrait: portraits/NN_wounded.png … The base file is the img2img reference (high KEEP), so
+// every state keeps the same face; only the expression changes. The game picks them up through voxelPortrait (setState).
+var AG_PORTRAIT_STATES = [
+    // keepDelta: how much LOWER the KEEP FACE slider is for this state (a bigger change needs more freedom from the base).
+    { key: "wounded", n: 1, label: "WOUNDED", color: "#ff9a3c", keepDelta: 4, prompt: "badly wounded, grimace of pain with clenched bared teeth, one eye squeezed shut, deep bruise and swollen cheek, split lip, blood running down from a gash on the forehead and cheek, sweaty and exhausted, clearly hurt" },
+    { key: "dead", n: 2, label: "DEAD", color: "#8a94a8", keepDelta: 8, prompt: "dead, both eyes closed or fully glassy and empty without any glow, mouth hanging slightly open, completely slack lifeless face, ashen grey drained skin colour, dried blood trickle from the nose and mouth, no light in the eyes at all" },
+    { key: "joy", n: 3, label: "JOY", color: "#6fe07a", keepDelta: 10, prompt: "overjoyed, wide open laughing mouth showing teeth, eyes squinting happily, raised cheeks and raised eyebrows, huge triumphant grin, clearly laughing out loud, very happy" },
+    { key: "anger", n: 4, label: "ANGER", color: "#ff5a4a", keepDelta: 10, prompt: "enraged, snarling with the mouth open and teeth bared, deeply furrowed lowered brows, wide glaring eyes, flared nostrils, veins on the forehead, screaming with rage, very aggressive and menacing" },
+];
+extendClass(AssetGenUI, {
+    /** Two-digit slot number of a portrait entry ("01"…"99"), from fileId, targetPath or id. */
+    portraitNN(entry) {
+        if (!entry) return "00";
+        if (entry.fileId != null && /^\d{1,2}$/.test(String(entry.fileId))) return String(entry.fileId).padStart(2, "0");
+        const m = /\/portraits\/(\d{2})\.png/.exec(String(entry.targetPath || "")) || /-(\d{2})$/.exec(String(entry.id || ""));
+        return m ? m[1] : "00";
+    },
+
+    /** Hover over a portrait row in the list: the other states (wounded / dead / joy / anger) pop out to the right. */
+    showStatesHover(row, entry) {
+        this.hideStatesHover();
+        const fp = typeof factionPacks !== "undefined" ? factionPacks : null;
+        const pop = document.createElement("div");
+        pop.id = "agStatesPop";
+        pop.className = "ag-states-pop";
+        const bust = this.statesBust || 0;
+        const tile = (st) => {
+            const name = this.portraitStateFile(entry, st);
+            const has = !!(fp && entry.faction && fp.has(entry.faction, name));
+            const col = st ? st.color : "#4fb3ff";
+            const img = has ? '<img alt="" src="' + fp.url(entry.faction, name) + "?v=" + bust + '">' : (st ? "<span>—</span>" : "");
+            return '<div class="ag-states-pop-tile' + (has || !st ? "" : " is-missing") + '" style="--sc:' + col + '"><div class="ag-states-pop-img" data-base="' + (st ? 0 : 1) + '">' + img + "</div><b>" + (st ? st.label : "NORMAL") + "</b></div>";
+        };
+        pop.innerHTML = tile(null) + AG_PORTRAIT_STATES.map(tile).join("");
+        document.body.appendChild(pop);
+        const base = pop.querySelector('[data-base="1"]');
+        if (base) { try { this.drawThumbInto(base, entry, 72); } catch (e) { /* no base thumb */ } }
+        const r = row.getBoundingClientRect();
+        const w = pop.offsetWidth, h = pop.offsetHeight;
+        let left = r.right + 8;
+        if (left + w > window.innerWidth - 4) left = Math.max(4, r.left - w - 8);
+        pop.style.left = left + "px";
+        pop.style.top = Math.max(4, Math.min(r.top + r.height / 2 - h / 2, window.innerHeight - h - 4)) + "px";
+    },
+
+    hideStatesHover() {
+        const old = document.getElementById("agStatesPop");
+        if (old) old.remove();
+    },
+
+    portraitStateFile(entry, st) {
+        return "portraits/" + this.portraitNN(entry) + (st ? "_" + st.key : "") + ".png";
+    },
+
+    /** Portrait preview: wheel zooms to the pointer, left button drags, double-click resets. */
+    bindFaceView(box, on, entry) {
+        box.classList.toggle("ag-free", on);
+        const v = this._faceView || (this._faceView = { id: null, s: 1, x: 0, y: 0 });
+        const apply = () => {
+            box.style.setProperty("--fx", v.x + "px");
+            box.style.setProperty("--fy", v.y + "px");
+            box.style.setProperty("--fs", v.s);
+        };
+        if (on && entry && v.id !== entry.id) { v.id = entry.id; v.s = 1; v.x = 0; v.y = 0; }
+        apply();
+        if (box._faceBound) return;
+        box._faceBound = true;
+        box.addEventListener("wheel", (e) => {
+            if (!box.classList.contains("ag-free")) return;
+            // Zoom only over the picture itself; everywhere else the wheel scrolls the column.
+            const onPicture = Array.from(box.querySelectorAll("canvas")).some((c) => {
+                // The canvas element fills the field (object-fit: contain): test the drawn picture inside it.
+                const p = c.getBoundingClientRect();
+                const k = Math.min(p.width / (c.width || 1), p.height / (c.height || 1));
+                return Math.abs(e.clientX - (p.left + p.width / 2)) <= c.width * k / 2
+                    && Math.abs(e.clientY - (p.top + p.height / 2)) <= c.height * k / 2;
+            });
+            if (!onPicture) return;
+            e.preventDefault();
+            const r = box.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+            const next = Math.max(1, Math.min(8, v.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))), f = next / v.s;
+            v.x = next === 1 ? 0 : mx - (mx - v.x) * f;
+            v.y = next === 1 ? 0 : my - (my - v.y) * f;
+            v.s = next;
+            apply();
+        }, { passive: false });
+        box.addEventListener("pointerdown", (e) => {
+            if (!box.classList.contains("ag-free") || e.button !== 0 || e.target.closest("button")) return;
+            e.preventDefault();
+            const x0 = e.clientX - v.x, y0 = e.clientY - v.y;
+            box.classList.add("is-panning");
+            const mv = (ev) => { v.x = ev.clientX - x0; v.y = ev.clientY - y0; apply(); };
+            const up = () => { box.classList.remove("is-panning"); window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", mv);
+            window.addEventListener("pointerup", up);
+        });
+        box.addEventListener("dblclick", () => {
+            if (!box.classList.contains("ag-free")) return;
+            v.s = 1; v.x = 0; v.y = 0;
+            apply();
+        });
+    },
+
+    /** Explain the STATES controls with the current values, and draw the face zone onto the NORMAL picture. */
+    updateStatesHelp() {
+        const q = (id) => this.overlay && this.overlay.querySelector(id);
+        const keepEl = q("#agStatesKeep"), zoneEl = q("#agStatesZone");
+        if (!keepEl || !zoneEl) return;
+        const keep = parseInt(keepEl.value, 10) || 84, zone = parseInt(zoneEl.value, 10) || 0;
+        const eff = AG_PORTRAIT_STATES.map((st) => st.label + " " + Math.max(55, keep - (st.keepDelta || 0)) + "%").join(" · ");
+        q("#agStatesKeepHelp").textContent = "How closely a state sticks to the NORMAL picture. Higher: same face, weak expression. "
+            + "Lower: stronger expression, the face may drift. Really used per state: " + eff + ".";
+        q("#agStatesZoneHelp").textContent = zone
+            ? "Size of the oval (EDIT FACE ZONE, shown on NORMAL) that may change: " + Math.min(100, zone * 2) + "% of the width. Outside it every pixel stays as in NORMAL. "
+                + "Too small cuts off mouth or brows, larger also changes helmet and hair."
+            : "Off: the whole picture is newly rendered, helmet, body and backdrop can differ between states.";
+        const help = q("#agStatesBoxHelp");
+        if (help) {
+            help.textContent = "REPLACE EXISTING: only for RENDER ALL STATES, redoes states that already exist (↻ on one state always replaces it). "
+                + "STATES IN BATCH: BATCH also renders the four states of each portrait"
+                + (this.renderSettings.autoAcceptBatch ? "." : " — NO EFFECT right now, because auto-accept for BATCH is off (RENDER settings).")
+                + " The sliders only affect states rendered from now on.";
+        }
+        // Each control + its explanation = one block: text beside it when there is room, else behind an info button.
+        ["#agStatesKeepHelp", "#agStatesZoneHelp", "#agStatesBoxHelp"].forEach((id) => {
+            const text = q(id);
+            if (!text || text.parentNode.classList.contains("ag-states-opt")) return;
+            // The slider help sits inside its field (after the range): the block takes label + slider as one.
+            let ctrl = text.previousElementSibling;
+            if (ctrl && ctrl.tagName === "INPUT") { const field = text.parentNode; field.after(text); ctrl = field; }
+            if (!ctrl) return;
+            const block = document.createElement("div");
+            block.className = "ag-states-opt";
+            const info = document.createElement("button");
+            info.type = "button"; info.className = "ag-info"; info.textContent = "i";
+            info.setAttribute("aria-label", "Explanation"); info.setAttribute("aria-describedby", text.id);
+            ctrl.before(block);
+            block.append(ctrl, info, text);
+        });
+        // INFOS switch: off = no explanation texts, only the info buttons (remembered).
+        const card = q("#agSectionStates > .ag-card-body"), first = card && card.querySelector(".ag-states-opt");
+        if (first && !card.querySelector(".ag-info-toggle")) {
+            const KEY = "vf_ag_states_info_v1";
+            let off = false;
+            try { off = localStorage.getItem(KEY) === "0"; } catch (e) { /* ignore */ }
+            const btn = document.createElement("button");
+            btn.type = "button"; btn.className = "ag-info-toggle";
+            const show = () => {
+                card.classList.toggle("ag-noinfo", off);
+                btn.innerHTML = this.btnIcon("navInfo", "#4fb3ff") + (off ? "SHOW INFOS" : "HIDE INFOS");
+                btn.setAttribute("aria-pressed", off ? "false" : "true");
+            };
+            btn.addEventListener("click", () => {
+                off = !off;
+                try { localStorage.setItem(KEY, off ? "0" : "1"); } catch (e) { /* ignore */ }
+                show();
+            });
+            first.before(btn);
+            show();
+        }
+        const img = q('#agStatesRow .ag-state-tile[data-state="base"] .ag-state-img');
+        if (!img) return;
+        const entry = this.currentEntry();
+        if (!entry) return;
+        let oval = img.querySelector(".ag-zone-oval");
+        if (!oval) {
+            oval = document.createElement("i");
+            oval.className = "ag-zone-oval";
+            oval.title = "Face zone: drag to move · yellow handle or mouse wheel: size · double-click: default position";
+            oval.innerHTML = "<b>FACE ✥</b><s></s>";
+            img.appendChild(oval);
+            this.bindFaceZoneDrag(img, oval);
+        }
+        // Same ellipse as the bridge: centre = stored position, radius = zone of the width, height radius = 1.1 × zone of the height.
+        // The ring is only there in edit mode (EDIT FACE ZONE button left of SHOW INFOS).
+        oval.hidden = !zone || !this._zoneEdit;
+        const tile = img.closest(".ag-state-tile");
+        // Toolbar row below the pictures: [EDIT FACE ZONE] [HIDE / SHOW INFOS].
+        const infoBtn = q("#agSectionStates .ag-info-toggle");
+        let edit = q("#agSectionStates .ag-zone-edit");
+        if (!edit) {
+            edit = document.createElement("button");
+            edit.type = "button";
+            edit.className = "ag-zone-edit";
+            edit.innerHTML = this.btnIcon("navTarget", "#ffe14a") + "EDIT FACE ZONE";
+            edit.title = "Edit the face zone (move / resize)";
+            edit.addEventListener("click", () => { this._zoneEdit = !this._zoneEdit; this.updateStatesHelp(); });
+            if (infoBtn) {
+                const bar = document.createElement("div");
+                bar.className = "ag-states-bar";
+                infoBtn.before(bar);
+                bar.append(edit, infoBtn);
+            }
+        }
+        edit.classList.toggle("ag-on", !!this._zoneEdit);
+        edit.innerHTML = this.btnIcon("navTarget", this._zoneEdit ? "#05060a" : "#ffe14a") + "EDIT FACE ZONE";
+        edit.setAttribute("aria-pressed", this._zoneEdit ? "true" : "false");
+        tile.classList.toggle("is-zone-edit", !!this._zoneEdit);
+        const r = Math.max(5, zone), at = this.faceZonePos(entry);
+        oval.style.cssText = "left:" + (at.x * 100 - r) + "%;width:" + (2 * r) + "%;top:" + (at.y * 100 - 1.1 * r) + "%;height:" + (2.2 * r) + "%";
+    },
+
+    /** Face zone centre of this portrait (0..1 of width / height), remembered per portrait. */
+    faceZonePos(entry) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf_ag_face_pos_v1") || "{}") || {}; } catch (e) { all = {}; }
+        const p = entry && all[entry.id];
+        return p ? { x: p.x, y: p.y } : { x: 0.5, y: 0.36 };
+    },
+
+    setFaceZonePos(entry, pos) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf_ag_face_pos_v1") || "{}") || {}; } catch (e) { all = {}; }
+        if (pos) all[entry.id] = pos; else delete all[entry.id];
+        try { localStorage.setItem("vf_ag_face_pos_v1", JSON.stringify(all)); } catch (e) { /* ignore */ }
+    },
+
+    bindFaceZoneDrag(img, oval) {
+        // Size = the FACE ZONE slider (radius in % of the picture width), so ring and slider always agree.
+        const setZone = (v) => {
+            const slider = this.overlay.querySelector("#agStatesZone");
+            slider.value = String(Math.round(Math.max(5, Math.min(Number(slider.max) || 50, v))));
+            slider.dispatchEvent(new Event("input"));
+        };
+        oval.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setZone((parseInt(this.overlay.querySelector("#agStatesZone").value, 10) || 34) + (e.deltaY < 0 ? 2 : -2));
+        }, { passive: false });
+        const handle = oval.querySelector("s");
+        handle.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();   // resize, not move
+            const box = img.getBoundingClientRect(), at = this.faceZonePos(this.currentEntry());
+            const cx = box.left + at.x * box.width, cy = box.top + at.y * box.height;
+            const mv = (ev) => {
+                // Radius that puts the ellipse through the pointer.
+                const rx = (ev.clientX - cx) / box.width, ry = (ev.clientY - cy) / (1.1 * box.height);
+                setZone(Math.hypot(rx, ry) * 100);
+            };
+            const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", mv);
+            window.addEventListener("pointerup", up);
+        });
+        oval.addEventListener("click", (e) => e.stopPropagation());   // not "show this state large"
+        oval.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            this.setFaceZonePos(this.currentEntry(), null);
+            this.updateStatesHelp();
+        });
+        oval.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const entry = this.currentEntry(), box = img.getBoundingClientRect(), from = this.faceZonePos(entry);
+            const mv = (ev) => {
+                const clamp = (v) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
+                this.setFaceZonePos(entry, { x: clamp(from.x + (ev.clientX - e.clientX) / box.width), y: clamp(from.y + (ev.clientY - e.clientY) / box.height) });
+                this.updateStatesHelp();
+            };
+            const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", mv);
+            window.addEventListener("pointerup", up);
+        });
+    },
+
+    btnIcon(name, color) {
+        return typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(name, 16, "ag-state-ico", color, false) : "";
+    },
+
+    closeQuickCard() {
+        const q = this._quick;
+        if (!q) return;
+        this._quick = null;
+        document.removeEventListener("pointerdown", q.outside, true);
+        q.mark.replaceWith(q.card);   // the card goes back exactly where it was
+        q.card.classList.toggle("is-collapsed", q.wasCollapsed);
+        q.box.remove();
+        q.icon.classList.remove("ag-on");
+    },
+
+    toggleQuickCard(card, bar, icon) {
+        const same = this._quick && this._quick.card === card;
+        this.closeQuickCard();
+        if (same || !this.overlay) return;
+        const box = document.createElement("div");
+        box.className = "ag-quick";
+        const mark = document.createComment("quick-card");
+        const wasCollapsed = card.classList.contains("is-collapsed");
+        card.before(mark);
+        const outside = (e) => { if (!box.contains(e.target) && !bar.contains(e.target)) this.closeQuickCard(); };
+        this._quick = { card: card, bar: bar, icon: icon, box: box, mark: mark, wasCollapsed: wasCollapsed, outside: outside };
+        card.classList.remove("is-collapsed");
+        box.appendChild(card);
+        box.style.animation = "none";   // measure without the slide-in offset
+        this.overlay.appendChild(box);
+        icon.classList.add("ag-on");
+        const r = bar.getBoundingClientRect(), at = icon.getBoundingClientRect();
+        box.style.left = Math.max(8, Math.min(r.right + 4, window.innerWidth - box.offsetWidth - 8)) + "px";
+        box.style.top = Math.max(8, Math.min(at.top - 8, window.innerHeight - box.offsetHeight - 8)) + "px";
+        const want = { x: parseFloat(box.style.left), y: parseFloat(box.style.top) }, got = box.getBoundingClientRect();
+        box.style.left = (2 * want.x - got.left) + "px";
+        box.style.top = (2 * want.y - got.top) + "px";
+        void box.offsetWidth;
+        box.style.animation = "";   // now slide in
+        document.addEventListener("pointerdown", outside, true);
+    },
+
+    stateIcon(key, color) {
+        const name = { base: "agFaces", wounded: "statHealth", dead: "navSkull", joy: "navStar", anger: "navBolt" }[key] || "agFaces";
+        return typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(name, 16, "ag-state-ico", color, false) : "";
+    },
+
+    /** Icon buttons beside the big preview: one per state, same effect as clicking its picture below. */
+    renderStateRail(row) {
+        const view = this.overlay.querySelector("#agCurrent");
+        if (!view || !view.parentNode) return;
+        const rail = document.createElement("div");
+        rail.className = "ag-state-rail";
+        row.querySelectorAll(".ag-state-tile").forEach((t) => {
+            const key = t.dataset.state;
+            const st = AG_PORTRAIT_STATES.find((x) => x.key === key);
+            const col = st ? st.color : "#4fb3ff", label = st ? st.label : "NORMAL";
+            const img = t.querySelector(".ag-state-img");
+            const b = document.createElement("button");
+            b.type = "button";
+            b.dataset.state = key;
+            b.style.setProperty("--sc", col);
+            b.className = key === "base" ? "ag-on" : "";
+            b.disabled = !(img && img.querySelector("canvas"));
+            b.title = label + (b.disabled ? " (not rendered)" : "");
+            b.setAttribute("aria-label", b.title);
+            b.innerHTML = this.stateIcon(key, col) + "<span>" + label + "</span>";
+            b.addEventListener("click", () => { this._stateNoScroll = true; img.click(); this._stateNoScroll = false; });
+            rail.appendChild(b);
+        });
+        view.parentNode.appendChild(rail);
+        this.showStateBadge("base");
+    },
+
+    /** Left edge of the big preview in the colour of the shown state (the open button of the rail names it). */
+    showStateBadge(key) {
+        const view = this.overlay && this.overlay.querySelector("#agCurrent");
+        const host = view && view.parentNode;
+        if (!host) return;
+        host.classList.toggle("ag-has-state", !!key);
+        if (!key) return;
+        const st = AG_PORTRAIT_STATES.find((x) => x.key === key);
+        const col = st ? st.color : "#4fb3ff";
+        host.style.setProperty("--sc", col);
+    },
+
+    showStateBig(entry, stateNo, url) {
+        const box = this.overlay && this.overlay.querySelector("#agCurrent");
+        if (!box || typeof voxelPortrait === "undefined" || !voxelPortrait.canvasHtml) return;
+        if (this.collapsedSections && this.collapsedSections.preview) this.toggleCardCollapse("preview");
+        const card = box.closest(".ag-card");
+        // Scroll ONLY the column: scrollIntoView also shifts every outer container (header and actions slid out of view).
+        const col = card && card.closest(".ag-preview-wrap, .ag-list-wrap, .ag-side");
+        if (col && !this._stateNoScroll) {
+            col.scrollTo({ top: col.scrollTop + card.getBoundingClientRect().top - col.getBoundingClientRect().top, behavior: "smooth" });
+        }
+        const layer = document.createElement("div");
+        layer.className = "ag-state-big";
+        layer.innerHTML = voxelPortrait.canvasHtml({ faction: entry.faction || "terran", v: entry.variant | 0, bgv: this.portraitBgv | 0, bga: this.portraitBga | 0 },
+            null, !url && stateNo ? { state: stateNo } : null);
+        box.appendChild(layer);
+        const cv = layer.querySelector("canvas");
+        if (url && cv) voxelPortrait.showArt(cv, url, { showKey: false });
+        else if (voxelPortrait.scan) voxelPortrait.scan(layer);
+        void layer.offsetWidth;
+        layer.classList.add("is-in");
+        // Once faded in, it is the only picture in the box.
+        setTimeout(() => { Array.from(box.children).forEach((c) => { if (c !== layer && layer.isConnected) c.remove(); }); }, 450);
+    },
+
+    renderPortraitStates(entry) {
+        const card = this.overlay && this.overlay.querySelector("#agSectionStates");
+        if (!card) return;
+        const on = !!(entry && entry.type === "portrait");
+        card.hidden = !on;
+        const oldRail = this.overlay.querySelector(".ag-state-rail");
+        if (oldRail) oldRail.remove();
+        this.showStateBadge(null);
+        if (!on) return;
+        if (this.stateStage && this.stateStage.id !== entry.id) this.stateStage = null;
+        const staged = (this.stateStage && this.stateStage.items) || {};
+        const row = this.overlay.querySelector("#agStatesRow");
+        const fp = typeof factionPacks !== "undefined" ? factionPacks : null;
+        const bust = this.statesBust || 0;
+        const tile = (st) => {
+            const name = this.portraitStateFile(entry, st);
+            const key = st ? st.key : "base";
+            const stg = st ? staged[st.key] : (this.previewDataUrl ? { previewDataUrl: this.previewDataUrl } : null);
+            const has = !!(fp && fp.has(entry.faction, name));
+            const src = has ? (fp.url(entry.faction, name) + "?v=" + bust) : "";
+            const title = st ? st.label : "NORMAL";
+            const col = st ? st.color : "#4fb3ff";
+            const tag = stg ? (st ? " · NEW" : " · GENERATED") : "";
+            // Render button right of the label; NORMAL re-renders the base portrait itself.
+            const verb = (has || stg || !st) ? "Re-render " + title : "Render " + title;
+            const btn = '<button type="button" class="ag-state-run" ' + (st ? 'data-render="' + st.key + '"' : "data-render-base")
+                + ' title="' + verb + '" aria-label="' + verb + '">' + "RENDER</button>";
+            return '<div class="ag-state-tile" style="--sc:' + col + '" data-state="' + key + '">'
+                + '<div class="ag-label ag-state-name">' + this.stateIcon(key, col) + "<span>" + title + tag + "</span>" + btn + '</div>'
+                + '<div class="ag-state-img">' + ((stg || has || !st) ? "" : '<span>(not rendered)</span>') + '</div>'
+                + '</div>';
+        };
+        row.innerHTML = tile(null) + AG_PORTRAIT_STATES.map(tile).join("");
+        // Staged pictures (not saved yet) are drawn keyed, like the GENERATED box.
+        if (typeof voxelPortrait !== "undefined" && voxelPortrait.showArt && typeof VXP !== "undefined") {
+                        const paint = (key, url) => {
+                const box = row.querySelector('.ag-state-tile[data-state="' + key + '"] .ag-state-img');
+                if (!box || !url) return;
+                box.innerHTML = voxelPortrait.canvasHtml({ faction: entry.faction || "terran", v: entry.variant | 0, bgv: this.portraitBgv | 0, bga: this.portraitBga | 0 }, null, null);
+                const cv = box.querySelector("canvas");
+                if (cv) voxelPortrait.showArt(cv, url, { showKey: false });
+            };
+            if (this.previewDataUrl) paint("base", this.previewDataUrl);
+            Object.keys(staged).forEach((k) => paint(k, staged[k].previewDataUrl));
+            // Saved pictures go through the live portrait renderer too: faction backdrop + animation, exactly like CURRENT / in game.
+            const live = (key, stateNo) => {
+                const box = row.querySelector('.ag-state-tile[data-state="' + key + '"] .ag-state-img');
+                if (!box) return;
+                box.innerHTML = voxelPortrait.canvasHtml({ faction: entry.faction || "terran", v: entry.variant | 0, bgv: this.portraitBgv | 0, bga: this.portraitBga | 0 }, null, stateNo ? { state: stateNo } : null);
+                if (voxelPortrait.scan) voxelPortrait.scan(box);
+            };
+            if (!this.previewDataUrl) live("base", 0);
+            AG_PORTRAIT_STATES.forEach((st) => {
+                if (!staged[st.key] && fp && fp.has(entry.faction, this.portraitStateFile(entry, st))) live(st.key, st.n);
+            });
+        }
+        this.renderStateRail(row);
+        this.updateStatesHelp();
+        const base = row.querySelector("button[data-render-base]");
+        if (base) base.addEventListener("click", () => this.onGenerate());
+
+        // Click on a state picture: scroll up to PREVIEW and cross-fade the big view into that state.
+        row.querySelectorAll(".ag-state-tile").forEach((t) => {
+            const img = t.querySelector(".ag-state-img");
+            if (!img || !img.querySelector("canvas")) return;
+            img.title = "Show large";
+            img.style.cursor = "pointer";
+            img.addEventListener("click", () => {
+                const key = t.dataset.state;
+                const st = AG_PORTRAIT_STATES.find((x) => x.key === key);
+                const url = key === "base" ? this.previewDataUrl : (staged[key] && staged[key].previewDataUrl);
+                this.showStateBig(entry, st ? st.n : 0, url);
+                this.showStateBadge(key);
+                row.querySelectorAll(".ag-state-tile").forEach((x) => x.classList.toggle("is-shown", x === t));
+                this.overlay.querySelectorAll(".ag-state-rail button").forEach((x) => x.classList.toggle("ag-on", x.dataset.state === key));
+            });
+        });
+
+        row.querySelectorAll("button[data-render]").forEach((b) => {
+            b.addEventListener("click", () => this.renderPortraitState(b.dataset.render));
+        });
+    },
+
+    stateMsg(t) {
+        const el = this.overlay && this.overlay.querySelector("#agStatesMsg");
+        if (el) el.textContent = t || "";
+        this.setStatus(t);
+    },
+
+    /** 4x nearest upscale of a small pixel picture so Flux gets a usable reference. */
+    upscaleDataUrl(url, f) {
+        return new Promise((res) => {
+            const im = new Image();
+            im.onload = () => {
+                const c = document.createElement("canvas");
+                c.width = im.width * f; c.height = im.height * f;
+                const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
+                x.drawImage(im, 0, 0, c.width, c.height);
+                res(c.toDataURL("image/png"));
+            };
+            im.onerror = () => res(url);
+            im.src = url;
+        });
+    },
+
+    /** Save the staged state pictures next to the accepted base (called by ACCEPT / ADD AS NEW). */
+    async acceptStagedStates(target) {
+        const items = (this.stateStage && this.stateStage.items) || {};
+        const keys = Object.keys(items);
+        if (!keys.length || !target) return 0;
+        const fileId = this.portraitNN(target);
+        let n = 0;
+        for (const k of keys) {
+            const copy = Object.assign({}, target, {
+                id: target.id + "-" + k, spriteKey: target.id + "-" + k,
+                targetPath: "assets/factions/" + target.faction + "/portraits/" + fileId + "_" + k + ".png"
+            });
+            try { await this.acceptResult(copy, items[k].stagingId); n++; } catch (e) { this.stateMsg("State " + k + " not saved: " + String(e && e.message || e)); }
+        }
+        this.stateStage = null;
+        this.statesBust = Date.now();
+        return n;
+    },
+
+    /**
+     * Reference picture for the states = the portrait that is in the game now (single file, or a cell of the old
+     * portraits.png sheet). Nothing is saved here: the base portrait is never touched by rendering a state.
+     */
+    async portraitStateReference(base) {
+        const fp = typeof factionPacks !== "undefined" ? factionPacks : null;
+        if (fp && fp.has(base.faction, this.portraitStateFile(base, null))) return { path: base.targetPath };
+        if (typeof voxelPortrait !== "undefined" && voxelPortrait.artDataUrl) {
+            const url = await voxelPortrait.artDataUrl(base.faction, base.variant | 0);
+            if (url) return { dataUrl: url };
+        }
+        return null;
+    },
+
+    async renderPortraitState(key, quiet, promptBase) {
+        const base = this.currentEntry();
+        const st = AG_PORTRAIT_STATES.find((x) => x.key === key);
+        if (!base || base.type !== "portrait" || !st) return false;
+        if (!quiet && this.busy) return false;
+        if (!quiet) this.busy = true;
+        try {
+            // Reference: the portrait just GENERATED (not saved yet) if there is one, else the one in the game now.
+            const staged = !!this.previewDataUrl;
+            let ref = null;
+            if (staged) ref = { dataUrl: await this.upscaleDataUrl(this.previewDataUrl, 4) };
+            else ref = await this.portraitStateReference(base);
+            if (!ref) {
+                this.stateMsg("Nothing to start from for " + base.label + " — GENERATE a portrait first.");
+                return false;
+            }
+            const fileId = this.portraitNN(base);
+            const copy = Object.assign({}, base, {
+                id: base.id + "-" + st.key, spriteKey: base.id + "-" + st.key,
+                targetPath: "assets/factions/" + base.faction + "/portraits/" + fileId + "_" + st.key + ".png",
+                label: base.label + " · " + st.label
+            });
+            const basePrompt = promptBase || (this.overlay.querySelector("#agPrompt") || {}).value || base.promptSuffix || "";
+            const prompt = basePrompt + ", " + st.prompt + ", the SAME character, same head shape, hair, helmet, colours, pose, framing and pixel-art style as the reference image, but with a very clearly readable, exaggerated facial expression that is obvious even at a tiny size";
+            const opts = this.buildGenerateOptions(copy, prompt);
+            // Start from the base portrait with a high KEEP so the face stays identical across states.
+            delete opts.referencePath; delete opts.referenceDataUrl; delete opts.referenceFallbackDataUrl;
+            if (ref.path) opts.referencePath = ref.path; else { opts.referenceFallbackDataUrl = ref.dataUrl; opts.keepFallback = true; }
+            const kEl = this.overlay.querySelector("#agStatesKeep");
+            opts.keep = Math.max(55, (kEl ? (parseInt(kEl.value, 10) || 84) : 84) - (st.keepDelta || 0));
+            // Same figure in every state: outside the face oval the pixels come from the base portrait (bridge composite).
+            const zEl = this.overlay.querySelector("#agStatesZone");
+            const zone = zEl ? (parseInt(zEl.value, 10) || 0) / 100 : 0.34;
+            if (zone > 0) {
+                // An old bridge ignores FACE ZONE and the states would come out as different figures: refuse instead.
+                let hz = null;
+                try { hz = await assetGenClient.health(true); } catch (e) { hz = null; }
+                if (hz && hz.ok && !hz.faceZone) {
+                    this.stateMsg("The bridge is outdated: stop and restart it (npm run assets) so FACE ZONE works, otherwise the states look like different figures.");
+                    return false;
+                }
+                const at = this.faceZonePos(base);
+                if (hz && hz.ok && !hz.faceZonePos && (at.x !== 0.5 || at.y !== 0.36)) {
+                    this.stateMsg("The bridge is outdated: restart it (npm run assets), otherwise the moved face zone is ignored.");
+                    return false;
+                }
+                opts.faceZone = zone;
+                opts.faceX = at.x;
+                opts.faceY = at.y;
+                if (staged) opts.baseDataUrl = this.previewDataUrl;
+                else if (ref.path) opts.referencePath = ref.path;   // the bridge reads the saved base file
+            }
+            // One seed for every state of the same base: the same noise keeps the face from drifting between states.
+            const baseKey = this.previewDataUrl ? String(this.previewDataUrl.length) + ":" + (this.stagingId || "") : base.id;
+            if (this._stateSeedKey !== baseKey) { this._stateSeedKey = baseKey; this._stateSeed = Math.floor(Math.random() * 2147483646); }
+            if (opts.seed == null || opts.seed === "") opts.seed = this._stateSeed;
+            if (this.cancelRequested) return false;
+            if (this._abort) opts.signal = this._abort.signal;
+            this.stateMsg("Rendering " + st.label + " · " + base.label + "…");
+            // Own staging: the main GENERATED / stagingId of the base portrait stays untouched.
+            const result = await assetGenClient.generate(copy, opts);
+            // States are always saved right away (own files NN_<state>.png); the base portrait is never touched.
+            await this.acceptResult(copy, result.stagingId);
+            if (this.stateStage && this.stateStage.items) delete this.stateStage.items[st.key];
+            this.statesBust = Date.now();
+            this.stateMsg(st.label + " saved → " + copy.targetPath);
+            this.renderPortraitStates(base);
+            return true;
+        } catch (e) {
+            this.stateMsg("State failed · " + st.label + " · " + String(e && e.message || e));
+            return false;
+        } finally {
+            if (!quiet) this.busy = false;
+        }
+    },
+
+    /** Batch: all four states of the portrait that was just generated + saved (selectedId is that entry). */
+    async renderStatesForBatch(entry, prompt, n, total) {
+        for (const st of AG_PORTRAIT_STATES) {
+            if (this.cancelRequested) return false;
+            this.setStatus("Batch " + n + "/" + total + " · " + entry.label + " · state " + st.label);
+            const ok = await this.renderPortraitState(st.key, true, prompt);
+            if (!ok) return false;
+        }
+        return true;
+    },
+
+    async renderAllPortraitStates() {
+        const base = this.currentEntry();
+        if (!base || base.type !== "portrait" || this.busy) return;
+        const fp = typeof factionPacks !== "undefined" ? factionPacks : null;
+        const over = !!(this.overlay.querySelector("#agStatesOverwrite") || {}).checked;
+        this.busy = true;
+        this.beginCancelable();
+        let ok = 0, skip = 0, failed = null;
+        try {
+            for (const st of AG_PORTRAIT_STATES) {
+                if (this.cancelRequested) { failed = "cancelled"; this.stateMsg("Stopped · " + ok + " state(s) rendered."); break; }
+                if (!over && !this.previewDataUrl && fp && fp.has(base.faction, this.portraitStateFile(base, st))) { skip++; continue; }
+                if (await this.renderPortraitState(st.key, true)) ok++; else { failed = st.label; break; }
+            }
+            // A failed state already wrote its own reason into the card (keep it, do not overwrite with "done").
+            if (!failed) {
+                this.stateMsg(ok
+                    ? "States done · rendered " + ok + (skip ? " · kept " + skip + " existing (tick REPLACE EXISTING to redo)" : "")
+                    : (skip ? "Nothing to do: all states exist already — tick REPLACE EXISTING to render them again." : "Nothing rendered."));
+            }
+        } catch (e) {
+            this.stateMsg(this.cancelRequested ? "Stopped." : "States failed · " + String(e && e.message || e));
+        } finally {
+            this.endCancelable();
+            this.busy = false;
+        }
+    },
+});
+
+
+// ---- Sortable cards: drag the grip (⠿) of a card header; the order is remembered per browser -----------------------------
+var AG_CARD_ORDER_KEY = "vf_asset_gen_card_order_v1";
+var AG_SORT_GROUPS = [
+    { host: ".ag-side", sections: ["types", "faces"] },
+    { host: ".ag-list-wrap", sections: ["reference", "look", "light", "backdrop"] },
+    { host: ".ag-preview-wrap", sections: ["preview", "item", "station", "areastates", "prompt", "actions", "states", "itemstyle", "render"] },
+];
+extendClass(AssetGenUI, {
+    loadCardOrder() {
+        try { const o = JSON.parse(localStorage.getItem(AG_CARD_ORDER_KEY) || "null"); if (o && typeof o === "object") return o; } catch (e) { /* ignore */ }
+        return {};
+    },
+
+    /** Cards per column: the saved layout; cards it does not know go to their default column and place. */
+    cardLayout() {
+        const saved = this.loadCardOrder();
+        const known = AG_SORT_GROUPS.reduce((a, g) => a.concat(g.sections), []);
+        const seen = {}, out = {};
+        AG_SORT_GROUPS.forEach((g) => {
+            out[g.host] = (saved[g.host] || []).filter((n) => known.indexOf(n) >= 0 && !seen[n] && (seen[n] = true));
+        });
+        AG_SORT_GROUPS.forEach((g) => {
+            g.sections.forEach((n, i) => {
+                if (seen[n]) return;
+                const list = out[g.host];
+                const prev = g.sections.slice(0, i).reverse().find((p) => list.indexOf(p) >= 0);
+                list.splice(prev ? list.indexOf(prev) + 1 : 0, 0, n);
+            });
+        });
+        return out;
+    },
+
+    /** Move every card into its column and order it there (CSS `order`). */
+    applyCardOrder() {
+        if (!this.overlay) return;
+        const layout = this.cardLayout();
+        AG_SORT_GROUPS.forEach((g) => {
+            const host = this.overlay.querySelector(g.host);
+            layout[g.host].forEach((name, i) => {
+                const card = this.overlay.querySelector('.ag-card[data-section="' + name + '"]');
+                if (!host || !card) return;
+                card.style.order = String(10 + i);
+                const foreign = g.sections.indexOf(name) < 0;
+                if (foreign ? card.parentElement !== host : card._agMoved) {
+                    if (foreign) host.appendChild(card); else card._agHome.appendChild(card);
+                    card._agMoved = foreign;
+                }
+            });
+        });
+    },
+
+    /** Open card: drag its bottom border to set the height (remembered), double-click the border = automatic again. */
+    bindCardResize(card, name) {
+        if (name === "actions" || name === "types") return;   // ACTIONS is one row; TYPE has its own splitter
+        const KEY = "vf_ag_card_h_v1";
+        const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } };
+        const preview = name === "preview";
+        const target = () => card.querySelector(preview ? "#agCurrent" : ":scope > .ag-card-body");
+        const set = (h) => {
+            card.classList.toggle("ag-sized", !!h);
+            if (h) card.style.setProperty("--card-h", h + "px"); else card.style.removeProperty("--card-h");
+        };
+        const store = (h) => {
+            const all = load();
+            if (h) all[name] = h; else delete all[name];
+            try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+        };
+        set(load()[name]);
+        const onBorder = (e) => {
+            if (card.classList.contains("is-collapsed")) return false;
+            const b = card.getBoundingClientRect().bottom;
+            return e.clientY >= b - 8 && e.clientY <= b + 1;
+        };
+        card.addEventListener("mousemove", (e) => card.classList.toggle("ag-border-hover", onBorder(e)));
+        card.addEventListener("mouseleave", () => card.classList.remove("ag-border-hover"));
+        card.addEventListener("dblclick", (e) => { if (onBorder(e)) { e.stopPropagation(); set(0); store(0); } }, true);
+        card.addEventListener("pointerdown", (e) => {
+            const el = target();
+            if (e.button !== 0 || !el || !onBorder(e)) return;
+            e.preventDefault();
+            e.stopPropagation();   // not a pan of the picture underneath
+            const y0 = e.clientY, h0 = el.getBoundingClientRect().height;
+            let h = 0;
+            const mv = (ev) => {
+                if (!h && Math.abs(ev.clientY - y0) < 3) return;
+                h = Math.max(preview ? 200 : 60, Math.round(h0 + ev.clientY - y0));
+                set(h);
+            };
+            const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (h) store(h); };
+            window.addEventListener("pointermove", mv);
+            window.addEventListener("pointerup", up);
+        }, true);
+    },
+
+    bindCardSorting() {
+        const root = this.overlay;
+        if (!root) return;
+        let drag = null;
+        const clearMarks = () => root.querySelectorAll(".ag-drop-before,.ag-drop-after,.ag-dragging").forEach((el) => el.classList.remove("ag-drop-before", "ag-drop-after", "ag-dragging"));
+        const finish = () => { drag = null; clearMarks(); root.classList.remove("ag-card-moving"); };
+        /** Put card `name` into column `host`, before / after card `ref` (no ref = at the end). */
+        const move = (name, host, ref, before) => {
+            const layout = this.cardLayout();
+            Object.keys(layout).forEach((h) => { layout[h] = layout[h].filter((n) => n !== name); });
+            const list = layout[host];
+            let at = ref ? list.indexOf(ref) : list.length;
+            if (ref && !before) at += 1;
+            list.splice(at, 0, name);
+            try { localStorage.setItem(AG_CARD_ORDER_KEY, JSON.stringify(layout)); } catch (e) { /* ignore */ }
+            finish();
+            this.applyCardOrder();
+        };
+        const hostOf = (card) => AG_SORT_GROUPS.map((g) => g.host).find((h) => card.closest(h));
+        AG_SORT_GROUPS.forEach((g) => {
+            const column = root.querySelector(g.host);
+            if (column) {
+                // Free space of a column (also an empty one): drop at its end.
+                column.addEventListener("dragover", (e) => {
+                    if (!drag || e.target.closest(".ag-card[data-section]")) return;
+                    e.preventDefault();
+                });
+                column.addEventListener("drop", (e) => {
+                    if (!drag || e.target.closest(".ag-card[data-section]")) return;
+                    e.preventDefault();
+                    move(drag, g.host, null, false);
+                });
+            }
+            g.sections.forEach((name) => {
+                const card = root.querySelector('.ag-card[data-section="' + name + '"]');
+                const head = card && card.querySelector(".ag-card-header");
+                if (!card || !head || head.querySelector(".ag-card-grip")) return;
+                // Remember the home box. A card moved away must still hide together with it (portrait-only cards).
+                const home = card._agHome = card.parentElement;
+                if (home.classList.contains("ag-portrait-chrome")) {
+                    const sync = () => card.classList.toggle("ag-home-off", home.hidden);
+                    new MutationObserver(sync).observe(home, { attributes: true, attributeFilter: ["hidden"] });
+                    sync();
+                }
+                const grip = document.createElement("span");
+                grip.className = "ag-card-grip";
+                grip.textContent = "⠿";
+                grip.title = "Drag to reorder / to another column";
+                grip.setAttribute("aria-hidden", "true");
+                head.appendChild(grip);
+                // Only the grip starts a drag (the header itself is the collapse button).
+                grip.addEventListener("mousedown", () => {
+                    card.draggable = true;
+                    window.addEventListener("mouseup", () => { card.draggable = false; }, { once: true });
+                });
+                grip.addEventListener("click", (e) => e.stopPropagation());
+                this.bindCardResize(card, name);
+                // The coloured left edge of the card is a handle too.
+                const onEdge = (e) => { const x = e.clientX - card.getBoundingClientRect().left; return x >= 0 && x <= 12; };
+                card.addEventListener("mousemove", (e) => card.classList.toggle("ag-edge-hover", onEdge(e)));
+                card.addEventListener("mouseleave", () => card.classList.remove("ag-edge-hover"));
+                card.addEventListener("mousedown", (e) => {
+                    if (e.button !== 0 || !onEdge(e)) return;
+                    card.draggable = true;
+                    window.addEventListener("mouseup", () => { card.draggable = false; }, { once: true });
+                });
+                card.addEventListener("click", (e) => { if (onEdge(e)) e.stopPropagation(); }, true);   // grabbing the edge never folds the card
+                card.addEventListener("dragstart", (e) => {
+                    if (e.target !== card) return;
+                    drag = name;
+                    if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setDragImage(head, 20, head.offsetHeight / 2);   // header only, not a huge ghost
+                        try { e.dataTransfer.setData("text/plain", name); } catch (err) { /* ignore */ }
+                    }
+                    card.classList.add("ag-dragging");
+                    // Deferred: changing the layout inside dragstart cancels the drag in Chrome.
+                    setTimeout(() => { if (drag) root.classList.add("ag-card-moving"); }, 0);
+                });
+                card.addEventListener("dragend", () => { card.draggable = false; finish(); });
+                const isBefore = (e) => { const r = card.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; };
+                card.addEventListener("dragover", (e) => {
+                    if (!drag || drag === name) return;
+                    e.preventDefault();
+                    root.querySelectorAll(".ag-drop-before,.ag-drop-after").forEach((el) => el.classList.remove("ag-drop-before", "ag-drop-after"));
+                    card.classList.add(isBefore(e) ? "ag-drop-before" : "ag-drop-after");
+                });
+                card.addEventListener("drop", (e) => {
+                    if (!drag || drag === name) return;
+                    e.preventDefault();
+                    move(drag, hostOf(card), name, isBefore(e));
+                });
+            });
+        });
+        this.applyCardOrder();
+    },
+});
+
+
+// ---- Cancelable long runs (BATCH, RENDER ALL STATES) -------------------------------------------------------------------
+extendClass(AssetGenUI, {
+    beginCancelable() {
+        this.cancelRequested = false;
+        this._abort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        const b = this.overlay && this.overlay.querySelector("#agStop");
+        if (b) { b.hidden = false; b.disabled = false; }
+        if (this._fitActions) this._fitActions();
+    },
+
+    endCancelable() {
+        this._abort = null;
+        const b = this.overlay && this.overlay.querySelector("#agStop");
+        if (b) b.hidden = true;
+        if (this._fitActions) this._fitActions();
+    },
+
+    async cancelBatch() {
+        if (!this.busy) return;
+        this.cancelRequested = true;
+        const b = this.overlay && this.overlay.querySelector("#agStop");
+        if (b) b.disabled = true;
+        this.setStatus("Stopping… the current job is being interrupted.");
+        try { if (this._abort) this._abort.abort(); } catch (e) { /* ignore */ }
+        try { await assetGenClient.interrupt(); } catch (e) { /* ignore */ }
+    },
+});
+
+
+// ---- RESTORE ALL: one button undoes every accepted portrait (and state) of the shown faction(s) -------------------------
+extendClass(AssetGenUI, {
+    async onRestoreAll() {
+        const entry = this.currentEntry();
+        if (!entry || entry.type !== "portrait" || this.busy) return;
+        const cat = this.factionCategory || "all";
+        const factions = cat === "all" ? this.factionIds() : [cat];
+        const names = cat === "all" ? "ALL factions" : String(cat).toUpperCase();
+        if (!window.confirm("Restore ALL portraits of " + names + "?\n\nEvery accepted portrait goes back to its original (or to the procedural face), and extra / state portraits made with Asset-Gen are removed.")) return;
+        this.busy = true;
+        this.setStatus("Restoring all portraits of " + names + "…");
+        try {
+            const r = await assetGenClient.restoreAll(factions.map((f) => "assets/factions/" + f + "/portraits/"));
+            if (typeof factionPacks !== "undefined" && factionPacks.reload) await factionPacks.reload();
+            if (typeof voxelPortrait !== "undefined" && voxelPortrait.invalidatePainted) voxelPortrait.invalidatePainted();
+            this.clearStaging();
+            this.stateStage = null;
+            this.statesBust = Date.now();
+            this.setStatus("Restored " + r.restored + " file(s) of " + names + (r.restored ? "" : " — nothing had been replaced"));
+            this.renderList();
+            this.renderDetail();
+        } catch (e) {
+            this.setStatus(String(e && e.message || e));
+        } finally {
+            this.busy = false;
+        }
+    },
+});
+
+
+// ---- USAGE: how often every graphic is referenced in the game code, and in how many sections -------------------------
+// The feature bundles (the code the game really runs) are scanned once. A "section" is a feature folder (ui/home-station,
+// game/bullets, core, ...). Asset-Gen itself, the registry and dev defaults do not count as use.
+var AG_USAGE_BUNDLES = ["deferred-boot", "deferred-station", "deferred-galaxy", "deferred-profiles", "deferred-combat", "deferred-editors"];
+var AG_USAGE_SKIP = /asset-gen|dev-defaults|dev-library|\/dev-|theme-editor/;
+// Does the game load / draw the files this category writes?  (checked in sprite-loader, faction-gui, factionPacks)
+var AG_USAGE_STATUS = {
+    portrait: { ok: true, note: "assets/factions/<f>/portraits/NN.png: loaded through factionPacks → voxelPortrait (painted portrait + states)" },
+    backdrop: { ok: false, note: "assets/factions/<f>/backdrops: NOT read by the game; the animated backdrops are drawn procedurally (VXP.background)" },
+    mount: { ok: true, note: "assets/modules/sprites: PNG override, loaded from its manifest.json" },
+    icon: { ok: true, note: "assets/icons/sprites: PNG override, loaded from its manifest.json" },
+    ability: { ok: true, note: "assets/icons/sprites: PNG override, loaded from its manifest.json" },
+    ship: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
+    shipSegment: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
+    enemy: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
+    factionShip: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
+    faction: { ok: true, note: "assets/icons/sprites: emblem PNG override" },
+    weapon: { ok: true, note: "assets/icons/sprites: the weapon's shot icon (the old assets/weapons set is no longer loaded)" },
+    planet: { ok: false, note: "assets/levels/sprites: NOT loaded by any loader; planets are drawn procedurally (planet SVGs)" },
+    obstacle: { ok: true, note: "assets/obstacles/sprites: PNG override, loaded from its manifest.json" },
+    bezel: { ok: true, note: "assets/ui/<faction>-bezel-art.svg: loaded by faction-gui" },
+    station: { ok: true, note: "assets/stations/sprites: the station floating at the faction homeworld" },
+};
+// Graphics whose keys are built at run time ("enemy-" + faction + ...): counted by the code that handles the whole family.
+var AG_USAGE_FAMILY = {
+    portrait: /voxelPortrait|heroPortrait|\bVXP\b|factionPacks/g,
+    backdrop: /VXP\.background|\bbgv\b/g,
+    ship: /shipAssetLoader|getShipSprite|enemyClass|factionShipStyles|enemy-[a-z]+-/g,
+    shipSegment: /shipSegment|hullSegment|segmentSprite/g,
+    enemy: /enemyClass|factionShipStyles|enemy-[a-z]+-/g,
+    factionShip: /enemyClass|factionShipStyles|enemy-[a-z]+-/g,
+    planet: /planetIconHtml|drawPlanet|planetSprite|planet-svgs|planetSvg/g,
+    obstacle: /drawObstacle|obstacles?\/sprites|asteroid/g,
+    bezel: /bezel/gi,
+};
+var AG_USAGE_KEYED = new Set(["mount", "icon", "ability", "weapon", "faction"]);
+
+extendClass(AssetGenUI, {
+    usageSection(path) {
+        const p = String(path || "").replace(/\?.*$/, "").split("/");
+        if (p[1] === "ui") return p.length > 3 ? "ui/" + p[2] : "ui/" + String(p[2] || "").replace(/\.js$/, "");
+        if (p[1] === "game" || p[1] === "graphics") return p.length > 3 ? p[1] + "/" + p[2] : p[1];
+        return p[1] || "core";
+    },
+
+    /** Loads the bundle sources once → { files: [{path, section, text}] }. */
+    async ensureUsageIndex() {
+        if (this._usageIndex) return this._usageIndex;
+        if (this._usagePromise) return this._usagePromise;
+        this._usagePromise = (async () => {
+            const files = [];
+            for (const name of AG_USAGE_BUNDLES) {
+                let txt = "";
+                try { txt = await (await fetch("js/bundles/" + name + ".js")).text(); } catch (e) { continue; }
+                const parts = txt.split(/\/\* --- ([^*]+?) --- \*\//);
+                for (let i = 1; i + 1 < parts.length; i += 2) {
+                    const path = parts[i].trim();
+                    if (AG_USAGE_SKIP.test(path) || /^js\/graphics\/asset-gen/.test(path)) continue;
+                    files.push({ path: path, section: this.usageSection(path), text: parts[i + 1] });
+                }
+            }
+            this._usageIndex = { files: files, cache: new Map() };
+            return this._usageIndex;
+        })();
+        return this._usagePromise;
+    },
+
+    /** { hits, files, sections: Map(section → hits) } for a list of regexes (global) or literal needles. */
+    usageCount(rxList) {
+        const idx = this._usageIndex;
+        const out = { hits: 0, files: 0, sections: new Map() };
+        if (!idx) return out;
+        idx.files.forEach((f) => {
+            let n = 0;
+            rxList.forEach((rx) => { rx.lastIndex = 0; const m = f.text.match(rx); if (m) n += m.length; });
+            if (n) { out.hits += n; out.files += 1; out.sections.set(f.section, (out.sections.get(f.section) || 0) + n); }
+        });
+        return out;
+    },
+
+    usageNeedles(entry) {
+        const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const keys = new Set();
+        [entry.spriteKey, entry.fileId].forEach((k) => { if (k && !/^\d+$/.test(String(k)) && String(k).length > 3) keys.add(String(k)); });
+        if (entry.type === "faction" && entry.id) keys.add("faction" + String(entry.id).replace(/^faction-/, "").replace(/^./, (c) => c.toUpperCase()));
+        return [...keys].map((k) => new RegExp("[\"'`]" + esc(k) + "[\"'`]", "g"));
+    },
+
+    /** Usage of one entry (keyed graphics) or of its whole family (graphics whose keys are built at run time). */
+    usageOf(entry) {
+        const idx = this._usageIndex;
+        if (!idx || !entry) return null;
+        const hit = idx.cache.get(entry.type + "|" + entry.id);
+        if (hit) return hit;
+        let u;
+        if (AG_USAGE_KEYED.has(entry.type)) {
+            u = this.usageCount(this.usageNeedles(entry));
+            u.scope = "graphic";
+        } else {
+            const famKey = "family|" + entry.type;
+            u = idx.cache.get(famKey);
+            if (!u) { u = this.usageCount([AG_USAGE_FAMILY[entry.type] || /$^/g]); u.scope = "family"; idx.cache.set(famKey, u); }
+        }
+        idx.cache.set(entry.type + "|" + entry.id, u);
+        return u;
+    },
+
+    usageText(entry) {
+        const u = this.usageOf(entry);
+        if (!u) return "";
+        const secs = [...u.sections.entries()].sort((a, b) => b[1] - a[1]);
+        return (u.scope === "family" ? "Whole category (keys built at run time): " : "") + u.hits + " references in " + u.files + " files, "
+            + u.sections.size + " sections" + (secs.length ? "\n" + secs.map((s) => s[0] + " ×" + s[1]).join("\n") : "");
+    },
+
+    /** Small "×N" badge on a list row; filled as soon as the index is there. */
+    addUsageBadge(row, entry) {
+        const b = document.createElement("span");
+        b.className = "ag-use";
+        const paint = () => {
+            const u = this.usageOf(entry);
+            if (!u) return;
+            const status = AG_USAGE_STATUS[entry.type];
+            // The usage numbers are part of the row tooltip.
+            row.title = entry.label + "\n" + this.usageText(entry);
+            if (status && !status.ok) { b.textContent = "unused"; b.classList.add("is-zero"); }
+            else if (u.scope === "family") { b.remove(); return; }   // nothing per-graphic to show: tooltip only
+            else { b.textContent = "×" + u.hits + " · " + u.sections.size + "§"; if (!u.hits) b.classList.add("is-zero"); }
+            b.title = this.usageText(entry);
+        };
+        // Paint badges in small batches per frame (the regex scan per row froze the list on first open).
+        if (!this._badgeQ) this._badgeQ = [];
+        const q = this._badgeQ;
+        const pump = () => {
+            this._badgePumping = false;
+            const t0 = performance.now();
+            while (q.length && performance.now() - t0 < 8) { const f = q.shift(); if (f.b.isConnected) f.paint(); }
+            if (q.length) { this._badgePumping = true; requestAnimationFrame(pump); }
+        };
+        const enqueue = () => { q.push({ b, paint }); if (!this._badgePumping) { this._badgePumping = true; requestAnimationFrame(pump); } };
+        if (this._usageIndex) enqueue(); else this.ensureUsageIndex().then(enqueue);
+        row.appendChild(b);
+    },
+
+    /** Full overview of every category: where it is used, whether the game loads its files, and the per-graphic numbers. */
+    async showUsageReport() {
+        await this.ensureUsageIndex();
+        const reg = assetGenRegistry;
+        const lines = ["GRAPHICS USAGE (references in the code that the game runs · sections = feature folders)", ""];
+        const types = reg.getTypes().map((t) => t.id);
+        types.forEach((type) => {
+            const list = (reg.list ? reg.list(type) : []) || [];
+            const st = AG_USAGE_STATUS[type];
+            const fam = AG_USAGE_FAMILY[type] ? this.usageCount([AG_USAGE_FAMILY[type]]) : null;
+            lines.push("== " + type.toUpperCase() + " · " + list.length + " graphics · " + (st ? (st.ok ? "IN USE" : "NOT USED") : "?"));
+            if (st) lines.push("   " + st.note);
+            if (fam) lines.push("   whole category: " + fam.hits + " references, " + fam.files + " files, " + fam.sections.size + " sections: "
+                + [...fam.sections.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((s) => s[0] + " ×" + s[1]).join(", "));
+            if (AG_USAGE_KEYED.has(type)) {
+                const rows = list.map((e) => ({ e: e, u: this.usageOf(e) })).sort((a, b) => a.u.hits - b.u.hits);
+                const unused = rows.filter((r) => !r.u.hits);
+                lines.push("   per graphic: " + (list.length - unused.length) + " referenced, " + unused.length + " never by name");
+                rows.slice(0, 40).forEach((r) => lines.push("     " + (r.e.spriteKey || r.e.id) + ": ×" + r.u.hits + " · " + r.u.files + " files · " + r.u.sections.size + " sections"));
+                if (rows.length > 40) lines.push("     … " + (rows.length - 40) + " more (top: " + rows.slice(-3).map((r) => (r.e.spriteKey || r.e.id) + " ×" + r.u.hits).join(", ") + ")");
+            }
+            lines.push("");
+        });
+        const text = lines.join("\n");
+        let box = this.overlay.querySelector("#agUsageReport");
+        if (!box) {
+            box = document.createElement("div");
+            box.id = "agUsageReport";
+            box.className = "ag-usage-report";
+            box.innerHTML = '<div class="ag-usage-bar"><b>GRAPHICS USAGE</b><button type="button" data-copy>COPY</button><button type="button" data-close>CLOSE</button></div><pre></pre>';
+            box.querySelector("[data-close]").addEventListener("click", () => { box.hidden = true; });
+            box.querySelector("[data-copy]").addEventListener("click", () => { try { navigator.clipboard.writeText(box.querySelector("pre").textContent); } catch (e) { /* ignore */ } });
+            this.overlay.appendChild(box);
+        }
+        box.querySelector("pre").textContent = text;
+        box.hidden = false;
+    },
+});
+
+
+// ---- Collapsible columns: a thin strip in front of each column hides / shows it (state remembered) -------------------------
+var AG_COL_KEY = "vf_asset_gen_cols_v1";
+extendClass(AssetGenUI, {
+    bindColumnCollapse() {
+        const root = this.overlay;
+        const wrap = root && root.querySelector(".ag-library > .ag-col");
+        if (!wrap) return;
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem(AG_COL_KEY) || "{}") || {}; } catch (e) { saved = {}; }
+        // Draggable border between TYPE and LIST: drag the bar at the bottom of the TYPE card (height remembered).
+        const tc = root.querySelector("#agSectionTypes");
+        if (tc && !tc.querySelector(".ag-split")) {
+            const body = tc.querySelector(".ag-card-body");
+            const grip = document.createElement("div");
+            grip.className = "ag-split"; grip.title = "Drag to resize TYPE / LIST (double-click: reset)";
+            tc.appendChild(grip);
+            const setH = (h) => {
+                if (h == null) { tc.style.flex = ""; tc.style.height = ""; tc.style.maxHeight = ""; if (body) { body.style.overflowY = ""; } return; }
+                tc.style.flex = "0 0 auto"; tc.style.height = h + "px"; tc.style.maxHeight = "none";
+                if (body) { body.style.overflowY = "auto"; body.style.maxHeight = Math.max(30, h - 44) + "px"; }
+            };
+            if (saved.typeH) setH(saved.typeH);
+            const store = (h) => { saved.typeH = h; try { localStorage.setItem(AG_COL_KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ } };
+            grip.addEventListener("dblclick", () => { setH(null); if (body) body.style.maxHeight = ""; store(0); });
+            grip.addEventListener("pointerdown", (ev) => {
+                ev.preventDefault(); grip.setPointerCapture(ev.pointerId);
+                const y0 = ev.clientY, h0 = tc.getBoundingClientRect().height;
+                const mv = (e) => setH(Math.max(70, Math.round(h0 + e.clientY - y0)));
+                const up = () => { grip.removeEventListener("pointermove", mv); grip.removeEventListener("pointerup", up); store(parseInt(tc.style.height, 10) || 0); };
+                grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up);
+            });
+        }
+        // Column widths: the collapse strips ARE the borders (drag = resize the column left of the strip, click = hide / show).
+        // Per strip: the columns left of it, nearest first. Collapsed ones are skipped, so adjacent strips act as one border.
+        const SIDE = [".ag-side", "sideW", 64], MID = [".ag-list-wrap", "midW", 120];
+        const WIDTHS = { mid: [SIDE], view: [MID, SIDE] };
+        const setW = (col, w) => {
+            if (!w) { col.style.flex = ""; col.style.minWidth = ""; col.style.maxWidth = ""; return; }
+            col.style.flex = "0 0 " + w + "px"; col.style.minWidth = "0"; col.style.maxWidth = "none";
+        };
+        [SIDE, MID].forEach((d) => {
+            const col = wrap.querySelector(":scope > " + d[0]);
+            if (col && saved[d[1]]) setW(col, saved[d[1]]);
+        });
+        [[".ag-side", "side", "TYPE · LIST"], [".ag-list-wrap", "mid", "OPTIONS"], [".ag-preview-wrap", "view", "PREVIEW"]].forEach((c) => {
+            const col = wrap.querySelector(":scope > " + c[0]);
+            if (!col || col.previousElementSibling && col.previousElementSibling.classList.contains("ag-colbar")) return;
+            // A div, not a <button>: elements inside a button get neither :hover nor clicks in some browsers.
+            const bar = document.createElement("div");
+            bar.className = "ag-colbar";
+            bar.setAttribute("role", "button");
+            bar.tabIndex = 0;
+            bar.addEventListener("keydown", (e) => { if (e.target === bar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); bar.click(); } });
+            // Collapsed strip: show the icons of the cards inside that column (in their current order).
+            const icons = () => {
+                if (this._quick && this._quick.bar === bar) return;   // its card is out in the quick menu: keep the strip as is
+                // Column without any content for this type (OPTIONS for items): no strip, there is nothing to open.
+                bar.hidden = c[1] === "mid" && !col.querySelector(":scope > .ag-card:not([hidden]):not(.ag-home-off), :scope > .ag-faction-chrome:not([hidden]), :scope > .ag-portrait-chrome:not([hidden])");
+                const old = bar.querySelector(".ag-colbar-icons");
+                if (old) old.remove();
+                if (!col.classList.contains("ag-col-collapsed")) return;
+                const host = document.createElement("span");
+                host.className = "ag-colbar-icons";
+                Array.from(col.querySelectorAll(".ag-card[data-section]"))
+                    .filter((card) => !card.closest("[hidden]") && !card.classList.contains("ag-home-off"))
+                    .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
+                    .forEach((card) => {
+                        const img = card.querySelector(":scope > .ag-card-header > .ag-icon");
+                        if (!img) return;
+                        const i = img.cloneNode(true);
+                        const t = card.querySelector(":scope > .ag-card-header > .ag-card-title");
+                        i.title = t ? t.textContent.trim() : card.dataset.section;
+                        i.style.setProperty("--agc", getComputedStyle(card).borderLeftColor || "#888");   // card colour
+                        // Click on the icon: that card as a quick menu beside the strip (the column stays collapsed).
+                        i.setAttribute("role", "button");
+                        i.tabIndex = 0;
+                        ["pointerdown", "mousedown"].forEach((ev) => i.addEventListener(ev, (e) => e.stopPropagation()));
+                        const openIt = (e) => { e.preventDefault(); e.stopPropagation(); this.toggleQuickCard(card, bar, i); };
+                        i._agOpen = openIt;
+                        i.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openIt(e); });
+                        host.appendChild(i);
+                    });
+                bar.appendChild(host);
+            };
+            new MutationObserver(icons).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"], childList: true });
+            const apply = (collapsed) => {
+                col.classList.toggle("ag-col-collapsed", collapsed);
+                bar.classList.toggle("ag-on", collapsed);
+                bar.innerHTML = '<span class="ag-colbar-ch">' + (collapsed ? "▸" : "◂") + '</span><span class="ag-colbar-t">' + c[2] + "</span>";
+                bar.title = (collapsed ? "Show " : "Hide ") + c[2] + (c[1] === "side" ? "" : " · drag to resize");
+                bar.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            };
+            apply(!!saved[c[1]]);
+            icons();
+            const iconAt = (e) => (e.clientX || e.clientY) && Array.from(bar.querySelectorAll(".ag-colbar-icons .ag-icon")).find((i) => {
+                const r = i.getBoundingClientRect();
+                return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+            });
+            const drag = WIDTHS[c[1]];
+            let dragged = false;
+            if (drag) {
+                bar.classList.add("ag-colbar-drag");
+                bar.addEventListener("pointerdown", (ev) => {
+                    const open = (d) => {
+                        const el = wrap.querySelector(":scope > " + d[0] + ":not(.ag-col-collapsed)");
+                        return el && el.offsetWidth ? el : null;   // an empty (hidden) column cannot be resized
+                    };
+                    const hit = drag.find(open);
+                    dragged = false;
+                    if (ev.button !== 0 || !hit || iconAt(ev)) return;   // on an icon: no resize
+                    const target = open(hit);
+                    const x0 = ev.clientX, w0 = target.getBoundingClientRect().width;
+                    const mv = (e) => {
+                        if (!dragged && Math.abs(e.clientX - x0) < 4) return;
+                        dragged = true;
+                        setW(target, Math.max(hit[2], Math.round(w0 + e.clientX - x0)));
+                    };
+                    const up = () => {
+                        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+                        if (!dragged) return;
+                        saved[hit[1]] = Math.round(target.getBoundingClientRect().width);
+                        try { localStorage.setItem(AG_COL_KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ }
+                    };
+                    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+                });
+            }
+            bar.addEventListener("click", (ev0) => {
+                if (dragged) { dragged = false; return; }   // that was a resize, not a click
+                // Hit test by position: not every browser delivers clicks to elements inside a <button>.
+                const hit = iconAt(ev0);
+                if (hit) { hit._agOpen(ev0); return; }
+                this.closeQuickCard();
+                const next = !col.classList.contains("ag-col-collapsed");
+                apply(next);
+                icons();
+                saved[c[1]] = next;
+                try { localStorage.setItem(AG_COL_KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ }
+            });
+            wrap.insertBefore(bar, col);
+        });
+    },
+});
+
+
+// ---- ENVIRONMENTS: per planet, edit the background layers and the obstacle set right in the generator ---------------------
+extendClass(AssetGenUI, {
+    renderEnvPanel(entry) {
+        let box = this.overlay.querySelector("#agEnvPanel");
+        const on = !!(entry && entry.type === "environment" && typeof planetConfigManager !== "undefined");
+        if (!on) { if (box) box.hidden = true; return; }
+        if (!box) {
+            const top = this.overlay.querySelector(".ag-preview-top");
+            if (!top) return;
+            box = document.createElement("div");
+            box.id = "agEnvPanel"; box.className = "ag-env-panel";
+            top.insertBefore(box, top.firstChild);
+        }
+        box.hidden = false;
+        const pm = planetConfigManager;
+        const cfg = JSON.parse(JSON.stringify(pm.getConfig(entry.id) || {}));
+        const patterns = pm.getAllPatternIds ? pm.getAllPatternIds() : [];
+        let timer = null;
+        const commit = (refresh) => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                try { pm.setConfig(entry.id, cfg); if (pm.saveGalaxies) pm.saveGalaxies(); } catch (e) { this.setStatus("Save failed: " + (e && e.message || e)); return; }
+                this.setStatus("Saved environment " + entry.id);
+                const th = this.overlay.querySelector('#agList [data-id="' + entry.id + '"] .ag-thumb');
+                if (th) this.drawThumbInto(th, entry, 56);
+                this.drawCurrentPreview(entry);
+                if (refresh) this.renderEnvPanel(entry);
+            }, 250);
+        };
+        const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+        const num = (obj, key, min, max, step) => {
+            const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; i.value = obj[key] != null ? obj[key] : 0;
+            i.addEventListener("input", () => { obj[key] = Number(i.value); commit(false); });
+            return i;
+        };
+        box.innerHTML = "";
+        box.appendChild(el("div", "ag-env-title", "ENVIRONMENT · " + String(cfg.name || entry.id).toUpperCase()));
+
+        // Backgrounds
+        const bgs = el("div", "ag-env-sec"); bgs.style.setProperty("--tc", "#4fd1b8");
+        bgs.appendChild(el("div", "ag-env-head", "BACKGROUNDS"));
+        (cfg.backgroundLayers || []).forEach((layer, i) => {
+            const row = el("div", "ag-env-row");
+            const vis = el("input"); vis.type = "checkbox"; vis.checked = layer.visible !== false;
+            vis.addEventListener("change", () => { layer.visible = vis.checked; commit(false); });
+            const sel = el("select");
+            const ids = patterns.indexOf(layer.pattern) >= 0 ? patterns : [layer.pattern].concat(patterns);
+            ids.forEach((id) => { const o = el("option", null, id); o.value = id; if (id === layer.pattern) o.selected = true; sel.appendChild(o); });
+            sel.addEventListener("change", () => { layer.pattern = sel.value; commit(false); });
+            const op = el("input"); op.type = "range"; op.min = 0; op.max = 1; op.step = 0.01; op.value = layer.opacity != null ? layer.opacity : 0.2; op.title = "opacity";
+            op.addEventListener("input", () => { layer.opacity = Number(op.value); commit(false); });
+            const del = el("button", "ag-env-x", "✕"); del.type = "button"; del.title = "Remove layer";
+            del.addEventListener("click", () => { cfg.backgroundLayers.splice(i, 1); commit(true); });
+            row.append(vis, sel, op, el("span", "ag-env-lbl", "SPD"), num(layer, "speed", 0, 5, 0.05), del);
+            bgs.appendChild(row);
+        });
+        const addBg = el("button", "ag-env-add", "+ BACKGROUND"); addBg.type = "button";
+        addBg.addEventListener("click", () => {
+            cfg.backgroundLayers = cfg.backgroundLayers || [];
+            cfg.backgroundLayers.push({ pattern: patterns[0] || "stars", speed: 0.3, opacity: 0.15, scale: 1, visible: true, colorSource: "primary", color: null, height: 300, y: 0 });
+            commit(true);
+        });
+        bgs.appendChild(addBg);
+        box.appendChild(bgs);
+
+        // Obstacles
+        const obs = el("div", "ag-env-sec"); obs.style.setProperty("--tc", "#b9a58a");
+        obs.appendChild(el("div", "ag-env-head", "OBSTACLES"));
+        const known = (this.constructor && assetGenRegistry.listObstacles) ? assetGenRegistry.listObstacles() : [];
+        (cfg.obstacles || []).forEach((o, i) => {
+            const row = el("div", "ag-env-row");
+            const th = el("span", "ag-env-th");
+            const ent = known.find((k) => k.id === o.type) || { type: "obstacle", id: o.type, obstacleSprite: o.sprite, obstacleKind: o.kind };
+            this.drawThumbInto(th, ent, 24);
+            const sel = el("select");
+            const types = known.map((k) => k.id); if (types.indexOf(o.type) < 0) types.unshift(o.type);
+            types.forEach((id) => { const op = el("option", null, id); op.value = id; if (id === o.type) op.selected = true; sel.appendChild(op); });
+            sel.addEventListener("change", () => { o.type = sel.value; const k = known.find((x) => x.id === sel.value); if (k) { o.kind = k.obstacleKind || o.kind; if (k.obstacleSprite) o.sprite = k.obstacleSprite; } commit(true); });
+            const del = el("button", "ag-env-x", "✕"); del.type = "button"; del.title = "Remove obstacle";
+            del.addEventListener("click", () => { cfg.obstacles.splice(i, 1); commit(true); });
+            row.append(th, sel, el("span", "ag-env-lbl", "WGT"), num(o, "weight", 0, 20, 1), el("span", "ag-env-lbl", "SPD"), num(o, "speed", 0, 5, 0.05), el("span", "ag-env-lbl", "HP"), num(o, "health", 1, 99, 1), del);
+            obs.appendChild(row);
+        });
+        const addOb = el("button", "ag-env-add", "+ OBSTACLE"); addOb.type = "button";
+        addOb.addEventListener("click", () => {
+            cfg.obstacles = cfg.obstacles || [];
+            const base = cfg.obstacles[0] ? JSON.parse(JSON.stringify(cfg.obstacles[0])) : { kind: "asteroid", type: "small_asteroid", weight: 1, direction: "ltr", speed: 0.8, width: 7, height: 7, destructible: true, health: 1, sprite: "obstacleSmall", opacity: 1 };
+            base.id = "o" + (cfg.obstacles.length + 1) + "_" + Date.now().toString(36).slice(-3);
+            cfg.obstacles.push(base); commit(true);
+        });
+        obs.appendChild(addOb);
+        box.appendChild(obs);
+    },
+});
+
+
+// ---- ITEM STYLE card: material / shape / colours / glow / wear ... for item icons (the view is always top-down) -----------
+var AG_ITEM_STYLE_KEY = "vf_ag_item_style_v1";
+var AG_ITEM_STYLE_LABELS = { shape: "SHAPE", material: "MATERIAL", palette: "COLOUR", glow: "GLOW", wear: "WEAR", detail: "DETAIL", outline: "OUTLINE", shading: "SHADING", light: "LIGHT FROM" };
+extendClass(AssetGenUI, {
+    loadItemStyle() {
+        try { return JSON.parse(localStorage.getItem(AG_ITEM_STYLE_KEY) || "{}") || {}; } catch (e) { return {}; }
+    },
+
+    saveItemStyle(st) {
+        try { localStorage.setItem(AG_ITEM_STYLE_KEY, JSON.stringify(st || {})); } catch (e) { /* ignore */ }
+    },
+
+    /** Prompt for one entry: items are composed from the ITEM STYLE card, everything else keeps its own prompt. */
+    composePrompt(entry) {
+        if (entry && entry.type === "item" && typeof assetGenRegistry !== "undefined" && assetGenRegistry.itemPrompt) {
+            return assetGenRegistry.itemPrompt(entry.partKind || "ability", entry.itemName || entry.label || "part", this.loadItemStyle());
+        }
+        if (entry && entry.type === "portrait" && this.composePortraitPrompt) return this.composePortraitPrompt(entry);
+        if (entry && entry.type === "station") return this.composeStationPrompt(entry);
+        if (entry && entry.kitId) return this.composeAreaPrompt(entry);
+        return (entry && entry.promptSuffix) || "";
+    },
+
+    renderItemStyle(entry) {
+        const card = this.overlay && this.overlay.querySelector("#agSectionItemStyle");
+        if (!card) return;
+        const on = !!(entry && entry.type === "item");
+        card.hidden = !on;
+        if (!on) return;
+        const grid = card.querySelector("#agItemStyleGrid");
+        const opts = (typeof assetGenRegistry !== "undefined" && assetGenRegistry.ITEM_STYLE_OPTS) || {};
+        const st = this.loadItemStyle();
+        const key = JSON.stringify(st);
+        if (grid.dataset.key === key) return;
+        grid.dataset.key = key;
+        grid.innerHTML = "";
+        Object.keys(AG_ITEM_STYLE_LABELS).forEach((k) => {
+            const list = opts[k]; if (!list) return;
+            const f = document.createElement("div");
+            f.className = "ag-field";
+            const l = document.createElement("label"); l.textContent = AG_ITEM_STYLE_LABELS[k];
+            const sel = document.createElement("select");
+            list.forEach((v) => { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); });
+            sel.value = st[k] && list.indexOf(st[k]) >= 0 ? st[k] : list[0];
+            sel.addEventListener("change", () => {
+                const cur = this.loadItemStyle(); cur[k] = sel.value; this.saveItemStyle(cur);
+                grid.dataset.key = JSON.stringify(cur);
+                const prompt = this.overlay.querySelector("#agPrompt");
+                const e = this.currentEntry && this.currentEntry();
+                if (prompt && e) { prompt.value = this.composePrompt(e); this._promptEdited = false; this._promptFor = e.id; }
+            });
+            f.appendChild(l); f.appendChild(sel); grid.appendChild(f);
+        });
+    },
+
+    resetItemStyle() {
+        this.saveItemStyle({});
+        const e = this.currentEntry && this.currentEntry();
+        const prompt = this.overlay && this.overlay.querySelector("#agPrompt");
+        if (prompt && e) { prompt.value = this.composePrompt(e); this._promptEdited = false; this._promptFor = e.id; }
+        this.renderItemStyle(e);
+    }
+});
+
+
+// ---- Preview tools: pan / zoom in the big CURRENT view --------------------
+extendClass(AssetGenUI, {
+    /** Start view of an entry: the cached zoom / position if there is one, else "fit" (base) at the given default. */
+    newPanZoom(id, def) {
+        let v = null;
+        try { v = JSON.parse(localStorage.getItem("vf_ag_preview_zoom_v1") || "null"); } catch (e) { v = null; }
+        // Hand-set zoom and position belong to the entry they were made on: another graphic starts centred and fitted.
+        if (v && v.s > 0 && v.id === id) return { id: id, s: v.s, base: 0, x: v.x || 0, y: v.y || 0 };
+        return { id: id, s: def, base: def, x: 0, y: 0 };
+    },
+
+    savePanZoom(clear) {
+        try {
+            if (clear) localStorage.removeItem("vf_ag_preview_zoom_v1");
+            else if (this._pz) localStorage.setItem("vf_ag_preview_zoom_v1", JSON.stringify({ id: this._pz.id, s: this._pz.s, x: this._pz.x, y: this._pz.y }));
+        } catch (e) { /* ignore */ }
+    },
+
+    applyPreviewPanZoom() {
+        const z = this.overlay && this.overlay.querySelector("#agCurrent .ag-zoom");
+        const pz = this._pz;
+        if (!z || !pz) return;
+        // The middle of the graphic never leaves the viewport, so it cannot be dragged or zoomed out of sight.
+        const big = z.parentNode;
+        if (big && big.clientWidth && big.clientHeight) {
+            pz.x = Math.max(-big.clientWidth / 2, Math.min(big.clientWidth / 2, pz.x));
+            pz.y = Math.max(-big.clientHeight / 2, Math.min(big.clientHeight / 2, pz.y));
+        }
+        z.style.transform = "translate(-50%, -50%) translate(" + Math.round(pz.x) + "px," + Math.round(pz.y) + "px) scale(" + pz.s + ")";
+    },
+
+    bindPreviewTools() {
+        const box = this.overlay && this.overlay.querySelector("#agCurrent");
+        if (box && !box._pzBound) {
+            box._pzBound = true;
+            box.title = "Wheel: zoom · drag (left or right button): move · double-click: reset";
+            box.addEventListener("contextmenu", (e) => { if (e.target.closest(".ag-big")) e.preventDefault(); });
+            box.addEventListener("wheel", (e) => {
+                const big = e.target.closest(".ag-big");
+                if (!big || !this._pz) return;
+                e.preventDefault();
+                const pz = this._pz, r = big.getBoundingClientRect();
+                const mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+                const next = Math.max(0.25, Math.min(16, pz.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+                const f = next / pz.s;
+                pz.x = mx - (mx - pz.x) * f; pz.y = my - (my - pz.y) * f; pz.s = next;
+                this.applyPreviewPanZoom();
+                this.savePanZoom();
+            }, { passive: false });
+            box.addEventListener("pointerdown", (e) => {
+                const big = e.target.closest(".ag-big");
+                if (!big || !this._pz || (e.button !== 0 && e.button !== 2)) return;   // left or right button pans
+                e.preventDefault();
+                const pz = this._pz, x0 = e.clientX - pz.x, y0 = e.clientY - pz.y;
+                big.classList.add("is-panning");
+                const mv = (ev) => { pz.x = ev.clientX - x0; pz.y = ev.clientY - y0; this.applyPreviewPanZoom(); };
+                const up = () => { this.savePanZoom(); big.classList.remove("is-panning"); window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+                window.addEventListener("pointermove", mv);
+                window.addEventListener("pointerup", up);
+            });
+            box.addEventListener("dblclick", (e) => {
+                if (!e.target.closest(".ag-big") || !this._pz) return;
+                const big = e.target.closest(".ag-big"), z = big.querySelector(".ag-zoom");
+                if (!(this._pz.base > 0) && z) this._pz.base = Math.max(0.25, Math.min((big.clientWidth - 4) / z.offsetWidth, (big.clientHeight - 4) / z.offsetHeight));
+                this._pz.s = this._pz.base; this._pz.x = 0; this._pz.y = 0;
+                this.applyPreviewPanZoom();
+                this.savePanZoom(true);
+            });
+        }
+    }
+});
+
+
+// ---- Inventory preview: S / M / L on a normal slot grid, each toggleable and movable (test only, nothing saved in game) --
+var AG_INV = { cell: 48, cols: 6, rows: 6, key: "vf_ag_inv_sizes_v1" };
+var AG_INV_SIZES = [
+    { n: "S", span: [1, 1], at: { x: 0, y: 0 } },
+    { n: "M", span: [1, 2], at: { x: 2, y: 0 } },
+    { n: "L", span: [2, 2], at: { x: 4, y: 0 } }
+];
+extendClass(AssetGenUI, {
+    /** Pixel painter for the item art of one size (0 S · 1 M · 2 L). */
+    openPainter(entry, lv) {
+        const part = this.itemPartOf(entry);
+        const span = AG_INV_SIZES[lv].span, w = span[0] * AG_INV.cell - 6, h = span[1] * AG_INV.cell - 6;
+        const color = (physicalItem.partColor && physicalItem.partColor(part.kind, part.id, "#c08cff")) || "#c08cff";
+        const urlOf = (opts) => (/url\(([^)]+)\)/.exec(physicalItem.wrap(part.kind, part.id, w, h, color, "", opts)) || [])[1];
+        const cv = document.createElement("canvas");
+        const g = cv.getContext("2d", { willReadFrequently: true });
+        const undo = [];
+        let tool = "pen", ink = color, down = false;
+
+        const box = document.createElement("div");
+        box.className = "ag-paint";
+        box.innerHTML = '<div class="ag-paint-win" role="dialog" aria-label="Item painter">'
+            + '<div class="ag-paint-title"></div>'
+            + '<div class="ag-paint-tools"><button type="button" data-tool="pen" class="ag-on">PEN</button><button type="button" data-tool="erase">ERASE</button>'
+            + '<button type="button" data-tool="pick">PICK</button><input type="color" aria-label="Colour"><button type="button" data-act="undo">UNDO</button></div>'
+            + '<div class="ag-paint-swatches"></div><div class="ag-paint-stage"></div>'
+            + '<div class="ag-paint-foot"><button type="button" data-act="cancel">CANCEL</button><button type="button" data-act="reset">RESET TO DRAWN</button>'
+            + '<button type="button" data-act="save">SAVE</button></div></div>';
+        box.querySelector(".ag-paint-title").textContent = entry.label + " · " + AG_INV_SIZES[lv].n;
+        const colorIn = box.querySelector("input[type=color]");
+        const hex = (c) => "#" + [c[0], c[1], c[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+        const setInk = (c) => { ink = c; if (/^#[0-9a-f]{6}$/i.test(c)) colorIn.value = c; };
+        const setTool = (t) => { tool = t; box.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("ag-on", b.dataset.tool === t)); };
+        setInk(color);
+        colorIn.addEventListener("input", () => { ink = colorIn.value; setTool("pen"); });
+
+        const load = (url) => {
+            const img = new Image();
+            img.onload = () => {
+                cv.width = img.width; cv.height = img.height;
+                g.clearRect(0, 0, cv.width, cv.height);
+                g.drawImage(img, 0, 0);
+                const scale = Math.max(2, Math.floor(Math.min(480 / cv.width, 480 / cv.height)));
+                cv.style.width = cv.width * scale + "px"; cv.style.height = cv.height * scale + "px";
+                // Swatches: the colours already used in this picture (most frequent first).
+                const d = g.getImageData(0, 0, cv.width, cv.height).data, count = new Map();
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i + 3] < 200) continue;
+                    const c = hex([d[i], d[i + 1], d[i + 2]]);
+                    count.set(c, (count.get(c) || 0) + 1);
+                }
+                const sw = box.querySelector(".ag-paint-swatches");
+                sw.innerHTML = "";
+                Array.from(count).sort((a, b) => b[1] - a[1]).slice(0, 16).forEach(([c]) => {
+                    const b = document.createElement("button");
+                    b.type = "button"; b.style.background = c; b.title = c;
+                    b.addEventListener("click", () => { setInk(c); setTool("pen"); });
+                    sw.appendChild(b);
+                });
+            };
+            img.src = url;
+        };
+
+        const paint = (e) => {
+            const r = cv.getBoundingClientRect();
+            const x = Math.floor((e.clientX - r.left) / r.width * cv.width), y = Math.floor((e.clientY - r.top) / r.height * cv.height);
+            if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return;
+            if (tool === "pick") {
+                const d = g.getImageData(x, y, 1, 1).data;
+                if (d[3]) { setInk(hex(d)); setTool("pen"); }
+                down = false;
+                return;
+            }
+            g.clearRect(x, y, 1, 1);
+            if (tool === "pen") { g.fillStyle = ink; g.fillRect(x, y, 1, 1); }
+        };
+        cv.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            if (tool !== "pick") { undo.push(g.getImageData(0, 0, cv.width, cv.height)); if (undo.length > 50) undo.shift(); }
+            down = true;
+            cv.setPointerCapture(e.pointerId);
+            paint(e);
+        });
+        cv.addEventListener("pointermove", (e) => { if (down) paint(e); });
+        cv.addEventListener("pointerup", () => { down = false; });
+
+        const close = () => box.remove();
+        const done = (url, msg) => {
+            if (!physicalItem.setPaintedArt(part.kind, part.id, w, h, url)) { this.setStatus("Could not save (browser storage full)."); return; }
+            close();
+            this.renderList();
+            this.renderDetail();
+            this.setStatus(msg);
+        };
+        box.addEventListener("click", (e) => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            if (b.dataset.tool) setTool(b.dataset.tool);
+            else if (b.dataset.act === "undo") { const last = undo.pop(); if (last) g.putImageData(last, 0, 0); }
+            else if (b.dataset.act === "cancel") close();
+            else if (b.dataset.act === "reset") done("", "Item art reset to the drawn version.");
+            else if (b.dataset.act === "save") done(cv.toDataURL("image/png"), "Item art saved: " + entry.label + " · " + AG_INV_SIZES[lv].n);
+        });
+
+        box.querySelector(".ag-paint-stage").appendChild(cv);
+        this.overlay.appendChild(box);
+        load(urlOf({ plain: true, clean: true }));
+    },
+
+    /** Show one size (0 S · 1 M · 2 L) or all (-1) on the grid and glide onto it. */
+    selectInventorySize(entry, lv) {
+        const shown = this.inventorySizesShown();
+        shown.forEach((v, i) => { shown[i] = lv < 0 || i === lv; });
+        try { localStorage.setItem(AG_INV.key, JSON.stringify(shown)); } catch (e) { /* ignore */ }
+        this._invFocusPending = true;
+        this.drawCurrentPreview(entry);
+    },
+
+    inventorySizesShown() {
+        if (!this._invShow) {
+            let v = null;
+            try { v = JSON.parse(localStorage.getItem(AG_INV.key) || "null"); } catch (e) { v = null; }
+            this._invShow = Array.isArray(v) && v.length === 3 && v.filter(Boolean).length === 1 ? v.map(Boolean) : [true, true, true];
+        }
+        return this._invShow;
+    },
+
+    drawInventoryPreview(box, entry) {
+        const C = AG_INV.cell, W = AG_INV.cols * C, H = AG_INV.rows * C;
+        const part = this.itemPartOf(entry);
+        const color = (physicalItem.partColor && physicalItem.partColor(part.kind, part.id, "#c08cff")) || "#c08cff";
+        const shown = this.inventorySizesShown();
+        const POS_KEY = "vf_ag_inv_pos_v1";   // dragged places per entry, kept across reloads
+        if (!this._invPos) {
+            try { this._invPos = JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch (e) { this._invPos = {}; }
+        }
+        const all = this._invPos[entry.id] || (this._invPos[entry.id] = AG_INV_SIZES.map((z) => ({ x: z.at.x, y: z.at.y })));
+
+        // Keep the tiles in the ITEM card in step with the selection.
+        this.overlay.querySelectorAll("#agItemStats .ag-item-variant").forEach((t, i) => t.classList.toggle("is-shown", shown[i] && !shown.every(Boolean)));
+
+        let newRect = null;   // the fresh render on the grid (px), if any
+        const stage = document.createElement("div");
+        stage.className = "ag-inv-stage";
+        const bar = document.createElement("div");
+        bar.className = "ag-inv-bar";
+        // ALL shows every size; S / M / L show only that one.
+        const allOn = shown.every(Boolean);
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.className = "ag-inv-toggle" + (allOn ? " is-on" : "");
+        allBtn.setAttribute("aria-pressed", allOn ? "true" : "false");
+        allBtn.textContent = "ALL";
+        allBtn.title = "Show all sizes";
+        allBtn.addEventListener("click", () => this.selectInventorySize(entry, -1));
+        bar.appendChild(allBtn);
+        AG_INV_SIZES.forEach((z, lv) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            const only = shown[lv] && !allOn;
+            b.className = "ag-inv-toggle ag-sz-" + z.n.toLowerCase() + (only ? " is-on" : "");
+            b.setAttribute("aria-pressed", only ? "true" : "false");
+            b.innerHTML = z.n + '<span class="ag-inv-dim">' + z.span[0] + "×" + z.span[1] + "</span>";
+            b.title = "Show only " + z.n;
+            b.addEventListener("click", () => this.selectInventorySize(entry, lv));
+            bar.appendChild(b);
+        });
+
+        const big = document.createElement("div");
+        big.className = "ag-big";
+        const zoom = document.createElement("div");
+        zoom.className = "ag-zoom";
+        zoom.style.cssText = "width:" + W + "px;height:" + H + "px";
+
+        // FOCUS ALL: centre and zoom onto every visible part (the whole grid if all are hidden).
+        const focus = document.createElement("button");
+        focus.type = "button";
+        focus.className = "ag-inv-toggle is-on ag-inv-focus";
+        focus.innerHTML = '<svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/><rect x="5.5" y="5.5" width="5" height="5"/></svg>';
+        focus.setAttribute("aria-label", "Focus all");
+        focus.title = "Focus all: zoom to all visible parts";
+        focus.addEventListener("click", () => {
+            const vis = AG_INV_SIZES.map((z, lv) => shown[lv] ? { x: all[lv].x * C, y: all[lv].y * C, w: z.span[0] * C, h: z.span[1] * C } : null).filter(Boolean);
+            if (newRect) vis.push(newRect);
+            const x0 = vis.length ? Math.min(...vis.map((r) => r.x)) : 0, y0 = vis.length ? Math.min(...vis.map((r) => r.y)) : 0;
+            const x1 = vis.length ? Math.max(...vis.map((r) => r.x + r.w)) : W, y1 = vis.length ? Math.max(...vis.map((r) => r.y + r.h)) : H;
+            const pz = this._pz;
+            if (!pz) return;
+            pz.s = Math.max(0.25, Math.min(8, (big.clientWidth - 24) / (x1 - x0), (big.clientHeight - 24) / (y1 - y0)));
+            pz.x = (W / 2 - (x0 + x1) / 2) * pz.s;
+            pz.y = (H / 2 - (y0 + y1) / 2) * pz.s;
+            this.applyPreviewPanZoom();
+            this.savePanZoom();
+        });
+        bar.appendChild(focus);
+        const grid = document.createElement("div");
+        grid.className = "ag-inv";
+        grid.style.cssText = "width:" + W + "px;height:" + H + "px;background-size:" + C + "px " + C + "px";
+        const drop = document.createElement("div");
+        drop.className = "ag-inv-drop";
+        drop.hidden = true;
+        grid.appendChild(drop);
+
+        AG_INV_SIZES.forEach((z, lv) => {
+            if (!shown[lv]) return;
+            const iw = z.span[0] * C, ih = z.span[1] * C;
+            const pos = all[lv];
+            const item = document.createElement("div");
+            item.className = "ag-inv-item";
+            item.innerHTML = physicalItem.wrap(part.kind, part.id, iw - 6, ih - 6, color, "", { plain: true, clean: true })
+                + '<span class="ag-item-size ag-sz-' + z.n.toLowerCase() + '">' + z.n + "</span>";
+            item.title = z.n + " · drag to move";
+            const run = document.createElement("button");
+            run.type = "button"; run.className = "ag-inv-redo"; run.textContent = "▶"; run.title = "Render this part";
+            run.addEventListener("pointerdown", (e) => e.stopPropagation());   // not a drag of the item
+            run.addEventListener("click", (e) => { e.stopPropagation(); this.onGenerate(); });
+            item.appendChild(run);
+            const edit = document.createElement("button");
+            edit.type = "button"; edit.className = "ag-inv-redo ag-inv-edit"; edit.textContent = "✎"; edit.title = "Edit this item";
+            edit.addEventListener("pointerdown", (e) => e.stopPropagation());
+            edit.addEventListener("click", (e) => { e.stopPropagation(); this.openPainter(entry, lv); });
+            item.appendChild(edit);
+            const place = (el, x, y) => { el.style.cssText = "left:" + x + "px;top:" + y + "px;width:" + iw + "px;height:" + ih + "px"; };
+            place(item, pos.x * C, pos.y * C);
+            grid.appendChild(item);
+            item.addEventListener("pointerdown", (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();   // moving the item, not panning the view
+                const scale = (this._pz && this._pz.s) || 1;
+                const x0 = e.clientX, y0 = e.clientY, sx = pos.x * C, sy = pos.y * C;
+                let nx = pos.x, ny = pos.y, free = true;
+                item.classList.add("is-dragging");
+                // A drop is refused when it would overlap another visible size.
+                const fits = (x, y) => AG_INV_SIZES.every((o, j) => j === lv || !shown[j]
+                    || x + z.span[0] <= all[j].x || all[j].x + o.span[0] <= x
+                    || y + z.span[1] <= all[j].y || all[j].y + o.span[1] <= y);
+                const mv = (ev) => {
+                    const px = sx + (ev.clientX - x0) / scale, py = sy + (ev.clientY - y0) / scale;
+                    item.style.left = px + "px"; item.style.top = py + "px";
+                    nx = Math.max(0, Math.min(AG_INV.cols - z.span[0], Math.round(px / C)));
+                    ny = Math.max(0, Math.min(AG_INV.rows - z.span[1], Math.round(py / C)));
+                    free = fits(nx, ny);
+                    drop.hidden = false;
+                    place(drop, nx * C, ny * C);
+                    drop.classList.toggle("is-blocked", !free);
+                };
+                const up = () => {
+                    window.removeEventListener("pointermove", mv);
+                    window.removeEventListener("pointerup", up);
+                    if (free) {
+                        pos.x = nx; pos.y = ny;
+                        try { localStorage.setItem(POS_KEY, JSON.stringify(this._invPos)); } catch (err) { /* ignore */ }
+                    }
+                    drop.hidden = true;
+                    item.classList.remove("is-dragging");
+                    place(item, pos.x * C, pos.y * C);
+                };
+                window.addEventListener("pointermove", mv);
+                window.addEventListener("pointerup", up);
+            });
+        });
+
+        // A fresh (not yet accepted) render sits on the SAME grid, right of the current part.
+        if (this.previewDataUrl) {
+            const rects = AG_INV_SIZES.map((z, lv) => shown[lv] ? { x: all[lv].x, y: all[lv].y, w: z.span[0], h: z.span[1], lv: lv } : null).filter(Boolean);
+            const ref = rects.find((r) => r.lv === part.level) || rects[0] || { x: 0, y: 0, w: 1, h: 1, lv: 0 };
+            const w = AG_INV_SIZES[ref.lv].span[0], h = AG_INV_SIZES[ref.lv].span[1];
+            const free = (x, y) => x >= 0 && y >= 0 && x + w <= AG_INV.cols && y + h <= AG_INV.rows
+                && rects.every((r) => x >= r.x + r.w || x + w <= r.x || y >= r.y + r.h || y + h <= r.y);
+            let at = free(ref.x + ref.w, ref.y) ? { x: ref.x + ref.w, y: ref.y } : null;
+            for (let y = 0; !at && y < AG_INV.rows; y++) for (let x = 0; !at && x < AG_INV.cols; x++) if (free(x, y)) at = { x: x, y: y };
+            if (at) {
+                newRect = { x: at.x * C, y: at.y * C, w: w * C, h: h * C };
+                const fresh = document.createElement("div");
+                fresh.className = "ag-inv-new";
+                fresh.style.cssText = "left:" + newRect.x + "px;top:" + newRect.y + "px;width:" + newRect.w + "px;height:" + newRect.h + "px";
+                const img = document.createElement("img");
+                img.src = this.previewDataUrl; img.alt = "new render"; img.draggable = false;
+                const redo = document.createElement("button");
+                redo.type = "button"; redo.className = "ag-inv-redo"; redo.textContent = "↻"; redo.title = "Render again";
+                redo.addEventListener("pointerdown", (e) => e.stopPropagation());
+                redo.addEventListener("click", () => this.onGenerate());
+                fresh.append(img, redo);
+                grid.appendChild(fresh);
+            }
+        }
+
+        zoom.appendChild(grid);
+        big.appendChild(zoom);
+        stage.append(bar, big);
+        box.classList.add("is-inv");
+        box.appendChild(stage);
+        // Too narrow for one row: the toolbar jumps out of the field and sits underneath it; back inside when there is room.
+        const fitBar = () => {
+            if (!stage.isConnected) { if (this._invBarObs) this._invBarObs.disconnect(); return; }
+            const narrow = box.clientWidth < 320;
+            if (narrow && bar.parentNode !== box.parentNode) { bar.classList.add("is-out"); box.after(bar); }
+            else if (!narrow && bar.parentNode !== stage) { bar.classList.remove("is-out"); stage.prepend(bar); }
+        };
+        if (this._invBarObs) this._invBarObs.disconnect();
+        if (window.ResizeObserver) { this._invBarObs = new ResizeObserver(fitBar); this._invBarObs.observe(box); }
+        fitBar();
+
+        if (!this._pz || this._pz.id !== entry.id) this._pz = this.newPanZoom(entry.id, 1);
+        this.bindPreviewTools();
+        this.applyPreviewPanZoom();
+        requestAnimationFrame(() => {
+            const pz = this._pz;
+            if (!pz || !big.isConnected) return;
+            // Remembered position: keep it, only stop the grid from being completely out of view.
+            const mx = (big.clientWidth + W * pz.s) / 2 - 48, my = (big.clientHeight + H * pz.s) / 2 - 48;
+            pz.x = Math.max(-mx, Math.min(mx, pz.x));
+            pz.y = Math.max(-my, Math.min(my, pz.y));
+            // Largest zoom (quarter steps) at which the whole grid stays visible.
+            const fit = Math.max(0.25, Math.min((big.clientWidth - 4) / W, (big.clientHeight - 4) / H));
+            if (pz.s === pz.base) pz.s = fit;
+            if (pz.base > 0) pz.base = fit;
+            this.applyPreviewPanZoom();
+            // Size just switched: glide from the previous view onto the shown part(s).
+            if (!this._invFocusPending) return;
+            this._invFocusPending = false;
+            void zoom.offsetWidth;   // commit the old transform before the transition starts
+            zoom.classList.add("is-focusing");
+            focus.click();
+            setTimeout(() => zoom.classList.remove("is-focusing"), 400);
+        });
+    }
+});
+
+
+// ---- Scroll positions of the columns (and their inner scrollers) survive re-renders, closing and reloads --------------------
+var AG_SCROLL_KEY = "vf_ag_scroll_v1";
+var AG_SCROLLERS = [".ag-side", ".ag-list-wrap", ".ag-preview-wrap", "#agSectionTypes > .ag-card-body", "#agTypeList",
+    "#agSectionFaces > .ag-card-body", "#agList"];
+extendClass(AssetGenUI, {
+    bindScrollCache() {
+        const root = this.overlay;
+        if (!root || root._scrollBound) return;
+        root._scrollBound = true;
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem(AG_SCROLL_KEY) || "{}") || {}; } catch (e) { saved = {}; }
+        let ready = false, timer = 0;   // not before the first restore: empty columns would store 0
+        const store = () => { try { localStorage.setItem(AG_SCROLL_KEY, JSON.stringify(saved)); } catch (e) { /* ignore */ } };
+        root.addEventListener("scroll", (e) => {
+            if (!ready) return;
+            const key = AG_SCROLLERS.find((sel) => e.target.matches && e.target.matches(sel));
+            if (!key) return;
+            saved[key] = e.target.scrollTop;
+            clearTimeout(timer);
+            timer = setTimeout(store, 200);
+        }, true);
+        this.restoreScroll = () => AG_SCROLLERS.forEach((sel) => {
+            const el = root.querySelector(sel);
+            if (el && saved[sel] != null) el.scrollTop = saved[sel];
+        });
+        // Lists and cards fill in over a few frames: try again until the content is there.
+        [0, 120, 400].forEach((ms) => setTimeout(() => { this.restoreScroll(); if (ms === 400) ready = true; }, ms));
+        // Own the instance methods so a rebuild keeps the position.
+        ["renderList", "renderDetail"].forEach((name) => {
+            if (Object.prototype.hasOwnProperty.call(this, name)) return;
+            const orig = this[name];
+            this[name] = function (...args) {
+                const out = orig.apply(this, args);
+                if (this.overlay && this.overlay._scrollReady) this.restoreScroll();
+                return out;
+            };
+        });
+        setTimeout(() => { root._scrollReady = true; }, 450);
+    }
+});
+
+
+// After a page reload the editor can be open before the faction file lists have arrived: the STATES card then said
+// "(not rendered)" for files that exist. Draw it again as soon as the lists are (re)loaded.
+["vf-faction-packs-ready", "vf-faction-packs-reloaded"].forEach((name) => document.addEventListener(name, () => {
+    const ui = typeof assetGenUI !== "undefined" ? assetGenUI : null;
+    if (!ui || !ui.overlay || !ui.visible || ui.busy) return;
+    const entry = ui.currentEntry();
+    if (entry && entry.type === "portrait") ui.renderDetail();
+}));
 
 
 /* --- js/ui/asset-gen-ui/draw-pixel-matrix.js --- */
@@ -3788,10 +7813,88 @@ extendClass(AssetGenUI, {
         if (!entry) return false;
         return entry.type === "factionShip" || entry.type === "faction" || entry.type === "portrait"
             || entry.kind === "portrait"
-            || !!(entry.faction && (entry.kind === "ship" || entry.kind === "emblem"));
+            || !!(entry.faction && (entry.type === "ship" || entry.type === "enemy" || entry.kind === "ship" || entry.kind === "emblem"));
+    },
+
+    /** One frame of the procedural faction backdrop (variant = backdrop number) as a hard-pixel canvas in box. */
+    drawBackdropInto(box, entry, px, t) {
+        if (typeof VXP === "undefined" || !VXP.background) return false;
+        const faction = entry.faction || "terran";
+        const bg = VXP.background(faction, t || 0, null, entry.variant | 0);
+        if (!bg) return false;
+        const W = VXP.W, H = VXP.H, Q = 28;
+        const src = document.createElement("canvas");
+        src.width = W; src.height = H;
+        const sctx = src.getContext("2d");
+        const img = sctx.createImageData(W, H);
+        for (let i = 0; i < bg.length; i += 4) {
+            img.data[i] = Math.round(bg[i] / Q) * Q;
+            img.data[i + 1] = Math.round(bg[i + 1] / Q) * Q;
+            img.data[i + 2] = Math.round(bg[i + 2] / Q) * Q;
+            img.data[i + 3] = 255;
+        }
+        sctx.putImageData(img, 0, 0);
+        let canvas = box.querySelector("canvas.ag-backdrop-cv");
+        if (!canvas) {
+            box.innerHTML = "";
+            canvas = document.createElement("canvas");
+            canvas.className = "ag-backdrop-cv";
+            canvas.style.cssText = "image-rendering:pixelated;display:block";
+            box.appendChild(canvas);
+        }
+        const h = px, w = Math.max(16, Math.round(px * W / H));
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(src, 0, 0, w, h);
+        return true;
+    },
+
+    /** Part kind + id of an item / weapon / ability entry. */
+    itemPartOf(entry) {
+        const slm = (typeof shipLoadoutManager !== "undefined") ? shipLoadoutManager : null;
+        let kind = entry.partKind, pid = entry.partId || entry.id;
+        if (!kind) {
+            kind = entry.type === "weapon" ? "weapon" : "ability";
+            if (kind === "ability" && slm) {
+                if (slm.isEnergyId && slm.isEnergyId(pid)) kind = "energy";
+                else if (slm.isDefenseId && slm.isDefenseId(pid)) kind = "defense";
+            }
+        }
+        return { kind: kind, id: pid, level: (slm && slm.getPartSizeLevel) ? Math.max(0, Math.min(2, slm.getPartSizeLevel(kind, pid) | 0)) : 0 };
+    },
+
+    /** One inventory-style cell. level = null → plain square (list); 0/1/2 → footprint S 1x1 / M 1x2 / L 2x2 with its badge. */
+    drawItemCell(entry, px, level) {
+        const part = this.itemPartOf(entry);
+        const cell = document.createElement("div");
+        cell.className = "ag-item-cell";
+        cell.style.cssText = "width:" + px + "px;height:" + px + "px";
+        const color = (physicalItem.partColor && physicalItem.partColor(part.kind, part.id, "#c08cff")) || "#c08cff";
+        let span = [1, 1];
+        if (level != null) span = [[1, 1], [1, 2], [2, 2]][level];
+        const unit = px / 2;   // one common cell size: S = 1x1, M = 1x2, L = 2x2 of it (L fills the box)
+        const bw = Math.round(level == null ? px : span[0] * unit), bh = Math.round(level == null ? px : span[1] * unit);
+        const body = physicalItem.wrap(part.kind, part.id, bw - 6, bh - 6, color, '', { plain: true, clean: true });
+        cell.innerHTML = '<span class="ag-item-fp" style="width:' + bw + 'px;height:' + bh + 'px">' + body + "</span>";
+        if (level != null) {
+            const L = ["S", "M", "L"][level];
+            cell.insertAdjacentHTML("beforeend", '<span class="ag-item-size ag-sz-' + L.toLowerCase() + '">' + L + "</span>");
+        }
+        return cell;
     },
 
     drawThumbInto(box, entry, size) {
+        const info = entry && entry.kitId && this.styleStatesInfo(entry);
+        if (info) {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = size || 56;
+            this.drawStyleState(canvas, info, entry, info.shown);
+            box.innerHTML = "";
+            box.appendChild(canvas);
+            this.drawSavedArea(canvas, entry, info.shown);
+            return;
+        }
         box.innerHTML = "";
         if (!entry) return;
         const key = entry.spriteKey || entry.id;
@@ -3800,6 +7903,13 @@ extendClass(AssetGenUI, {
         const factionTint = keepColor && entry.type !== "portrait"
             ? this.factionColor(this.entryFactionId(entry)) : null;
 
+        // Stations always go through their own path: a loaded PNG override would otherwise be shown grey.
+        if (entry.type === "station") { this.drawFallbackThumb(box, entry, px, key); return; }
+
+        // 0a) Backdrops: the procedural animated faction backdrop (frame t=0 for thumbs; CURRENT animates it, see below).
+        if (entry.type === "backdrop") {
+            if (this.drawBackdropInto(box, entry, px, 0)) return;
+        }
         // 0) Portraits: painted PNG if present, else procedural voxel face (readable).
         if (entry.type === "portrait" || entry.kind === "portrait") {
             const aspect = (typeof VXP !== "undefined" && VXP.W && VXP.H)
@@ -3856,7 +7966,11 @@ extendClass(AssetGenUI, {
                 box.appendChild(canvas);
                 return true;
             };
-            if (entry.targetPath) {
+            // Only request the PNG when the faction's file list says it exists (no 404 noise for unpainted slots).
+            const listed = (typeof factionPacks !== "undefined" && factionPacks.files && entry.faction)
+                ? factionPacks.files(entry.faction) : [];
+            const fileMissing = listed.length > 0 && listed.indexOf("portraits/" + (this.portraitNN ? this.portraitNN(entry) : String(entry.fileId || "").padStart(2, "0")) + ".png") < 0;
+            if (entry.targetPath && !fileMissing) {
                 const img = new Image();
                 img.onload = () => {
                     const canvas = document.createElement("canvas");
@@ -3864,12 +7978,35 @@ extendClass(AssetGenUI, {
                     canvas.height = h;
                     const ctx = canvas.getContext("2d");
                     ctx.imageSmoothingEnabled = false;
-                    ctx.drawImage(img, 0, 0, w, h);
+                    // A painted portrait has a transparent background: put the faction backdrop behind it (same as in game).
+                    try {
+                        if (typeof VXP !== "undefined" && VXP.background && VXP.preset) {
+                            const faction = entry.faction || "terran";
+                            let v = (entry.variant != null) ? Number(entry.variant) : NaN;
+                            if (!Number.isFinite(v)) {
+                                const m = String(entry.id || "").match(/(\d+)\s*$/);
+                                v = m ? (parseInt(m[1], 10) - 1) : 0;
+                            }
+                            const bgv = (this.portraitBgv != null) ? (this.portraitBgv | 0) : (VXP.preset(faction, v).bgv | 0);
+                            const bg = VXP.background(faction, 0, null, bgv);
+                            if (bg) {
+                                const bc = document.createElement("canvas");
+                                bc.width = VXP.W; bc.height = VXP.H;
+                                const id = bc.getContext("2d").createImageData(VXP.W, VXP.H);
+                                for (let i = 0; i < id.data.length; i += 4) { id.data[i] = bg[i]; id.data[i + 1] = bg[i + 1]; id.data[i + 2] = bg[i + 2]; id.data[i + 3] = 255; }
+                                bc.getContext("2d").putImageData(id, 0, 0);
+                                ctx.drawImage(bc, 0, 0, w, h);
+                            }
+                        }
+                    } catch (err) { /* thumbnail without backdrop is still fine */ }
+                    const art = img;
+                    ctx.drawImage(art, 0, 0, w, h);
                     box.innerHTML = "";
                     box.appendChild(canvas);
                 };
                 img.onerror = () => { drawProceduralFace(); };
-                if (!drawProceduralFace()) {
+                // The file is known to exist: wait for it, do NOT flash the old procedural face in the meantime.
+                if (listed.length > 0 || !drawProceduralFace()) {
                     const miss = document.createElement("span");
                     miss.textContent = "…";
                     miss.style.color = "#888";
@@ -3883,6 +8020,13 @@ extendClass(AssetGenUI, {
                 miss.style.fontSize = Math.max(9, Math.floor(px / 6)) + "px";
                 box.appendChild(miss);
             }
+            return;
+        }
+
+        // 0a) Items / abilities / weapons: the inventory look (casing + coloured part icon). The list shows the part once;
+        // the three size variants (S / M / L) are in the detail view.
+        if ((entry.type === "item" || entry.type === "ability" || entry.type === "weapon") && typeof physicalItem !== "undefined" && physicalItem.wrap) {
+            box.appendChild(this.drawItemCell(entry, px, null));
             return;
         }
 
@@ -3903,7 +8047,7 @@ extendClass(AssetGenUI, {
         }
 
         // 2) Faction ship pixel fallback — fill canvas (not renderEnemyShip scale path)
-        if ((entry.type === "factionShip" || entry.type === "enemy") &&
+        if ((entry.type === "factionShip" || entry.type === "enemy" || (entry.type === "ship" && entry.faction)) &&
             typeof factionShipStyles !== "undefined" && factionShipStyles.resolveFactionShipVisual) {
             const parsed = this.parseFactionShipKey(key);
             const visual = factionShipStyles.resolveFactionShipVisual({
@@ -3974,11 +8118,159 @@ extendClass(AssetGenUI, {
             }
         }
 
+        // 5) Types without a loaded PNG: show the game's own current art instead of an empty slot.
+        if (this.drawFallbackThumb && this.drawFallbackThumb(box, entry, px, key)) return;
+
         const miss = document.createElement("span");
         miss.textContent = "·";
         miss.style.color = "#777";
         miss.style.fontSize = Math.max(10, Math.floor(px / 3)) + "px";
         box.appendChild(miss);
+    },
+
+    /** Pixel matrix of an obstacle entry (config sprite name first, then by type name). */
+    obstacleMatrix(entry, f) {
+        const key = String(entry.id || "");
+        const byType = { small_asteroid: "obstacleSmall", medium_asteroid: "obstacle", large_asteroid: "obstacleLarge", fragmented_asteroid: "obstacleSmall",
+            small_shield: "shield", medium_shield: "shield", large_shield: "shield", fragmented_shield: "shield", "energy-shield": "shield" };
+        return (entry.obstacleSprite && f.getSprite(entry.obstacleSprite)) || f.getSprite(byType[key] || "obstacle") || null;
+    },
+
+    /** Environment preview: the planet's parallax background layers + its obstacle sprites along the bottom. */
+    drawEnvironmentInto(canvas, cfg) {
+        const w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = "#05060a"; ctx.fillRect(0, 0, w, h);
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (typeof parallaxManager !== "undefined" && parallaxManager.drawLayerPattern) {
+            ctx.save();
+            ctx.scale(w / 400, h / 600);
+            (cfg.backgroundLayers || []).forEach((layer) => {
+                if (layer.visible === false) return;
+                let color = cfg.baseColor || "#808080";
+                try { if (pm && pm.resolveLayerColor) color = pm.resolveLayerColor(layer) || color; } catch (e) { /* base colour */ }
+                ctx.globalAlpha = Math.min(1, (layer.opacity != null ? layer.opacity : 0.2) * 3);
+                try { parallaxManager.drawLayerPattern(ctx, Object.assign({}, layer, { y: 0, color: color, colorSource: "custom", opacity: 1, visible: true }), 0); } catch (e) { /* skip layer */ }
+            });
+            ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+        const f = (typeof graphicsManager !== "undefined" && graphicsManager.spriteFactory) || null;
+        const obs = (cfg.obstacles || []).slice(0, 4);
+        if (f && obs.length) {
+            const cell = Math.max(1, Math.floor(w / 24));
+            obs.forEach((o, i) => {
+                const sp = f.getSprite(o.sprite || "") || f.getSprite("obstacle");
+                if (!sp) return;
+                const shield = o.kind === "shield";
+                const cols = shield ? { 1: "#2a6fa8", 2: "#4fb3ff", 3: "#9fdcff", 4: "#e0f6ff" } : { 1: "#5a4e42", 2: "#7d6e5c", 3: "#a39076", 4: "#cdbb98" };
+                const ox = Math.round(w * (0.12 + i * 0.22)), oy = Math.round(h * (0.55 + (i % 2) * 0.22));
+                sp.forEach((row, r) => row.forEach((v, cc) => { if (!v) return; ctx.fillStyle = cols[v] || "#aaa"; ctx.fillRect(ox + cc * cell, oy + r * cell, cell, cell); }));
+            });
+        }
+    },
+
+    /** Segments (crop of the parent hull), planets (pixel globe), obstacles (sprite factory) and bezels (SVG). */
+    drawFallbackThumb(box, entry, px, key) {
+        const t = entry.type;
+        if (t === "bezel" && entry.targetPath) {
+            const img = new Image();
+            img.className = "ag-thumb-svg";
+            img.style.cssText = "width:" + px + "px;height:" + px + "px;object-fit:contain;image-rendering:pixelated";
+            img.src = entry.targetPath;
+            box.appendChild(img);
+            return true;
+        }
+        if (t === "shipSegment" && typeof graphicsManager !== "undefined") {
+            const parent = String(entry.parentShip || "");
+            const loader = graphicsManager.shipAssetLoader;
+            // Faction parents first: getShip() answers unknown names with the default player hull.
+            let model = null;
+            const parsed = this.parseFactionShipKey(parent);
+            if (parsed && typeof factionShipStyles !== "undefined" && factionShipStyles.resolveFactionShipVisual) {
+                const vis = factionShipStyles.resolveFactionShipVisual({ faction: parsed.faction, enemyClass: parsed.enemyClass, tier: 2 });
+                model = vis && vis.model;
+            }
+            if (!model && loader && loader.getShip) {
+                model = loader.getShip(parent) || loader.getShip(parent.replace(/^enemy-/, "").replace(/^player-/, ""));
+            }
+            if (model && model.sprite && model.sprite.length) {
+                const sp = model.sprite, R = sp.length, C = sp[0].length;
+                const th = (n) => Math.max(1, Math.round(n / 3));
+                let r0 = 0, r1 = R, c0 = 0, c1 = C;
+                switch (entry.segment) {
+                    case "front": r1 = th(R); break;
+                    case "center": r0 = th(R); r1 = R - th(R); break;
+                    case "back": r0 = R - th(R); break;
+                    case "wingLeft": c1 = th(C); break;
+                    case "wingRight": c0 = C - th(C); break;
+                    default: break;
+                }
+                const crop = sp.slice(r0, r1).map((row) => row.slice(c0, c1));
+                return this.drawPixelMatrix(box, crop, model.colors, px, true);
+            }
+            return false;
+        }
+        if (t === "obstacle" && typeof graphicsManager !== "undefined" && graphicsManager.spriteFactory) {
+            const f = graphicsManager.spriteFactory;
+            const sp = this.obstacleMatrix(entry, f);
+            if (sp) {
+                const shield = entry.obstacleKind === "shield" || /shield/.test(key);
+                const colors = shield
+                    ? { 1: "#2a6fa8", 2: "#4fb3ff", 3: "#9fdcff", 4: "#e0f6ff" }
+                    : { 1: "#5a4e42", 2: "#7d6e5c", 3: "#a39076", 4: "#cdbb98" };
+                return this.drawPixelMatrix(box, sp, colors, px, true);
+            }
+            return false;
+        }
+        if (t === "station") {
+            const c = document.createElement("canvas");
+            c.width = FACTION_STATION_ART; c.height = FACTION_STATION_ART;
+            c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            const show = (src) => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); x.imageSmoothingEnabled = !!(src && src.width > c.width); x.imageSmoothingQuality = "high"; if (src) x.drawImage(src, 0, 0, c.width, c.height); else drawFactionStationArt(x, entry.faction, entry.variant); tintFactionStation(c, entry.faction); };
+            loadStationImage(entry.targetPath, show);
+            box.appendChild(c);
+            return true;
+        }
+        if (t === "environment") {
+            const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+            const cfg = pm && pm.getConfig ? pm.getConfig(entry.id) : null;
+            if (!cfg) return false;
+            const c = document.createElement("canvas");
+            c.width = px; c.height = px;
+            c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            this.drawEnvironmentInto(c, cfg);
+            box.appendChild(c);
+            return true;
+        }
+        if (t === "planet") {
+            const base = (entry.baseColor && /^#[0-9a-f]{6}$/i.test(entry.baseColor)) ? entry.baseColor : null;
+            const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const ch = (v) => Math.max(0, Math.min(255, Math.round(v * f))); return "#" + [ch(n >> 16 & 255), ch(n >> 8 & 255), ch(n & 255)].map((v) => v.toString(16).padStart(2, "0")).join(""); };
+            const pal = base ? [shade(base, 0.55), shade(base, 0.9), shade(base, 1.3)] : {
+                mars: ["#7a2e1a", "#b5502c", "#d98a58"], jupiter: ["#8a6a4a", "#c9a27a", "#e8d2ae"],
+                saturn: ["#8a7a4a", "#c9b878", "#ecdca0"], neptune: ["#1c3a8a", "#3a6ad0", "#7aa6f0"],
+                pluto: ["#5a4a40", "#9a8a7c", "#d0c4b8"]
+            }[String(key).split("-")[0]] || ["#444", "#888", "#ccc"];
+            const n = 32, c = document.createElement("canvas");
+            c.width = n; c.height = n;
+            const x = c.getContext("2d");
+            let seed = 0; for (let i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) >>> 0;
+            const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+            const band = []; for (let i = 0; i < n; i++) band.push(rnd());
+            for (let yy = 0; yy < n; yy++) for (let xx = 0; xx < n; xx++) {
+                const dx = (xx + 0.5 - n / 2) / (n / 2 - 1), dy = (yy + 0.5 - n / 2) / (n / 2 - 1), d = dx * dx + dy * dy;
+                if (d > 1) continue;
+                const lit = 1 - Math.min(1, Math.max(0, (dx * -0.6 + dy * -0.6 + 1) / 2.2));
+                let k = Math.floor((band[yy] * 0.5 + lit * 1.6) * 1.4);
+                k = Math.max(0, Math.min(2, 2 - k + (d > 0.8 ? -1 : 0)));
+                x.fillStyle = pal[Math.max(0, Math.min(2, k))];
+                x.fillRect(xx, yy, 1, 1);
+            }
+            c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            box.appendChild(c);
+            return true;
+        }
+        return false;
     },
 
     tintCanvas(canvas, tint) {
@@ -4030,20 +8322,149 @@ extendClass(AssetGenUI, {
 "use strict";
 
 // AssetGenUI methods, split from asset-gen-ui.js.
+
+// DESIGN of a faction station, its own set per faction: each choice is added to the render prompt. "auto" adds nothing.
+var AG_STATION_TRAITS_KEY = "vf_station_traits_v1";
+var AG_STATION_TRAITS = {
+    terran: [
+        { k: "navy", label: "NAVY CLASS", opts: ["customs post", "fleet carrier dock", "orbital fortress", "trade hub"],
+            text: ["a compact armed customs checkpoint with radar dish", "long flat flight decks with parked fighters like an aircraft carrier", "a squared naval fortress with bastions at the corners", "stacked cargo container racks and loading cranes"] },
+        { k: "ring", label: "HABITAT", opts: ["single gravity ring", "double ring", "dome gardens", "stacked decks"],
+            text: ["one large rotating gravity wheel with spokes", "two stacked rotating gravity wheels", "glass domes with green gardens on top", "many stacked rectangular crew decks"] },
+        { k: "guns", label: "DEFENSE GRID", opts: ["point defense", "twin railguns", "missile silos", "shield pylons"],
+            text: ["rows of small point defense guns", "two huge long railguns pointing sideways", "open missile silo hatches in a grid", "four tall shield pylons"] },
+        { k: "command", label: "COMMAND", opts: ["bridge tower", "radar array", "flag spire"],
+            text: ["a tall command bridge tower on top", "giant radar dishes and antenna masts", "a slim spire with navigation lights and insignia plates"] },
+        { k: "wings", label: "POWER", opts: ["solar wings", "fusion drum", "radiator fins"],
+            text: ["two very wide rectangular solar panel wings", "a big banded fusion reactor drum", "large flat radiator fins"] }
+    ],
+    kronax: [
+        { k: "totem", label: "WAR TOTEM", opts: ["horned skull", "claw", "jaw fortress", "blade crown"],
+            text: ["the whole station is shaped like a giant horned beast skull", "two enormous pincer claws closing around the core", "a massive fanged jaw as the main body", "a crown of huge curved sword blades"] },
+        { k: "armor", label: "ARMOR", opts: ["chitin plates", "forged iron", "bone and iron"],
+            text: ["overlapping insect chitin armor plates with ridges", "thick forged iron slabs with giant rivets", "giant bones bound with iron bands"] },
+        { k: "trophy", label: "TROPHIES", opts: ["wrecked hulls", "chains", "war banners"],
+            text: ["broken enemy ship hulls impaled on spikes", "heavy hanging chains and hooks", "long tattered war banners"] },
+        { k: "forge", label: "WAR FORGE", opts: ["lava vents", "anvil core", "ramming prow"],
+            text: ["glowing molten forge vents and smoke stacks", "a giant blazing furnace in the center", "a huge pointed ramming prow at the top"] },
+        { k: "weapons", label: "ARMS", opts: ["harpoons", "siege cannon", "spike mines"],
+            text: ["giant harpoon launchers", "one enormous siege cannon barrel", "spiked mine pods studded all over"] }
+    ],
+    voidborn: [
+        { k: "body", label: "ORGANISM", opts: ["jellyfish", "hive", "coral reef", "leviathan eye", "seed pod"],
+            text: ["a huge jellyfish-like bell with long trailing tentacles", "a bulbous insect hive full of honeycomb openings", "branching coral growths", "one gigantic open eye surrounded by flesh", "a split open seed pod with petals"] },
+        { k: "growth", label: "GROWTH", opts: ["tendrils", "thorn vines", "crystal spines", "egg sacs"],
+            text: ["many long curling tendrils", "twisting thorny vines", "clusters of long crystal spines", "clusters of glowing egg sacs"] },
+        { k: "maw", label: "LAUNCH MAW", opts: ["toothed mouth", "membrane slit", "petal gate"],
+            text: ["the hangar is a round mouth ringed with teeth", "the hangar is a vertical membrane slit", "the hangar is a gate of folding petals"] },
+        { k: "rift", label: "VOID RIFT", opts: ["portal ring", "floating shards", "hollow core"],
+            text: ["a broken ring around a swirling dark portal", "detached shards floating around the body", "a hollow see-through core"] },
+        { k: "glow", label: "BIOLIGHT", opts: ["veins", "pustules", "eyes"],
+            text: ["glowing veins across the surface", "bright glowing pustules", "many small glowing eyes"] }
+    ],
+    pirate: [
+        { k: "base", label: "HIDEOUT", opts: ["hollowed asteroid", "wreck pile", "shipwreck keep", "scaffold den"],
+            text: ["built into a big hollowed out rough asteroid rock", "a pile of wrecked ship hulls welded together", "one giant derelict battleship turned into a base", "crooked scaffolding with hanging shacks"] },
+        { k: "loot", label: "LOOT", opts: ["cargo nets", "fuel tanks", "treasure vault"],
+            text: ["bulging nets full of stolen cargo crates", "mismatched stolen fuel tanks strapped on", "a reinforced vault door with chains"] },
+        { k: "mark", label: "JOLLY ROGER", opts: ["skull sign", "black sails", "flags"],
+            text: ["a large painted skull sign", "ragged black solar sails", "crooked masts with pirate flags"] },
+        { k: "guns", label: "SCAVENGED GUNS", opts: ["mismatched turrets", "harpoon winches", "big salvaged cannon"],
+            text: ["mismatched salvaged gun turrets sticking out at odd angles", "grappling harpoons and winches", "one oversized salvaged cannon bolted on one side"] },
+        { k: "docks", label: "BLACK DOCK", opts: ["plank piers", "crane arm", "docked raiders"],
+            text: ["long improvised docking piers", "one big salvage crane with a claw", "several small raider ships docked outside"] }
+    ],
+    machine: [
+        { k: "geometry", label: "GEOMETRY", opts: ["hex lattice", "monolith", "nested rings", "fractal cross", "octahedron"],
+            text: ["a honeycomb lattice of identical hexagonal cells", "a single sharp black monolith slab", "several nested concentric rings around a core", "a fractal pattern of repeating cubes", "a giant sharp octahedron"] },
+        { k: "core", label: "CPU CORE", opts: ["single eye", "processor die", "energy sphere"],
+            text: ["one large circular lens eye in the center", "a square processor chip with pin rows", "a bright energy sphere held by clamps"] },
+        { k: "wiring", label: "CIRCUITRY", opts: ["circuit traces", "thick cables", "heat sinks"],
+            text: ["glowing circuit board traces", "thick bundled cables looping between modules", "dense rows of heat sink fins"] },
+        { k: "drones", label: "DRONES", opts: ["drone swarm", "assembly arms", "docked cubes"],
+            text: ["small identical drones hovering around", "jointed robotic assembly arms", "modular cubes snapped onto the sides"] },
+        { k: "emitters", label: "EMITTERS", opts: ["antenna needles", "tesla coils", "prism lasers"],
+            text: ["long thin needle antennas", "tesla coil pylons", "prism laser emitters at the corners"] }
+    ]
+};
 extendClass(AssetGenUI, {
     clearStaging() {
         this.stagingId = null;
         this.previewDataUrl = null;
+        this.stationStage = null;
+        if (this._stationView) this._stationView.id = null;   // next station view starts centred again
     },
 
     setStatus(msg) {
         this.statusText = msg || "";
         const el = this.overlay && this.overlay.querySelector("#agStatus");
-        if (el) el.textContent = this.statusText;
+        const footerMessage = this.overlay && this.overlay.querySelector("#agFooterMessage");
+        if (footerMessage) footerMessage.textContent = this.statusText;
+        else if (el) el.textContent = this.statusText;
+        // The bottom bar is often scrolled out of view: mirror the message right under the GENERATE buttons.
+        const inl = this.overlay && this.overlay.querySelector("#agStatusInline");
+        if (inl) inl.remove();
+        // Known, fixable problem: offer a one-click fix right in the message bar.
+        if (footerMessage) {
+            let fix = this.overlay.querySelector("#agAutofix");
+            const fixable = /do not match/i.test(this.statusText) && /text encoder/i.test(this.statusText);
+            if (fixable && !fix) {
+                fix = document.createElement("button");
+                fix.type = "button";
+                fix.id = "agAutofix";
+                fix.className = "ag-status-action ag-autofix";
+                fix.textContent = "AUTOFIX";
+                fix.title = "Reset MODEL, CLIP and VAE to the workflow defaults (flux-2-klein-4b + qwen 4B)";
+                fix.addEventListener("click", () => this.autofixModels());
+                footerMessage.insertAdjacentElement("afterend", fix);
+            }
+            if (fix) fix.hidden = !fixable;
+        }
+    },
+
+    /** Model / text encoder mismatch: put MODEL, CLIP and VAE back to the workflow defaults and save. */
+    autofixModels() {
+        ["Unet", "Clip", "Vae"].forEach((k) => {
+            ["agLib", "agSet"].forEach((p) => {
+                const el = this.overlay && this.overlay.querySelector("#" + p + k);
+                if (el) el.value = "";
+            });
+        });
+        this.renderSettings = Object.assign({}, this.renderSettings, { unetName: "", clipName: "", vaeName: "" });
+        this.saveRenderSettings();
+        this.setStatus("Fixed: MODEL, CLIP and VAE are back on the workflow defaults. Generate again.");
+    },
+
+    updateServiceIndicators(bridgeOk, comfyOk) {
+        if (!this.overlay) return;
+        const update = (id, online, label) => {
+            const el = this.overlay.querySelector(id);
+            if (!el) return;
+            const state = online ? "online" : "offline";
+            el.dataset.state = state;
+            el.title = label + " " + (online ? "online" : "offline");
+            el.setAttribute("aria-label", label + " " + (online ? "online" : "offline"));
+        };
+        update("#agBridgeIndicator", bridgeOk, "Asset bridge");
+        update("#agComfyIndicator", comfyOk, "ComfyUI");
+        const message = this.overlay.querySelector("#agFooterMessage");
+        if (message) message.textContent = bridgeOk
+            ? (comfyOk ? "Bridge OK · ComfyUI OK · Flux2 Klein ready" : "Bridge OK · ComfyUI offline")
+            : "Bridge offline · run npm run assets";
+        const start = this.overlay.querySelector("#agComfyQuickStart");
+        if (start) start.hidden = !!comfyOk;
+        const open = this.overlay.querySelector("#agComfyQuickOpen");
+        if (open) {
+            const host = this.renderSettings.comfyHost || "127.0.0.1";
+            const port = this.renderSettings.comfyPort || 6767;
+            open.href = "http://" + host + ":" + port;
+            open.hidden = !comfyOk;
+        }
     },
 
     async refreshHealth() {
         const h = await assetGenClient.health();
+        this.updateServiceIndicators(!!h.ok, !!(h.ok && h.comfy));
         if (!h.ok) {
             this.setStatus(h.error || "Bridge offline — npm run assets");
             return;
@@ -4062,6 +8483,7 @@ extendClass(AssetGenUI, {
         el.className = "ag-status";
         try {
             const h = await assetGenClient.health();
+            this.updateServiceIndicators(!!h.ok, !!(h.ok && h.comfy));
             if (!h.ok) {
                 el.textContent = "Bridge offline · run: npm run assets";
                 el.classList.add("ag-comfy-off");
@@ -4089,6 +8511,7 @@ extendClass(AssetGenUI, {
             }
             if (st.rootExists === false) el.textContent += " · root missing";
         } catch (e) {
+            this.updateServiceIndicators(false, false);
             el.textContent = "Status error · " + String(e && e.message || e);
             el.classList.add("ag-comfy-off");
         }
@@ -4110,6 +8533,32 @@ extendClass(AssetGenUI, {
             root: this.renderSettings.comfyRoot,
             autoStartComfy: this.renderSettings.autoStartComfy
         });
+    },
+
+    /** Stop and start the bridge through the dev server; ComfyUI keeps running. */
+    async onBridgeRestart() {
+        if (this.busy) { this.setStatus("A render is running — restart the bridge afterwards."); return; }
+        const btn = this.overlay.querySelector("#agBridgeRestart");
+        this.busy = true;
+        if (btn) btn.disabled = true;
+        this.setStatus("Restarting asset bridge…");
+        try {
+            await assetGenClient.stopBridgeViaDevServer();
+            await assetGenClient.startBridgeViaDevServer();
+            let h = null;
+            for (let i = 0; i < 20 && !(h && h.ok); i++) {
+                await new Promise((r) => setTimeout(r, 300));
+                h = await assetGenClient.health(true);
+            }
+            if (!h || !h.ok) throw new Error("bridge still offline");
+            await this.refreshHealth();
+            this.setStatus("Asset bridge restarted · " + (h.comfy ? "ComfyUI OK" : "ComfyUI offline"));
+        } catch (e) {
+            this.setStatus("Restart failed · " + String(e && e.message || e));
+        } finally {
+            this.busy = false;
+            if (btn) btn.disabled = false;
+        }
     },
 
     async onComfyStart() {
@@ -4143,6 +8592,9 @@ extendClass(AssetGenUI, {
         const box = this.overlay.querySelector("#agCurrent");
         if (!box) return;
         box.innerHTML = "";
+        box.classList.remove("is-inv");
+        if (this.bindFaceView) this.bindFaceView(box, !!(entry && (entry.type === "portrait" || entry.kind === "portrait")), entry);
+        if (box.parentNode) box.parentNode.querySelectorAll(":scope > .ag-inv-bar").forEach((b) => b.remove());
         if (!entry) return;
         const isFace = !!(entry && (entry.type === "portrait" || entry.kind === "portrait"));
         // Live voxel portrait so BACKDROP + ANIMATION play in CURRENT.
@@ -4164,23 +8616,787 @@ extendClass(AssetGenUI, {
             // If a painted PNG exists it still wins via voxelPortrait.painted().
             return;
         }
-        const px = isFace
-            ? 256
-            : Math.min(168, Math.max(48, (entry.size || 32) * 4));
-        this.drawThumbInto(box, entry, px);
+        if (entry.type === "backdrop" && this.drawBackdropInto) {
+            // Animated like in game: repaint the backdrop every frame while this box is on screen.
+            const t0 = performance.now();
+            clearInterval(this._backdropTimer);
+            const paint = () => {
+                if (!box.isConnected || this.currentEntry() !== entry) { clearInterval(this._backdropTimer); return; }
+                this.drawBackdropInto(box, entry, 256, (performance.now() - t0) / 1000);
+            };
+            paint();
+            this._backdropTimer = setInterval(paint, 110);
+            return;
+        }
+        clearInterval(this._backdropTimer);
+        if (isFace) { this.drawThumbInto(box, entry, 256); return; }
+        if (entry.type === "station") { this.drawStationStages(box, entry); return; }
+        if (entry.kitId) { this.drawAreaStage(box, entry); return; }
+        // Parts: a normal inventory grid with the item on it (drag & drop to try placements).
+        if ((entry.type === "item" || entry.type === "weapon" || entry.type === "ability")
+            && this.drawInventoryPreview && typeof physicalItem !== "undefined") {
+            this.drawInventoryPreview(box, entry);
+            return;
+        }
+        // The big view is a pure magnification of the small rendering (same pixels, zoomed), never a re-draw at a larger size.
+        const BASE = 96;                                       // same rendering as the S / M / L tiles below
+        // Width only: the just-emptied box has no height of its own yet. The 1:1 box (~130px) sits to the right.
+        const k = Math.max(2, Math.min(4, Math.floor(((box.clientWidth || 376) - 140) / BASE)));
+        // Parts always show a size state (picked below, else the one the game uses), exactly like its tile.
+        const isPart = !!((entry.type === "item" || entry.type === "weapon" || entry.type === "ability") && this.drawItemCell && this.itemPartOf);
+        const picked = this._variantSel && this._variantSel.id === entry.id ? this._variantSel : null;
+        const sel = picked || (isPart ? { id: entry.id, lv: this.itemPartOf(entry).level } : null);
+        const useState = !!(sel && this.drawItemCell);
+        const render = () => {
+            if (useState) return this.drawItemCell(entry, BASE, sel.lv);
+            const host = document.createElement("div");
+            this.drawThumbInto(host, entry, BASE);
+            return host;
+        };
+        const big = document.createElement("div");
+        big.className = "ag-big";
+        const zoom = document.createElement("div");
+        zoom.className = "ag-zoom";
+        zoom.style.cssText = "width:" + BASE + "px;height:" + BASE + "px";
+        zoom.appendChild(render());
+        big.appendChild(zoom);
+        box.appendChild(big);
+        // Pan / zoom survives redraws of the same entry; another entry starts centred at the default factor.
+        if (!this._pz || this._pz.id !== entry.id) this._pz = this.newPanZoom(entry.id, k);
+        this.bindPreviewTools();
+        this.applyPreviewPanZoom();
+        // Default zoom = largest whole factor at which the WHOLE grid fits the viewport (known only after layout).
+        requestAnimationFrame(() => {
+            const pz = this._pz;
+            if (!pz || !big.isConnected) return;
+            const fit = Math.max(1, Math.floor(Math.min(big.clientWidth - 8, big.clientHeight - 8) / BASE));
+            if (pz.s === pz.base) pz.s = fit;   // not zoomed by hand
+            if (pz.base > 0) pz.base = fit;
+            this.applyPreviewPanZoom();
+        });
+        const small = this.addOriginalInset(box, BASE);
+        small.appendChild(render());
+        small.nextElementSibling.textContent = (useState ? ["S", "M", "L"][sel.lv] + " · " : "") + "1:1";
     },
 
+    /**
+     * Station view: all stages or one (stage slider), wheel zoom, drag to pan, double-click to reset.
+     * With a staged render a horizontal before/after divider can be pulled up: NEW appears below it.
+     * Nothing here changes the list selection, so a staged render is never discarded.
+     */
+    drawStationStages(box, entry) {
+        // How the results are shown (ALL / SINGLE, compare mode, divider position) is remembered across reloads.
+        if (!this._stationView) {
+            let saved = {};
+            try { saved = JSON.parse(localStorage.getItem("vf_ag_station_view") || "{}") || {}; } catch (e) { saved = {}; }
+            this._stationView = Object.assign({ mode: "all", compare: "slider", split: 50 }, saved, { z: 1, x: 0, y: 0 });
+        }
+        const v = this._stationView;
+        const remember = () => {
+            try { localStorage.setItem("vf_ag_station_view", JSON.stringify({ mode: v.mode, compare: v.compare, split: v.split })); } catch (e) { /* ignore */ }
+        };
+        if (v.id !== entry.id) { v.id = entry.id; v.tier = entry.variant || 1; v.z = 1; v.x = 0; v.y = 0; }
+        const staged = !!(this.previewDataUrl && this.stationStage && this.stationStage.faction === entry.faction);
+        const tiers = v.mode === "single" ? [v.tier] : FACTION_STATION_TIERS;
+        const redraw = () => { box.innerHTML = ""; this.drawStationStages(box, entry); };
+        const el = (tag, cls, text) => {
+            const n = document.createElement(tag);
+            n.className = cls;
+            if (text) n.textContent = text;
+            return n;
+        };
+
+        const root = el("div", "ag-st");
+        const bar = el("div", "ag-st-bar");
+        [["all", "ALL"], ["single", "SINGLE"]].forEach(([mode, label]) => {
+            const btn = el("button", "ag-st-btn" + (v.mode === mode ? " is-on" : ""), label);
+            btn.type = "button";
+            btn.addEventListener("click", () => { v.mode = mode; remember(); v.z = 1; v.x = 0; v.y = 0; redraw(); });
+            bar.appendChild(btn);
+        });
+        if (v.mode === "single") {
+            const range = el("input", "ag-st-range");
+            range.type = "range"; range.min = 1; range.max = FACTION_STATION_TIERS.length; range.step = 1; range.value = v.tier;
+            range.addEventListener("input", () => {
+                v.tier = Number(range.value); corner.textContent = "STAGE " + v.tier;
+                root.querySelectorAll(".ag-st-rail button").forEach((b) => b.classList.toggle("is-on", Number(b.dataset.tier) === v.tier));
+                fill();
+            });
+            bar.append(range);
+        }
+        // With a new render: both pictures on top of each other with the divider, or one above the other.
+        if (staged) {
+            [["slider", "SLIDER"], ["stack", "TOP / BOTTOM"], ["result", "ONLY RESULTS"]].forEach(([compare, label], i) => {
+                const btn = el("button", "ag-st-btn" + (i ? "" : " ag-st-first") + (v.compare === compare ? " is-on" : ""), label);
+                btn.type = "button";
+                btn.addEventListener("click", () => { v.compare = compare; remember(); v.z = 1; v.x = 0; v.y = 0; redraw(); });
+                bar.appendChild(btn);
+            });
+        }
+        const stacked = staged && v.compare === "stack";
+        const onlyResult = staged && v.compare === "result";
+        // Hangar exit markers: can be switched off; remembered.
+        let marks = true;
+        try { marks = localStorage.getItem("vf_ag_station_marks") !== "0"; } catch (e) { marks = true; }
+        const markBtn = el("button", "ag-st-btn" + (marks ? " is-on" : ""), "HANGAR MARKER");
+        markBtn.type = "button";
+        markBtn.title = "Show or hide the yellow hangar exit markers";
+        markBtn.addEventListener("click", () => {
+            try { localStorage.setItem("vf_ag_station_marks", marks ? "0" : "1"); } catch (e) { /* ignore */ }
+            redraw();
+        });
+        bar.appendChild(markBtn);
+
+        const view = el("div", "ag-st-view");
+        view.title = "Wheel: zoom · drag: move · double-click: reset";
+        const before = el("div", "ag-st-layer"), after = el("div", "ag-st-layer");
+        const rows = [before, after].map((layer) => {
+            const row = el("div", "ag-st-row");
+            layer.appendChild(row);
+            view.appendChild(layer);
+            return row;
+        });
+
+        const sheet = staged ? new Image() : null;
+        const fill = () => {
+            const list = v.mode === "single" ? [v.tier] : tiers;
+            rows.forEach((row, r) => {
+                row.innerHTML = "";
+                if (r === 1 && !staged) return;
+                list.forEach((tier) => {
+                    const cell = el("div", "ag-st-cell");
+                    if (r === 0) {
+                        const id = factionStationKey(entry.faction, tier);
+                        this.drawThumbInto(cell, Object.assign({}, entry, { id: id, spriteKey: id, variant: tier, targetPath: "assets/stations/sprites/" + id + ".png" }), FACTION_STATION_ART);
+                    } else {
+                        const c = document.createElement("canvas");
+                        c.width = c.height = FACTION_STATION_ART;
+                        const paint = () => {
+                            const w = sheet.naturalWidth / FACTION_STATION_TIERS.length;
+                            const x = c.getContext("2d");
+                            x.imageSmoothingEnabled = false;
+                            x.drawImage(sheet, FACTION_STATION_TIERS.indexOf(tier) * w, 0, w, sheet.naturalHeight, 0, 0, c.width, c.height);
+                            tintFactionStation(c, entry.faction);
+                        };
+                        if (sheet.complete && sheet.naturalWidth) paint(); else sheet.addEventListener("load", paint);
+                        cell.appendChild(c);
+                    }
+                    const set = factionStationSettings(entry.faction);
+                    const mark = el("i", "ag-st-exit");
+                    mark.title = "Hangar exit";
+                    mark.style.left = set.exitX + "%";
+                    mark.style.top = (set.exitY / 100 * FACTION_STATION_ART) + "px";
+                    if (marks) cell.appendChild(mark);
+                    // A single stage is named in the top right corner of the view instead.
+                    if (v.mode !== "single") cell.appendChild(el("span", "ag-st-cap", "STAGE " + tier));
+                    row.appendChild(cell);
+                });
+            });
+            apply();
+            // Saved pictures load a moment later: centre again once they are there.
+            [150, 600].forEach((ms) => setTimeout(apply, ms));
+        };
+
+        /** Vertical middle (px inside the row) of all opaque pixels of the row's pictures. */
+        const artMiddle = (row) => {
+            let top = Infinity, bottom = -Infinity;
+            row.querySelectorAll("canvas").forEach((c) => {
+                const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+                const k = FACTION_STATION_ART / c.height;
+                for (let i = 3; i < d.length; i += 4) {
+                    if (!d[i]) continue;
+                    const y = Math.floor((i >> 2) / c.width);
+                    top = Math.min(top, c.offsetTop + y * k);
+                    bottom = Math.max(bottom, c.offsetTop + (y + 1) * k);
+                }
+            });
+            return bottom > top ? (top + bottom) / 2 : row.offsetHeight / 2;
+        };
+
+        const apply = () => {
+            const row = rows[onlyResult ? 1 : 0];
+            const h = before.clientHeight;
+            const fit = (row.offsetWidth && view.clientWidth)
+                ? Math.min((view.clientWidth - 16) / row.offsetWidth, (h - 16) / row.offsetHeight) : 1;
+            // The limit grows with the zoom: every edge of the enlarged row can be brought to the middle of the view.
+            const maxX = Math.max(view.clientWidth, row.offsetWidth * fit * v.z) / 2;
+            const maxY = Math.max(view.clientHeight, row.offsetHeight * fit * v.z) / 2;
+            v.x = Math.max(-maxX, Math.min(maxX, v.x));
+            v.y = Math.max(-maxY, Math.min(maxY, v.y));
+            // Stages stand on a common baseline, so the visible art is not in the middle of its frame: shift it there.
+            const dy = (row.offsetHeight / 2 - artMiddle(row)) * fit * v.z;
+            const t = "translate(-50%, -50%) translate(" + Math.round(v.x) + "px," + Math.round(v.y + dy) + "px) scale(" + (fit * v.z) + ")";
+            rows.forEach((r) => { r.style.transform = t; });
+        };
+
+        const corner = el("span", "ag-st-corner", "STAGE " + v.tier);
+        if (v.mode === "single") view.appendChild(corner);
+        let line = null;
+        const split = () => {
+            if (!line) return;
+            before.style.clipPath = "inset(0 0 " + (100 - v.split) + "% 0)";
+            after.style.clipPath = "inset(" + v.split + "% 0 0 0)";
+            line.style.top = v.split + "%";
+        };
+        if (stacked) {
+            view.classList.add("is-stacked");
+            before.appendChild(el("span", "ag-st-tag is-corner", "BEFORE"));
+            after.appendChild(el("span", "ag-st-tag is-corner", "NEW"));
+        } else if (onlyResult) {
+            before.style.visibility = "hidden";   // keeps its size: fit and centring are measured on it
+        } else if (staged) {
+            line = el("div", "ag-st-split");
+            line.append(el("span", "ag-st-tag is-before", "BEFORE ▲"), el("span", "ag-st-tag is-after", "NEW ▼"));
+            view.appendChild(line);
+            split();
+        }
+        if (staged) sheet.src = this.previewDataUrl;
+
+        view.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            const r = view.getBoundingClientRect();
+            const mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+            const z = Math.max(0.25, Math.min(16, v.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+            const f = z / v.z;
+            v.x = mx - (mx - v.x) * f; v.y = my - (my - v.y) * f; v.z = z;
+            apply();
+        }, { passive: false });
+        view.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const onLine = !!(line && line.contains(e.target));
+            const x0 = e.clientX - v.x, y0 = e.clientY - v.y;
+            const mv = (ev) => {
+                if (onLine) {
+                    const r = view.getBoundingClientRect();
+                    v.split = Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100));
+                    split();
+                } else { v.x = ev.clientX - x0; v.y = ev.clientY - y0; apply(); }
+            };
+            const up = () => { if (onLine) remember(); window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", mv);
+            window.addEventListener("pointerup", up);
+        });
+        view.addEventListener("dblclick", () => { v.z = 1; v.x = 0; v.y = 0; apply(); });
+
+        const rail = el("div", "ag-st-rail");
+        [0].concat(FACTION_STATION_TIERS).forEach((tier) => {
+            const on = tier ? (v.mode === "single" && v.tier === tier) : v.mode === "all";
+            const btn = el("button", on ? "is-on" : "");
+            btn.type = "button";
+            btn.dataset.tier = tier;
+            btn.title = tier ? "Stage " + tier : "All stages";
+            btn.append(el("b", "", tier ? String(tier) : "ALL"));
+            btn.addEventListener("click", () => {
+                v.mode = tier ? "single" : "all";
+                if (tier) v.tier = tier;
+                remember();
+                v.z = 1; v.x = 0; v.y = 0;
+                redraw();
+            });
+            rail.appendChild(btn);
+        });
+        const body = el("div", "ag-st-body");
+        body.append(rail, view);
+        root.append(bar, body);
+        // The box gets its final size after layout (or when its card is opened): centre again then.
+        if (typeof ResizeObserver !== "undefined") new ResizeObserver(apply).observe(view);
+        if (marks) {
+            const legend = el("div", "ag-st-legend");
+            legend.append(el("i", "ag-st-key"), el("span", "", "Hangar exit: ships launch from this point. Move it with HANGAR X / Y in the STATION card. It is not part of the graphic."));
+            root.appendChild(legend);
+        }
+        // A running render keeps its progress bar when the view is redrawn.
+        if (this._denoiseEl) root.appendChild(this._denoiseEl);
+        box.appendChild(root);
+        fill();
+        requestAnimationFrame(apply);
+    },
+
+    /**
+     * One denoise frame of a station sheet -> one cut-out per stage: the background (flooded in from the border) is
+     * removed, the art turned grey and placed on the common baseline like the finished files.
+     */
+    cutOutStationFrame(img, lock) {
+        // The frames are tiny: enlarge them smoothly first, so the cut-out gets a clean outline.
+        const up = Math.max(1, Math.round(384 / img.naturalWidth));
+        const w = img.naturalWidth * up, h = img.naturalHeight * up;
+        const sheet = document.createElement("canvas");
+        sheet.width = w; sheet.height = h;
+        const x = sheet.getContext("2d");
+        x.imageSmoothingEnabled = true;
+        x.imageSmoothingQuality = "high";
+        x.drawImage(img, 0, 0, w, h);
+        const data = x.getImageData(0, 0, w, h), d = data.data;
+        const bg = [0, 1, 2].map((c) => (d[c] + d[(w - 1) * 4 + c] + d[(h - 1) * w * 4 + c] + d[(w * h - 1) * 4 + c]) / 4);
+        const isBg = (i) => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) < 90;
+        const seen = new Uint8Array(w * h), todo = [];
+        const visit = (p) => { if (!seen[p] && isBg(p * 4)) { seen[p] = 1; todo.push(p); } };
+        for (let i = 0; i < w; i++) { visit(i); visit((h - 1) * w + i); }
+        for (let j = 0; j < h; j++) { visit(j * w); visit(j * w + w - 1); }
+        while (todo.length) {
+            const p = todo.pop(), px = p % w;
+            if (px > 0) visit(p - 1);
+            if (px < w - 1) visit(p + 1);
+            if (p >= w) visit(p - w);
+            if (p < w * (h - 1)) visit(p + w);
+        }
+        // Drop loose crumbs of background: only connected shapes of some size belong to a station.
+        const done = new Uint8Array(w * h), least = w * h * 0.002;
+        for (let start = 0; start < w * h; start++) {
+            if (seen[start] || done[start]) continue;
+            const shape = [start];
+            done[start] = 1;
+            for (let n = 0; n < shape.length; n++) {
+                const p = shape[n], px = p % w;
+                [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, p - w, p + w].forEach((q) => {
+                    if (q >= 0 && q < w * h && !seen[q] && !done[q]) { done[q] = 1; shape.push(q); }
+                });
+            }
+            if (shape.length < least) shape.forEach((p) => { seen[p] = 1; });
+        }
+        for (let p = 0; p < w * h; p++) {
+            const i = p * 4;
+            d[i] = d[i + 1] = d[i + 2] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+            d[i + 3] = seen[p] ? 0 : 255;
+        }
+        x.putImageData(data, 0, 0);
+        const n = FACTION_STATION_TIERS.length;
+        // Cut between the stations at the emptiest column near each 1/n mark: they rarely sit exactly in their thirds.
+        const filled = new Array(w).fill(0);
+        for (let p = 0; p < w * h; p++) if (!seen[p]) filled[p % w]++;
+        const cuts = [0];
+        for (let k = 1; k < n; k++) {
+            const mark = Math.floor(w * k / n), span = Math.floor(w / (n * 3));
+            let best = mark;
+            for (let i = mark - span; i < mark + span; i++) {
+                if (filled[i] < filled[best] || (filled[i] === filled[best] && Math.abs(i - mark) < Math.abs(best - mark))) best = i;
+            }
+            cuts.push(best);
+        }
+        cuts.push(w);
+        const boxes = FACTION_STATION_TIERS.map((tier, k) => {
+            let l = w, r = -1, t = h, b = -1;
+            for (let j = 0; j < h; j++) for (let i = cuts[k]; i < cuts[k + 1]; i++) {
+                if (seen[j * w + i]) continue;
+                l = Math.min(l, i); r = Math.max(r, i); t = Math.min(t, j); b = Math.max(b, j);
+            }
+            return r < l ? null : { l: l, t: t, w: r - l + 1, h: b - t + 1 };
+        });
+        // The first frame fixes the scale for the whole render, so the stations do not jump in size.
+        const fitted = Math.max(1, ...boxes.map((b) => (b ? Math.max(b.w, b.h) : 0))) * 1.14;
+        const side = lock ? (lock.side || (lock.side = fitted)) : fitted;
+        return boxes.map((b) => {
+            const c = document.createElement("canvas");
+            c.width = c.height = FACTION_STATION_ART;
+            if (b) {
+                const k = FACTION_STATION_ART / side, c2 = c.getContext("2d");
+                c2.imageSmoothingEnabled = false;
+                c2.drawImage(sheet, b.l, b.t, b.w, b.h, (FACTION_STATION_ART - b.w * k) / 2, FACTION_STATION_ART * 0.93 - b.h * k, b.w * k, b.h * k);
+            }
+            return c;
+        });
+    },
+
+    /**
+     * Draw the running render over the current stations. Before the first frame the static fills their shapes,
+     * afterwards the cut-out frames appear with thinning static. Removes the layer when the render is over.
+     */
+    /** True once a picture has actually been drawn into the canvas. */
+    canvasHasArt(canvas) {
+        if (!canvas || !canvas.width) return false;
+        const d = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+        return false;
+    },
+
+    paintStationLive() {
+        const view = this.overlay && this.overlay.querySelector("#agCurrent .ag-st-view");
+        if (!view) return;
+        const live = this._stationLive, v = this._stationView;
+        let layer = view.querySelector(".ag-st-live");
+        const before = view.querySelector(".ag-st-layer:not(.ag-st-live)");
+        if (!live || !v || !before || v.id === null || live.entry.id !== v.id) {
+            if (layer) layer.remove();
+            view.classList.remove("is-rendering", "has-frame");
+            return;
+        }
+        let old = before.querySelectorAll("canvas");
+        // Re-render: morph on from the staged result (second layer), not from the saved station again.
+        const after = view.querySelectorAll(".ag-st-layer:not(.ag-st-live)")[1];
+        const result = after ? after.querySelectorAll("canvas") : [];
+        if (result.length === old.length && this.canvasHasArt(result[0])) old = result;
+        if (!layer || layer.querySelectorAll("canvas").length !== old.length) {
+            if (layer) layer.remove();
+            layer = before.cloneNode(true);
+            layer.classList.add("ag-st-live");
+            layer.style.cssText = "";
+            layer.querySelectorAll(".ag-st-exit, .ag-st-tag").forEach((n) => n.remove());
+            view.appendChild(layer);
+        }
+        live.shown = live.shown === undefined ? live.noise : live.shown + (live.noise - live.shown) * 0.15;
+        view.classList.add("is-rendering");
+        view.classList.toggle("has-frame", !!live.frame);
+        layer.firstElementChild.style.transform = before.firstElementChild.style.transform;
+        layer.querySelectorAll("canvas").forEach((c, i) => {
+            const tier = v.mode === "single" ? v.tier : FACTION_STATION_TIERS[i];
+            const source = live.frame ? live.frame[FACTION_STATION_TIERS.indexOf(tier)] : old[i];
+            const x = c.getContext("2d");
+            x.clearRect(0, 0, c.width, c.height);
+            x.imageSmoothingEnabled = false;
+            // The outline morphs from the previous picture (first: the current station) into the new one.
+            const k = FACTION_STATION_TIERS.indexOf(tier);
+            const from = live.last ? live.last[k] : old[i];
+            const t = live.frame ? Math.min(1, (Date.now() - live.since) / 900) : 1;
+            this.paintStationMorph(c, from, source, t * t * (3 - 2 * t), Math.min(1, live.shown / 0.45), live.entry.faction);
+        });
+    },
+
+    /** Luminance, alpha and signed outline distance (negative inside) of a station picture; kept on the canvas. */
+    stationShape(canvas, size) {
+        if (canvas._shape && canvas._shape.stamp === canvas.dataset.stamp) return canvas._shape;
+        const n = size || FACTION_STATION_ART;
+        const copy = document.createElement("canvas");
+        copy.width = copy.height = n;
+        const x = copy.getContext("2d");
+        x.drawImage(canvas, 0, 0, n, n);
+        const d = x.getImageData(0, 0, n, n).data;
+        const lum = new Float32Array(n * n), inside = new Uint8Array(n * n);
+        for (let p = 0; p < n * n; p++) {
+            inside[p] = d[p * 4 + 3] >= 128 ? 1 : 0;
+            lum[p] = Math.max(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]);
+        }
+        const distanceTo = (value) => {
+            const out = new Float32Array(n * n);
+            for (let p = 0; p < n * n; p++) out[p] = inside[p] === value ? 0 : n;
+            const step = (p, q, cost) => { if (out[q] + cost < out[p]) out[p] = out[q] + cost; };
+            for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) {
+                const p = y * n + i;
+                if (i) step(p, p - 1, 1);
+                if (y) { step(p, p - n, 1); if (i) step(p, p - n - 1, 1.4); if (i < n - 1) step(p, p - n + 1, 1.4); }
+            }
+            for (let y = n - 1; y >= 0; y--) for (let i = n - 1; i >= 0; i--) {
+                const p = y * n + i;
+                if (i < n - 1) step(p, p + 1, 1);
+                if (y < n - 1) { step(p, p + n, 1); if (i < n - 1) step(p, p + n + 1, 1.4); if (i) step(p, p + n - 1, 1.4); }
+            }
+            return out;
+        };
+        const toInside = distanceTo(1), toOutside = distanceTo(0);
+        const dist = toInside.map((v, p) => (inside[p] ? 0.5 - toOutside[p] : v - 0.5));
+        return (canvas._shape = { stamp: canvas.dataset.stamp, lum: lum, inside: inside, dist: dist });
+    },
+
+    /**
+     * One live frame: the shape at `t` between `from` and `to`, drawn as a hologram (scan lines, bright rim, see-through)
+     * to the share `holo`, the rest as the solid station.
+     */
+    paintStationMorph(canvas, from, to, t, holo, faction, size, color) {
+        const n = size || FACTION_STATION_ART;
+        const a = this.stationShape(from, n), b = this.stationShape(to, n);
+        const hex = color || factionStationColor(faction);
+        const base = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+        const x = canvas.getContext("2d");
+        const data = x.createImageData(n, n), d = data.data;
+        const now = Date.now(), scroll = Math.floor(now / 70), flicker = 0.9 + 0.1 * Math.sin(now / 90) * Math.sin(now / 37);
+        const beam = (now / 12) % (n * 1.4);
+        const mixed = (p) => a.dist[p] * (1 - t) + b.dist[p] * t;
+        for (let p = 0; p < n * n; p++) {
+            const here = mixed(p);
+            if (here > 0) continue;
+            const px = p % n, y = (p / n) | 0;
+            const la = a.inside[p] ? a.lum[p] : null, lb = b.inside[p] ? b.lum[p] : null;
+            const lum = (la === null ? (lb === null ? 100 : lb) : (lb === null ? la : la * (1 - t) + lb * t)) / 255;
+            const rim = here > -1.6 || (px && mixed(p - 1) > 0) || (px < n - 1 && mixed(p + 1) > 0);
+            const line = (y + scroll) % 4 < 2 ? 1 : 0.45;
+            const sweep = Math.max(0, 1 - Math.abs(y - beam) / 6);
+            // Hologram: faction colour washed towards white, lit rim and a beam running down.
+            const glow = (0.35 + 0.4 * lum) * line + (rim ? 0.55 : 0) + sweep * 0.5;
+            const white = (rim ? 0.45 : 0.15) + sweep * 0.3;
+            for (let c = 0; c < 3; c++) {
+                const solid = base[c] * lum;
+                const light = Math.min(255, (base[c] * (1 - white) + 255 * white) * glow * 1.35);
+                d[p * 4 + c] = solid * (1 - holo) + light * holo;
+            }
+            const see = (rim ? 0.95 : 0.4 + 0.3 * line) * flicker;
+            d[p * 4 + 3] = 255 * (1 - holo + see * holo);
+        }
+        x.putImageData(data, 0, 0);
+    },
+
+    loadStationTraits() {
+        try { return JSON.parse(localStorage.getItem(AG_STATION_TRAITS_KEY) || "{}") || {}; } catch (e) { return {}; }
+    },
+
+    /** `traits` of one faction; null clears them. Rewrites the prompt box for the new design. */
+    saveStationTraits(entry, traits) {
+        const all = this.loadStationTraits();
+        if (traits) all[entry.faction] = traits; else delete all[entry.faction];
+        try { localStorage.setItem(AG_STATION_TRAITS_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
+        const prompt = this.overlay.querySelector("#agPrompt");
+        if (prompt) { prompt.value = this.composePrompt(entry); this._promptEdited = false; this._promptFor = entry.id; }
+    },
+
+    composeStationPrompt(entry) {
+        const chosen = this.loadStationTraits()[entry.faction] || {};
+        const extra = (AG_STATION_TRAITS[entry.faction] || []).filter((d) => chosen[d.k]).map((d) => d.text[d.opts.indexOf(chosen[d.k])]).filter(Boolean);
+        if (!extra.length) return entry.promptSuffix;
+        // The choices lead the prompt: the model weighs the start most.
+        return "Space station design, very clearly visible in all three stations: " + extra.join("; ") + ". " + entry.promptSuffix;
+    },
+
+    /** Stepped sliders with a dropdown value, as in the portrait LOOK card. */
+    stationDesignGroup(entry) {
+        const group = document.createElement("div");
+        group.className = "ag-station-group ag-station-design ag-look-grid";
+        const legend = document.createElement("b");
+        legend.textContent = "DESIGN (changes the prompt — generate to apply)";
+        group.appendChild(legend);
+        const chosen = Object.assign({}, this.loadStationTraits()[entry.faction]);
+        (AG_STATION_TRAITS[entry.faction] || []).forEach((d) => {
+            const field = document.createElement("div");
+            field.className = "ag-field ag-field-range";
+            const label = document.createElement("label");
+            label.textContent = d.label;
+            const out = document.createElement("select");
+            out.className = "ag-trait-select";
+            ["auto"].concat(d.opts).forEach((t, n) => { const o = document.createElement("option"); o.value = String(n); o.textContent = t; out.appendChild(o); });
+            label.appendChild(out);
+            const range = document.createElement("input");
+            range.type = "range"; range.min = 0; range.max = d.opts.length; range.step = 1;
+            range.value = d.opts.indexOf(chosen[d.k]) + 1;
+            range.setAttribute("aria-label", d.label);
+            out.value = range.value;
+            const commit = (value) => {
+                range.value = value; out.value = value;
+                const i = Number(value);
+                if (i) chosen[d.k] = d.opts[i - 1]; else delete chosen[d.k];
+                this.saveStationTraits(entry, chosen);
+            };
+            range.addEventListener("input", () => commit(range.value));
+            out.addEventListener("change", () => commit(out.value));
+            field.append(label, range);
+            group.appendChild(field);
+        });
+        return group;
+    },
+
+    /** Card with the settings of the selected faction's station (all its stages). */
+    renderStationPanel(entry) {
+        const card = this.overlay.querySelector("#agStationCard");
+        if (!card) return;
+        const area = !!(entry && entry.kitId);
+        this.renderAreaStatesCard(area ? entry : null);
+        const on = !!(entry && entry.type === "station") || area;
+        card.hidden = !on;
+        if (!on) return;
+        const title = card.querySelector(".ag-card-title");
+        if (title) title.textContent = area ? "STYLE" : "STATION";
+        if (area) { this.renderAreaStylePanel(entry, card.querySelector("#agStationSettings")); return; }
+        const faction = entry.faction;
+        const set = factionStationSettings(faction);
+        const box = card.querySelector("#agStationSettings");
+        box.innerHTML = "";
+        const head = document.createElement("div");
+        head.className = "ag-st-cap";
+        head.textContent = String(faction).toUpperCase() + " · all stages";
+        box.appendChild(head);
+        box.appendChild(this.stationDesignGroup(entry));
+        const refresh = () => {
+            this.drawCurrentPreview(entry);
+            this.overlay.querySelectorAll("#agList [data-id^='station-" + faction + "-'] .ag-thumb").forEach((thumb) => {
+                const id = thumb.closest("[data-id]").dataset.id;
+                this.drawThumbInto(thumb, Object.assign({}, entry, { id: id, spriteKey: id, variant: Number(id.slice(-1)), targetPath: "assets/stations/sprites/" + id + ".png" }), 56);
+            });
+        };
+        // Grouped by what they change; label and value above each slider, like the RENDER card.
+        [["DISPLAY", [["bright", "BRIGHTNESS", 50, 160, 5, "%"], ["bob", "FLOATING", 0, 12, 1, " px"]]],
+            ["HOMEWORLD (game only)", [["size", "SIZE STEP", -2, 2, 1, ""], ["posX", "POSITION X", -40, 40, 1, "%"], ["posY", "POSITION Y", -100, 100, 5, "%"]]],
+            ["HANGAR EXIT", [["exitX", "HANGAR X", 0, 100, 1, "%"], ["exitY", "HANGAR Y", 0, 100, 1, "%"]]]].forEach(([title, fields]) => {
+            const group = document.createElement("div");
+            group.className = "ag-station-group";
+            const legend = document.createElement("b");
+            legend.textContent = title;
+            group.appendChild(legend);
+            fields.forEach(([key, label, min, max, step, unit]) => {
+                const field = document.createElement("div");
+                field.className = "ag-field ag-field-range";
+                const name = document.createElement("label");
+                const out = document.createElement("output");
+                out.textContent = set[key] + unit;
+                name.append(label, out);
+                const range = document.createElement("input");
+                range.type = "range"; range.min = min; range.max = max; range.step = step; range.value = set[key];
+                range.setAttribute("aria-label", label);
+                range.addEventListener("input", () => {
+                    set[key] = Number(range.value);
+                    out.textContent = range.value + unit;
+                    saveFactionStationSettings(faction, set);
+                    refresh();
+                });
+                field.append(name, range);
+                group.appendChild(field);
+            });
+            box.appendChild(group);
+        });
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "ag-st-btn";
+        reset.textContent = "RESET";
+        reset.addEventListener("click", () => { saveFactionStationSettings(faction, null); this.saveStationTraits(entry, null); refresh(); this.renderStationPanel(entry); });
+        box.appendChild(reset);
+    },
+
+    addOriginalInset(box, px) {
+        const wrap = document.createElement("div");
+        wrap.className = "ag-orig";
+        const body = document.createElement("div");
+        body.className = "ag-orig-body";
+        body.style.width = body.style.height = px + "px";
+        const cap = document.createElement("span");
+        cap.textContent = "1:1 · " + px + "px";
+        wrap.append(body, cap);
+        box.appendChild(wrap);
+        return body;
+    },
+
+    /** Rebuilding the detail (traits, previews, states) must not move the scrolled columns. */
     renderDetail() {
+        if (!this.overlay) return;
+        const cols = Array.from(this.overlay.querySelectorAll(".ag-list-wrap,.ag-preview-wrap,.ag-list"));
+        const tops = cols.map((c) => c.scrollTop);
+        try { this.renderDetailInner(); } finally {
+            cols.forEach((c, i) => { if (c.scrollTop !== tops[i]) c.scrollTop = tops[i]; });
+            requestAnimationFrame(() => cols.forEach((c, i) => { if (Math.abs(c.scrollTop - tops[i]) > 1) c.scrollTop = tops[i]; }));
+        }
+    },
+
+    /** Stats of an item / weapon / ability exactly as the inventory tooltip lists them (name, effect, DMG/SPD, SIZE S/M/L). */
+    renderItemStats(entry) {
+        let box = this.overlay.querySelector("#agItemStats");
+        const isPart = !!(entry && (entry.type === "item" || entry.type === "weapon" || entry.type === "ability"));
+        const card = this.overlay.querySelector("#agItemCard");
+        if (card) card.hidden = !isPart;
+        if (!isPart) { if (box) box.hidden = true; return; }
+        if (!box) {
+            const top = this.overlay.querySelector(".ag-preview-top");
+            if (!top) return;
+            box = document.createElement("div");
+            box.id = "agItemStats"; box.className = "ag-item-stats";
+            top.insertBefore(box, top.firstChild);
+        }
+        const slm = (typeof shipLoadoutManager !== "undefined") ? shipLoadoutManager : null;
+        let kind = entry.partKind || (entry.type === "weapon" ? "weapon" : "ability"), pid = entry.partId || entry.id;
+        if (!entry.partKind && kind === "ability" && slm) {
+            if (slm.isEnergyId && slm.isEnergyId(pid)) kind = "energy"; else if (slm.isDefenseId && slm.isDefenseId(pid)) kind = "defense";
+        }
+        let lines = [];
+        try {
+            if (typeof homeStationUI !== "undefined" && homeStationUI.hangarModuleTip) lines = String(homeStationUI.hangarModuleTip(kind, pid) || "").split("\n").filter(Boolean);
+        } catch (e) { lines = []; }
+        let size = "S";
+        try { if (slm && slm.partSizeLabel) size = slm.partSizeLabel(kind, pid); } catch (e) { /* S */ }
+        box.hidden = false;
+        box.innerHTML = "";
+        const head = document.createElement("div");
+        head.className = "ag-item-stats-head";
+        const badge = document.createElement("span");
+        badge.className = "ag-item-size ag-sz-" + String(size).toLowerCase();
+        badge.textContent = size;
+        const nm = document.createElement("b");
+        nm.textContent = lines[0] || entry.label;
+        head.appendChild(badge); head.appendChild(nm);
+        // Text beside the size tiles (right) or above them; remembered.
+        let side = true;
+        try { side = localStorage.getItem("vf_ag_stats_side") !== "0"; } catch (e) { side = true; }
+        box.classList.toggle("is-side", side);
+        const tg = document.createElement("button");
+        tg.type = "button";
+        tg.className = "ag-stats-layout";
+        const label = () => { tg.textContent = box.classList.contains("is-side") ? "TEXT ▲ OBEN" : "TEXT ▶ RECHTS"; };
+        label();
+        tg.addEventListener("click", () => {
+            const on = !box.classList.contains("is-side");
+            box.classList.toggle("is-side", on);
+            try { localStorage.setItem("vf_ag_stats_side", on ? "1" : "0"); } catch (e) { /* ignore */ }
+            label();
+        });
+        head.appendChild(tg);
+        box.appendChild(head);
+        lines.slice(1).forEach((l) => { const d = document.createElement("div"); d.className = "ag-item-stat"; d.textContent = l; box.appendChild(d); });
+        // The three size variants of this part (S 1x1 · M 1x2 · L 2x2); the one the game uses is marked.
+        if (this.drawItemCell) {
+            const row = document.createElement("div");
+            row.className = "ag-item-variants";
+            const part = this.itemPartOf(entry);
+            [0, 1, 2].forEach((lv) => {
+                const v = document.createElement("div");
+                v.className = "ag-item-variant" + (lv === part.level ? " is-used" : "");
+                v.title = ["SMALL 1×1", "MEDIUM 1×2", "LARGE 2×2"][lv] + (lv === part.level ? " · used by the game" : "");
+                v.appendChild(this.drawItemCell(entry, 96, lv));
+                const cap = document.createElement("span");
+                cap.textContent = ["S · 1×1", "M · 1×2", "L · 2×2"][lv] + (lv === part.level ? " ●" : "");
+                v.appendChild(cap);
+                v.classList.add("ag-var-" + "sml"[lv]);
+                const shown = this.inventorySizesShown();
+                if (shown[lv] && !shown.every(Boolean)) v.classList.add("is-shown");
+                // Same as the S / M / L buttons above the grid; clicking the shown one again = ALL.
+                v.addEventListener("click", () => this.selectInventorySize(entry, v.classList.contains("is-shown") ? -1 : lv));
+                row.appendChild(v);
+            });
+            box.appendChild(row);
+        }
+        const sz = document.createElement("div");
+        sz.className = "ag-item-stat";
+        sz.textContent = "SIZE " + size + "  ·  " + ({ S: "1×1", M: "1×2", L: "2×2" }[size] || "") + " cells  ·  " + kind.toUpperCase();
+        box.appendChild(sz);
+    },
+
+    renderDetailInner() {
         if (!this.overlay || this.mainTab !== "library") return;
         const entry = this.currentEntry();
         const prompt = this.overlay.querySelector("#agPrompt");
-        if (entry && prompt && document.activeElement !== prompt) {
-            prompt.value = entry.promptSuffix || "";
+        const isFace = !!(entry && entry.type === "portrait" && this.composePortraitPrompt);
+        if (isFace) this.renderPortraitTraits(entry);
+        if (this.renderItemStyle) this.renderItemStyle(entry);
+        const addNew = this.overlay.querySelector("#agAcceptNew");
+        const restAll = this.overlay.querySelector("#agRestoreAll");
+        if (restAll) restAll.hidden = !(entry && entry.type === "portrait");
+        const allSt = this.overlay.querySelector("#agStatesAll");
+        if (allSt) allSt.hidden = !(entry && entry.type === "portrait");
+        if (addNew) { addNew.hidden = !(entry && entry.type === "portrait"); if (this._fitActions) this._fitActions(); }
+        if (this.renderPortraitStates) this.renderPortraitStates(entry);
+        // The prompt is rebuilt only when another entry is selected (or nothing was typed yet): generating, accepting and
+        // other refreshes must keep what the user wrote / composed with the LOOK sliders.
+        if (entry && prompt) {
+            const changed = this._promptFor !== entry.id;
+            if (changed) this._promptEdited = false;
+            if ((changed || !this._promptEdited) && document.activeElement !== prompt) {
+                prompt.value = this.composePrompt ? this.composePrompt(entry) : (entry.promptSuffix || "");
+                this._promptFor = entry.id;
+            }
         }
         this.drawCurrentPreview(entry);
+        this.renderItemStats(entry);
+        this.renderStationPanel(entry);
+        if (this.renderEnvPanel) this.renderEnvPanel(entry);
         const gen = this.overlay.querySelector("#agGenerated");
         if (!gen) return;
         gen.innerHTML = "";
+        // Stations compare old and new inside the left view; the separate result box stays empty (and hidden).
+        if (entry && (entry.type === "station" || entry.kitId)) return;
+        const isFaceEntry = !!(entry && (entry.type === "portrait" || entry.kind === "portrait"));
+        if (this.previewDataUrl && isFaceEntry && typeof voxelPortrait !== "undefined" && voxelPortrait.showArt && typeof VXP !== "undefined") {
+            // Same animated presentation as CURRENT: faction backdrop behind the keyed portrait; the key colour is only shown on request.
+            let v = (entry.variant != null) ? Number(entry.variant) : NaN;
+            if (!Number.isFinite(v)) {
+                const m = String(entry.id || entry.fileId || "").match(/(\d+)\s*$/);
+                v = m ? (parseInt(m[1], 10) - 1) : 0;
+            }
+            gen.innerHTML = voxelPortrait.canvasHtml({ faction: entry.faction || "terran", v: v, bgv: this.portraitBgv | 0, bga: this.portraitBga | 0 }, null, null);
+            const cv = gen.querySelector("canvas");
+            if (cv) voxelPortrait.showArt(cv, this.previewDataUrl, { showKey: false });
+            return;
+        }
         if (this.previewDataUrl) {
             const keepColor = entry && (entry.type === "portrait" || entry.kind === "portrait");
             const img = new Image();
@@ -4191,9 +9407,18 @@ extendClass(AssetGenUI, {
                 const ctx = canvas.getContext("2d");
                 ctx.imageSmoothingEnabled = false;
                 ctx.drawImage(img, 0, 0);
-                if (!keepColor) this.desaturateCanvas(canvas);
+                if (!keepColor && this.renderSettings.colorMode === false) this.desaturateCanvas(canvas);
                 gen.innerHTML = "";
                 gen.appendChild(canvas);
+                if (!(entry && (entry.type === "portrait" || entry.kind === "portrait"))) {
+                    const orig = Math.max(16, Math.min(128, (entry && entry.size) || canvas.width || 32));
+                    const copy = document.createElement("canvas");
+                    copy.width = copy.height = orig;
+                    const c2 = copy.getContext("2d");
+                    c2.imageSmoothingEnabled = false;
+                    c2.drawImage(canvas, 0, 0, orig, orig);
+                    this.addOriginalInset(gen, orig).appendChild(copy);
+                }
             };
             img.onerror = () => {
                 const fallback = document.createElement("img");
@@ -4201,12 +9426,7 @@ extendClass(AssetGenUI, {
                 gen.appendChild(fallback);
             };
             img.src = this.previewDataUrl;
-        } else {
-            const miss = document.createElement("span");
-            miss.textContent = "(generate)";
-            miss.style.color = "#666";
-            gen.appendChild(miss);
-        }
+        }   // nothing staged: the box stays empty and CSS hides it
     },
 
     renderSettingsPanel() {
@@ -4249,62 +9469,83 @@ extendClass(AssetGenUI, {
         if (!grid) return;
         const s = this.renderSettings;
         const p = prefix || "agSet";
+        grid.classList.add("ag-set4");
         grid.innerHTML = `
-<div class="ag-field">
-  <label>OUTPUT SIZE (PNG)</label>
-  <select id="${p}OutSize">
-    <option value="16">16</option>
-    <option value="32">32</option>
-    <option value="64">64</option>
-    <option value="128">128</option>
-  </select>
-</div>
-<div class="ag-field">
-  <label>GEN SIZE (FLUX)</label>
-  <select id="${p}GenSize">
-    <option value="256">256</option>
-    <option value="512">512</option>
-    <option value="768">768</option>
-    <option value="1024">1024</option>
-  </select>
-</div>
-<div class="ag-field">
-  <label>COLORS (base grays, excl. BG)</label>
-  <input type="number" id="${p}Colors" min="2" max="15" step="1">
-</div>
-<div class="ag-field">
-  <label>BG (chroma key)</label>
-  <input type="color" id="${p}Bg" value="#FF00FF">
-</div>
-<div class="ag-field">
-  <label>STEPS</label>
-  <input type="number" id="${p}Steps" min="1" max="12" step="1">
-</div>
-<div class="ag-field">
-  <label>SEED (empty = random)</label>
-  <input type="text" id="${p}Seed" placeholder="random">
-</div>
-<div class="ag-field ag-field-check">
-  <input type="checkbox" id="${p}UseEntrySize">
-  <label for="${p}UseEntrySize">Prefer entry default size when set</label>
-</div>
-<div class="ag-field ag-field-check">
-  <input type="checkbox" id="${p}AutoAccept">
-  <label for="${p}AutoAccept">Auto-accept each item in GENERATE CHECKED</label>
-</div>
-<div class="ag-field ag-field-check">
-  <input type="checkbox" id="${p}Style">
-  <label for="${p}Style">Prepend grayscale style prefix (output always force-gray)</label>
+<div class="ag-field ag-span2"><label>MODEL</label><select id="${p}Unet"><option value="">default</option></select></div>
+<div class="ag-field"><label>CLIP</label><select id="${p}Clip"><option value="">default</option></select></div>
+<div class="ag-field"><label>VAE</label><select id="${p}Vae"><option value="">default</option></select></div>
+<div class="ag-field ag-field-range"><label title="Output PNG size (portraits: width)">SIZE<output id="${p}OutSizeOut"></output></label><input type="range" id="${p}OutSize" data-values="16,32,64,96,128,192,256,384,512" min="0" max="8" step="1"></div>
+<div class="ag-field ag-field-range"><label title="Flux generation size">GEN<output id="${p}GenSizeOut"></output></label><input type="range" id="${p}GenSize" data-values="256,512,768,1024" min="0" max="3" step="1"></div>
+<div class="ag-field ag-field-range"><label title="Palette colours (gray levels in gray mode), excluding BG">COLORS<output id="${p}ColorsOut"></output></label><input type="range" id="${p}Colors" min="2" max="15" step="1"></div>
+<div class="ag-field ag-field-range"><label>STEPS<output id="${p}StepsOut"></output></label><input type="range" id="${p}Steps" min="1" max="12" step="1"></div>
+<div class="ag-field ag-field-range"><label title="Portrait turn to the left in degrees, 0 = frontal">TURN<output id="${p}DirectionOut"></output></label><input type="range" id="${p}Direction" min="0" max="45" step="1"></div>
+<div class="ag-field ag-span2"><label title="Empty = random">SEED</label><input type="text" id="${p}Seed" placeholder="random"></div>
+<div class="ag-checks">
+  <label><input type="checkbox" id="${p}UseEntrySize"><span>Entry size</span></label>
+  <label><input type="checkbox" id="${p}AutoAccept"><span>Auto-accept</span></label>
+  <label><input type="checkbox" id="${p}Style"><span>Gray prefix</span></label>
+  <label title="Full-colour icons instead of grayscale masks"><input type="checkbox" id="${p}ColorMode"><span>Color</span></label>
 </div>`;
-        grid.querySelector("#" + p + "OutSize").value = String(s.outSize);
-        grid.querySelector("#" + p + "GenSize").value = String(s.genSize);
-        grid.querySelector("#" + p + "Colors").value = String(s.colors != null ? s.colors : 15);
-        grid.querySelector("#" + p + "Bg").value = String(s.bgColor || "#FF00FF");
-        grid.querySelector("#" + p + "Steps").value = String(s.steps);
+        const setRange = (id, v) => {
+            const el = grid.querySelector("#" + p + id);
+            const out = grid.querySelector("#" + p + id + "Out");
+            const vals = el.dataset.values ? el.dataset.values.split(",") : null;
+            el.value = vals ? String(Math.max(0, vals.indexOf(String(v)))) : String(v);
+            const show = () => { if (out) out.textContent = vals ? vals[el.value] : el.value; };
+            el.addEventListener("input", show);
+            show();
+        };
+        setRange("OutSize", s.outSize);
+        // Moving SIZE means "use this size": turn the entry-size override off.
+        grid.querySelector("#" + p + "OutSize").addEventListener("input", () => {
+            const ue = grid.querySelector("#" + p + "UseEntrySize");
+            if (ue && ue.checked) ue.checked = false;
+        });
+        setRange("GenSize", s.genSize);
+        setRange("Colors", s.colors != null ? s.colors : 15);
+        setRange("Steps", s.steps);
+        setRange("Direction", s.direction != null ? s.direction : 12);
         grid.querySelector("#" + p + "Seed").value = s.seed != null ? String(s.seed) : "";
         grid.querySelector("#" + p + "UseEntrySize").checked = !!s.useEntrySize;
         grid.querySelector("#" + p + "AutoAccept").checked = !!s.autoAcceptBatch;
         grid.querySelector("#" + p + "Style").checked = !!s.prependStyle;
+        grid.querySelector("#" + p + "ColorMode").checked = s.colorMode !== false;
+        this.fillModelSelects(grid, p);
+        // Cache: every change is saved right away (localStorage), no extra click needed.
+        if (!grid._agAutosave) {
+            grid._agAutosave = true;
+            let timer = null;
+            const save = () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => { this.readSettingsFromForm(); this.saveRenderSettings(); }, 150);
+            };
+            grid.addEventListener("input", save);
+            grid.addEventListener("change", save);
+        }
+    },
+
+    /** Fill the model dropdowns from ComfyUI (via the bridge); keeps the saved pick, even if ComfyUI is offline. */
+    fillModelSelects(grid, p) {
+        const s = this.renderSettings;
+        const sels = { unet: grid.querySelector("#" + p + "Unet"), clip: grid.querySelector("#" + p + "Clip"), vae: grid.querySelector("#" + p + "Vae") };
+        const keep = { unet: s.unetName || "", clip: s.clipName || "", vae: s.vaeName || "" };
+        const fill = (key, list) => {
+            const el = sels[key];
+            if (!el) return;
+            const names = list.slice();
+            if (keep[key] && names.indexOf(keep[key]) < 0) names.unshift(keep[key]);
+            el.innerHTML = "";
+            const def = document.createElement("option");
+            def.value = ""; def.textContent = "default";
+            el.appendChild(def);
+            names.forEach((n) => { const o = document.createElement("option"); o.value = n; o.textContent = n; el.appendChild(o); });
+            el.value = keep[key] || "";
+        };
+        fill("unet", []); fill("clip", []); fill("vae", []);
+        if (typeof assetGenClient === "undefined" || !assetGenClient.models) return;
+        assetGenClient.models().then((m) => {
+            fill("unet", m.unet || []); fill("clip", m.clip || []); fill("vae", m.vae || []);
+        }).catch(() => { /* ComfyUI offline: dropdowns keep the saved pick */ });
     },
 
     renderSettingsPrefix() {
@@ -4329,11 +9570,13 @@ extendClass(AssetGenUI, {
         if (!prefix) return;
         const outEl = g.querySelector("#" + prefix + "OutSize");
         if (!outEl) return;
-        const outSize = parseInt(outEl.value, 10);
-        const genSize = parseInt(g.querySelector("#" + prefix + "GenSize").value, 10);
+        const rv = (el) => (el.dataset && el.dataset.values ? el.dataset.values.split(",")[parseInt(el.value, 10)] : el.value);
+        const outSize = parseInt(rv(outEl), 10);
+        const genSize = parseInt(rv(g.querySelector("#" + prefix + "GenSize")), 10);
         const colorsRaw = parseInt(g.querySelector("#" + prefix + "Colors").value, 10);
-        const bgRaw = String(g.querySelector("#" + prefix + "Bg").value || "#FF00FF").trim();
         const steps = parseInt(g.querySelector("#" + prefix + "Steps").value, 10);
+        const dirEl = g.querySelector("#" + prefix + "Direction");
+        const direction = dirEl ? parseInt(dirEl.value, 10) : this.renderSettings.direction;
         const seedRaw = String(g.querySelector("#" + prefix + "Seed").value || "").trim();
         const bridgeUrl = g.querySelector("#agSetBridgeUrl")
             ? String(g.querySelector("#agSetBridgeUrl").value || "").trim()
@@ -4351,15 +9594,20 @@ extendClass(AssetGenUI, {
             ? !!g.querySelector("#agSetAutoStartComfy").checked
             : !!this.renderSettings.autoStartComfy;
         this.renderSettings = {
-            outSize: [16, 32, 64, 128].indexOf(outSize) >= 0 ? outSize : 64,
+            outSize: [16, 32, 64, 96, 128, 192, 256, 384, 512].indexOf(outSize) >= 0 ? outSize : 64,
             genSize: [256, 512, 768, 1024].indexOf(genSize) >= 0 ? genSize : 512,
+            unetName: g.querySelector("#" + prefix + "Unet") ? String(g.querySelector("#" + prefix + "Unet").value || "") : (this.renderSettings.unetName || ""),
+            clipName: g.querySelector("#" + prefix + "Clip") ? String(g.querySelector("#" + prefix + "Clip").value || "") : (this.renderSettings.clipName || ""),
+            vaeName: g.querySelector("#" + prefix + "Vae") ? String(g.querySelector("#" + prefix + "Vae").value || "") : (this.renderSettings.vaeName || ""),
             colors: Math.max(2, Math.min(15, colorsRaw || 15)),
-            bgColor: /^#[0-9A-Fa-f]{6}$/.test(bgRaw) ? bgRaw.toUpperCase() : "#FF00FF",
+            bgColor: "#FF00FF",   // internal only: the model paints on this flat colour, the bridge turns it into an alpha channel
             steps: Math.max(1, Math.min(12, steps || 4)),
+            direction: Math.max(0, Math.min(45, Number.isFinite(direction) ? direction : 12)),
             seed: seedRaw === "random" ? "" : seedRaw,
             useEntrySize: !!g.querySelector("#" + prefix + "UseEntrySize").checked,
             autoAcceptBatch: !!g.querySelector("#" + prefix + "AutoAccept").checked,
             prependStyle: !!g.querySelector("#" + prefix + "Style").checked,
+            colorMode: g.querySelector("#" + prefix + "ColorMode") ? !!g.querySelector("#" + prefix + "ColorMode").checked : this.renderSettings.colorMode !== false,
             bridgeUrl: bridgeUrl || "http://127.0.0.1:8787",
             comfyHost: comfyHost || "127.0.0.1",
             comfyPort: Number.isFinite(comfyPort) ? comfyPort : 6767,
@@ -4378,18 +9626,52 @@ extendClass(AssetGenUI, {
         const isBezel = !!(entry && entry.type === "bezel");
         const size = (s.useEntrySize && entry && entry.size) ? entry.size : s.outSize;
         const opts = {
-            size: isPortrait ? (entry.size || 96) : (isBezel ? (entry.size || 192) : size),
+            size: isPortrait ? s.outSize : (isBezel ? (entry.size || 192) : size),
             genSize: s.genSize,
+            unetName: s.unetName || "",
+            clipName: s.clipName || "",
+            vaeName: s.vaeName || "",
             steps: s.steps,
             prependStyle: (isPortrait || isBezel) ? false : s.prependStyle,
             colors: isPortrait ? 24 : (s.colors != null ? s.colors : 15),
-            bgColor: s.bgColor || "#FF00FF"
+            bgColor: s.bgColor || "#FF00FF",
+            colorMode: s.colorMode !== false
         };
+        // Ability icons: 16x16 flat glyph mask like the built-in ones (the game tints it), whatever the sliders say.
+        if (entry && entry.type === "ability") {
+            opts.size = 16;
+            opts.colorMode = false;
+            opts.prependStyle = false;
+            opts.glyph = true;
+        }
+        // Hull areas: rendered on the same coarse pixel grid as the areas the game draws.
+        if (entry && entry.kitId) {
+            opts.size = AG_AREA_GRID;
+            opts.colorMode = false;       // black and white, like all hull areas
+            opts.colors = AG_AREA_GRAYS;
+            // The picked style tile goes along as the shape to start from.
+            opts.symmetric = entry.area !== "wing";   // nose, core and aft sit on the centre line
+            const ref = this.areaReference(entry);
+            if (ref) { opts.referenceDataUrl = ref; opts.keep = this.areaKeep(entry); }
+        }
+        // Stations: all build-out stages in one picture; gray, the faction colour is added on display.
+        if (entry && entry.type === "station") {
+            opts.mode = "station-sheet";
+            opts.size = FACTION_STATION_ART;   // the grid the game shows: no second resampling
+            opts.colorMode = false;
+            opts.prependStyle = false;
+        }
         if (isPortrait) {
             opts.mode = "portrait";
-            opts.outWidth = 96;
-            opts.outHeight = 108;
-            if (this.portraitReferenceDataUrl) {
+            // Portraits always follow the SIZE slider (width; height keeps 96:108).
+            opts.outWidth = s.outSize;
+            opts.outHeight = Math.round(opts.outWidth * 108 / 96);
+            opts.direction = s.direction != null ? s.direction : 12;
+            if ((this.portraitKeep | 0) > 0 && entry.targetPath) {
+                opts.referencePath = entry.targetPath;
+                opts.keep = this.portraitKeep | 0;   // bridge falls back to the reference image when the file does not exist
+                if (this.portraitReferenceDataUrl) opts.referenceFallbackDataUrl = this.portraitReferenceDataUrl;
+            } else if (this.portraitReferenceDataUrl) {
                 opts.referenceDataUrl = this.portraitReferenceDataUrl;
             }
         }
@@ -4404,8 +9686,36 @@ extendClass(AssetGenUI, {
         return opts;
     },
 
+    /** Remember the single stage pictures of a station sheet (ACCEPT saves all of them). */
+    keepStationStages(entry, result) {
+        if (entry.type !== "station") { this.stationStage = null; return; }
+        if (!result.stageIds) throw new Error("Asset bridge is outdated — restart it, then generate again");
+        this.stationStage = { faction: entry.faction, ids: result.stageIds };
+    },
+
+    /** Accept what is staged for this entry: for a station that is every build-out stage of its faction. */
+    async acceptStaged(entry, stagingId) {
+        const st = this.stationStage;
+        if (entry.type !== "station" || !st || st.faction !== entry.faction) return this.acceptResult(entry, stagingId);
+        let result = null;
+        for (let i = 0; i < FACTION_STATION_TIERS.length; i++) {
+            const id = factionStationKey(entry.faction, FACTION_STATION_TIERS[i]);
+            result = await this.acceptResult(Object.assign({}, entry, {
+                id: id, spriteKey: id, targetPath: "assets/stations/sprites/" + id + ".png"
+            }), st.ids[i]);
+        }
+        result.path = "assets/stations/sprites (" + entry.faction + ", all stages)";
+        return result;
+    },
+
     async acceptResult(entry, stagingId) {
-        const result = await assetGenClient.accept(stagingId, entry.targetPath);
+        // Hull areas: only the style the render was made for is written, never the area as a whole.
+        const stylePath = entry.kitId ? (this._areaStagedPath || this.areaPath(entry, this.areaStyleIndex(entry))) : null;
+        const result = await assetGenClient.accept(stagingId, stylePath || entry.targetPath);
+        if (stylePath) {
+            this.markStyleSaved(stylePath);
+            this.refreshStyleRow(entry);
+        }
         const key = entry.spriteKey || entry.id;
         if (typeof spriteLoader !== "undefined" && spriteLoader.reloadSprite) {
             await spriteLoader.reloadSprite(key, result.url);
@@ -4420,6 +9730,7 @@ extendClass(AssetGenUI, {
             if (typeof voxelPortrait !== "undefined" && voxelPortrait.invalidatePainted) {
                 voxelPortrait.invalidatePainted(result.url);
             }
+            if (this.refreshThumb) this.refreshThumb(entry);
         }
         window.dispatchEvent(new CustomEvent("vf-asset-accepted", {
             detail: { entry: entry, path: result.path, url: result.url, key: key }
@@ -4427,28 +9738,147 @@ extendClass(AssetGenUI, {
         return result;
     },
 
+    /** While a render runs: poll the bridge and show the denoise steps (latent preview) in the GENERATED box. Returns stop(). */
+    startDenoisePreview() {
+        let box = this.overlay && this.overlay.querySelector("#agGenerated");
+        if (!box || typeof assetGenClient === "undefined" || !assetGenClient.progress) return () => {};
+        // Stations show the progress under the stage view instead of in the separate result box.
+        const entry = this.currentEntry();
+        const stages = entry && entry.type === "station" && this.overlay.querySelector("#agCurrent .ag-st");
+        // Hull areas: the same live view inside their preview container.
+        const areaStage = entry && entry.kitId && this.overlay.querySelector("#agCurrent .ag-area-st");
+        if (areaStage) {
+            box = document.createElement("div");
+            box.className = "ag-st-progress";
+            areaStage.appendChild(box);
+            this._areaLive = { entry: entry, frame: null, last: null, noise: 1 };
+            this.startAreaLiveFromResult(this._areaLive);
+        }
+        if (stages) {
+            box = this._denoiseEl = document.createElement("div");
+            box.className = "ag-st-progress";
+            stages.appendChild(box);
+        }
+        let alive = true, lastSeq = -1, url = null, timer = 0, started = false;
+        box.innerHTML = '<div class="ag-denoise"><img class="ag-denoise-img" alt="" hidden><div class="ag-denoise-bar"><i></i></div><span class="ag-denoise-txt">starting…</span></div>';
+        const img = box.querySelector(".ag-denoise-img"), bar = box.querySelector(".ag-denoise-bar i"), txt = box.querySelector(".ag-denoise-txt");
+        // Noising: moving static over the picture that thins out step by step (full static before the first frame).
+        // Stations: no separate picture, the frames are cut out and drawn over the current stations.
+        if (stages) {
+            img.remove();
+            this._stationLive = { entry: entry, frame: null, noise: 1 };
+        }
+        if (areaStage) img.remove();
+        const noise = document.createElement("canvas");
+        noise.className = "ag-denoise-noise";
+        noise.width = noise.height = 128;
+        if (!stages && !areaStage) {
+            const frame = document.createElement("div");
+            frame.className = "ag-denoise-frame";
+            img.parentNode.insertBefore(frame, img);
+            frame.append(img, noise);
+        }
+        const nx = noise.getContext("2d");
+        const pixels = nx.createImageData(noise.width, noise.height);
+        const paintNoise = () => {
+            const d = pixels.data;
+            for (let i = 0; i < d.length; i += 4) {
+                d[i] = d[i + 1] = d[i + 2] = (Math.random() * 256) | 0;
+                d[i + 3] = 255;
+            }
+            nx.putImageData(pixels, 0, 0);
+        };
+        const animate = stages ? () => this.paintStationLive() : areaStage ? () => this.paintAreaLive() : paintNoise;
+        animate();
+        const noiseTimer = setInterval(animate, stages || areaStage ? 55 : 90);
+        const tick = async () => {
+            if (!alive) return;
+            try {
+                const p = await assetGenClient.progress();
+                if (!alive) return;
+                // Until the new job reports in, the bridge still holds the last step and frame of the previous render.
+                if (!started) started = !p.max || p.value < p.max;
+                if (started && p.max) {
+                    bar.style.width = Math.round(100 * p.value / p.max) + "%";
+                    if (stages && this._stationLive && this._stationLive.frame) this._stationLive.noise = Math.max(0, 0.6 * (1 - p.value / p.max));
+                    if (areaStage && this._areaLive && this._areaLive.frame) this._areaLive.noise = Math.max(0, 0.6 * (1 - p.value / p.max));
+                    if (!img.hidden) noise.style.opacity = String(Math.max(0, 0.75 * (1 - p.value / p.max)));
+                    txt.textContent = "denoise step " + p.value + " / " + p.max;
+                }
+                if (started && p.hasPreview && p.seq !== lastSeq) {
+                    lastSeq = p.seq;
+                    const u = await assetGenClient.progressPreviewUrl();
+                    if (u && alive) {
+                        img.onload = () => {
+                            if (alive && areaStage && this._areaLive) {
+                                const al = this._areaLive;
+                                al.last = al.frame; al.frame = this.areaFrame(img, al.entry.area === "wing"); al.since = Date.now();
+                                return;
+                            }
+                            const live = alive && stages && this._stationLive;
+                            if (!live) return;
+                            live.last = live.frame; live.frame = this.cutOutStationFrame(img, live); live.since = Date.now();
+                        };
+                        img.src = u; img.hidden = false; if (url) URL.revokeObjectURL(url); url = u;
+                    }
+                }
+            } catch (e) { /* bridge busy: try again */ }
+            if (alive) timer = setTimeout(tick, 250);
+        };
+        tick();
+        return () => {
+            alive = false; clearTimeout(timer); clearInterval(noiseTimer); if (url) URL.revokeObjectURL(url);
+            if (stages) {
+                box.remove(); if (this._denoiseEl === box) this._denoiseEl = null;
+                this._stationLive = null;
+                this.paintStationLive();
+            }
+            if (areaStage) {
+                box.remove();
+                this._areaLive = null;
+                this.paintAreaLive();
+            }
+        };
+    },
+
     async onGenerate() {
         const entry = this.currentEntry();
         if (!entry || this.busy) return;
         if (entry.type === "portrait" && !this.requirePortraitReference()) return;
         this.busy = true;
+        let stopPreview = null;
         this.setStatus("Generating via Flux2…");
         try {
             const prompt = this.overlay.querySelector("#agPrompt").value;
             const opts = this.buildGenerateOptions(entry, prompt);
+            stopPreview = this.startDenoisePreview();
             const result = await assetGenClient.generate(entry, opts);
+            stopPreview(); stopPreview = null;
             this.stagingId = result.stagingId;
+            this.stateStage = null;   // staged states belonged to the previous face
+            this.keepStationStages(entry, result);
             if (entry.type === "portrait") {
                 this.previewDataUrl = result.previewDataUrl;
             } else {
-                this.previewDataUrl = await this.dataUrlToGrayDataUrl(result.previewDataUrl) || result.previewDataUrl;
+                this.previewDataUrl = this.renderSettings.colorMode !== false ? result.previewDataUrl : (await this.dataUrlToGrayDataUrl(result.previewDataUrl) || result.previewDataUrl);
             }
-            this.setStatus("Ready · seed " + result.seed + " · Accept to apply");
+            if (entry.kitId) {
+                const sel = this.areaSelection();
+                sel.results = sel.results || {};
+                this._areaStagedPath = this.areaPath(entry, this.areaStyleIndex(entry));
+                sel.results[this._areaStagedPath] = this.previewDataUrl;   // the next render morphs from this one
+                this.saveAreaSelection();
+            }
+            const torsoBad = entry.type === "portrait" && result.torsoWidth != null && (result.torsoWidth < 0.62 || result.bottomFilled === false);
+            this.setStatus("Ready · seed " + result.seed + " · Accept to apply"
+                + (torsoBad ? " · ⚠ upper body missing / too narrow (" + Math.round(result.torsoWidth * 100) + "% width at the bottom) — generate again" : ""));
             this.renderDetail();
             this.renderList();
         } catch (e) {
+            if (stopPreview) { stopPreview(); stopPreview = null; this.renderDetail(); }
             this.setStatus(String(e && e.message || e));
         } finally {
+            if (stopPreview) stopPreview();
             this.busy = false;
         }
     },
@@ -4464,12 +9894,16 @@ extendClass(AssetGenUI, {
             return;
         }
         if (list.some((e) => e.type === "portrait") && !this.requirePortraitReference()) return;
+        // One station render covers all stages of a faction.
+        list = list.filter((e, i) => e.type !== "station" || list.findIndex((o) => o.type === "station" && o.faction === e.faction) === i);
         this.busy = true;
+        this.beginCancelable();
         const auto = !!this.renderSettings.autoAcceptBatch;
         let ok = 0;
         let fail = 0;
         try {
             for (let i = 0; i < list.length; i++) {
+                if (this.cancelRequested) break;
                 const entry = list[i];
                 this.selectedId = entry.id;
                 // Avoid full list+thumb rebuild per batch item — only refresh selection chrome.
@@ -4484,25 +9918,32 @@ extendClass(AssetGenUI, {
                 this.renderDetail();
                 this.setStatus("Generating " + (i + 1) + "/" + list.length + " · " + entry.label);
                 try {
-                    const opts = this.buildGenerateOptions(entry, entry.promptSuffix);
+                    const opts = this.buildGenerateOptions(entry, this.composePrompt ? this.composePrompt(entry) : entry.promptSuffix);
                     // Unique seed per portrait slot when batch seed empty
                     if ((opts.seed == null || opts.seed === "") && entry.type === "portrait") {
                         opts.seed = (Date.now() + i * 9973) % 2147483647;
                     }
+                    if (this._abort) opts.signal = this._abort.signal;
                     const result = await assetGenClient.generate(entry, opts);
                     this.stagingId = result.stagingId;
+                    this.keepStationStages(entry, result);
                     if (entry.type === "portrait") {
                         this.previewDataUrl = result.previewDataUrl;
                     } else {
-                        this.previewDataUrl = await this.dataUrlToGrayDataUrl(result.previewDataUrl) || result.previewDataUrl;
+                        this.previewDataUrl = this.renderSettings.colorMode !== false ? result.previewDataUrl : (await this.dataUrlToGrayDataUrl(result.previewDataUrl) || result.previewDataUrl);
                     }
                     this.renderDetail();
                     if (auto) {
-                        await this.acceptResult(entry, result.stagingId);
+                        await this.acceptStaged(entry, result.stagingId);
                         this.clearStaging();
+                        // BATCH renders (and saves) the four states of every portrait too — same face, from the saved base.
+                        const withStates = entry.type === "portrait" && this.renderStatesForBatch
+                            && !!(this.overlay.querySelector("#agStatesInBatch") || { checked: true }).checked;
+                        if (withStates) await this.renderStatesForBatch(entry, opts.prompt, i + 1, list.length);
                     }
                     ok += 1;
                 } catch (err) {
+                    if (this.cancelRequested) break;
                     fail += 1;
                     this.setStatus("Failed · " + entry.label + " · " + String(err && err.message || err));
                 }
@@ -4510,10 +9951,11 @@ extendClass(AssetGenUI, {
             this.renderList();
             this.renderDetail();
             this.setStatus(
-                "Batch done · ok " + ok + (fail ? (" · fail " + fail) : "")
+                (this.cancelRequested ? "Batch STOPPED · " : "Batch done · ") + "ok " + ok + (fail ? (" · fail " + fail) : "")
                 + (auto ? " · auto-accepted" : " · last result staged — Accept")
             );
         } finally {
+            this.endCancelable();
             this.busy = false;
         }
     },
@@ -4527,11 +9969,52 @@ extendClass(AssetGenUI, {
         this.busy = true;
         this.setStatus("Writing PNG…");
         try {
-            const result = await this.acceptResult(entry, this.stagingId);
+            const result = await this.acceptStaged(entry, this.stagingId);
+            const nSt = this.acceptStagedStates ? await this.acceptStagedStates(entry) : 0;
             this.clearStaging();
-            this.setStatus("Accepted → " + result.path);
+            this.setStatus("Accepted → " + result.path + (nSt ? " + " + nSt + " states" : ""));
             this.renderDetail();
             this.renderList();
+        } catch (e) {
+            this.setStatus(String(e && e.message || e));
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    /** Save the staged portrait as an ADDITIONAL one (next free number after the existing files) instead of replacing. */
+    async onAcceptNew() {
+        const entry = this.currentEntry();
+        if (!entry || entry.type !== "portrait" || !this.stagingId || this.busy) {
+            this.setStatus("Generate a portrait first, then ADD AS NEW.");
+            return;
+        }
+        const faction = entry.faction;
+        let next = 17;
+        if (typeof factionPacks !== "undefined" && factionPacks.files) {
+            factionPacks.files(faction).forEach((n) => {
+                const m = /^portraits\/(\d{2})\.png$/.exec(n);
+                if (m) next = Math.max(next, parseInt(m[1], 10) + 1);
+            });
+        }
+        if (next > 99) { this.setStatus("Portrait limit reached (99)."); return; }
+        const nn = String(next).padStart(2, "0");
+        const id = "portrait-" + faction + "-" + nn;
+        const copy = Object.assign({}, entry, {
+            id: id, fileId: nn, spriteKey: id, variant: next - 1,
+            targetPath: "assets/factions/" + faction + "/portraits/" + nn + ".png",
+            label: String(faction).toUpperCase() + " · " + nn + " ★"
+        });
+        this.busy = true;
+        this.setStatus("Writing additional portrait " + nn + "…");
+        try {
+            const result = await this.acceptResult(copy, this.stagingId);
+            if (this.acceptStagedStates) await this.acceptStagedStates(copy);
+            this.clearStaging();
+            this.selectedId = id;
+            this.setStatus("Added → " + result.path);
+            this.renderList();
+            this.renderDetail();
         } catch (e) {
             this.setStatus(String(e && e.message || e));
         } finally {
@@ -6117,6 +11600,16 @@ extendClass(ComponentEditorUI, {
     },
 
     _fillEditFromThumb(entry, size) {
+        // Weapons: edit the raw (upright) current shot sprite, not the tilted list thumbnail.
+        if (entry && entry.type === "weapon" && typeof iconRenderer !== "undefined" && iconRenderer.drawToCanvas) {
+            const raw = document.createElement("canvas");
+            raw.width = size; raw.height = size;
+            iconRenderer.drawToCanvas(raw, entry.spriteKey || entry.id);
+            this._editCanvas.getContext("2d").drawImage(raw, 0, 0, size, size);
+            this.desaturateEdit();
+            this.drawCenter();
+            return;
+        }
         const box = document.createElement("div");
         this.drawThumbInto(box, entry, size);
         const child = box.firstChild;
@@ -19008,6 +24501,13 @@ var AbilityEditorUI = class AbilityEditorUI {
         overlay.querySelector('#aeReset').addEventListener('click', () => this.reset());
         overlay.querySelector('#aeNew').addEventListener('click', () => this.createNew());
         overlay.querySelector('#aeClose').addEventListener('click', () => this.hide());
+        // Click on the ability icon: jump to its graphic in the asset generator.
+        overlay.addEventListener('click', (e) => {
+            const ico = e.target.closest && e.target.closest('.ae-preview-icon');
+            if (!ico) return;
+            ico.removeAttribute('title');
+            this.jumpToGraphic();
+        });
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && this.visible) {
@@ -19100,26 +24600,89 @@ var AbilityEditorUI = class AbilityEditorUI {
         const ids = typeof abilityConfigManager !== 'undefined'
             ? abilityConfigManager.getIds()
             : [this.selectedId];
-        ids.forEach((id) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'pe-planet-btn' + (id === this.selectedId ? ' active' : '');
-            const meta = typeof abilityConfigManager !== 'undefined'
-                ? abilityConfigManager.getAbility(id)
-                : { icon: '◆', name: id };
-            const iconHtml = typeof abilityConfigManager !== 'undefined'
-                ? abilityConfigManager.resolveIconHtml(meta.icon, 14, 'cv-ability-icon-img')
-                : meta.icon;
-            btn.innerHTML = `${iconHtml} <span>${meta.name}</span>`;
-            btn.addEventListener('click', () => {
-                this.selectedId = id;
-                this.loadDraft();
-                this.renderTypeSelect();
-                this.renderControls();
-                this.persistMenuState();
+        // Grouped by cluster, each cluster in its own colour (icons tinted with it).
+        const COL = { core: '#ffd24a', mobility: '#4fd1ff', offense: '#ff6a5d', defense: '#5dd6a0', combat: '#b987ff', other: '#8fa7bd' };
+        const order = (typeof abilityConfigManager !== 'undefined' && abilityConfigManager.clusterOrder) || [{ id: 'other', label: 'OTHER' }];
+        const metaOf = (id) => typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(id) : { icon: '◆', name: id };
+        const known = order.map((c) => c.id);
+        order.forEach((cl) => {
+            const members = ids.filter((id) => {
+                const c = metaOf(id).cluster || 'other';
+                return (known.indexOf(c) >= 0 ? c : 'other') === cl.id;
             });
-            root.appendChild(btn);
+            if (!members.length) return;
+            const color = COL[cl.id] || COL.other;
+            const group = document.createElement('div');
+            group.className = 'ae-cluster';
+            group.style.setProperty('--cl', color);
+            const head = document.createElement('div');
+            head.className = 'ae-cluster-head';
+            head.textContent = cl.label + ' · ' + members.length;
+            group.appendChild(head);
+            members.forEach((id) => {
+                const meta = metaOf(id);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'pe-planet-btn' + (id === this.selectedId ? ' active' : '');
+                let iconHtml = typeof iconRenderer !== 'undefined' ? iconRenderer.imgHtml(meta.icon, 14, 'cv-ability-icon-img', color) : '';
+                if (!iconHtml) iconHtml = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.resolveIconHtml(meta.icon, 14, 'cv-ability-icon-img') : meta.icon;
+                btn.innerHTML = `${iconHtml} <span>${meta.name}</span>`;
+                btn.addEventListener('click', () => {
+                    this.selectedId = id;
+                    this.loadDraft();
+                    this.renderTypeSelect();
+                    this.renderControls();
+                    this.persistMenuState();
+                });
+                group.appendChild(btn);
+            });
+            root.appendChild(group);
         });
+    }
+
+    /** Compare the draft with a freshly loaded copy of the saved config. */
+    hasUnsavedChanges() {
+        if (!this.draft) return false;
+        const mine = this.draft;
+        this.loadDraft();
+        const saved = this.draft;
+        this.draft = mine;
+        return JSON.stringify(mine) !== JSON.stringify(saved);
+    }
+
+    jumpToGraphic() {
+        const id = this.selectedId;
+        const go = () => {
+            this.hide();
+            if (typeof startScreenManager !== 'undefined' && startScreenManager.openAssetGenerator) {
+                startScreenManager.openAssetGenerator({ typeId: 'ability', selectedId: id });
+            }
+        };
+        if (!this.hasUnsavedChanges()) { go(); return; }
+        this.askSave(() => { this.save(); go(); }, () => { this.loadDraft(); go(); });
+    }
+
+    askSave(onSave, onDiscard) {
+        const host = document.getElementById('abilityEditorOverlay');
+        if (!host || host.querySelector('.ae-ask')) return;
+        const box = document.createElement('div');
+        box.className = 'ae-ask';
+        box.innerHTML = '<div class="ae-ask-box" role="dialog" aria-label="Unsaved changes"><b>ÄNDERUNGEN SPEICHERN?</b>'
+            + '<p>Diese Fähigkeit hat ungespeicherte Änderungen.</p><div class="ae-ask-row">'
+            + '<button type="button" class="pe-btn" data-a="cancel">ABBRECHEN</button>'
+            + '<button type="button" class="pe-btn" data-a="discard">VERWERFEN</button>'
+            + '<button type="button" class="pe-btn pe-primary" data-a="save">SPEICHERN</button></div></div>';
+        box.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const btn = e.target.closest('[data-a]');
+            if (!btn && e.target !== box) return;
+            const a = btn ? btn.dataset.a : 'cancel';
+            box.remove();
+            if (a === 'save') onSave();
+            else if (a === 'discard') onDiscard();
+        });
+        host.appendChild(box);
+        box.querySelector('[data-a="save"]').focus();
     }
 
     renderControls() {
@@ -20990,9 +26553,9 @@ extendClass(HangarTestArena, {
             if (e.shieldMax > 0) {
                 this.drawBar(ctx, e.x, e.y - 3, e.width, e.shield / e.shieldMax, accent);
                 const threat = this.getShieldThreatProximity(e, 'enemy');
-                if (threat > 0.01) {
+                {
                     const strength = e.shield / e.shieldMax;
-                    this.drawShieldHull(ctx, e.model, e, true, threat * (0.45 + 0.55 * strength));
+                    this.drawShieldHull(ctx, e.model, e, true, Math.max(0.05, threat) * (0.45 + 0.55 * strength));
                 }
             }
         });
@@ -21017,7 +26580,7 @@ extendClass(HangarTestArena, {
                 const maxMs = cs.maxChargeMs || 900;
                 const level = p.charging ? Math.min(1, p.charge / maxMs) : 0;
                 const syncVis = !!(p.charging && cs.shieldSync && p.shield > 0);
-                if (threat > 0.01 || syncVis) {
+                {
                     const strength = p.shield / p.shieldMax;
                     const pulseSpeed = 2 + level * 6;
                     const pulse = syncVis
@@ -21029,7 +26592,7 @@ extendClass(HangarTestArena, {
                         : threat;
                     this.drawShieldHull(
                         ctx, p.model, p, false,
-                        base * (0.45 + 0.55 * strength),
+                        Math.max(0.05, base) * (0.45 + 0.55 * strength),
                         syncVis ? { thick: thick, pulse: pulse } : null
                     );
                 }
@@ -22366,15 +27929,22 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
         });
         o.addEventListener('keydown', (e) => {
             if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
-                if (e.key === 'Escape') this.hide();
+                if (e.key === 'Escape') this.escape();
                 return;
             }
             e.stopPropagation();
-            if (e.key === 'Escape') this.hide();
+            if (e.key === 'Escape') this.escape();
         });
     }
 
     show() {
+        // Dev tool: never available outside DevMode (also blocks a stale restore after reload).
+        if (typeof startScreenManager === 'undefined' || !startScreenManager || !startScreenManager.devMode) {
+            const stale = document.getElementById('storyPurposeOverlay');
+            if (stale) stale.classList.add('hidden');
+            try { localStorage.removeItem('vf_story_purpose_ui_v1'); } catch (e) {}
+            return;
+        }
         if (typeof profileSelectionManager === 'undefined' && typeof window.ensureVfProfiles === 'function') {
             window.ensureVfProfiles(() => this.show());
             return;
@@ -22429,6 +27999,82 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
         return w;
     }
 
+    /** Faction emblem (tinted in the faction accent) where the game has one. */
+    facEmblem(f, px) {
+        const w = this.el('span', 'spe-emb');
+        try {
+            if (typeof iconRenderer !== 'undefined' && typeof factionShipStyles !== 'undefined') {
+                const id = factionShipStyles.normalizeFaction(f);
+                const key = factionShipStyles.emblemCamelKey(id) + (px >= 48 ? '@4x' : (px >= 24 ? '@2x' : ''));
+                const st = factionShipStyles.getFactionStyle(id);
+                w.innerHTML = iconRenderer.imgHtml(key, px, 'spe-emb-img', st && st.accent, this.facName(f)) || '';
+            }
+        } catch (e) { /* no emblem available */ }
+        return w;
+    }
+
+    /** Small line icon per purpose type (matched on name / id), drawn in the purpose colour. */
+    purposeIcon(p, px) {
+        const t = ((p && (p.name + ' ' + p.id)) || '').toLowerCase();
+        const P = [
+            [/grenz|patrol|border|streife/, '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><path d="M8 8l4-4"/>'],
+            [/geleit|escort|konvoi|convoy/, '<path d="M8 1.5l5.5 2v4c0 3.2-2.4 5.6-5.5 7-3.1-1.4-5.5-3.8-5.5-7v-4z"/><path d="M5.5 8l2 2 3.5-4"/>'],
+            [/jagd|hunt|target|ziel/, '<circle cx="8" cy="8" r="5.5"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/>'],
+            [/säuber|sauber|clear|purge|raeum|räum/, '<path d="M8 1v4M8 11v4M1 8h4M11 8h4M3.5 3.5l2.5 2.5M10 10l2.5 2.5M12.5 3.5L10 6M6 10l-2.5 2.5"/>'],
+            [/überfall|uberfall|raid|ambush|strike/, '<path d="M9.5 1L3.5 9h4l-1 6 6-8.5h-4z"/>'],
+            [/berg|salvage|wreck|loot/, '<path d="M2 6h12v8H2z"/><path d="M2 6l2-3h8l2 3M6 9h4"/>'],
+            [/verteid|defen|hold|schutz|guard/, '<path d="M2 14V6l2 1V4l2 1V3l2 1 2-1v2l2-1v3l2-1v8z"/><path d="M7 14v-3h2v3"/>']
+        ];
+        let d = '<path d="M3 14V2M3 3h9l-2 3 2 3H3"/>';
+        for (let i = 0; i < P.length; i++) if (P[i][0].test(t)) { d = P[i][1]; break; }
+        const w = this.el('span', 'spe-pico');
+        w.style.setProperty('--c', (p && p.color) || '#8fb0c8');
+        w.style.width = w.style.height = (px || 18) + 'px';
+        w.innerHTML = '<svg viewBox="0 0 16 16" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+        return w;
+    }
+
+    escape() {
+        if (this.purposeModalOpen) { this.purposeModalOpen = false; this.render(); } else this.hide();
+    }
+
+    ensureModal() {
+        let m = document.getElementById('spPurposeModal');
+        if (!m) {
+            m = this.el('div', 'spe-modal hidden');
+            m.id = 'spPurposeModal';
+            m.innerHTML = '<div class="spe-modal-box" role="dialog" aria-label="Purposes bearbeiten"><header class="spe-modal-head"><b>PURPOSES BEARBEITEN</b><button type="button" class="spe-btn" id="spPmClose">SCHLIESSEN ×</button></header><div class="spe-modal-body" id="spPmBody"></div></div>';
+            m.addEventListener('click', (e) => { if (e.target === m) { this.purposeModalOpen = false; m.classList.add('hidden'); } });
+            m.querySelector('#spPmClose').addEventListener('click', () => { this.purposeModalOpen = false; m.classList.add('hidden'); });
+            document.getElementById('storyPurposeOverlay').appendChild(m);
+        }
+        return m.querySelector('#spPmBody');
+    }
+
+    isCollapsed(key) {
+        if (!this._col) { try { this._col = JSON.parse(localStorage.getItem('vf_spe_collapsed_v1') || '{}') || {}; } catch (e) { this._col = {}; } }
+        return !!this._col[key];
+    }
+
+    setCollapsed(key, on) {
+        this.isCollapsed(key);
+        if (on) this._col[key] = 1; else delete this._col[key];
+        try { localStorage.setItem('vf_spe_collapsed_v1', JSON.stringify(this._col)); } catch (e) {}
+    }
+
+    /** Make a header toggle its section (chevron + persisted state). */
+    makeFold(head, key, block) {
+        const on = this.isCollapsed(key);
+        block.classList.toggle('is-folded', on);
+        head.classList.add('spe-fold');
+        head.prepend(this.el('span', 'spe-chev', on ? '▸' : '▾'));
+        head.addEventListener('click', (e) => {
+            if (e.target.closest('input,select,button,label')) return;
+            this.setCollapsed(key, !this.isCollapsed(key));
+            this.render();
+        });
+    }
+
     facColor(f) { return (SPE_FACTIONS[f] && SPE_FACTIONS[f].color) || '#8fb0c8'; }
     facName(f) { return (SPE_FACTIONS[f] && SPE_FACTIONS[f].name) || String(f).toUpperCase(); }
 
@@ -22458,7 +28104,8 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
         tree.forEach((f) => {
             const n = f.kits.reduce((a, k) => a + k.stories.length, 0);
             const b = item('spe-fac', this.faction === f.faction && this.kit === 'all', this.facColor(f.faction), () => { this.faction = f.faction; this.kit = 'all'; });
-            b.append(this.el('span', 'spe-dot'), this.el('span', 'spe-nav-name', this.facName(f.faction)), this.el('span', 'spe-n', String(n)));
+            const emb = this.facEmblem(f.faction, 24);
+            b.append(emb.firstChild ? emb : this.el('span', 'spe-dot'), this.el('span', 'spe-nav-name', this.facName(f.faction)), this.el('span', 'spe-n', String(n)));
             if (this.faction === f.faction) {
                 f.kits.forEach((k) => {
                     const kb = item('spe-kit', this.kit === k.id, this.facColor(f.faction), () => { this.kit = k.id; });
@@ -22467,11 +28114,15 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
             }
         });
         nav.appendChild(this.el('div', 'spe-label', 'PURPOSE-FILTER'));
+        const ed = this.el('button', 'spe-btn spe-editpur', '✎ EDIT PURPOSES');
+        ed.type = 'button';
+        ed.addEventListener('click', () => { this.purposeModalOpen = true; this.render(); });
+        nav.appendChild(ed);
         const pa = item('', this.purposeFilter === 'all', '#8fb0c8', () => { this.purposeFilter = 'all'; });
         pa.append(this.el('span', 'spe-nav-name', 'ALLE PURPOSES'));
         data.purposes.forEach((p) => {
             const b = item('spe-pur', this.purposeFilter === p.id, p.color, () => { this.purposeFilter = p.id; });
-            b.append(this.el('span', 'spe-dot'), this.el('span', 'spe-nav-name', p.name));
+            b.append(this.purposeIcon(p, 16), this.el('span', 'spe-nav-name', p.name));
         });
     }
 
@@ -22485,7 +28136,7 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
 
         // —— purpose definitions ——
         const sec = this.el('section', 'spe-sec');
-        sec.appendChild(this.el('h3', '', 'PURPOSES'));
+        sec.appendChild(this.el('h3', '', 'PURPOSES BEARBEITEN'));
         const grid = this.el('div', 'spe-purposes');
         const counts = {};
         tree.forEach((f) => f.kits.forEach((k) => k.stories.forEach((s) => { const id = purposeOf(s); counts[id] = (counts[id] || 0) + 1; })));
@@ -22507,7 +28158,7 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
                 VFStoryPurposes.save(data); this.render();
             });
             const top = this.el('div', 'spe-prow');
-            top.append(col, name, del);
+            top.append(this.purposeIcon(p, 22), col, name, del);
             c.append(top, desc, n);
             grid.appendChild(c);
         });
@@ -22518,7 +28169,21 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
         });
         grid.appendChild(add);
         sec.appendChild(grid);
-        host.appendChild(sec);
+        const mb = this.ensureModal();
+        mb.innerHTML = '';
+        mb.appendChild(sec);
+        document.getElementById('spPurposeModal').classList.toggle('hidden', !this.purposeModalOpen);
+
+        // toolbar: fold / unfold all profile blocks
+        const allKeys = [];
+        tree.forEach((f) => f.kits.forEach((k) => allKeys.push('kit:' + k.id)));
+        const storyKeys = [];
+        tree.forEach((f) => f.kits.forEach((k) => k.stories.forEach((s) => storyKeys.push('open:' + s.id))));
+        const bar = this.el('div', 'spe-toolbar');
+        const mk = (txt, fn) => { const bt = this.el('button', 'spe-btn spe-mini', txt); bt.type = 'button'; bt.addEventListener('click', () => { fn(); this.render(); }); return bt; };
+        bar.append(this.el('span', 'spe-grow'), mk('ALLE ZU', () => { allKeys.forEach((k) => this.setCollapsed(k, true)); storyKeys.forEach((k) => this.setCollapsed(k, false)); }),
+            mk('ALLE AUF', () => { allKeys.forEach((k) => this.setCollapsed(k, false)); storyKeys.forEach((k) => this.setCollapsed(k, true)); }));
+        host.appendChild(bar);
 
         // —— stories per faction › profile ——
         let shown = 0, total = 0, off = 0;
@@ -22531,10 +28196,11 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
                 const block = this.el('section', 'spe-sec spe-kitblock');
                 block.style.setProperty('--c', this.facColor(f.faction));
                 const h = this.el('h3', 'spe-kithead');
-                h.append(this.icon(k.icon, 36), this.el('span', 'spe-fname', this.facName(f.faction)), this.el('span', 'spe-arrow', '›'), this.el('span', '', k.label));
+                h.append(this.facEmblem(f.faction, 32), this.icon(k.icon, 36), this.el('span', 'spe-fname', this.facName(f.faction)), this.el('span', 'spe-arrow', '›'), this.el('span', '', k.label));
                 const act = k.stories.filter((s) => !data.disabled[s.id]).length;
                 h.appendChild(this.el('span', 'spe-n spe-grow-l', `${act}/${k.stories.length} zur Auswahl`));
                 block.appendChild(h);
+                this.makeFold(h, 'kit:' + k.id, block);
                 const list = this.el('div', 'spe-stories');
                 rows.forEach((s) => {
                     shown++;
@@ -22542,7 +28208,8 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
                     const pur = byId[pid] || data.purposes[0];
                     const isOff = !!data.disabled[s.id];
                     if (isOff) off++;
-                    const card = this.el('div', 'spe-story' + (isOff ? ' is-off' : ''));
+                    const isOpen = this.isCollapsed('open:' + s.id);
+                    const card = this.el('div', 'spe-story' + (isOff ? ' is-off' : '') + (isOpen ? ' is-open' : ''));
                     card.style.setProperty('--p', pur.color);
                     const first = s.missions[0], last = s.missions[s.missions.length - 1];
                     const top = this.el('div', 'spe-story-top');
@@ -22553,15 +28220,24 @@ var StoryPurposeEditorUI = class StoryPurposeEditorUI {
                         VFStoryPurposes.save(data); this.render();
                     });
                     tg.append(cb, this.el('span', '', 'AUSWAHL'));
-                    top.append(this.icon(s.icon, 40), this.el('b', 'spe-story-title', s.title), tg);
                     const sel = this.el('select', 'spe-in');
                     data.purposes.forEach((p) => {
                         const op = this.el('option', '', p.name); op.value = p.id; if (p.id === pid) op.selected = true; sel.appendChild(op);
                     });
                     sel.addEventListener('change', () => { data.assign[s.id] = sel.value; VFStoryPurposes.save(data); this.render(); });
-                    card.append(top, sel);
+                    const kitBadge = this.icon(k.icon, 22);
+                    kitBadge.classList.add('spe-kitbadge'); kitBadge.style.setProperty('--c', this.facColor(f.faction)); kitBadge.title = 'Profil: ' + k.label;
+                    top.append(this.el('span', 'spe-chev', isOpen ? '▾' : '▸'), this.icon(s.icon, 32), this.el('b', 'spe-story-title', s.title), kitBadge, this.purposeIcon(pur, 18), sel, tg);
+                    top.classList.add('spe-story-fold');
+                    top.addEventListener('click', (e) => {
+                        if (e.target.closest('input,select,button,label,option')) return;
+                        this.setCollapsed('open:' + s.id, !this.isCollapsed('open:' + s.id));
+                        card.classList.toggle('is-open');
+                        const cv = top.querySelector('.spe-chev'); if (cv) cv.textContent = card.classList.contains('is-open') ? '▾' : '▸';
+                    });
+                    card.append(top);
                     card.appendChild(this.el('p', 'spe-blurb', s.blurb));
-                    card.appendChild(this.el('p', 'spe-chain', `${s.missions.length} Missionen: ${first ? first.name : '–'} → ${last ? last.name : '–'}`));
+                    card.appendChild(this.el('p', 'spe-chain', `${s.missions.length} Missionen · ${first ? first.name : '–'} → ${last ? last.name : '–'}`));
                     const det = this.el('details', 'spe-intro');
                     const lines = (typeof VFStoryDialogue !== 'undefined') ? VFStoryDialogue.forStory(s, { faction: f.faction }) : [];
                     det.appendChild(this.el('summary', '', `INTRO-SZENE · ${lines.length} Zeilen`));

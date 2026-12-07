@@ -26,6 +26,54 @@ def _is_local_client(handler):
     return host in ("127.0.0.1", "::1", "localhost")
 
 
+# Savegame shared by all ports: saves/universe.json, previous versions in saves/backups/.
+SAVE_LOCK = threading.Lock()
+SAVE_BACKUPS = 100
+
+
+def _save_path():
+    return os.path.join(os.getcwd(), "saves", "universe.json")
+
+
+def _read_save():
+    try:
+        with open(_save_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"rev": 0, "keys": {}}
+
+
+def _write_save(base_rev, keys):
+    """Returns (status, payload). A stale base_rev is refused so one window never overwrites another."""
+    with SAVE_LOCK:
+        current = _read_save()
+        if base_rev != current["rev"]:
+            return 409, {"ok": False, "rev": current["rev"]}
+        path = _save_path()
+        backups = os.path.join(os.path.dirname(path), "backups")
+        os.makedirs(backups, exist_ok=True)
+        if current["rev"]:
+            old = os.path.join(backups, "universe-%s-rev%d.json" % (time.strftime("%Y%m%d-%H%M%S"), current["rev"]))
+            os.replace(path, old)
+            for name in sorted(os.listdir(backups))[:-SAVE_BACKUPS]:
+                os.remove(os.path.join(backups, name))
+        data = {"rev": current["rev"] + 1, "savedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), "keys": keys}
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(path + ".tmp", path)
+        return 200, {"ok": True, "rev": data["rev"]}
+
+
+def _universe_file(save):
+    """The server save in the format of the in-game UPLOAD UNIVERSE."""
+    parts = {"vf_galaxies_v1": "galaxies", "vf_planet_configs_v1": "planets", "vf_custom_clusters_v1": "clusters",
+             "vf_custom_patterns_v1": "patterns", "vf_faction_state_v1": "factionState", "vf_profiles_v1": "players"}
+    data = {part: json.loads(save["keys"][key]) for key, part in parts.items() if key in save["keys"]}
+    names = [p.get("name") for p in (data.get("players") or {}).get("profiles") or []]
+    return {"format": "glxee-universe", "version": 1, "savedAt": save.get("savedAt"),
+            "summary": {"galaxies": len(data.get("galaxies") or {}), "players": names}, "data": data}
+
+
 def _asset_bridge_scripts():
     root = os.getcwd()
     return (
@@ -48,7 +96,37 @@ def _asset_bridge_running():
     return False, None
 
 
+_bridge_manual_stop = False
+
+
+def _bridge_port_open():
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", int(os.environ.get("ASSET_GEN_PORT", "8787"))), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def _bridge_watchdog():
+    """Keep the Asset-Gen bridge alive while the dev server runs (it used to die silently -> 'Bridge offline')."""
+    time.sleep(2)
+    while True:
+        try:
+            if not _bridge_manual_stop:
+                running, _pid = _asset_bridge_running()
+                if not running and not _bridge_port_open():
+                    print("[asset-gen] bridge offline -> restarting", flush=True)
+                    _run_asset_bridge_script("start")
+        except Exception as err:  # never let the watchdog die
+            print("[asset-gen] watchdog error:", err, flush=True)
+        time.sleep(8)
+
+
 def _run_asset_bridge_script(which):
+    global _bridge_manual_stop
+    if which in ("start", "stop"):
+        _bridge_manual_stop = (which == "stop")
     start_sh, stop_sh, _pid = _asset_bridge_scripts()
     script = start_sh if which == "start" else stop_sh
     if not os.path.isfile(script):
@@ -184,6 +262,9 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
     # HTTP/1.1 keep-alive: the page pulls ~450 files; HTTP/1.0 would open a new
     # TCP connection for every one of them.
     protocol_version = "HTTP/1.1"
+    # Idle keep-alive sockets are dropped after 20 s. Without this a browser (VS Code's) can pin its 6 connections per host on
+    # dead/stalled sockets, after which nothing new loads: editor chunks never arrive and F5 / Ctrl+Shift+R hang on the navigation.
+    timeout = 20
     # Headers and body leave in separate writes; with Nagle on, every keep-alive response waits for the
     # client's delayed ACK (~40 ms). Over 500 files on 6 connections that alone is ~3.5 s of idle loading.
     disable_nagle_algorithm = True
@@ -207,6 +288,23 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/__save":
+            # JSON content type only: other websites cannot send it without a preflight we never answer.
+            if not _is_local_client(self) or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                self.send_json(403, {"ok": False, "error": "local only"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+                if not 0 < length <= 16 * 1024 * 1024:
+                    raise ValueError("bad size")
+                data = json.loads(self.rfile.read(length))
+                keys = data["keys"]
+                if not all(k.startswith("vf_") and isinstance(v, str) for k, v in keys.items()):
+                    raise ValueError("expected vf_ string keys")
+                self.send_json(*_write_save(int(data["baseRev"]), keys))
+            except Exception as e:  # noqa: BLE001
+                self.send_json(500, {"ok": False, "error": str(e)})
+            return
         if path in ("/__asset-bridge/start", "/__asset-bridge/stop"):
             if not _is_local_client(self):
                 body = b'{"ok":false,"error":"local only"}'
@@ -305,8 +403,37 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
             return
         self.send_error(404)
 
+    def send_json(self, code, payload, write_body=True, download=None):
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        if download:
+            self.send_header("Content-Disposition", 'attachment; filename="%s"' % download)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if write_body:
+            self.wfile.write(body)
+
     def _respond(self, write_body=True):
         path = self.path.split("?")[0]
+        # Savegames are never served to other machines, neither by the API nor as static files.
+        clean = os.path.relpath(self.translate_path(self.path), os.getcwd()).split(os.sep)[0].lower()
+        if (path.startswith("/__save") or clean == "saves") and not _is_local_client(self):
+            self.send_json(403, {"ok": False, "error": "local only"}, write_body)
+            return
+        if path in ("/__save", "/__save/download"):
+            try:
+                save = _read_save()
+                if path == "/__save":
+                    self.send_json(200, {"ok": True, "rev": save["rev"], "keys": save["keys"]}, write_body)
+                elif not save["rev"]:
+                    self.send_json(404, {"ok": False, "error": "no savegame on the server yet"}, write_body)
+                else:
+                    self.send_json(200, _universe_file(save), write_body, "glxee-universe-%s.json" % time.strftime("%Y-%m-%d"))
+            except Exception as e:  # noqa: BLE001 - a damaged file must not look like an empty save
+                self.send_json(500, {"ok": False, "error": str(e)}, write_body)
+            return
         if path == "/__asset-bridge/status":
             running, pid = _asset_bridge_running()
             body = json.dumps({"ok": True, "running": running, "pid": pid}).encode()
@@ -690,5 +817,6 @@ if __name__ == "__main__":
     VFBOOT = "vfboot" + str(port)
     server = ThreadingHTTPServer(("", port), NoCacheHandler)
     server.daemon_threads = True
+    threading.Thread(target=_bridge_watchdog, daemon=True).start()
     print("GLXEE dev server on http://127.0.0.1:%d  boot=%s  (gzip + stamped cache)" % (port, BOOT_ID), flush=True)
     server.serve_forever()

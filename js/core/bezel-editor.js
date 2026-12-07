@@ -1061,10 +1061,17 @@
         const r = back.getBoundingClientRect();
         const k = back.offsetWidth ? r.width / back.offsetWidth : 1;
         const cs = getComputedStyle(back);
-        const l = r.left + (parseFloat(cs.paddingLeft) || 0) * k;
-        const t = r.top + (parseFloat(cs.paddingTop) || 0) * k;
-        const w = r.width - ((parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)) * k;
-        const h = r.height - ((parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)) * k;
+        let l = r.left + (parseFloat(cs.paddingLeft) || 0) * k;
+        let t = r.top + (parseFloat(cs.paddingTop) || 0) * k;
+        let w = r.width - ((parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)) * k;
+        let h = r.height - ((parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)) * k;
+        // Docked EDIT sidebar: the editor fills the area beside the dock, never underneath it.
+        const dockEl = document.getElementById('vf-edit-dock');
+        if (dockEl && document.documentElement.classList.contains('vf-edit-docked')) {
+            const dw = dockEl.offsetWidth;
+            l = dockEl.classList.contains('is-right') ? 0 : dw;
+            t = 0; h = window.innerHeight; w = window.innerWidth - dw;
+        }
         if (!(w > 200 && h > 200)) return;
         const set = function (n, v) { plate.style.setProperty(n, v, 'important'); };
         set('left', Math.round(l) + 'px');

@@ -334,9 +334,6 @@ class LevelInfoManager {
         if (this.panel) {
             this.panel.style.display = 'flex';
         }
-        if (this.under) {
-            this.under.hidden = false;
-        }
         if (this.loadoutSide) {
             this.loadoutSide.hidden = false;
         }

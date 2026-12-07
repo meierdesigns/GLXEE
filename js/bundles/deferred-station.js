@@ -1269,6 +1269,8 @@ extendClass(HomeStationUI, {
         this.hide();
         if (typeof profileManager !== 'undefined') profileManager.logout();
         if (typeof startScreenManager !== 'undefined') {
+            // Dev-editor restore is for page reloads only, not for a logout.
+            startScreenManager._purposeRestored = true;
             startScreenManager.show({ forceMenu: true });
         }
     },
@@ -2123,7 +2125,10 @@ extendClass(HomeStationUI, {
         if (!this.overlay) return null;
         const body = this.overlay.querySelector('.hs-body');
         const tree = this.overlay.querySelector('.hs-upg-tree-scroll');
+        // Part inventory scrollers (hangar): a drop re-renders them and must not jump back to the top.
+        const inv = Array.from(this.overlay.querySelectorAll('.hs-hangar-inv, .hs-hangar-inv .hs-bay-inv')).map((el) => el.scrollTop);
         return {
+            inv,
             bodyTop: body ? body.scrollTop : 0,
             bodyLeft: body ? body.scrollLeft : 0,
             treeTop: tree ? tree.scrollTop : 0,
@@ -2134,6 +2139,9 @@ extendClass(HomeStationUI, {
     restoreScrollState(state) {
         if (!state || !this.overlay) return;
         const apply = () => {
+            this.overlay.querySelectorAll('.hs-hangar-inv, .hs-hangar-inv .hs-bay-inv').forEach((el, i) => {
+                if (state.inv && state.inv[i]) el.scrollTop = state.inv[i];
+            });
             const body = this.overlay.querySelector('.hs-body');
             const tree = this.overlay.querySelector('.hs-upg-tree-scroll');
             if (body) {
@@ -3313,7 +3321,9 @@ extendClass(HomeStationUI, {
             this.syncPlayHint();
         };
         if (typeof galaxyMapManager === 'undefined' && typeof window.ensureVfGalaxy === 'function') {
-            window.ensureVfGalaxy(() => run());
+            // Never leave the tab bare while the galaxy bundle loads.
+            mount.innerHTML = '<div class="hs-play-loading">LOADING MAP…</div>';
+            window.ensureVfGalaxy(() => { if (mount.isConnected && this.tab === 'play') { mount.innerHTML = ''; run(); } });
             return;
         }
         run();
@@ -5058,7 +5068,7 @@ var VXP = (() => {
     const SKINS = {
         terran: ['#e0bfa6', '#d2a98a', '#b98a68', '#93684a', '#6a4632'],
         pirate: ['#d8ad92', '#c1906f', '#a47556', '#80553c', '#e0c0a0'],
-        kronax: ['#7d8f5e', '#66794c', '#8a7a52', '#5a6a58', '#7a5a4a'],
+        kronax: ['#d6d6cc', '#c3c5bf', '#b8bcb5', '#a9b0b4', '#cdc8bc'],
         voidborn: ['#b4b0cc', '#9c98b8', '#8a86a8', '#c4bed8', '#a8a0c0'],
         machine: ['#8a94a4', '#76808f', '#9aa4b2', '#68727f', '#7c8896']
     };
@@ -5069,7 +5079,7 @@ var VXP = (() => {
     const HAIR = ['#16110e', '#3a281c', '#6b4a2a', '#a07a44', '#8a8d96', '#c8c4b8', '#5a1c18'];
     const EYES = ['#3a6a9a', '#3f6a48', '#6a4424', '#707880', '#a88a2c', '#8a3028'];
     const GLOW = ['#ff2ec8', '#9a5cff', '#34e0ff', '#ff3a4a', '#4cff9a', '#ffc040', '#ff7a2a', '#7aff3a', '#3a7aff', '#f0f0ff']; 
-    const GEAR = { terran: ['helmet', 'headset', 'none', 'cap'], pirate: ['bandana', 'none', 'headband', 'bandana'], kronax: ['horns', 'mohawk', 'none', 'helm'], voidborn: ['hood', 'hood', 'none'], machine: ['plate', 'dome', 'crest'] };
+    const GEAR = { terran: ['helmet', 'headset', 'none', 'cap'], pirate: ['bandana', 'none', 'headband', 'bandana'], kronax: ['mohawk', 'none', 'helm', 'mohawk'], voidborn: ['hood', 'hood', 'none'], machine: ['plate', 'dome', 'crest'] };
     const BUILD_MAP = [0, 1, 0, 2, 0, 3, 0, 4, 0, 1, 0, 2, 0, 3, 0, 4];   // 0 average, 1 very masculine, 2 very feminine, 3 nerdy, 4 heavy-set
     const FSEED = { terran: 1, pirate: 2, kronax: 3, voidborn: 4, machine: 5 };
     const BASE_W = { terran: 11.6, pirate: 11.9, kronax: 13.6, voidborn: 9.4, machine: 12.4 };
@@ -6068,16 +6078,142 @@ var voxelPortrait = (() => {
         const busted = cacheBust ? (src + (src.indexOf('?') >= 0 ? '&' : '?') + 'v=' + cacheBust) : src;
         return (cache[key] = loadImg(busted));
     };
-    async function painted(f, v) {
+    // Number of paintable variants: the 16 base slots plus any extra portraits/17.png … saved by Asset-Gen (ADD AS NEW).
+    function pcount(f) {
+        let n = VXP.COUNT;
+        if (typeof factionPacks !== 'undefined' && factionPacks.files) factionPacks.files(f).forEach((nm) => { const m = /^portraits\/(\d{2})\.png$/.exec(nm); if (m) n = Math.max(n, parseInt(m[1], 10)); });
+        return n;
+    }
+    const pv = (f, v) => { const n = pcount(f); return (((v | 0) % n) + n) % n; };
+    async function painted(f, v, st) {
         if (typeof factionPacks === 'undefined') return null;
         await factionPacks.ready;
+        const nn = String(v + 1).padStart(2, '0');
+        // Rendered state portrait (wounded / dead / joy / anger from Asset-Gen STATES card): same face, so it replaces the base.
+        const sk = ['', 'wounded', 'dead', 'joy', 'anger'][st | 0];
+        if (sk && factionPacks.has(f, 'portraits/' + nn + '_' + sk + '.png')) {
+            const sim = await img(factionPacks.url(f, 'portraits/' + nn + '_' + sk + '.png'));
+            if (sim) return { img: sim, sx: 0, sy: 0, w: sim.width, h: sim.height, stateArt: true };
+        }
         if (factionPacks.has(f, 'portraits.png')) {
             const sh = await img(factionPacks.url(f, 'portraits.png'));
             if (sh) { const cw = Math.floor(sh.width / 4), ch = Math.floor(sh.height / 4); return { img: sh, sx: (v % 4) * cw, sy: Math.floor(v / 4) * ch, w: cw, h: ch }; }
         }
-        const name = 'portraits/' + String(v + 1).padStart(2, '0') + '.png';
-        if (factionPacks.has(f, name)) { const im = await img(factionPacks.url(f, name)); if (im) return { img: im, sx: 0, sy: 0, w: im.width, h: im.height }; }
+        const name = 'portraits/' + nn + '.png';
+        if (factionPacks.has(f, name)) {
+            const im = await img(factionPacks.url(f, name));
+            if (im) {
+                const art = { img: im, sx: 0, sy: 0, w: im.width, h: im.height };
+                const nname = 'normals/' + String(v + 1).padStart(2, '0') + '.png';
+                if (factionPacks.has(f, nname)) art.nimg = await img(factionPacks.url(f, nname));   // rendered by Asset-Gen (NORMAL MAP)
+                return art;
+            }
+        }
         return null;
+    }
+
+    /** The painted base portrait (single file OR sheet cell) as a PNG data URL, flattened onto the key colour; null if none. */
+    async function artDataUrl(f, v) {
+        const a = await painted(f, ((v | 0) % VXP.COUNT + VXP.COUNT) % VXP.COUNT, 0);
+        if (!a) return null;
+        const c = document.createElement('canvas');
+        c.width = a.w; c.height = a.h;
+        const x = c.getContext('2d');
+        x.fillStyle = '#FF00FF'; x.fillRect(0, 0, a.w, a.h);
+        x.imageSmoothingEnabled = false;
+        x.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, 0, a.w, a.h);
+        try { return c.toDataURL('image/png'); } catch (err) { return null; }
+    }
+
+    // ---- Portrait light: a directional light shades the painted bust through its normal map -------------------------
+    // Normal map = file from Asset-Gen when present, else derived from luminance + silhouette (same recipe as the bridge).
+    const LIGHT_KEY = 'vf_portrait_light_v1';
+    const LIGHT_DEF = { on: false, angle: 135, height: 45, intensity: 0.9, ambient: 0.55, color: '#ffffff', steps: 6, ver: 1 };
+    let light = Object.assign({}, LIGHT_DEF);
+    try { Object.assign(light, JSON.parse(localStorage.getItem(LIGHT_KEY) || '{}'), { ver: 1 }); } catch (err) { /* ignore */ }
+    const getLight = () => Object.assign({}, light);
+    function normalsOf(a) {
+        if (a.nrm) return a.nrm;
+        const w = a.w, h = a.h, n = new Float32Array(w * h * 3);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, 0, w, h);
+        const px = x.getImageData(0, 0, w, h).data;
+        if (a.nimg) {
+            const c2 = document.createElement('canvas');
+            c2.width = w; c2.height = h;
+            const x2 = c2.getContext('2d', { willReadFrequently: true });
+            x2.imageSmoothingEnabled = false;
+            x2.drawImage(a.nimg, 0, 0, a.nimg.width, a.nimg.height, 0, 0, w, h);
+            const nd = x2.getImageData(0, 0, w, h).data;
+            for (let i = 0; i < w * h; i++) {
+                const nx = nd[i * 4] / 127.5 - 1, ny = nd[i * 4 + 1] / 127.5 - 1, nz = nd[i * 4 + 2] / 127.5 - 1, l = Math.hypot(nx, ny, nz) || 1;
+                n[i * 3] = nx / l; n[i * 3 + 1] = ny / l; n[i * 3 + 2] = nz / l;
+            }
+            return (a.nrm = n);
+        }
+        // derived: height = luminance + rounded silhouette bulge
+        const box = (src, r) => {
+            const t = new Float32Array(w * h), o = new Float32Array(w * h);
+            for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) { let s = 0, k = 0; for (let d = -r; d <= r; d++) { const q = xx + d; if (q >= 0 && q < w) { s += src[yy * w + q]; k++; } } t[yy * w + xx] = s / k; }
+            for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) { let s = 0, k = 0; for (let d = -r; d <= r; d++) { const q = yy + d; if (q >= 0 && q < h) { s += t[q * w + xx]; k++; } } o[yy * w + xx] = s / k; }
+            return o;
+        };
+        const lum = new Float32Array(w * h), al = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) { lum[i] = (0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2]) / 255; al[i] = px[i * 4 + 3] >= 128 ? 1 : 0; }
+        const lb = box(lum, 1);
+        let ab = box(al, Math.max(3, Math.round(w / 16))); ab = box(ab, Math.max(2, Math.round(w / 24)));
+        const hm = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) hm[i] = 0.55 * lb[i] + 1.3 * ab[i];
+        for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+            const i = yy * w + xx;
+            const dx = (hm[yy * w + Math.min(w - 1, xx + 1)] - hm[yy * w + Math.max(0, xx - 1)]) * 0.5;
+            const dy = (hm[Math.min(h - 1, yy + 1) * w + xx] - hm[Math.max(0, yy - 1) * w + xx]) * 0.5;
+            const nx = -dx * 8.8, ny = -dy * 8.8, l = Math.hypot(nx, ny, 1);
+            n[i * 3] = nx / l; n[i * 3 + 1] = ny / l; n[i * 3 + 2] = 1 / l;
+        }
+        return (a.nrm = n);
+    }
+    /** The portrait picture with the light applied (cached per light settings); the plain picture when the light is off. */
+    function litSource(a) {
+        if (!light.on || !a || !a.img) return null;
+        if (a.litVer === light.ver && a.lit) return a.lit;
+        const w = a.w, h = a.h, nrm = normalsOf(a);
+        const c = a.lit || document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.clearRect(0, 0, w, h);
+        x.imageSmoothingEnabled = false;
+        x.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, 0, w, h);
+        const id = x.getImageData(0, 0, w, h), d = id.data;
+        const ang = light.angle * Math.PI / 180, el = Math.max(5, Math.min(85, light.height)) * Math.PI / 180;
+        const lx = Math.cos(ang) * Math.cos(el), ly = -Math.sin(ang) * Math.cos(el), lz = Math.sin(el);
+        const col = [1, 3, 5].map((k) => parseInt((light.color || '#ffffff').substr(k, 2), 16) / 255);
+        const st = Math.max(0, light.steps | 0);
+        for (let i = 0; i < w * h; i++) {
+            if (d[i * 4 + 3] === 0) continue;
+            let df = nrm[i * 3] * lx + nrm[i * 3 + 1] * ly + nrm[i * 3 + 2] * lz;
+            df = df > 0 ? df : 0;
+            if (st > 1) df = Math.round(df * (st - 1)) / (st - 1);   // hard pixel-art light bands
+            for (let k = 0; k < 3; k++) {
+                const v = d[i * 4 + k] * (light.ambient + light.intensity * df * col[k]);
+                d[i * 4 + k] = v > 255 ? 255 : v;
+            }
+        }
+        x.putImageData(id, 0, 0);
+        a.lit = c; a.litVer = light.ver;
+        return c;
+    }
+    function setLight(o) {
+        Object.assign(light, o || {});
+        light.ver++;
+        try { const s = Object.assign({}, light); delete s.ver; localStorage.setItem(LIGHT_KEY, JSON.stringify(s)); } catch (err) { /* ignore */ }
+        for (const e of entries) {
+            if (!e.canvas || !e.canvas.isConnected) continue;
+            if (e.fixedArt && e.fixedArt.apply) e.fixedArt.apply();
+            else if (e.art) drawPainted(e, e.art);
+        }
     }
     /** Drop painted image cache and re-apply overrides on live canvases (after Asset-Gen accept). */
     function invalidatePainted() {
@@ -6092,22 +6228,103 @@ var voxelPortrait = (() => {
             let look = null;
             try { look = JSON.parse(e.canvas.dataset.look); } catch (err) { look = null; }
             look = lookOf(look);
-            if (e.nobg) { draw(e, false); continue; }
-            painted(look.faction, ((look.v | 0) % VXP.COUNT + VXP.COUNT) % VXP.COUNT).then((a) => {
-                if (!e.canvas.isConnected) return;
-                if (a) drawPainted(e, a);
-                else draw(e, false);
-            });
+            if (e.fixedArt) { if (e.fixedArt.apply) e.fixedArt.apply(); continue; }
+            loadPainted(e, look, true);
         }
     }
+    // A painted portrait with a transparent background (Asset-Gen output) is a head layer like the voxel one: it is
+    // composited over the live animated faction backdrop every frame instead of being frozen as a flat picture.
+    function hasAlpha(a) {
+        if (a.alpha != null) return a.alpha;
+        a.alpha = false;
+        try {
+            const c = document.createElement('canvas');
+            c.width = a.w; c.height = a.h;
+            const x = c.getContext('2d', { willReadFrequently: true });
+            x.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, 0, a.w, a.h);
+            const d = x.getImageData(0, 0, a.w, a.h).data;
+            let clear = 0, n = 0;
+            for (let i = 3; i < d.length; i += 4) { n++; if (d[i] < 250) clear++; }
+            a.alpha = clear > n * 0.02;
+            // The bust must run to the bottom edge: measure the lowest opaque row and push the picture down by the gap.
+            let last = -1;
+            for (let y = a.h - 1; y >= 0 && last < 0; y--) for (let x = 0; x < a.w; x++) if (d[(y * a.w + x) * 4 + 3] > 200) { last = y; break; }
+            a.dy = (a.alpha && last >= 0) ? (a.h - 1 - last) : 0;
+        } catch (err) { a.alpha = false; }
+        return a.alpha;
+    }
+    function drawPaintedAlpha(e) {
+        const a = e.art, W = VXP.W, H = VXP.H;
+        const spd = (e.animSpeed != null) ? e.animSpeed : 1;
+        const t = (reduceMotion() || spd <= 0) ? 0 : ((performance.now() - e.t0) / 1000) * spd;
+        const bg = VXP.background(e.preset.faction, t, e.accent, e.preset.bgv);
+        const Q = 28;
+        for (let i = 0; i < bg.length; i += 4) { bg[i] = Math.round(bg[i] / Q) * Q; bg[i + 1] = Math.round(bg[i + 1] / Q) * Q; bg[i + 2] = Math.round(bg[i + 2] / Q) * Q; bg[i + 3] = 255; }
+        if (!e.bgCv) { e.bgCv = document.createElement('canvas'); e.bgCv.width = W; e.bgCv.height = H; e.bgImg = e.bgCv.getContext('2d').createImageData(W, H); }
+        e.bgImg.data.set(bg);
+        e.bgCv.getContext('2d').putImageData(e.bgImg, 0, 0);
+        if (e.canvas.width !== a.w) { e.canvas.width = a.w; e.canvas.height = a.h; }
+        e.ctx.imageSmoothingEnabled = false;
+        e.ctx.filter = 'none';
+        e.ctx.drawImage(e.bgCv, 0, 0, W, H, 0, 0, a.w, a.h);
+        if ((e.state === 1 || e.state === 2) && !a.stateArt && 'filter' in e.ctx) e.ctx.filter = e.state === 2 ? 'grayscale(0.7) brightness(0.65)' : 'sepia(0.35) saturate(1.4) hue-rotate(-20deg)';
+        // Idle animation of a painted pilot (hard pixel steps, tempo = backdrop speed, still at speed 0 / reduced motion):
+        //  - breathing: the bust grows 2 px taller on every second beat, anchored on the bottom edge;
+        // Eased 3-step breathing (0/1/2 px, ~3.2 s period), anchored at the bottom edge.
+        const bph = t > 0 ? ((t / 3.2) % 1) : 0;
+        const lift = t > 0 ? [0, 1, 2, 2, 1, 0][Math.floor(bph * 6)] : 0, dy = a.dy || 0;
+        if (!e.figCv) { e.figCv = document.createElement('canvas'); }
+        if (e.figCv.width !== a.w || e.figCv.height !== a.h) { e.figCv.width = a.w; e.figCv.height = a.h; }
+        const fx = e.figCv.getContext('2d');
+        fx.imageSmoothingEnabled = false;
+        fx.globalCompositeOperation = 'source-over';
+        fx.clearRect(0, 0, a.w, a.h);
+        const ls = litSource(a);   // directional light through the normal map (LIGHT card); plain picture when off
+        if (ls) fx.drawImage(ls, 0, 0, a.w, a.h, 0, dy, a.w, a.h);
+        else fx.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, dy, a.w, a.h);
+        // Light animations (glow pulse, glitch band, light sweep) removed on purpose: only breathing remains.
+        e.ctx.drawImage(e.figCv, 0, 0, a.w, a.h, 0, -lift, a.w, a.h + lift);
+        e.ctx.filter = 'none';
+    }
+    /** Look up the painted portrait first; the procedural voxel face is only drawn when there is none (no flash of the original). */
+    function loadPainted(e, look, redrawProcedural) {
+        e.pending = true;
+        return painted(look.faction, pv(look.faction, look.v), e.state).then((a) => {
+            e.pending = false;
+            if (!e.canvas.isConnected || e.fixedArt) return;
+            if (a) drawPainted(e, a);
+            else if (redrawProcedural) draw(e, false);
+        }, () => { e.pending = false; if (e.canvas.isConnected && !e.fixedArt) draw(e, false); });
+    }
     function drawPainted(e, a) {
+        if (e.nobg) {
+            // Backdrop-free use (HUD plate, pilot overlays): only a transparent painted portrait can stand in for the voxel one.
+            if (!hasAlpha(a)) return;
+            e.painted = true;
+            e.art = a;
+            e.canvas.width = a.w; e.canvas.height = a.h;
+            e.ctx.imageSmoothingEnabled = false;
+            e.ctx.clearRect(0, 0, a.w, a.h);
+            const ls = litSource(a);
+            if (ls) e.ctx.drawImage(ls, 0, 0, a.w, a.h, 0, a.dy || 0, a.w, a.h);
+            else e.ctx.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, a.dy || 0, a.w, a.h);
+            return;
+        }
+        if (hasAlpha(a)) {
+            e.painted = false;
+            e.art = a;
+            drawPaintedAlpha(e);
+            return;
+        }
         e.painted = true;
         e.art = a;
         e.ctx.filter = 'none';
         e.canvas.width = a.w; e.canvas.height = a.h;
         e.ctx.imageSmoothingEnabled = false;
-        if ((e.state === 1 || e.state === 2) && 'filter' in e.ctx) e.ctx.filter = e.state === 2 ? 'grayscale(0.7) brightness(0.65)' : 'sepia(0.35) saturate(1.4) hue-rotate(-20deg)';
-        e.ctx.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, 0, a.w, a.h);
+        if ((e.state === 1 || e.state === 2) && !a.stateArt && 'filter' in e.ctx) e.ctx.filter = e.state === 2 ? 'grayscale(0.7) brightness(0.65)' : 'sepia(0.35) saturate(1.4) hue-rotate(-20deg)';
+        const ls2 = litSource(a);
+        if (ls2) e.ctx.drawImage(ls2, 0, 0, a.w, a.h, 0, 0, a.w, a.h);
+        else e.ctx.drawImage(a.img, a.sx, a.sy, a.w, a.h, 0, 0, a.w, a.h);
     }
     // The pilot (head layer, transparent background) is built once per blink state; the faction backdrop is repainted
     // every animation frame behind it (voxel-portrait-bg.js).
@@ -6131,14 +6348,60 @@ var voxelPortrait = (() => {
     }
     // Rows rendered above the 48x54 head buffer: at SC 0.74 the canvas top samples ~17 rows above it,
     // so tall helmets / hats show in full instead of ending in a flat cut.
-    const HEAD_PAD = 18;
+    const HEAD_PAD = 18, HEAD_SIDE = 10;
+    // The bust must reach the bottom edge: columns whose body ends a few rows early are extended down with their last pixel.
+    // The upper body then flares sideways (a shoulder slope) so the torso reaches both frame edges at the bottom row.
+    function widenShoulders(buf, W) {
+        const rows = VXP.H + HEAD_PAD, y0 = rows - 12;
+        const A = (x, y) => buf[(y * W + x) * 4 + 3] > 200;
+        const bounds = (y) => { let l = -1, r = -1; for (let x = 0; x < W; x++) if (A(x, y)) { if (l < 0) l = x; r = x; } return [l, r]; };
+        const b0 = bounds(y0);
+        if (b0[0] < 0) return;
+        const put = (x, y, sx, sy) => { const q = (y * W + x) * 4, o = (sy * W + sx) * 4; buf[q] = buf[o]; buf[q + 1] = buf[o + 1]; buf[q + 2] = buf[o + 2]; buf[q + 3] = 255; };
+        for (let y = y0 + 1; y < rows; y++) {
+            const t = (y - y0) / (rows - 1 - y0), b = bounds(y);
+            if (b[0] < 0) continue;
+            const nl = Math.min(b[0], Math.round(b0[0] * (1 - t))), nr = Math.max(b[1], Math.round(b0[1] + (W - 1 - b0[1]) * t));
+            for (let x = nl; x < b[0]; x++) put(x, y, Math.min(W - 1, b[0] + 3), y);
+            for (let x = b[1] + 1; x <= nr; x++) put(x, y, Math.max(0, b[1] - 3), y);
+            if (nl < b[0]) put(nl, y, b[0], y);          // the existing dark outline pixel marks the new edge
+            if (nr > b[1]) put(nr, y, b[1], y);
+        }
+    }
+    function fillBottom(buf, W) {
+        const H = VXP.H, rows = H + HEAD_PAD;
+        for (let x = 0; x < W; x++) {
+            let last = -1;
+            for (let y = rows - 1; y >= rows - 16; y--) if (buf[(y * W + x) * 4 + 3] > 200) { last = y; break; }
+            if (last < 0) continue;
+            // The last opaque row is the dark outline: replicate the fill colour two rows above instead, so no black bars appear,
+            // and let the fill replace the outline row (the bust runs off the frame there).
+            const src = Math.max(0, last - 2);
+            const o = (src * W + x) * 4;
+            for (let y = last - 1; y < rows; y++) {
+                const q = (y * W + x) * 4;
+                buf[q] = buf[o]; buf[q + 1] = buf[o + 1]; buf[q + 2] = buf[o + 2]; buf[q + 3] = 255;
+            }
+        }
+    }
     function draw(e, blink) {
-        if (e.painted) return;
+        if (e.painted || e.pending) return;   // pending: a painted (new) portrait is being looked up: never flash the old procedural face
+        if (e.art && e.art.alpha && !e.nobg) { drawPaintedAlpha(e); return; }
+        if (!e.art && !e.coarse && e.canvas.width !== VXP.W) { e.canvas.width = VXP.W; e.canvas.height = VXP.H; }   // back from a painted (larger) canvas
         const k = blink ? 1 : 0;
         if (e.nobg && e.lastK === k) return;   // backdrop-free portrait: nothing animates except the blink, repaint only on change
         e.lastK = k;
         if (!e.head) e.head = [null, null];
-        if (!e.head[k]) e.head[k] = VXP.build(e.preset, e.accent, blink, true, e.state, HEAD_PAD);
+        if (!e.head[k]) {
+            // The head buffer gets HEAD_SIDE extra columns on each side: after the 0.74 scale the buffer edge would otherwise end
+            // short of the frame, and the torso must run to both frame edges.
+            const raw = VXP.build(e.preset, e.accent, blink, true, e.state, HEAD_PAD), W0 = VXP.W, W2 = W0 + 2 * HEAD_SIDE, rows = VXP.H + HEAD_PAD;
+            const wide = new Uint8ClampedArray(W2 * rows * 4);
+            for (let y = 0; y < rows; y++) wide.set(raw.subarray(y * W0 * 4, (y + 1) * W0 * 4), (y * W2 + HEAD_SIDE) * 4);
+            fillBottom(wide, W2);
+            widenShoulders(wide, W2);
+            e.head[k] = wide;
+        }
         if (!e.img) e.img = e.ctx.createImageData(VXP.W, VXP.H);
         const spd = (e.animSpeed != null) ? e.animSpeed : 1;
         const t = (reduceMotion() || spd <= 0) ? 0 : ((performance.now() - e.t0) / 1000) * spd;
@@ -6153,10 +6416,10 @@ var voxelPortrait = (() => {
         for (let i = 0; i < bg.length; i += 4) { bg[i] = Math.round(bg[i] / Q) * Q; bg[i + 1] = Math.round(bg[i + 1] / Q) * Q; bg[i + 2] = Math.round(bg[i + 2] / Q) * Q; }
         // The pilot sits a little smaller (anchored a few rows above the bottom edge, not on it)
         // so the faction world shows all around the head, chin included.
-        const SC = 0.74, W = VXP.W, H = VXP.H, cx = W / 2, by = H - 1 - 6;
+        const SC = 0.74, W = VXP.W, H = VXP.H, cx = W / 2, by = H - 1;   // anchored on the bottom edge: the bust runs off the frame like the backdrop
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
             const o = (y * W + x) * 4, sx = Math.round(cx + (x - cx) / SC), sy = Math.round(by + (y - by) / SC);
-            const ho = sx >= 0 && sy >= -HEAD_PAD && sx < W && sy < H ? ((sy + HEAD_PAD) * W + sx) * 4 : -1, a = ho < 0 ? 0 : head[ho + 3] / 255;
+            const ho = sx >= -HEAD_SIDE && sy >= -HEAD_PAD && sx < W + HEAD_SIDE && sy < H ? ((sy + HEAD_PAD) * (W + 2 * HEAD_SIDE) + sx + HEAD_SIDE) * 4 : -1, a = ho < 0 ? 0 : head[ho + 3] / 255;
             if (e.nobg) { dst[o] = ho < 0 ? 0 : head[ho]; dst[o + 1] = ho < 0 ? 0 : head[ho + 1]; dst[o + 2] = ho < 0 ? 0 : head[ho + 2]; dst[o + 3] = Math.round(a * 255); continue; }
             dst[o] = ho < 0 ? bg[o] : head[ho] * a + bg[o] * (1 - a);
             dst[o + 1] = ho < 0 ? bg[o + 1] : head[ho + 1] * a + bg[o + 1] * (1 - a);
@@ -6197,8 +6460,8 @@ var voxelPortrait = (() => {
         canvas.__vx = e;
         entries.add(e);
         if (io) io.observe(canvas);
-        draw(e, false);
-        (nobg ? Promise.resolve(null) : painted(look.faction, ((look.v | 0) % VXP.COUNT + VXP.COUNT) % VXP.COUNT)).then((a) => { if (a && canvas.isConnected) drawPainted(e, a); });
+        e.pending = true;
+        loadPainted(e, look, true);
         if (!timer) timer = requestAnimationFrame(loop);
     }
     /** Live-update face / backdrop / animation without remounting the canvas. */
@@ -6214,13 +6477,7 @@ var voxelPortrait = (() => {
         e.lastK = null;
         e.painted = false;
         e.art = null;
-        draw(e, false);
-        if (!e.nobg) {
-            painted(look.faction, ((look.v | 0) % VXP.COUNT + VXP.COUNT) % VXP.COUNT).then((a) => {
-                if (!e.canvas.isConnected) return;
-                if (a) drawPainted(e, a);
-            });
-        }
+        loadPainted(e, look, true);
     }
     // rAF (not setInterval): stays in sync with the compositor across Chrome / Firefox / Safari / Edge.
     let lastTick = 0;
@@ -6252,7 +6509,13 @@ var voxelPortrait = (() => {
         e.head = null;
         e.lastK = null;
         if (s === 2) e.blinkUntil = 0;
-        if (e.painted) { if (e.art) drawPainted(e, e.art); return; }
+        if (e.painted || e.art) {
+            // painted portrait: swap to the rendered state file when there is one (else the base picture + filter)
+            let lk = null; try { lk = lookOf(JSON.parse(e.canvas.dataset.look)); } catch (err) { lk = null; }
+            if (lk) painted(lk.faction, pv(lk.faction, lk.v), s).then((a) => { if (a && e.canvas.isConnected && !e.fixedArt) drawPainted(e, a); });
+            else if (e.art) drawPainted(e, e.art);
+            return;
+        }
         draw(e, false);
     }
     const scan = (root) => (root || document).querySelectorAll('canvas.vx-portrait').forEach(register);
@@ -6279,7 +6542,30 @@ var voxelPortrait = (() => {
     if (typeof document !== 'undefined') {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observe); else observe();
     }
-    return { canvasHtml, register, scan, draw, setState, setLook, invalidatePainted };
+    /**
+     * Show a given image (Asset-Gen result, still on its chroma-key background) in a live portrait canvas.
+     * The key colour is cut out and the faction backdrop animates behind it, exactly like an accepted portrait;
+     * opts.showKey keeps the raw key background instead (toggle in the editor).
+     */
+    function showArt(canvas, dataUrl, opts) {
+        opts = opts || {};
+        register(canvas);
+        const e = canvas && canvas.__vx;
+        if (!e || !dataUrl) return;
+        const im = new Image();
+        im.onload = () => {
+            if (!canvas.isConnected) return;
+            const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+            const raw = document.createElement('canvas');
+            raw.width = w; raw.height = h;
+            raw.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0);
+            const art = { img: raw, sx: 0, sy: 0, w, h };   // Asset-Gen results are RGBA already: the alpha channel is all we use
+            e.fixedArt = { apply: () => { e.painted = false; e.art = null; e.head = null; e.lastK = null; drawPainted(e, art); } };
+            e.fixedArt.apply();
+        };
+        im.src = dataUrl;
+    }
+    return { artDataUrl, canvasHtml, register, scan, draw, setState, setLook, invalidatePainted, showArt, setLight, getLight };
 })();
 
 
@@ -7249,6 +7535,7 @@ extendClass(HomeStationUI, {
 
     /** Grid footprint [w, h] in slots for a bucket/id item, same sizing the hangar bay-inventory grid uses. */
     _storageItemSpan(bucket, id) {
+        if (bucket === 'supply') return [1, 1];
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         if (!slm || !slm.getPartSizeLevel) return [1, 1];
         const defId = this._storageDefId(id);
@@ -7335,7 +7622,7 @@ extendClass(HomeStationUI, {
             const span = this._storageItemSpan(e.bucket, e.id);
             const cells = span[0] * span[1];
             return n + (e.bucket === 'blueprints' ? cells : cells * qty);
-        }, 0);
+        }, profileManager.getSupplyList ? profileManager.getSupplyList(profile, null).length : 0);
     },
 
     /** Title suffix like "3/12" for the station bay panel. */
@@ -7552,6 +7839,7 @@ extendClass(HomeStationUI, {
                 `</button>`;
             return { html, span, pos: pinnedPos };
         });
+        if (this.supplyCellSpecs) cells.push(...this.supplyCellSpecs(profile, null));
         const used = cells.reduce((n, c) => n + c.span[0] * c.span[1], 0);
         const cap = this._stationStorageSlots(profile);
         const fullCls = used >= cap ? ' is-capacity-full' : '';
@@ -7717,6 +8005,7 @@ extendClass(HomeStationUI, {
                 `</button>`;
             return { html, span, pos: pinnedPos };
         });
+        if (this.supplyCellSpecs) cells.push(...this.supplyCellSpecs(profile, shipId));
         // Shop / trading-post bags may clamp hangar width to the vendor bag so
         // multi-slot parts still fit (rows grow) without spilling past DETAIL.
         if (opts.maxCols != null) {
@@ -7952,6 +8241,102 @@ extendClass(HomeStationUI, {
         }).join('');
     },
 });
+
+
+/* --- js/ui/home-station/supply-cells.js --- */
+"use strict";
+
+// Supply items (js/core/profile-manager/supply.js) as storage-grid tiles.
+extendClass(HomeStationUI, {
+    supplyIconHtml(type) {
+        const c = VF_SUPPLY[type].color;
+        const art = type === 'ammo'
+            ? '<path fill="#6d7a3a" d="M2 8h12v6H2z"/><path fill="#ffd24a" d="M3 4h2v6H3zM7 4h2v6H7zM11 4h2v6h-2z"/><path fill="#fff2a8" d="M3 2h2v2H3zM7 2h2v2H7zM11 2h2v2h-2z"/>'
+            : '<path fill="#1d4a6e" d="M4 3h8v11H4z"/><path fill="#bfeaff" d="M6 1h4v2H6z"/><path fill="#4ac8ff" d="M9 4L5 9h2l-1 4 5-6H9z"/>';
+        return `<svg viewBox="0 0 16 16" width="72%" height="72%" shape-rendering="crispEdges" aria-hidden="true" style="pointer-events:none;filter:drop-shadow(1px 0 0 #05060a) drop-shadow(-1px 0 0 #05060a) drop-shadow(0 1px 0 #05060a) drop-shadow(0 -1px 0 #05060a) drop-shadow(0 0 3px ${c})">${art}</svg>`;
+    },
+
+    /** Cell specs for the units in one hold (shipId null = station). */
+    supplyCellSpecs(profile, shipId) {
+        if (typeof profileManager === 'undefined' || !profileManager.getSupplyList) return [];
+        const scope = shipId ? 'ship' : 'station';
+        const posMap = profileManager.getStoragePosMap(profile, scope, shipId);
+        return profileManager.getSupplyList(profile, shipId).filter((u) => VF_SUPPLY[u.type]).map((u) => {
+            const def = VF_SUPPLY[u.type];
+            const key = 'supply:' + u.type + '#' + u.id;
+            return {
+                span: [1, 1],
+                pos: posMap[key] || null,
+                html: `<button type="button" class="hs-storage-cell is-supply" data-supply="${u.type}#${u.id}" data-drag-key="${key}" data-drag-source="${scope}" data-drag-ship="${shipId || ''}" draggable="false" ` +
+                    `style="__SPAN__--pk-c:${def.color};display:flex;align-items:center;justify-content:center" data-ui-tip-compact data-ui-tip-head="${def.name}" ` +
+                    `data-ui-tip="${def.tip}\nRIGHT-CLICK · SELL +${def.sell}c" aria-label="${def.name}">${this.supplyIconHtml(u.type)}</button>`
+            };
+        });
+    },
+
+    sellSupplyCell(cell) {
+        const res = profileManager.sellSupply(cell.getAttribute('data-supply'), cell.getAttribute('data-drag-ship') || null);
+        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+            levelInfoManager.showLootNotice(res.ok ? 'SOLD +' + res.credits + 'c' : res.reason);
+        }
+        if (cell.closest('#victoryOverlay') && this._supplyVictoryRefresh) this._supplyVictoryRefresh();
+        else if (this.createUI) this.createUI();
+    }
+});
+
+// Supply can't be equipped, so right-click sells it (capture: runs before the equip handlers).
+document.addEventListener('pointerdown', (e) => {
+    const cell = e.button === 2 && e.target.closest ? e.target.closest('.hs-storage-cell[data-supply]') : null;
+    if (!cell || typeof homeStationUI === 'undefined') return;
+    e.preventDefault();
+    e.stopPropagation();
+    homeStationUI.sellSupplyCell(cell);
+}, true);
+document.addEventListener('contextmenu', (e) => {
+    if (e.target.closest && e.target.closest('.hs-storage-cell[data-supply]')) e.preventDefault();
+}, true);
+
+// Hovering a part marks every other part of the same kind: green + = better than the hovered one, red − = worse.
+var partCompare = {
+    bucket: { weapon: 'weapons', defense: 'defenses', ability: 'abilities', energy: 'energy' },
+    /** Weapons: damage per second; everything else: trade value. Each upgrade level adds 10%. */
+    score(kind, id) {
+        const pm = typeof profileManager !== 'undefined' ? profileManager : null;
+        if (!pm || !this.bucket[kind]) return 0;
+        const defId = pm.partDefId ? pm.partDefId(id) : id;
+        const w = kind === 'weapon' && typeof weaponConfigManager !== 'undefined' ? weaponConfigManager.getWeapon(defId) : null;
+        const base = w ? w.damage * (w.bulletCount || 1) * 1000 / Math.max(1, w.cooldown) : pm.getPartSellValue(kind, defId);
+        const level = pm.getItemUpgradeLevel ? pm.getItemUpgradeLevel(this.bucket[kind], id, pm.getActiveProfile()) || 0 : 0;
+        return base * (1 + 0.1 * level);
+    },
+    clear() {
+        document.querySelectorAll('.hs-cmp-badge').forEach((b) => b.remove());
+        this.cell = null;
+    },
+    show(cell) {
+        this.clear();
+        this.cell = cell;
+        const kind = cell.getAttribute('data-part-kind');
+        const mine = this.score(kind, cell.getAttribute('data-part-id'));
+        if (!mine) return;
+        document.querySelectorAll(`.hs-storage-cell[data-part-kind="${kind}"][data-part-id]`).forEach((other) => {
+            const theirs = other === cell ? 0 : this.score(kind, other.getAttribute('data-part-id'));
+            if (!theirs || Math.abs(theirs - mine) < mine * 0.01) return;
+            const badge = document.createElement('span');
+            badge.className = 'hs-cmp-badge ' + (theirs > mine ? 'is-better' : 'is-worse');
+            badge.setAttribute('aria-hidden', 'true');
+            badge.textContent = theirs > mine ? '+' : '−';
+            other.appendChild(badge);
+        });
+    }
+};
+document.addEventListener('pointerover', (e) => {
+    const cell = e.target.closest ? e.target.closest('.hs-storage-cell[data-part-kind][data-part-id]') : null;
+    if (cell === (partCompare.cell || null)) return;
+    if (cell) partCompare.show(cell);
+    else partCompare.clear();
+});
+document.addEventListener('pointerdown', () => partCompare.clear(), true);
 
 
 /* --- js/ui/home-station/render-shop-part-rows.js?v=pull-1 --- */
@@ -8874,6 +9259,13 @@ extendClass(HomeStationUI, {
                 this.mountTradingPostModal();
             });
         });
+        root.querySelectorAll('[data-buy-supply]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const res = profileManager.buySupply(btn.getAttribute('data-buy-supply'));
+                this.mountTradingPostModal();
+                if (!res.ok && this.showStatusToast) this.showStatusToast(res.reason);
+            });
+        });
         // Point overlay at the modal so buy / bag-drag handlers resolve here.
         // createUI restores the home-station overlay first, then remounts.
         if (this.overlay && this.overlay.id !== 'vf-trading-post-shop') {
@@ -8944,6 +9336,7 @@ extendClass(HomeStationUI, {
             `<section class="vf-iss-col vf-iss-stock hs-tps-stock is-cat-${cat}">` +
             `<h3 class="vf-iss-col-title">STOCK · ${catMeta.label}</h3>` +
             this.renderTradingPostStock(profile, cat) +
+            profileManager.shopAmmoBarHtml(post.id) +
             `</section>` +
             (cat === 'portals'
                 ? this.renderTradingPostPortalInventory(profile)
@@ -9117,7 +9510,9 @@ extendClass(HomeStationUI, {
             this.applyTradingPostCellSize(host, mid);
             void main.offsetHeight;
             const fits = main.scrollHeight <= availH + 2 && main.scrollWidth <= availW + 2
-                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2);
+                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2
+                    // A bag clips sideways without widening .vf-iss-main — check it directly.
+                    || bag.scrollWidth > bag.clientWidth + 2);
             if (fits) {
                 best = mid;
                 lo = mid + 1;
@@ -9134,7 +9529,7 @@ extendClass(HomeStationUI, {
         if (!host || this._tpsFittingLock) return;
         const best = this.measureTradingPostFitCellPx(host);
         if (!best) return;
-        if (this._tpsFitCellPx && Math.abs(this._tpsFitCellPx - best) <= 1) {
+        if (this._tpsFitCellPx && best - this._tpsFitCellPx >= 0 && best - this._tpsFitCellPx <= 1) {
             this.applyTradingPostCellSize(host, this._tpsFitCellPx);
             return;
         }
@@ -12563,7 +12958,7 @@ extendClass(HomeStationUI, {
 
 // HomeStationUI methods: per-ship SHORTCUTS menu, opened from the OWNED SHIPS card.
 // Lists every filled weapon slot (fire key SPACE/A/S/D, same rules as the hangar row
-// dropdown) and every active ability (Q/E/R/F or none), writes through shipLoadoutManager.
+// dropdown) and every active ability (Q/E/F or none), writes through shipLoadoutManager.
 extendClass(HomeStationUI, {
     /** Equipped weapons as icons under the ship stats; clicking one opens the shortcut menu for that weapon. */
     shipWeaponKeysHtml(shipId) {
@@ -12632,28 +13027,52 @@ extendClass(HomeStationUI, {
         if (!slm) return '';
         const L = slm.getLoadout(shipId) || {};
         const label = (id) => (this.hangarModuleLabel ? this.hangarModuleLabel(id) : String(id)).toUpperCase();
-        const opt = (v, text, cur, dis) => `<option value="${v}"${v === cur ? ' selected' : ''}${dis ? ' disabled' : ''}>${text}</option>`;
+        const icon = (kind, id) => (this.moduleIconHtml ? this.moduleIconHtml(kind, id, 32, 'hs-pixel', false) : '');
+        // Segmented radio keys: still fire `change` with the chosen value, like the old dropdown.
+        const keys = (group, data, list, cur) => `<span class="hs-keys-keys" role="radiogroup">` + list.map((k) =>
+            `<label class="hs-keys-key${k.dis ? ' is-off' : ''}"><input type="radio" name="${group}" value="${k.v}" ${data}` +
+            `${k.v === cur ? ' checked' : ''}${k.dis ? ' disabled' : ''}><span>${k.t}</span></label>`).join('') + `</span>`;
+        const row = (kind, id, slot, control) => `<div class="hs-keys-row"><span class="hs-keys-icon">${icon(kind, id)}</span>` +
+            `<span class="hs-keys-info"><span class="hs-keys-slot">${slot}</span><span class="hs-keys-name">${label(id)}</span></span>${control}</div>`;
         const all = slm.getAllFireKey ? slm.getAllFireKey(L) : 'space';
         let html = '';
         (slm.getSlotList(L, 'weapon') || []).forEach((id, i) => {
             if (!id || (onlyWeaponSlot != null && i !== onlyWeaponSlot)) return;
             const set = slm.getWeaponKeySet(L, i);
             const cur = set.length === 1 ? set[0] : 'multi';
-            const opts = ['space', 'a', 's', 'd'].map((k) => opt(k, k.toUpperCase(), cur, k === all && k !== 'space')).join('')
-                + (cur === 'multi' ? opt('multi', 'MULTI', cur, true) : '');
-            html += `<label class="hs-keys-row"><span class="hs-keys-slot">WEAPON ${i + 1}</span><span class="hs-keys-name">${label(id)}</span>` +
-                `<select data-keys-kind="weapon" data-slot-index="${i}">${opts}</select></label>`;
+            const list = ['space', 'a', 's', 'd'].map((k) => ({ v: k, t: k.toUpperCase(), dis: k === all && k !== 'space' }));
+            if (cur === 'multi') list.push({ v: 'multi', t: 'MULTI', dis: true });
+            html += row('weapon', id, 'WEAPON ' + (i + 1),
+                keys('hsk-w' + i, `data-keys-kind="weapon" data-slot-index="${i}"`, list, cur));
         });
         (onlyWeaponSlot != null ? [] : (slm.getSlotList(L, 'ability') || [])).forEach((id, i) => {
             if (!id) return;
             const a = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(id) : null;
             if (!a || a.type !== 'active') return;
-            const cur = slm.getAbilityKey ? slm.getAbilityKey(L, id) : '';
-            const opts = opt('', 'NONE', cur) + (slm.ABILITY_KEYS || []).map((k) => opt(k, k.toUpperCase(), cur)).join('');
-            html += `<label class="hs-keys-row"><span class="hs-keys-slot">ABILITY ${i + 1}</span><span class="hs-keys-name">${label(id)}</span>` +
-                `<select data-keys-kind="ability" data-part-id="${id}">${opts}</select></label>`;
+            const cur = (slm.getAbilityKey ? slm.getAbilityKey(L, id) : '') || '';
+            const list = [{ v: '', t: '—' }].concat((slm.ABILITY_KEYS || []).map((k) => ({ v: k, t: k.toUpperCase() })));
+            html += row('ability', id, 'ABILITY ' + (i + 1),
+                keys('hsk-a' + i, `data-keys-kind="ability" data-part-id="${id}"`, list, cur));
         });
+        if (onlyWeaponSlot == null && slm.getTempFireKey) {
+            const list = ['space', 'a', 's', 'd'].map((k) => ({ v: k, t: k.toUpperCase() }));
+            html += `<div class="hs-keys-row"><span class="hs-keys-info"><span class="hs-keys-slot">ANY PICKED UP OR BOUGHT GUN · E LOADS IT</span>` +
+                `<span class="hs-keys-name">TEMP WEAPON</span></span>` +
+                keys('hsk-temp', 'data-keys-kind="temp"', list, slm.getTempFireKey(L)) + `</div>`;
+        }
         return html || '<div class="hs-keys-empty">NO WEAPON OR ACTIVE ABILITY EQUIPPED</div>';
+    },
+
+    /** Draw the ship into the dialog's left pane (running model if it is this ship). */
+    drawShipKeysPreview(canvas, shipId) {
+        if (!canvas || typeof shipRenderer === 'undefined') return;
+        const loader = (typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader)
+            || (typeof shipAssetLoader !== 'undefined' ? shipAssetLoader : null);
+        const running = typeof bulletManager !== 'undefined' ? bulletManager.currentShipModel : null;
+        const model = (running && running.id === shipId) ? running : (loader && loader.getShip(shipId));
+        if (!model) return;
+        if (!shipRenderer.spriteLoader) shipRenderer.init();
+        shipRenderer.renderShipPreview(canvas, model);
     },
 
     openShipKeysModal(shipId, onlyWeaponSlot) {
@@ -12665,10 +13084,12 @@ extendClass(HomeStationUI, {
         modal.className = 'hs-keys-modal';
         modal.innerHTML = `<div class="hs-keys-box" role="dialog" aria-label="Shortcuts">` +
             `<div class="hs-keys-title">SHORTCUTS · ${String(name).toUpperCase()}</div>` +
-            `<div class="hs-keys-hint">Pick the key that fires each weapon (SPACE = main fire) or triggers each active ability.</div>` +
-            `<div class="hs-keys-list">${this.shipKeysRowsHtml(shipId, onlyWeaponSlot)}</div>` +
+            `<div class="hs-keys-hint">Pick the key that fires each weapon (SPACE = main fire) or triggers each active ability. Reload: the key below A / S / D, R for all empty weapons.</div>` +
+            `<div class="hs-keys-body"><div class="hs-keys-ship"><canvas width="220" height="220"></canvas></div>` +
+            `<div class="hs-keys-list">${this.shipKeysRowsHtml(shipId, onlyWeaponSlot)}</div></div>` +
             `<div class="hs-keys-actions"><button type="button" class="hs-keys-close" data-keys-close>CLOSE</button></div></div>`;
         this.overlay.appendChild(modal);
+        this.drawShipKeysPreview(modal.querySelector('.hs-keys-ship canvas'), shipId);
         const close = () => { modal.remove(); if (this._keysDirty) { this._keysDirty = false; this.createUI(); } };
         modal.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -12687,6 +13108,8 @@ extendClass(HomeStationUI, {
                 slm.setWeaponFireKey(shipId, Number(sel.dataset.slotIndex) || 0, sel.value);
             } else if (sel.dataset.keysKind === 'ability' && slm.setAbilityKey) {
                 slm.setAbilityKey(shipId, sel.dataset.partId, sel.value);
+            } else if (sel.dataset.keysKind === 'temp' && slm.setTempFireKey) {
+                slm.setTempFireKey(shipId, sel.value);
             }
             modal.querySelector('.hs-keys-list').innerHTML = this.shipKeysRowsHtml(shipId, onlyWeaponSlot);
             if (this.createUI && this.tab !== 'hangar') this._keysDirty = true;
@@ -12836,7 +13259,9 @@ extendClass(HomeStationUI, {
         const fallbackId = segmentId === 'wing' ? 'wingLeft' : segmentId;
         // Same faction-focus default the hull renders when nothing is picked.
         const factionStyle = loader.resolveModuleFactionStyle ? loader.resolveModuleFactionStyle(null) : null;
-        const active = saved == null
+        const kitDefault = saved == null && loader.areaDefaultVariant
+            ? loader.areaDefaultVariant(factionStyle && factionStyle.id, shipId, isWing ? 'wing' : area) : null;
+        const active = kitDefault != null ? kitDefault : saved == null
             ? loader.hullShapeVariantIndex(loader.resolveHullShapeSeed({ id: shipId }), fallbackId, count, factionStyle)
             : saved;
 
@@ -15933,8 +16358,6 @@ extendClass(HomeStationUI, {
     slotGlyphHtml(kind, extraClass) {
         return `<span class="hs-slot-glyph${extraClass ? ' ' + extraClass : ''}" data-slot-kind="${kind}" aria-hidden="true"></span>`;
     },
-    /** @deprecated Toggle removed — slots + parts are one merged sidebar. */
-    renderHangarLeftViewToggle() { return ''; },
     /** One slot box (optional mirror half for split wing weapons). */
     /** Kind fallback tint, or the preferred-faction / weapon-family color when a part is installed. */
     hangarPartColor(kind, id) {
@@ -16485,7 +16908,7 @@ extendClass(HomeStationUI, {
         const factionMul = weaponConfigManager.getFactionWeaponMul ? weaponConfigManager.getFactionWeaponMul(faction, id) : 1;
         const sources = [];
         if (classMul > 1) sources.push('SHIP +' + Math.round((classMul - 1) * 100) + '%');
-        if (factionMul > 1) sources.push(String(faction).toUpperCase() + ' +' + Math.round((factionMul - 1) * 100) + '%');
+        if (factionMul !== 1) sources.push(String(faction).toUpperCase() + (factionMul > 1 ? ' +' : ' −') + Math.round(Math.abs(factionMul - 1) * 100) + '%');
         const dmg = Math.round((w.damage || 0) * classMul * factionMul * (mul.dmgMul || 1));
         const dmgTip = sources.length ? 'DAMAGE ' + w.damage + ' → ' + dmg + ' (' + sources.join(' · ') + ')' : 'DAMAGE';
         const cmp = (compareId && compareId !== id) ? weaponConfigManager.getWeapon(compareId) : null;
@@ -16775,6 +17198,7 @@ extendClass(HomeStationUI, {
                 });
             });
         }
+        if (this.supplyCellSpecs) cellSpecs.push(...this.supplyCellSpecs(profile, shipId));
         const used = cellSpecs.reduce((n, c) => n + c.span[0] * c.span[1], 0);
         cellSpecs.forEach((c) => {
             if (c.pos) rows = Math.max(rows, (c.pos[1] || 1) + (c.span[1] || 1) - 1);
@@ -17334,24 +17758,20 @@ extendClass(HomeStationUI, {
                 const o = ghost.getBoundingClientRect();
                 ghost.style.left = '100px';
                 const k = (ghost.getBoundingClientRect().left - o.left) / 100 || 1;
+                ghost.style.left = '0px';
+                // transform only: moving by left/top re-lays out the whole station on every pointer move.
                 ghost._place = (x, y) => {
-                    ghost.style.left = `${(x - o.left) / k}px`;
-                    ghost.style.top = `${(y - o.top) / k}px`;
+                    ghost.style.transform = `translate3d(${(x - o.left) / k}px, ${(y - o.top) / k}px, 0)`;
                 };
                 const itemBody = cell && cell.querySelector('.hs-item-body');
                 if (itemBody || emptySlot) {
                     // Physical inventory item / empty hull slot: lift the tile, held where grabbed.
                     const r = cell.getBoundingClientRect();
                     const s = r.width / Math.max(1, cell.offsetWidth);
-                    // The 0.88 factor is the "picked up" shrink — a held item reads a touch
-                    // smaller than its resting tile, gone the instant it's dropped. It lives
-                    // here (composed into this wrap's own zoom-compensation scale, centered)
-                    // rather than as a transform on `ghost` itself: `ghost`'s own un-scaled box
-                    // is what the zoom calibration above measured, and scaling that directly
-                    // would throw the measurement off and drift the item away from the cursor.
+                    // The held item keeps exactly its on-screen size (r / k = viewport px in ghost px).
                     const wrap = document.createElement('div');
                     wrap.className = 'hs-slot-picker hs-bay-inv';
-                    wrap.style.cssText = `position:absolute;left:0;top:0;width:${cell.offsetWidth}px;height:${cell.offsetHeight}px;transform-origin:center;transform:scale(${s / k * 0.88});margin:0;padding:0;border:0;outline:0;background:none;box-shadow:none;clip-path:none;filter:none;`;
+                    wrap.style.cssText = `position:absolute;left:0;top:0;width:${r.width / k}px;height:${r.height / k}px;margin:0;padding:0;border:0;outline:0;background:none;box-shadow:none;clip-path:none;filter:none;`;
                     const clone = cell.cloneNode(true);
                     clone.classList.remove('is-dragging');
                     clone.style.width = '100%';
@@ -17365,7 +17785,13 @@ extendClass(HomeStationUI, {
                         clone.style.outline = '0';
                         clone.querySelectorAll('.hs-pick-size, .hs-pick-ico').forEach((n) => n.remove());
                     }
-                    wrap.appendChild(clone);
+                    // Plain inventory item: carry just its body, filling the frame like the drop preview does.
+                    const plain = !emptySlot && !cell.classList.contains('is-ship-slot') && itemBody;
+                    wrap.appendChild(plain ? itemBody.cloneNode(true) : clone);
+                    // .hs-slot-picker rules would otherwise resize the frame.
+                    ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height'].forEach((n) => {
+                        wrap.style.setProperty(n, (n.indexOf('width') >= 0 ? r.width : r.height) / k + 'px', 'important');
+                    });
                     ghost.appendChild(wrap);
                     ghost.classList.add('is-item');
                     let gw = r.width / k;
@@ -17422,6 +17848,16 @@ extendClass(HomeStationUI, {
                             if (pb) { pb.style.width = '100%'; pb.style.height = '100%'; }
                         }
                     }
+                    // Last word on size: the held body is exactly as big as the resting one (tall slots and
+                    // slot-only CSS otherwise stretch or grow it), centred in the frame.
+                    if (!emptySlot && itemBody) {
+                        const bw = itemBody.offsetWidth * s / k, bh = itemBody.offsetHeight * s / k;
+                        const held = itemBody.cloneNode(true);
+                        const css = { position: 'absolute', left: (gw - bw) / 2 + 'px', top: (gh - bh) / 2 + 'px', right: 'auto', bottom: 'auto', width: bw + 'px', height: bh + 'px', margin: '0', transform: 'none', scale: 'none' };
+                        Object.keys(css).forEach((n) => held.style.setProperty(n, css[n], 'important'));
+                        wrap.textContent = '';
+                        wrap.appendChild(held);
+                    }
                     ghost.style.width = `${gw}px`;
                     ghost.style.height = `${gh}px`;
                     ghost._grab = { x: grabX, y: grabY };
@@ -17466,7 +17902,7 @@ extendClass(HomeStationUI, {
                 if (best) physicalItem.previewInGrid(null);
                 else physicalItem.previewInGrid(cell, e.clientX - ghost._grab.x, e.clientY - ghost._grab.y);
                 // While the drop preview shows the item in its target tile, the item at the cursor hides.
-                ghost.style.visibility = document.querySelector('.hs-inv-drop-preview') ? 'hidden' : '';
+                ghost.classList.toggle('is-faded', !!document.querySelector('.hs-inv-drop-preview'));
             }
             if (pull) {
                 // Anywhere but another slot the part comes out; its slot stays put.
@@ -20006,6 +20442,10 @@ extendClass(HomeStationUI, {
     bindKeyNav() {
         this._keyHandler = (e) => {
             if (!this.isVisible) return;
+            // Typing in a text field (e.g. Asset-Gen prompt over the station): never treat Space/arrows as station navigation.
+            const tgt = e.target;
+            if (tgt && tgt.nodeType === 1 && (tgt.isContentEditable || /^(TEXTAREA|SELECT)$/.test(tgt.tagName)
+                || (tgt.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit)$/i.test(tgt.type || '')))) return;
             // Embedded WIKI viewer owns the keyboard (its own ↑↓ / ESC).
             if (this._embeddedViewer) return;
             if (typeof hangarTestArena !== 'undefined' && hangarTestArena.isVisible) return;
@@ -21498,7 +21938,7 @@ extendClass(HomeStationUI, {
         // element's offsetLeft/top don't line up 1:1 with that scaled coordinate space.
         const syncGhostVisibility = () => {
             // While the drop preview shows the item in its target tile, the item at the cursor hides.
-            if (ghost) ghost.style.visibility = (previewBox && previewBox.style.display === 'block') ? 'hidden' : '';
+            if (ghost) ghost.classList.toggle('is-faded', !!(previewBox && previewBox.style.display === 'block'));
         };
         const markDropCell = (x, y) => {
             const grid = gridAt(x, y);
@@ -21550,6 +21990,12 @@ extendClass(HomeStationUI, {
             }
             ghostInner.classList.add('hs-storage-drag-ghost-inner');
             ghost.appendChild(ghostInner);
+            // Measure now: the source changes its look once the drag is running.
+            const restBody = (partBox || cell).querySelector('.hs-item-body');
+            // The grid sits in a scaled stage, the ghost on <body> does not: s = viewport px per grid px.
+            const s = cell.getBoundingClientRect().width / Math.max(1, cell.offsetWidth);
+            const restW = restBody ? restBody.offsetWidth * s : 0;
+            const restH = restBody ? restBody.offsetHeight * s : 0;
             // Inline, not left to CSS: the dev server hot-rebuilds the JS bundle but not
             // the stylesheet, so a stale/missing .hs-storage-drag-ghost rule must not be
             // able to leave this sitting in normal flow (wrong spot) or eating hit-tests
@@ -21567,13 +22013,23 @@ extendClass(HomeStationUI, {
             cal = { o, k };
             // Ghost size follows the part footprint when dragging out of a larger slot.
             const gcs = getComputedStyle(cell.closest('.hs-storage-grid') || cell);
-            const cs = parseFloat(gcs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
-            const gap = parseFloat(gcs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
-            const ghostW = partBox ? partBox.offsetWidth : (spanW * cs + (spanW - 1) * gap);
-            const ghostH = partBox ? partBox.offsetHeight : (spanH * cs + (spanH - 1) * gap);
+            const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
+            const gap = parseFloat(gcs.columnGap) || parseFloat(gcs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
+            // Held item = its body alone, exactly as big on screen as it rests in the tile.
+            const ghostW = restBody ? restW / k : (spanW * cs + (spanW - 1) * gap) * s / k;
+            const ghostH = restBody ? restH / k : (spanH * cs + (spanH - 1) * gap) * s / k;
+            if (restBody) {
+                const held = restBody.cloneNode(true);
+                const css = { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', width: ghostW + 'px', height: ghostH + 'px', margin: '0', transform: 'none', scale: 'none', visibility: 'visible', opacity: '1' };
+                Object.keys(css).forEach((n) => held.style.setProperty(n, css[n], 'important'));
+                ghost.textContent = '';
+                ghost.appendChild(held);
+            }
+            ghost.style.left = '0px';
+            ghost.style.willChange = 'transform';
+            // transform only: moving by left/top re-lays out the whole screen on every pointer move.
             place = (x, y) => {
-                ghost.style.left = `${(x - o.left) / k - (ghostW / 2)}px`;
-                ghost.style.top = `${(y - o.top) / k - (ghostH / 2)}px`;
+                ghost.style.transform = `translate3d(${(x - o.left) / k - (ghostW / 2)}px, ${(y - o.top) / k - (ghostH / 2)}px, 0)`;
             };
             ghost.style.width = ghostW + 'px';
             ghost.style.height = ghostH + 'px';
@@ -21584,8 +22040,8 @@ extendClass(HomeStationUI, {
             previewBox = document.createElement('div');
             previewBox.className = 'hs-storage-cell hs-storage-drop-preview';
             previewBox.style.cssText = 'position:fixed;left:0;top:0;margin:0;pointer-events:none;z-index:10049;box-sizing:border-box;display:none;';
-            previewBox.style.width = (spanW * cs + (spanW - 1) * gap) + 'px';
-            previewBox.style.height = (spanH * cs + (spanH - 1) * gap) + 'px';
+            previewBox.style.width = (spanW * cs + (spanW - 1) * gap) * s / k + 'px';
+            previewBox.style.height = (spanH * cs + (spanH - 1) * gap) * s / k + 'px';
             const previewPart = partBox || cell.querySelector('.hs-item-body');
             if (previewPart) previewBox.appendChild(previewPart.cloneNode(true));
         };
@@ -21668,6 +22124,7 @@ extendClass(HomeStationUI, {
             cell.addEventListener('click', suppressClick, { capture: true, once: true });
             setTimeout(() => cell.removeEventListener('click', suppressClick, true), 0);
             if (grid && dropTarget) this._storageDragDrop(key, source, shipId, grid, dropTarget);
+            else if (cell.hasAttribute('data-supply') && dropEl && dropEl.closest('#victoryLootSell')) this.sellSupplyCell(cell);
         };
         const onCancel = () => cleanup();
         const onEsc = (e) => {
@@ -21704,8 +22161,8 @@ extendClass(HomeStationUI, {
         const cs = getComputedStyle(grid);
         const originX = gr.left + ((parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0)) * k;
         const originY = gr.top + ((parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0)) * k;
-        const cellPx = parseFloat(cs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
-        const gapPx = parseFloat(cs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
+        const cellPx = parseFloat(cs.gridTemplateColumns) || parseFloat(cs.getPropertyValue('--cs')) || this.STORAGE_CELL_PX;
+        const gapPx = parseFloat(cs.columnGap) || parseFloat(cs.getPropertyValue('--hs-gap')) || this.STORAGE_GAP_PX;
         return { originX, originY, step: (cellPx + gapPx) * k, k };
     },
 
@@ -21778,6 +22235,24 @@ extendClass(HomeStationUI, {
     },
 
     _storageDragDrop(key, source, shipId, grid, dropTarget) {
+        // Steps inside a drop (transfer, unequip, slot choice) ask for a re-render before the target
+        // tile is saved. Hold those back and rebuild exactly once, after everything is written.
+        const own = Object.prototype.hasOwnProperty.call(this, 'createUI');
+        const render = this.createUI;
+        const overlay = this.overlay;
+        let dirty = false;
+        this.createUI = () => { dirty = true; };
+        try {
+            this._storageDragDropRun(key, source, shipId, grid, dropTarget);
+        } finally {
+            if (own) this.createUI = render;
+            else delete this.createUI;
+            this.overlay = overlay;
+        }
+        if (dirty) render.call(this);
+    },
+
+    _storageDragDropRun(key, source, shipId, grid, dropTarget) {
         if (source === 'ship-slot') {
             // Equipped mount dragged out: unequip it, then file it into the target storage.
             // Hull slots themselves stay fixed; dropping on the same ship grid does nothing.
@@ -21959,6 +22434,12 @@ extendClass(HomeStationUI, {
             profileManager.setStoragePos(profile, scope, scopeShip, k, destLayout[k].col, destLayout[k].row);
         });
         profileManager.setStoragePos(profile, scope, scopeShip, pinnedKey, dropTarget.col, dropTarget.row);
+        if (!overlapKeys.length && bucket !== 'blueprints' && bucket !== 'supply') {
+            this._pinAfterTransfer(profile, bucket, id,
+                { scope: source, ship: shipId, layout: sourceLayout },
+                { scope: scope, ship: scopeShip, layout: destLayout },
+                key, [dropTarget.col, dropTarget.row]);
+        }
         if (oldPos && overlapKeys.length) {
             overlapKeys.forEach((ok) => {
                 const osep = ok.indexOf(':');
@@ -21991,11 +22472,15 @@ extendClass(HomeStationUI, {
      *  so that specific copy keeps its EQUIPMENT levels. */
     _transferStorageItem(profile, fromScope, fromShip, toScope, toShip, bucket, id) {
         if (fromScope === toScope && (fromScope !== 'ship' || fromShip === toShip)) return { ok: true };
+        if (bucket === 'supply') {
+            return profileManager.moveSupply(profile, id, fromScope === 'ship' ? fromShip : null, toScope === 'ship' ? toShip : null);
+        }
         const parsed = (profileManager.parsePartInstanceId)
             ? profileManager.parsePartInstanceId(id)
             : { defId: id, unit: null };
         const defId = parsed.defId || id;
         const movedUnit = parsed.unit;
+        const keysBefore = this._storageUnitKeys(profile, toScope, toShip, bucket, defId);
         let res;
         if (fromScope === 'ship' && toScope === 'ship') {
             const r = profileManager.moveToStationStorage(profile, fromShip, bucket, defId, 1);
@@ -22020,7 +22505,58 @@ extendClass(HomeStationUI, {
         } else if (res && res.ok) {
             res.instanceKey = bucket + ':' + defId + (movedUnit != null ? '#' + movedUnit : '');
         }
+        // The drop position is pinned under this key: it has to be the one the destination grid
+        // actually renders for the arriving copy (each grid numbers its copies its own way).
+        if (res && res.ok) {
+            const added = this._storageUnitKeys(profile, toScope, toShip, bucket, defId)
+                .filter((k) => keysBefore.indexOf(k) === -1);
+            if (added.length) res.instanceKey = added[0];
+        }
         return res;
+    },
+
+    /**
+     * After one copy moved between two grids: everything keeps its tile. Copies of the moved part are
+     * renumbered by the transfer, so their new keys are handed the tiles the copies occupied before
+     * (plus the drop tile in the destination). `src` / `dst`: { scope, ship, layout }, layouts read before.
+     */
+    _pinAfterTransfer(profile, bucket, id, src, dst, movedKey, dropPos) {
+        const defId = String(id).replace(/#\d+$/, '');
+        const prefix = bucket + ':' + defId;
+        const isCopy = (k) => k === prefix || k.indexOf(prefix + '#') === 0;
+        [src, dst].forEach((side) => {
+            const scope = side.scope === 'ship' ? 'ship' : 'station';
+            const ship = scope === 'ship' ? side.ship : null;
+            const spots = [];
+            Object.keys(side.layout).forEach((k) => {
+                if (side === src && k === movedKey) return;
+                const at = [side.layout[k].col, side.layout[k].row];
+                if (isCopy(k)) spots.push(at);
+                else if (k.indexOf('slot:') !== 0) profileManager.setStoragePos(profile, scope, ship, k, at[0], at[1]);
+            });
+            if (side === dst) spots.push(dropPos);
+            const keys = this._storageUnitKeys(profile, scope, ship, bucket, defId);
+            // The drop tile (last spot) must be taken even if there are fewer keys than tiles seen.
+            if (side === dst && keys.length && keys.length < spots.length) spots.splice(0, spots.length - keys.length);
+            keys.slice(0, spots.length).forEach((k, i) => {
+                profileManager.setStoragePos(profile, scope, ship, k, spots[i][0], spots[i][1]);
+            });
+        });
+        profileManager.save();
+    },
+
+    /** Cell keys one storage grid renders for the loose copies of a part. */
+    _storageUnitKeys(profile, scope, shipId, bucket, defId) {
+        if (bucket === 'blueprints') return [];
+        if (scope === 'ship') {
+            // Ship grid: copies are numbered 0..n-1.
+            const entry = profileManager.getShipStorageEntry(profile, shipId);
+            const n = (entry && entry[bucket] && entry[bucket][defId]) || 0;
+            return Array.from({ length: n }, (_, i) => bucket + ':' + defId + '#' + i);
+        }
+        // Station grid: copies carry their ownership-wide unit number.
+        const layout = profileManager.getPartInstanceLayout ? profileManager.getPartInstanceLayout(profile, bucket, defId) : null;
+        return ((layout && layout.station) || []).map((u) => bucket + ':' + defId + '#' + u);
     },
 
     /** Same transfer as _transferStorageItem, but pins every item that's staying in either
@@ -23032,6 +23568,27 @@ var physicalItem = (() => {
         return partColor(kind, id, fallback) || fallback;
     }
 
+    /** Erase every connected pixel group smaller than a few cells. */
+    function dropCrumbs(g, cw, ch) {
+        const img = g.getImageData(0, 0, cw, ch), a = img.data, seen = new Uint8Array(cw * ch);
+        for (let start = 0; start < cw * ch; start++) {
+            if (seen[start] || !a[start * 4 + 3]) continue;
+            const group = [start];
+            seen[start] = 1;
+            for (let i = 0; i < group.length; i++) {
+                const x = group[i] % cw, y = Math.floor(group[i] / cw);
+                [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].forEach(([nx, ny]) => {
+                    const n = ny * cw + nx;
+                    if (nx < 0 || ny < 0 || nx >= cw || ny >= ch || seen[n] || !a[n * 4 + 3]) return;
+                    seen[n] = 1;
+                    group.push(n);
+                });
+            }
+            if (group.length < 12) group.forEach((p) => { a[p * 4 + 3] = 0; });
+        }
+        g.putImageData(img, 0, 0);
+    }
+
     function render(kind, id, w, h, color, opts) {
         const plain = !!(opts && opts.plain);
         const defId = String(id || '').replace(/#\d+$/, '').toLowerCase().replace(/[\s-]+/g, '_');
@@ -23057,7 +23614,9 @@ var physicalItem = (() => {
         const solid = (x, y, rw, rh, m, fn, cut) => {
             for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) {
                 if (cut && ((i < cut || i >= rw - cut) && (j < cut || j >= rh - cut)) && (i + j < cut || (rw - 1 - i) + j < cut || i + (rh - 1 - j) < cut || (rw - 1 - i) + (rh - 1 - j) < cut)) continue;
-                const edge = i === 0 || j === 0 || i === rw - 1 || j === rh - 1;
+                // clean: shapes built from 1px slices (funnels, claws) would be ALL edge = solid black; outline only their ends.
+                const slice = rh === 1 && !!(opts && opts.clean);
+                const edge = slice ? (rw > 2 && (i === 0 || i === rw - 1)) : (i === 0 || j === 0 || i === rw - 1 || j === rh - 1);
                 dot(x + i, y + j, edge ? OUT : shade(m, q(fn(i / (rw - 1 || 1), j / (rh - 1 || 1)), 5)));
             }
         };
@@ -23099,7 +23658,7 @@ var physicalItem = (() => {
             g.lineTo(x0, y1 - 3); g.lineTo(x0, y0 + 3);
         }
         g.closePath(); g.clip();
-        for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);
+        if (!(opts && opts.clean)) for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);   // drop shadow
         const cx = Math.floor(cw / 2);
 
         if (kind === 'weapon') {
@@ -23150,6 +23709,16 @@ var physicalItem = (() => {
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
                 const finW = Math.max(5, Math.round(bw * 0.55));
                 for (let r = 0; r < 3; r++) rect(cx - Math.floor(finW / 2), top + 4 + r * Math.max(3, Math.round(bh * 0.12)), finW, 1, OUT, 0.5);
+            } else if ((defId === 'spread' || defId === 'burst' || defId === 'spike_burst') && opts && opts.clean) {
+                // One connected muzzle funnel (like wave / nova), tip in the part colour.
+                const flare = Math.round(bh * 0.28), bwid = Math.max(3, Math.round(bw * 0.18));
+                solid(cx - Math.floor(bwid / 2), top + flare, bwid, brTop - top - flare, mat, (u) => cylV(u));
+                for (let r = 0; r < flare; r++) {
+                    const k = 1 - r / Math.max(1, flare - 1);
+                    const ww = Math.max(bwid, Math.round(bwid + k * (bw * 0.78 - bwid)));
+                    solid(cx - Math.floor(ww / 2), top + r, ww, 1, mix(mat, kc, 0.35), () => 0.6 + k * 0.3);
+                }
+                rect(cx - Math.floor(bw * 0.39) + 1, top, Math.round(bw * 0.78) - 2, 2, kc, 0.85);
             } else if (defId === 'spread' || defId === 'burst' || defId === 'spike_burst') {
                 const bwid = Math.max(3, Math.round(bw * 0.18));
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top + Math.round(bh * 0.08));
@@ -23355,6 +23924,8 @@ var physicalItem = (() => {
         } else if (fid === 'voidborn' && !plain) {
             dot(mx, mid, kc, 0.8); dot(cw - mx - 1, mid, kc, 0.8);
         }
+        // opts.clean: only the part itself — no noise speckle, and loose pixel crumbs around it are removed.
+        if (opts && opts.clean) { dropCrumbs(g, cw, ch); return cv.toDataURL('image/png'); }
         const n = Math.round(cw * ch / 30);
         for (let i = 0; i < n; i++) dot(mx + 2 + Math.floor(rnd() * (bw - 4)), my + 2 + Math.floor(rnd() * (bh - 4)), rnd() < 0.5 ? [255, 255, 255] : [0, 0, 0], 0.12);
         return cv.toDataURL('image/png');
@@ -23436,12 +24007,32 @@ var physicalItem = (() => {
         preferredFaction,
         /** Wrap `innerHtml` (the part icon) in its generated casing; w/h = footprint in screen px. */
         wrap(kind, id, w, h, color, innerHtml, opts) {
+            // Hand-painted art (item painter) replaces the procedural drawing everywhere.
+            const painted = !(opts && opts.procedural) && this.paintedArt(kind, id, w, h);
+            if (painted) return `<span class="hs-item-body" style="background-image:url(${painted})" aria-hidden="true"></span>${innerHtml}`;
             const plain = !!(opts && opts.plain);
             const tint = partColor(kind, id, color) || color;
-            const key = kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + w + 'x' + h + ':' + tint + (plain ? ':plain' : '');
+            const key = kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + w + 'x' + h + ':' + tint + (plain ? ':plain' : '') + (opts && opts.clean ? ':clean' : '');
             let url = cache.get(key);
             if (!url) { try { url = render(kind, id, w, h, tint, opts); } catch (e) { url = ''; } cache.set(key, url); }
             return url ? `<span class="hs-item-body" style="background-image:url(${url})" aria-hidden="true"></span>${innerHtml}` : innerHtml;
+        },
+        paintedKey(kind, id, w, h) {
+            const shape = h > w * 1.4 ? '1x2' : (w >= 70 ? '2x2' : '1x1');
+            return kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + shape;
+        },
+        paintedStore() {
+            if (!this._painted) {
+                try { this._painted = JSON.parse(localStorage.getItem('vf_item_art_v1') || '{}') || {}; } catch (e) { this._painted = {}; }
+            }
+            return this._painted;
+        },
+        paintedArt(kind, id, w, h) { return this.paintedStore()[this.paintedKey(kind, id, w, h)] || ''; },
+        /** url = PNG data URL, or empty to go back to the drawn version. Returns false if it could not be stored. */
+        setPaintedArt(kind, id, w, h, url) {
+            const store = this.paintedStore(), key = this.paintedKey(kind, id, w, h);
+            if (url) store[key] = url; else delete store[key];
+            try { localStorage.setItem('vf_item_art_v1', JSON.stringify(store)); return true; } catch (e) { return false; }
         },
         /** A resource storage silo casing with its fill level baked in (chunks piled to `pct`, 0-100).
          *  `capMarkPct` places the default capacity Grenze (100 = top of glass). */
@@ -23489,7 +24080,7 @@ physicalItem.gridTarget = function (cell, x, y) {
         const r = g.getBoundingClientRect();
         const gcs = getComputedStyle(g);
         const k = r.width / Math.max(1, g.offsetWidth);
-        const cs = parseFloat(gcs.getPropertyValue('--cs')) || 48;
+        const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || 48;
         const gap = parseFloat(gcs.columnGap) || 2;
         return { rect: r, k, step: (cs + gap) * k };
     };
@@ -23542,7 +24133,7 @@ physicalItem.previewInGrid = function (cell, x, y) {
     const t = x == null ? null : physicalItem.gridTarget(cell, x, y);
     if (!t) { if (old) old.remove(); return; }
     const gcs = getComputedStyle(t.grid);
-    const cs = parseFloat(gcs.getPropertyValue('--cs')) || 48;
+    const cs = parseFloat(gcs.gridTemplateColumns) || parseFloat(gcs.getPropertyValue('--cs')) || 48;
     const gap = parseFloat(gcs.columnGap) || 2;
     const step = cs + gap;
     // Dragging over a hull slot: show the item sitting INSIDE that slot (slot-sized frame, part
@@ -23605,9 +24196,9 @@ physicalItem.previewInGrid = function (cell, x, y) {
         const body = cell && cell.querySelector && (cell.querySelector('.hs-storage-slot-part .hs-item-body') || cell.querySelector('.hs-item-body'));
         if (body) {
             const clone = body.cloneNode(true);
-            if (slotHit) {
-                clone.style.cssText += `;position:absolute;left:50%;top:50%;width:${t.w * step - gap}px;height:${t.h * step - gap}px;right:auto;bottom:auto;transform:translate(-50%,-50%);`;
-            }
+            // Same inset as a resting item (smaller inside a hull slot), so nothing grows while dragging.
+            const fill = slotHit ? 0.82 : 0.88;
+            clone.style.cssText += `;position:absolute;left:50%;top:50%;width:${(t.w * step - gap) * fill}px;height:${(t.h * step - gap) * fill}px;right:auto;bottom:auto;transform:translate(-50%,-50%);`;
             el.appendChild(clone);
         } else if (cell && cell.classList && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-empty')) {
             // Empty slot in hand: show its type icon and what the drop makes of it.
@@ -23863,10 +24454,18 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
         const dstShip = t.grid.getAttribute('data-ship') || shipId0;
         // Only land on empty tiles — no cross-grid swapping.
         if (overlapsAt.length) { toast('TILE OCCUPIED'); return false; }
+        const srcLayout = ui._readStorageLayout(srcGridEl);
+        const dstLayout = ui._readStorageLayout(t.grid);
         const res = ui._transferStorageItem(profile, srcScope, srcShip, dstScope, dstShip, bucket0, id0);
         if (!res.ok) { toast(res.reason || (dstScope === 'station' ? 'CAN\'T MOVE TO STATION' : 'CAN\'T MOVE TO SHIP')); return false; }
         profileManager.setStoragePos(profile, dstScope === 'ship' ? 'ship' : 'station', dstScope === 'ship' ? dstShip : null,
             res.instanceKey || (bucket0 + ':' + id0), t.col, t.row);
+        if (bucket0 !== 'supply') {
+            ui._pinAfterTransfer(profile, bucket0, id0,
+                { scope: srcScope, ship: srcShip, layout: srcLayout },
+                { scope: dstScope, ship: dstShip, layout: dstLayout },
+                key0, [t.col, t.row]);
+        }
         profileManager.save();
         ui.createUI();
         return true;
@@ -24328,11 +24927,6 @@ var InStageShop = class InStageShop {
         };
     }
 
-    /** @deprecated use perkCatalog — kept for any external callers. */
-    catalog() {
-        return this.perkCatalog();
-    }
-
     flatPerks() {
         return (this._perksOffer || this.buildPerksOffer()).slice();
     }
@@ -24750,6 +25344,8 @@ var InStageShop = class InStageShop {
     /** Credits the trader would pay for one unit of this storage cell. */
     sellValueForCell(cell) {
         if (typeof profileManager === 'undefined') return 0;
+        const supply = cell.getAttribute('data-supply');
+        if (supply) return (VF_SUPPLY[supply.split('#')[0]] || {}).sell || 0;
         const kind = cell.getAttribute('data-part-kind') || '';
         const id = cell.getAttribute('data-part-id') || '';
         if (!id) return 0;
@@ -24776,6 +25372,7 @@ var InStageShop = class InStageShop {
         if (bucket !== 'blueprints' && profileManager.partDefId) {
             id = profileManager.partDefId(id) || id;
         }
+        if (bucket === 'supply') return (VF_SUPPLY[id.split('#')[0]] || {}).sell || 0;
         let raw = 0;
         if (bucket === 'blueprints') {
             raw = profileManager.getBlueprintSellValue
@@ -24907,7 +25504,7 @@ var InStageShop = class InStageShop {
         const inv = target.closest(
             '.vf-iss-ship-inv .hs-storage-cell[data-drag-key], .vf-iss-station-inv .hs-storage-cell[data-drag-key]'
         );
-        if (!inv || inv.classList.contains('is-equipped')) return null;
+        if (!inv || inv.classList.contains('is-ship-slot')) return null;
         const val = this.sellValueForCell(inv);
         if (val <= 0) return null;
         const mark = this.saleMarkKey(
@@ -24988,7 +25585,8 @@ var InStageShop = class InStageShop {
     }
 
     toggleMarkForSale(cell) {
-        if (!cell || cell.classList.contains('is-equipped')) {
+        // Everything that is not mounted in a hull slot can be sold.
+        if (!cell || cell.classList.contains('is-ship-slot')) {
             this.flashFace('sad');
             this.lastMsg = 'UNEQUIP FIRST';
             return false;
@@ -25001,23 +25599,6 @@ var InStageShop = class InStageShop {
         if (this.markedForSale.has(mark)) {
             this.markedForSale.delete(mark);
         } else {
-            // Starter loadout copies (owned=0, filed only) cannot be sold.
-            if (typeof profileManager !== 'undefined' && profileManager._ownedStorageCount) {
-                const sep = dragKey.indexOf(':');
-                const bucket = sep === -1 ? '' : dragKey.slice(0, sep);
-                const rawId = sep === -1 ? dragKey : dragKey.slice(sep + 1);
-                if (bucket && bucket !== 'blueprints' && rawId) {
-                    const defId = profileManager.partDefId
-                        ? profileManager.partDefId(rawId)
-                        : rawId;
-                    const profile = this.getProfile();
-                    if (profile && profileManager._ownedStorageCount(profile, bucket, defId) <= 0) {
-                        this.flashFace('sad');
-                        this.lastMsg = 'STARTER PART';
-                        return false;
-                    }
-                }
-            }
             this.markedForSale.add(mark);
         }
         this.applySaleMarks();
@@ -25212,36 +25793,18 @@ var InStageShop = class InStageShop {
             return true;
         }
         if (item.kind === 'weapon') {
-            if (this.fromVictory) {
-                const ammoMul = (item.shopRoll && item.shopRoll.ammoMul) || 1;
-                this.pendingWeapons.push({
-                    id: item.id,
-                    shots: Math.max(1, Math.round((item.shots || 0) * ammoMul)),
-                    cost: cost,
-                    label: item.label,
-                    icon: item.icon
-                });
-            } else if (typeof bulletManager !== 'undefined' && bulletManager.equipTemporaryWeapon) {
-                bulletManager.equipTemporaryWeapon(item.id, item.shots);
-            }
+            if (typeof pickupManager === 'undefined') return false;
+            const ammoMul = (item.shopRoll && item.shopRoll.ammoMul) || 1;
+            pickupManager.syncStock();
+            pickupManager.weaponStock = (pickupManager.weaponStock || []).concat(
+                { id: item.id, shots: Math.max(1, Math.round((item.shots || 0) * ammoMul)) });
+            pickupManager.saveStock();
             return true;
         }
-        // buff / perk
-        if (this.fromVictory) {
-            const durMul = (item.shopRoll && item.shopRoll.durationMul) || 1;
-            this.pendingBuffs.push({
-                id: item.id,
-                ms: Math.max(1000, Math.round((item.ms || 0) * durMul)),
-                cost: cost,
-                label: item.label,
-                icon: item.icon
-            });
-        } else if (typeof pickupManager !== 'undefined' && pickupManager.isWeaponPerk && pickupManager.isWeaponPerk(item.id) && pickupManager.storePerk) {
-            pickupManager.storePerk(item.id, item.ms);
-        } else if (typeof pickupManager !== 'undefined' && pickupManager.grantPowerUp) {
-            pickupManager.grantPowerUp(item.id, item.ms);
-        }
-        return true;
+        // buff / perk: waits on the ship until the player presses Q
+        const durMul = (item.shopRoll && item.shopRoll.durationMul) || 1;
+        return typeof pickupManager !== 'undefined'
+            && pickupManager.storePerk(item.id, Math.max(1000, Math.round((item.ms || 0) * durMul)));
     }
 
     _sellMarkedUnit(profile, mark) {
@@ -25250,6 +25813,10 @@ var InStageShop = class InStageShop {
         const bucket = sep === -1 ? '' : dragKey.slice(0, sep);
         const rawId = sep === -1 ? dragKey : dragKey.slice(sep + 1);
         if (!bucket || !rawId) return { ok: false, reason: 'BAD KEY' };
+
+        if (bucket === 'supply') {
+            return profileManager.sellSupply(rawId, source === 'ship' ? shipId : null);
+        }
 
         if (bucket === 'blueprints') {
             return profileManager.sellBlueprint
@@ -25280,7 +25847,18 @@ var InStageShop = class InStageShop {
         const owned = profileManager._ownedStorageCount
             ? profileManager._ownedStorageCount(profile, bucket, defId)
             : 0;
-        if (owned <= 0) return { ok: false, reason: 'STARTER' };
+        if (owned <= 0) {
+            // Unslotted starter part: it exists only in the ship's filed cargo.
+            const entry = (profile.shipStorage || {})[shipId];
+            if (source !== 'ship' || !(entry && entry[bucket] && entry[bucket][defId] > 0)) {
+                return { ok: false, reason: 'NONE LEFT' };
+            }
+            const credits = profileManager.getPartSellValue(kind, defId);
+            profileManager.consumeFiledPart(profile, shipId, bucket, defId);
+            profileManager.addCredits(credits, true);
+            profileManager.save();
+            return { ok: true, credits: credits };
+        }
 
         // Filed ship cargo must leave the ship's ledger before ownership drops.
         if (source === 'ship' && shipId && profileManager.consumeFiledPart) {
@@ -26566,7 +27144,9 @@ var InStageShop = class InStageShop {
             this.applyShopCellSize(host, mid);
             void main.offsetHeight;
             const fits = main.scrollHeight <= availH + 2 && main.scrollWidth <= availW + 2
-                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2);
+                && ![...bags].some((bag) => bag.scrollHeight > bag.clientHeight + 2
+                    // A bag clips sideways without widening .vf-iss-main — check it directly.
+                    || bag.scrollWidth > bag.clientWidth + 2);
             if (fits) {
                 best = mid;
                 lo = mid + 1;
@@ -26588,7 +27168,7 @@ var InStageShop = class InStageShop {
         if (!host || this._fittingLock) return;
         const best = this.measureFitCellPx(host);
         if (!best) return;
-        if (this._fitCellPx && Math.abs(this._fitCellPx - best) <= 1) {
+        if (this._fitCellPx && best - this._fitCellPx >= 0 && best - this._fitCellPx <= 1) {
             this.applyShopCellSize(host, this._fitCellPx);
             return;
         }
@@ -26686,13 +27266,17 @@ var InStageShop = class InStageShop {
             if (typeof galaxyIcon !== 'undefined' && galaxyIcon.factionColor) facColor = galaxyIcon.factionColor(fid);
         } catch (e) { /* default */ }
         const polCls = isPart ? '' : (negative ? ' pol-neg' : ' pol-pos');
-        const polMark = isPart ? '' : `<span class="vf-iss-pol" aria-hidden="true">${negative ? '\u2212' : '+'}</span>`;
+        // Only drawbacks get a mark; positive is the normal case.
+        const polMark = negative ? `<span class="vf-iss-pol" aria-hidden="true">\u2212</span>` : '';
+        const tempMark = isPart ? '' : `<span class="vf-iss-temp" aria-hidden="true">` +
+            `<svg viewBox="0 0 12 12" width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+            `<path d="M6 3.5V6H8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>`;
         const html = `<button type="button" class="hs-storage-cell vf-iss-stock-cell${isPart ? ' is-part' : ' is-perk'}${polCls}${afford ? '' : ' is-locked'}${inCart ? ' is-in-cart' : ''}" ` +
             `data-shop-buy="${buyKey}" data-shop-cost="${cost}" data-nav-item tabindex="-1" style="__SPAN__--pk-c:${accent};--fc:${facColor}" ` +
             `data-ui-tip-compact data-ui-tip-head="${head}" data-ui-tip="${tip}" ` +
             `aria-label="Add ${head} to cart for ${cost} credits">` +
             this.stockVisualHtml(item, cs, footprint) +
-            cartBadge + polMark +
+            cartBadge + polMark + tempMark +
             `<span class="vf-iss-stock-hover-badges">` +
             `${this.stockTypeBadgeHtml(item, cs)}` +
             `<span class="vf-iss-stock-cost">${cost}</span>` +
@@ -26701,34 +27285,19 @@ var InStageShop = class InStageShop {
         return { html, span: footprint };
     }
 
-    /** Temp perks / temp weapons for the next stage. */
-    perkGridHtml() {
+    /** One shelf for both types; temporary items carry the clock badge (stockCellHtml). */
+    stockGridHtml() {
         const bag = this.shopStockLayout();
-        const cols = bag.cols;
+        const cols = bag.cols * 2;
         this._stockCols = cols;
         const layout = this.slotLayout();
         const cs = layout.cell;
         const gap = layout.gap;
-        const specs = this.flatPerks().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
+        const specs = this.flatStock().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
         if (typeof homeStationUI !== 'undefined' && homeStationUI.packShopStockGrid) {
-            return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-perk-grid');
+            return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid');
         }
-        return this.storageGridShell(cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-perk-grid',
-            specs.map((s) => s.html.replace('__SPAN__', 'grid-column: span 1; grid-row: span 1;')).join(''));
-    }
-
-    /** Permanent parts that go into ship/station storage. */
-    partsGridHtml() {
-        const bag = this.shopStockLayout();
-        const cols = bag.cols;
-        const layout = this.slotLayout();
-        const cs = layout.cell;
-        const gap = layout.gap;
-        const specs = this.flatParts().filter((i) => this.stockFilterMatch(i)).map((item) => this.stockCellHtml(item, cs));
-        if (typeof homeStationUI !== 'undefined' && homeStationUI.packShopStockGrid) {
-            return homeStationUI.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-parts-grid');
-        }
-        return this.storageGridShell(cols, bag.minRows, cs, gap, 'vf-iss-stock-grid vf-iss-parts-grid',
+        return this.storageGridShell(cols, bag.minRows, cs, gap, 'vf-iss-stock-grid',
             specs.map((s) => s.html.replace('__SPAN__', 'grid-column: span 1; grid-row: span 1;')).join(''));
     }
 
@@ -26758,18 +27327,10 @@ var InStageShop = class InStageShop {
             `</div>`;
     }
 
-    /** Both vendor grids under STOCK — side by side, wrap when too wide. */
+    /** Filter chips, ammo bar and the shared stock grid under STOCK. */
     stockGridsHtml() {
-        return this.stockFilterBarHtml() + `<div class="vf-iss-stock-row">` +
-            `<div class="vf-iss-stock-bay">` +
-            `<h3 class="vf-iss-col-title vf-iss-sub-title">PERKS · NEXT STAGE</h3>` +
-            this.perkGridHtml() +
-            `</div>` +
-            `<div class="vf-iss-stock-bay">` +
-            `<h3 class="vf-iss-col-title vf-iss-sub-title">PARTS · PERMANENT</h3>` +
-            this.partsGridHtml() +
-            `</div>` +
-            `</div>`;
+        return this.stockFilterBarHtml() + profileManager.shopAmmoBarHtml(this.planetContext().planetId) +
+            this.stockGridHtml();
     }
 
     /** Ship bay at shop slot size — same hull-slot highlights as hangar. */
@@ -26845,29 +27406,36 @@ var InStageShop = class InStageShop {
 
     /** Stage buys waiting for next fight — same slot casing as hangar parts. */
     queuedInventoryCells(cs) {
-        const pending = this.pendingBuffs.concat(this.pendingWeapons);
+        const pm = typeof pickupManager !== 'undefined' ? pickupManager : null;
+        if (!pm || !pm.syncStock) return '';
+        pm.syncStock();
+        const perk = (id) => (typeof POWER_UPS !== 'undefined' && POWER_UPS[id]) || {};
+        const pending = (pm.getStoredPerks() || []).map((p) => ({
+            id: p.id, key: 'Q', kind: 'ability', qty: Math.round(p.ms / 1000) + 's', label: perk(p.id).label, color: perk(p.id).color
+        })).concat((pm.getWeaponStock() || []).map((w) => ({
+            id: w.id, key: 'E', kind: 'weapon', qty: w.shots, label: String(w.id).toUpperCase(), color: '#ff6a4a'
+        })));
         if (!pending.length) return '';
         const layout = this.slotLayout();
         const gap = layout.gap;
-        const cols = Math.min(4, Math.max(1, pending.length));
+        const cols = Math.min(8, pending.length);
         const rows = Math.ceil(pending.length / cols);
         const cells = pending.map((item) => {
-            const kind = item.shots != null ? 'weapon' : 'ability';
-            const color = (typeof POWER_UPS !== 'undefined' && POWER_UPS[item.id] && POWER_UPS[item.id].color)
-                || '#4fd8e8';
+            const color = item.color || '#4fd8e8';
             const body = (typeof physicalItem !== 'undefined' && physicalItem.wrap)
-                ? physicalItem.wrap(kind, 'iss_q_' + item.id, cs - 6, cs - 6, color, '', { plain: true })
-                : this.iconHtml(item.icon || 'hsShop', Math.floor(cs * 0.5), color);
-            return `<div class="hs-storage-cell is-queued" style="--pk-c:${color}" title="${item.label || item.id}">` +
+                ? physicalItem.wrap(item.kind, 'iss_q_' + item.id, cs - 6, cs - 6, color, '', { plain: true })
+                : this.iconHtml('hsShop', Math.floor(cs * 0.5), color);
+            return `<div class="hs-storage-cell is-queued" style="--pk-c:${color}" title="${item.label || item.id} — PRESS ${item.key}">` +
                 body +
-                `<span class="hs-storage-cell-qty">${item.shots != null ? item.shots : 1}</span>` +
+                `<span class="vf-iss-key">${item.key}</span>` +
+                `<span class="hs-storage-cell-qty">${item.qty}</span>` +
                 `</div>`;
         });
         const pad = Math.max(0, cols * rows - pending.length);
         for (let i = 0; i < pad; i++) {
             cells.push(`<span class="hs-storage-cell hs-storage-cell-empty" aria-hidden="true"></span>`);
         }
-        return `<h3 class="vf-iss-col-title vf-iss-queued-title">QUEUED</h3>` +
+        return `<h3 class="vf-iss-col-title vf-iss-queued-title">ON SHIP · READY TO USE</h3>` +
             this.storageGridShell(cols, rows, cs, gap, 'vf-iss-queued-grid', cells.join(''));
     }
 
@@ -26958,6 +27526,17 @@ var InStageShop = class InStageShop {
                     e.stopPropagation();
                     this.stockFilter = filterBtn.getAttribute('data-shop-filter');
                     this.renderDom();
+                    return;
+                }
+                const supplyBtn = e.target.closest('[data-buy-supply]');
+                if (supplyBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const res = profileManager.buySupply(supplyBtn.getAttribute('data-buy-supply'));
+                    this.flashFace(res.ok ? 'happy' : 'sad');
+                    this.lastMsg = res.ok ? `BOUGHT · −${res.credits}c · AMMO PACK` : res.reason;
+                    this.renderDom();
+                    this.persistShopSession();
                     return;
                 }
                 const buyNowBtn = e.target.closest('[data-shop-buy-now]');

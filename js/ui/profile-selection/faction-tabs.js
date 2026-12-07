@@ -17,13 +17,43 @@ extendClass(ProfileSelectionManager, {
         const ir = typeof iconRenderer !== 'undefined' ? iconRenderer : null;
         const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
         const R = ratings || (this.FACTION_RATINGS && this.FACTION_RATINGS[id]) || (this.FACTION_RATINGS && this.FACTION_RATINGS.terran) || null;
+        // Colours and icons as in the hangar stat lines (hangarStatColor) and the credits display.
         const statDefs = [
-            ['damage', 'DAMAGE', 'statDamage'],
-            ['defense', 'DEFENSE', 'statArmor'],
-            ['speed', 'SPEED', 'statSpeed'],
-            ['evasion', 'EVASION', 'ability_evasion_boost'],
-            ['economy', 'ECONOMY', 'navCoin']
+            ['damage', 'DAMAGE', 'statDamage', '#ff6a4a'],
+            ['defense', 'DEFENSE', 'statArmor', '#7aa8ff'],
+            ['speed', 'SPEED', 'statSpeed', '#6dff8a'],
+            ['evasion', 'EVASION', 'ability_evasion_boost', '#c9a0ff'],
+            ['economy', 'ECONOMY', 'resCredits', '#ffd24a']
         ];
+        const statColor = (label) => (statDefs.find((d) => d[1] === label) || [])[3];
+        const tipAttrs = (head, lines) => {
+            const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+            return `data-ui-tip-instant data-ui-tip-variant="pff" data-ui-tip-head="${esc(head)}" data-ui-tip="${lines.filter(Boolean).map(esc).join('&#10;')}"`;
+        };
+        const statHelp = {
+            damage: ['How hard the faction hits.', 'GOOD FOR: killing fast'],
+            defense: ['How much punishment the hulls take.', 'GOOD FOR: surviving mistakes'],
+            speed: ['How fast the ships move across the field.', 'GOOD FOR: catching and escaping'],
+            evasion: ['How well the ships get out of the line of fire.', 'GOOD FOR: dense enemy fire'],
+            economy: ['How much the faction earns.', 'GOOD FOR: buying upgrades sooner']
+        };
+        // Firing pattern per weapon (game/bullets shoot*): what it looks like, what it is good for, projectiles by default.
+        const weaponHelp = {
+            laser: ['One straight beam from the centre.', 'precise single targets', 1],
+            laser_twin: ['Two beams side by side.', 'steady damage on one target', 2],
+            railgun: ['One very fast heavy shot that passes through.', 'lined-up and tough targets', 1],
+            pierce: ['One fast shot that passes through.', 'enemies in a column', 1],
+            spread: ['Shots fan out in front.', 'groups side by side', 3],
+            burst: ['A wide fan of several shots.', 'swarms at close range', 5],
+            spike_burst: ['A wide fan of spikes.', 'swarms at close range', 5],
+            rapid: ['Two parallel shots in quick succession.', 'constant pressure', 2],
+            ion: ['A tight row of shots.', 'wide single targets', 3],
+            claw_beam: ['Two lances that cross just ahead of the ship.', 'targets right in front', 2],
+            plasma: ['One heavy plasma bolt.', 'hard single hits', 1],
+            missile: ['One rocket that explodes on impact.', 'clusters of enemies', 1],
+            wave: ['A shot that snakes from side to side.', 'dodging targets', 1],
+            nova: ['A ring of shots in every direction.', 'being surrounded', 8]
+        };
         let focusKeys = [];
         let focusLabels = [];
         if (R) {
@@ -41,27 +71,48 @@ extendClass(ProfileSelectionManager, {
                 focusKeys = focused.map((s) => s.k);
             }
         }
-        const bars = R ? statDefs.map(([k, label, iconKey]) => {
+        const bars = R ? statDefs.map(([k, label, iconKey, color]) => {
             const n = Math.max(0, Math.min(5, Number(R[k]) || 0));
             const isFocus = focusKeys.indexOf(k) >= 0 || n >= 3;
             const cells = Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
             const ico = ir && iconKey
-                ? String(ir.imgHtml(iconKey, 28, 'pff-stat-ico') || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
+                ? String(ir.imgHtml(iconKey, 24, 'pff-stat-ico', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : '';
-            return `<span class="pff-stat${isFocus ? ' is-focus' : ''}" title="${label} ${n}/5">` +
-                `<span class="pff-stat-ico-wrap" aria-hidden="true">${ico || `<b>${label}</b>`}</span>` +
-                `<span class="pff-cells">${cells}</span></span>`;
+            return `<span class="pff-stat${isFocus ? ' is-focus' : ''}" style="--stat:${color}" ${tipAttrs(label, [statHelp[k][0], `RATING: ${n}/5`, statHelp[k][1]])}>` +
+                `<span class="pff-stat-ico-wrap" aria-hidden="true">${ico}</span>` +
+                `<b class="pff-stat-name">${label}</b>` +
+                `<span class="pff-cells">${cells}</span>` +
+                `<em class="pff-stat-val">${n}/5</em></span>`;
         }).join('') : '';
         const preferred = (typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionDefaultWeapons)
             ? factionShipStyles.getFactionDefaultWeapons(id) : [];
         const affinity = (wcm && wcm.getFactionWeaponAffinity) ? wcm.getFactionWeaponAffinity(id) : [];
-        const weaponChip = (wid, bonus) => {
+        const weaponChip = (wid, bonus, weak) => {
             const w = wcm && wcm.getWeapon ? wcm.getWeapon(wid) : null;
             const label = String((w && w.name) || wid).replace(/_/g, ' ').toUpperCase();
             const ico = ir && ir.weaponImgHtml
                 ? String(ir.weaponImgHtml(wid, 28, '', false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : '';
-            return `<span class="pff-weapon${bonus ? ' is-bonus' : ''}" title="${label}${bonus ? ' · +20% DMG' : ''}">${ico}<b>${label}</b>${bonus ? '<em>+20%</em>' : ''}</span>`;
+            const help = weaponHelp[wid] || [(w && w.description) || '', '', 1];
+            let cfg = (wcm && wcm.getDefaultsForShip && wcm.getDefaultsForShip(wid)) || w || {};
+            if (wcm && wcm.clampWeaponShot) cfg = wcm.clampWeaponShot(Object.assign({}, cfg));
+            const dmg = Number(cfg.damage) || 0;
+            const cd = Number(cfg.cooldown) || 0;
+            const shotCount = Number(cfg.bulletCount) > 1 ? Number(cfg.bulletCount) : help[2];
+            const type = wcm && wcm.getWeaponTypeInfo ? wcm.getWeaponTypeInfo(wid) : null;
+            const mul = bonus ? 1.2 : (weak ? 0.8 : 1);
+            const lines = [
+                help[0],
+                type ? `TYPE: ${String(type.id).toUpperCase()}` : '',
+                dmg ? `DAMAGE / SHOT: ${Math.round(dmg * mul * 10) / 10}` : '',
+                `SHOTS / VOLLEY: ${shotCount}`,
+                cd ? `VOLLEYS / SEC: ${Math.round(10000 / cd) / 10}` : '',
+                dmg && cd ? `MAX DPS: ${Math.round(dmg * mul * shotCount * 1000 / cd)}` : '',
+                help[1] ? `GOOD AGAINST: ${help[1]}` : '',
+                bonus ? 'FACTION: +20% damage' : (weak ? 'FACTION: −20% damage' : 'FACTION: standard weapon'),
+                dmg && cd ? 'Max DPS counts every shot of a volley hitting.' : ''
+            ];
+            return `<span class="pff-weapon${bonus ? ' is-bonus' : ''}${weak ? ' is-weak' : ''}" ${tipAttrs(label, lines)}>${ico}<b>${label}</b>${bonus ? '<em>+20%</em>' : ''}${weak ? '<em>−20%</em>' : ''}</span>`;
         };
         // Preferred stays preferred (no +20% badge here); affinity extras fill BONUS.
         // Same two-row cluster for every faction so the block height never jumps.
@@ -70,34 +121,60 @@ extendClass(ProfileSelectionManager, {
         const bonusIds = affinity.filter((wid) => preferred.indexOf(wid) === -1);
         const bonusHtml = (bonusIds.length ? bonusIds : preferred).map((wid) => weaponChip(wid, true)).join('')
             || '<span class="pff-empty">—</span>';
-        // Faction weapon unlocks (e.g. pirate CHAIN on Spread): show in preview before you buy them.
-        const ownedWeapons = preferred.concat(affinity.filter((w) => preferred.indexOf(w) === -1));
-        const unlockTracks = (typeof economyConfig !== 'undefined' && economyConfig.itemUpgradeTrackDefs
-            && economyConfig.itemUpgradeTrackDefs.weapons)
-            ? economyConfig.itemUpgradeTrackDefs.weapons : {};
-        const unlockChips = Object.keys(unlockTracks).map((track) => {
-            const def = unlockTracks[track];
-            if (!def || !def.weaponIds || !def.weaponIds.length) return '';
-            const hits = def.weaponIds.filter((wid) => ownedWeapons.indexOf(wid) !== -1);
-            if (!hits.length) return '';
-            const names = hits.map((wid) => {
-                const w = wcm && wcm.getWeapon ? wcm.getWeapon(wid) : null;
-                return String((w && w.name) || wid).replace(/_/g, ' ').toUpperCase();
-            }).join(' · ');
-            const tip = `${def.desc || def.label} · on ${names}`;
-            return `<span class="pff-unlock" title="${tip}"><b>${def.label}</b><em>${names}</em><small>${def.desc || ''}</small></span>`;
-        }).filter(Boolean).join('');
-        const unlockHtml = unlockChips
-            || '<span class="pff-empty">—</span>';
+        const weakIds = (wcm && wcm.getFactionWeaponWeakness) ? wcm.getFactionWeaponWeakness(id) : [];
+        const weakHtml = weakIds.map((wid) => weaponChip(wid, false, true)).join('') || '<span class="pff-empty">—</span>';
+        // Signature abilities shown per faction. Voidborn, Pirate and Machine have no own abilities yet: matching neutral ones.
+        const signature = ({
+            terran: ['shield_generator', 'charge_shot', 'charge_drive'],
+            kronax: ['carapace_armor', 'reflex_shell', 'spike_drive'],
+            voidborn: ['dodge_phase_skin', 'dodge_void_slip', 'dodge_mirage'],
+            pirate: ['rapid_fire', 'agile_maneuver', 'dodge_sidestep'],
+            machine: ['capacitor_shield_regen', 'versatile_weapons', 'dodge_predictive']
+        })[id] || [];
+        const acm = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager : null;
+        const abilityHtml = signature.map((aid) => {
+            const a = acm && acm.getAbility ? acm.getAbility(aid) : null;
+            if (!a) return '';
+            const name = String(a.name || aid).toUpperCase();
+            // Numbers come from the same table the game applies (ship-loadout/ability-stats.js).
+            const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+            const fx = (slm && slm.getAbilityStatEffect && slm.getAbilityStatEffect(aid)) || {};
+            const pct = (m) => `${m >= 1 ? '+' : '−'}${Math.round(Math.abs(m - 1) * 100)}%`;
+            const use = {
+                charge_shot: ['USE: hold Space, release to fire', 'EFFECT: up to 2.75× damage when fully charged'],
+                charge_drive: ['USE: hold Shift', 'EFFECT: speed boost while energy lasts'],
+                shield_generator: ['EFFECT: shield that recharges while you take no hits'],
+                capacitor_shield_regen: ['EFFECT: larger shield, faster recharge', 'NEEDS: large core slot']
+            }[aid] || [];
+            const lines = [
+                a.description,
+                `AREA: ${String(a.cluster || 'other').toUpperCase()}`,
+                a.tier ? `TIER: ${a.tier}` : '',
+                use.some((l) => l.indexOf('USE:') === 0) ? '' : 'USE: passive, always on'
+            ].concat(use, [
+                fx.dodge ? `DODGE: ${Math.round(fx.dodge * 100)}% chance to avoid a hit` : '',
+                fx.speedMul ? `MOVE SPEED: ${pct(fx.speedMul)}` : '',
+                fx.damageMul ? `WEAPON DAMAGE: ${pct(fx.damageMul)}` : '',
+                fx.fireRateMul ? `FIRE RATE: ${pct(fx.fireRateMul)}` : '',
+                fx.armor ? `ARMOR: +${fx.armor}` : ''
+            ]);
+            const ico = ir && a.icon
+                ? String(ir.imgHtml(a.icon, 28, '', '#c08cff', false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
+                : '';
+            return `<span class="pff-weapon pff-ability" ${tipAttrs(name, lines)}>${ico}<b>${name}</b></span>`;
+        }).join('') || '<span class="pff-empty">—</span>';
         const styleLine = (meta && meta.playstyle) ? `<p class="pff-style">${meta.playstyle}</p>` : '';
-        const level = R && R.level ? `<span class="pff-level">${R.level}</span>` : '';
+        const levelColor = R && R.level
+            ? ({ EASY: '#6dff8a', MEDIUM: '#ffd24a', TRICKY: '#c9a0ff', HARD: '#ff6a4a' })[R.level.split(' ')[0]] : null;
+        const level = R && R.level ? `<span class="pff-level"${levelColor ? ` style="--stat:${levelColor}"` : ''}>${R.level}</span>` : '';
         return `${styleLine}` +
-            `<div class="pff-row"><span class="pff-label">FOCUS</span><span class="pff-chips">${focusLabels.map((t) => `<span class="pff-chip">${t}</span>`).join('')}${level}</span></div>` +
+            `<div class="pff-row"><span class="pff-label">FOCUS</span><span class="pff-chips">${focusLabels.map((t) => `<span class="pff-chip"${statColor(t) ? ` style="--stat:${statColor(t)}"` : ''}>${t}</span>`).join('')}${level}</span></div>` +
             `<div class="pff-bars">${bars}</div>` +
             `<div class="pff-weapons-cluster">` +
             `<div class="pff-row pff-weapons-row"><span class="pff-label">PREFERRED</span><span class="pff-weapons">${preferredHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">BONUS +20%</span><span class="pff-weapons">${bonusHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row pff-unlock-row"><span class="pff-label">UNLOCK</span><span class="pff-weapons pff-unlocks">${unlockHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label">BONUS</span><span class="pff-weapons">${bonusHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label">WEAK</span><span class="pff-weapons">${weakHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row pff-unlock-row"><span class="pff-label">SKILLS</span><span class="pff-weapons pff-unlocks">${abilityHtml}</span></div>` +
             `</div>`;
     },
     /** Segmented pixel bar: `n` of `max` cells lit, icon + label on the left, value text on the right. */

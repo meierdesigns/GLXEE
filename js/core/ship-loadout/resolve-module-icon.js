@@ -205,8 +205,9 @@ extendClass(ShipLoadoutManager, {
             if (!s) return;
             mechs.push(s);
             if (s.indexOf('shield') !== -1) {
-                shieldMax += s.indexOf('adaptive') !== -1 ? 18
-                    : (s.indexOf('generator') !== -1 ? 22 : 12);
+                const own = { mirror_shield: 14, absorber_shield: 20, prism_shield: 16 }[s];
+                shieldMax += own || (s.indexOf('adaptive') !== -1 ? 18
+                    : (s.indexOf('generator') !== -1 ? 22 : 12));
                 // Every shield self-recharges; dedicated regen / capacitor banks charge faster.
                 // shieldRegen is points per second against shieldMax (playerManager update loop).
                 shieldRegen += 1.5;
@@ -307,9 +308,15 @@ extendClass(ShipLoadoutManager, {
         // The installed core defines the pool, recharge and efficiency (see energyStats on the ability config).
         let coreCap = 100, coreRegen = 20, coreEff = 1;
         try {
-            const coreId = (L.energy || []).find((id) => id && this.isEnergyId(id));
-            const cc = coreId && typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(String(coreId).replace(/#\d+$/, '')) : null;
-            if (cc && cc.energyStats) { coreCap = cc.energyStats.capacity; coreRegen = cc.energyStats.regen; coreEff = cc.energyStats.efficiency; }
+            // The first core sets pool and efficiency; every further core adds its recharge.
+            const cores = (L.energy || []).filter((id) => id && this.isEnergyId(id));
+            const statsOf = (id) => {
+                const cc = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.getAbility(String(id).replace(/#\d+$/, '')) : null;
+                return cc && cc.energyStats;
+            };
+            const first = statsOf(cores[0]);
+            if (first) { coreCap = first.capacity; coreRegen = first.regen; coreEff = first.efficiency; }
+            cores.slice(1).forEach((id) => { const s = statsOf(id); coreRegen += s ? s.regen : 20; });
         } catch (e) { /* defaults */ }
         drainMul = Math.max(0.4, drainMul * coreEff);
         const budget = this.computePowerBudget(L);

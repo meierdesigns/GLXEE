@@ -80,10 +80,10 @@
     <!-- Critical first-paint: frame tokens + fonts. App CSS loads after paint (see vf-load-app-css). -->
     <link rel="stylesheet" href="css/screen-frame.css?v=bz38">
     <link rel="stylesheet" href="css/optimized-variables.css?v=hud-2">
-    <link rel="stylesheet" href="css/pilot-hud.css?v=33">
+    <link rel="stylesheet" href="css/pilot-hud.css?v=34">
     <!-- Deferred app CSS: stamped by dev-server; media=print→all avoids render-block. -->
-    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-47" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-47"></noscript>
+    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-48" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-48"></noscript>
     <script>
     (function () {
         window.vfLoadAppCss = function () {
@@ -95,12 +95,14 @@
             var l = document.createElement('link');
             l.id = 'vf-editor-css';
             l.rel = 'stylesheet';
-            l.href = 'css/asset-gen-ui.css?v=face-bezel-1';
+            l.href = 'css/asset-gen-ui.css?v=saveall-1';
             (document.head || document.documentElement).appendChild(l);
         };
     })();
     </script>
+    <script src="js/core/server-save.js"></script>
     <script src="js/core/stage-boot.js?v=boot-14"></script>
+    <script src="js/core/reload-keys.js?v=1"></script>
     <script src="js/core/boot-loader.js"></script>
     <!-- Non-critical head scripts: defer so HTML/CSS discovery is not parser-blocked. -->
     </head>
@@ -221,6 +223,7 @@
             <h2>PAUSED</h2>
             <div class="pause-menu">
                 <button onclick="game.resumeGame()" class="pause-button">RESUME</button>
+                <button onclick="uiManager.openPauseShortcuts()" class="pause-button">SHORTCUTS</button>
                 <button onclick="game.showSettings()" class="pause-button">SETTINGS</button>
                 <button onclick="game.showLevelSelection()" class="pause-button">QUIT</button>
             </div>
@@ -376,7 +379,7 @@
     <!-- Game Logic -->
     <!-- Graphics & Rendering -->
     <!-- Ship Assets -->
-    <script type="module" src="js/graphics/ship-assets/ship-asset-loader.js?v=faction-part-1"></script>
+    <script type="module" src="js/graphics/ship-assets/ship-asset-loader.js?v=areaart-1"></script>
     <script type="module" src="js/graphics/ship-assets/player-starfighter-model.js"></script>
     <script type="module" src="js/graphics/ship-assets/player-interceptor-model.js"></script>
     <script type="module" src="js/graphics/ship-assets/player-heavy-fighter-model.js"></script>

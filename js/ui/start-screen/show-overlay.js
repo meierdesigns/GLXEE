@@ -224,7 +224,7 @@ extendClass(StartScreenManager, {
             this._purposeRestored = true;
             let sp = null;
             try { sp = JSON.parse(localStorage.getItem('vf_story_purpose_ui_v1') || 'null'); } catch (e) { sp = null; }
-            if (sp && sp.open && typeof window.ensureVfEditors === 'function') {
+            if (sp && sp.open && this.devMode && typeof window.ensureVfEditors === 'function') {
                 window.ensureVfEditors(() => { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); });
             }
         }

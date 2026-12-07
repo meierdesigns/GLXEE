@@ -63,6 +63,11 @@ extendClass(EnemyManager, {
         if (baseW * fullScale > maxW) fullScale = maxW / baseW;
         const drawW = Math.max(6, baseW * fullScale);
         const drawH = Math.max(6, baseH * fullScale);
+        // The renderer fits the model's own box into the entity (aspect kept), so
+        // the mask is baked from that box, not from the stretched display size.
+        const artModel = model;
+        const artW = Math.max(1, artModel.width || baseW);
+        const artH = Math.max(1, artModel.height || baseH);
         // Local model footprint for hit-mask bake / render sync (do not mutate
         // shared getMergedModel instances).
         if ((model.width || 16) !== baseW || (model.height || 12) !== baseH) {
@@ -73,7 +78,7 @@ extendClass(EnemyManager, {
         // Hit mask from the actually rendered ship (voxel segments / PNG crops,
         // vertical enemy flip) — falls back to the logical sprite grid (also
         // flipped, so nose/aft match the on-screen enemy orientation).
-        const baked = this.bakeEnemyHitMask(model);
+        const baked = this.bakeEnemyHitMask(artModel);
         const logical = this.enemyLogicalHitMask(model);
         const maskSprite = baked || logical || sprite;
         const insets = this.computeEnemyMaskInsets(maskSprite, drawW, drawH);
@@ -88,6 +93,8 @@ extendClass(EnemyManager, {
                 colors: colors,
                 drawW: drawW,
                 drawH: drawH,
+                artW: artW,
+                artH: artH,
                 insetL: insets.insetL,
                 insetT: insets.insetT,
                 insetR: insets.insetR,

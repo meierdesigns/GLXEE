@@ -148,6 +148,7 @@ class PickupManager {
         this.weaponStock = [];
         this.abilityStock = [];
         this.storedPerks = [];
+        if (this.loadStock) this.loadStock();
         if (clearCollected !== false) {
             this.collectedThisRun = {};
         }
@@ -413,6 +414,7 @@ class PickupManager {
 
             p.vx *= 0.96;
             p.vy = p.vy * 0.96 + (p.lootKind === 'tempWeapon' ? 0 : 0.015 * speedMul);
+            if (p.ammoBox) p.vy = 0.6;   // keeps sinking towards the ship
             let pdx = p.vx * speedMul;
             let pdy = p.vy * speedMul;
 
@@ -472,6 +474,10 @@ class PickupManager {
 
     collectOne(pickup) {
         if (!pickup) return;
+        if (pickup.ammoBox) {
+            if (this.collectAmmo) this.collectAmmo(pickup);
+            return;
+        }
         if (pickup.powerUp || pickup.abilityId) {
             if (this.collectPowerUp) this.collectPowerUp(pickup);
             return;
@@ -632,6 +638,10 @@ class PickupManager {
             } else {
                 x = Math.round(x);
                 y = Math.round(y);
+            }
+            if (p.ammoBox && this.drawAmmoBox) {
+                this.drawAmmoBox(ctx, x, y, p.supply);
+                return;
             }
             if ((p.powerUp || p.abilityId) && this.drawPowerUp) {
                 ctx.save();

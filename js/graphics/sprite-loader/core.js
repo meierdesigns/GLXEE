@@ -217,7 +217,7 @@ class SpriteLoader {
         try {
             const [shipsLoaded] = await Promise.all([
                 this.loadShipSprites(),
-                this.loadWeaponSprites(),
+                // (the old weapon PNG set is no longer loaded: weapons are drawn from the shot icon matrices / vector icons)
                 this.loadOverrideSprites()
             ]);
 

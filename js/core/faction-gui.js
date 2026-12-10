@@ -92,6 +92,13 @@ const factionGui = (() => {
     }
     window.vfRepaintBackdrops = repaintBackdrops;
 
+    // Cross-fade for theme switches that have no cable swap (preview, instant path): the whole page blends old -> new.
+    function crossfade(change) {
+        if (!document.startViewTransition || reduce() || !ready) { change(); return; }
+        try { document.startViewTransition(change); } catch (e) { change(); }
+    }
+    window.vfCrossfade = crossfade;
+
     /** Switch the GUI to `id`. `stamp()` paints the theme (colours, palette) once the frame is ready for it. */
     function go(id, stamp) {
         desired = id;
@@ -102,7 +109,7 @@ const factionGui = (() => {
         if (window.vfLog && window.vfLog.watch) window.vfLog.watch('go ' + id);
         if (busy) { log('busy: request queued, newest wins'); pendingStamp = stamp; return id; }           // a switch is playing: the newest request wins afterwards
         const sw = window.vfFitScope && window.vfFitScope.cableSwitch;
-        if (!ready || !bz || !sw || reduce()) { log('instant commit (ready=' + ready + ' bezel=' + !!bz + ' cableSwitch=' + !!sw + ')'); commit(id, stamp); return id; }
+        if (!ready || !bz || !sw || reduce()) { log('instant commit (ready=' + ready + ' bezel=' + !!bz + ' cableSwitch=' + !!sw + ')'); crossfade(() => commit(id, stamp)); return id; }
         busy = true;
         pendingStamp = null;
         // Decode the target faction's backdrops first so the swap never reveals the fallback room.

@@ -261,7 +261,8 @@ html[data-vf-gui-voxel="on"] .vf-pilot-crest {
 }
 .vf-hover-screen {
     top: auto;
-    bottom: calc(var(--ph-hover-bottom) * var(--bz-u));
+    /* Centred in the bottom rim of the bezel; rim and bar scale with --bz-u. */
+    bottom: calc((var(--fr-open-bottom) - var(--ph-hover-h) * var(--bz-u)) / 2);
     left: calc(var(--ph-hover-left) * var(--bz-u));
     width: calc(var(--ph-hover-w) * var(--bz-u));
     height: calc(var(--ph-hover-h) * var(--bz-u));

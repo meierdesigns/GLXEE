@@ -233,14 +233,15 @@ var AssetGenRegistry = class AssetGenRegistry {
         return [
             { id: "portrait", label: "PORTRAITS" },
             { id: "backdrop", label: "BACKDROPS" },
-            { id: "mount", label: "MOUNTS" },
             { id: "item", label: "ITEMS" },
             { id: "icon", label: "ICONS" },
             { id: "ability", label: "ABILITIES" },
-            { id: "ship", label: "STANDARD HULLS" },
-            { id: "shipSegment", label: "HULL SEGMENTS" },
+            { id: "ship", label: "HULLS" },
+            { id: "shipSegment", label: "SEGMENTS" },
             { id: "faction", label: "FACTIONS" },
             { id: "weapon", label: "WEAPONS" },
+            { id: "shot", label: "SHOTS" },
+            { id: "galaxy", label: "GALAXIES" },
             { id: "planet", label: "PLANETS" },
             { id: "environment", label: "ENVIRONMENTS" },
             { id: "station", label: "STATIONS" },
@@ -286,8 +287,12 @@ var AssetGenRegistry = class AssetGenRegistry {
                 return this.listFactionShips();
             case "weapon":
                 return this.listWeapons();
+            case "shot":
+                return this.listShots();
             case "item":
                 return this.listItems();
+            case "galaxy":
+                return this.listGalaxies();
             case "planet":
                 return this.listPlanets();
             case "obstacle":
@@ -915,6 +920,12 @@ extendClass(AssetGenRegistry, {
         }
         const ids = Object.keys(found);
         if (!ids.length) ["small_asteroid", "medium_asteroid", "large_asteroid", "small_shield"].forEach((t) => { found[t] = { type: t, kind: /shield/.test(t) ? "shield" : "asteroid", sprite: null, planets: 0, size: 8 }; });
+        // Kinds a planet can use, even if none does yet.
+        ["crystal", "fog"].forEach((k) => { if (!Object.keys(found).some((t) => found[t].kind === k)) found[k] = { type: k, kind: k, sprite: k, planets: 0, size: k === "fog" ? 40 : 14 }; });
+        // Built into the game: they appear on every planet and have one global setting.
+        [["reflector_plate", "reflector", 24], ["reflector_wedge", "reflector", 22], ["reflector_gem", "reflector", 22], ["reflector_corner", "reflector", 22],
+            ["reflector_dish", "reflector", 24], ["reflector_dome", "reflector", 20], ["prism", "prism", 14], ["bulwark", "bulwark", 16], ["boulder", "asteroid", 34], ["crate", "crate", 12]]
+            .forEach(([t, kind, size]) => { found[t] = { type: t, kind: kind, sprite: null, planets: 0, size: size, builtin: true }; });
         return Object.keys(found).map((t) => {
             const f = found[t];
             const e = this.entry("obstacle", t, {
@@ -922,6 +933,8 @@ extendClass(AssetGenRegistry, {
                 label: this.formatLabel(t) + (f.planets ? " · " + f.planets + " use" : "")
             });
             e.obstacleSprite = f.sprite || null; e.obstacleKind = f.kind;
+            e.builtin = !!f.builtin; e.obstacleSize = f.size;
+            e.shotGroup = f.builtin ? "everywhere" : "planet";   // list group
             return e;
         });
     },
@@ -967,6 +980,74 @@ extendClass(AssetGenRegistry, {
         return out;
     },
 
+    /** Looks a projectile can be rendered in (STYLE card). */
+    shotStyles() {
+        return [
+            { key: "beam", label: "BEAM", text: "a clean energy beam bolt with a hard white core" },
+            { key: "plasma", label: "PLASMA", text: "a glowing plasma ball with a soft turbulent halo" },
+            { key: "slug", label: "SLUG", text: "a solid metal slug with a short tracer" },
+            { key: "rocket", label: "ROCKET", text: "a small rocket with fins and an exhaust flame" },
+            { key: "arc", label: "ARC", text: "a jagged crackling electric arc" }
+        ];
+    },
+
+    shotStyleOf(id) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf-shot-style") || "{}") || {}; } catch (e) { all = {}; }
+        return this.shotStyles().find((st) => st.key === all[id]) || this.shotStyles()[0];
+    },
+
+    setShotStyle(id, key) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf-shot-style") || "{}") || {}; } catch (e) { all = {}; }
+        all[id] = key;
+        try { localStorage.setItem("vf-shot-style", JSON.stringify(all)); } catch (e) { /* storage unavailable */ }
+    },
+
+    /** Lifecycle of every weapon's projectile: muzzle → flight → impact, one picture each. */
+    listShots() {
+        const wm = (typeof weaponConfigManager !== "undefined") ? weaponConfigManager : null;
+        if (!wm || !wm.getIds) return [];
+        const states = [
+            { suffix: "_muzzle", label: "MUZZLE", text: "muzzle flash at the moment of firing, short burst opening upwards, flat bottom" },
+            { suffix: "", label: "FLIGHT", text: "a single projectile flying straight up, tip at the top" },
+            { suffix: "_impact", label: "IMPACT", text: "impact explosion where the shot hits, radial sparks and debris" }
+        ];
+        const out = [];
+        wm.getIds().forEach((id) => {
+            const w = wm.getWeapon(id) || {};
+            const name = String(w.name || this.formatLabel(id));
+            const style = this.shotStyleOf(id);
+            const type = wm.getWeaponTypeInfo ? wm.getWeaponTypeInfo(id).id : "";
+            const group = ["missile", "spread", "burst", "pierce"].indexOf(type) >= 0 ? "physical" : "energy";
+            states.forEach((st) => {
+                out.push(Object.assign(this.entry("shot", id + st.suffix, {
+                    folder: "shots", fileId: id + st.suffix, size: 64, filenamePrefix: "shots/vf_shot", spriteKey: "shotart_" + id + st.suffix,
+                    label: name.toUpperCase() + (st.suffix ? " · " + st.label : ""),
+                    promptSuffix: "pixel art of the " + name.toLowerCase() + " weapon, " + st.text + ", styled as " + style.text
+                        + ", coloured glow, centered, no ship, no text, plain flat magenta #FF00FF background"
+                }), { shotGroup: group }));
+            });
+        });
+        return out;
+    },
+
+    /** One thumbnail per galaxy (profiles screen). */
+    listGalaxies() {
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (!pm || !pm.getGalaxyIds) return [];
+        return pm.getGalaxyIds().map((id) => {
+            const g = pm.getGalaxy(id) || {};
+            const name = String(g.name || id).replace(/_/g, " ");
+            return this.entry("galaxy", id, {
+                folder: "galaxies", fileId: id, size: 128, filenamePrefix: "galaxies/vf_galaxy", spriteKey: "galaxy_" + id,
+                label: name.toUpperCase(),
+                promptSuffix: "pixel art thumbnail of the spiral galaxy " + name.toLowerCase() + ", seen at an angle, bright core, "
+                    + "swirling star arms and coloured nebula clouds, single centered object, no text, no planet, plain flat magenta #FF00FF background"
+            });
+        });
+    },
+
     /** One environment per planet: its background layers + obstacle set, editable in the detail view. */
     listEnvironments() {
         const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
@@ -975,8 +1056,9 @@ extendClass(AssetGenRegistry, {
             const c = pm.getConfig(id) || {};
             const e = this.entry("environment", id, {
                 folder: "levels", fileId: id, size: 128, filenamePrefix: "environments/vf_env", spriteKey: id,
-                label: String(c.name || id).toUpperCase() + (c.galaxyId ? " · " + String(c.galaxyId).replace(/_/g, " ").toUpperCase() : "")
+                label: String(c.name || id).toUpperCase()
             });
+            e.galaxy = c.galaxyId ? String(c.galaxyId).replace(/_/g, " ") : "other";   // list group
             e.baseColor = c.baseColor || null;
             return e;
         });
@@ -1231,7 +1313,7 @@ var AssetGenClient = class AssetGenClient {
         if (opts.clipName) body.clipName = String(opts.clipName);
         if (opts.vaeName) body.vaeName = String(opts.vaeName);
         if (opts.colors != null) {
-            const maxC = mode === "portrait" ? 48 : 15;
+            const maxC = mode === "portrait" ? 48 : (mode === "scene" ? 256 : 15);
             body.colors = Math.max(2, Math.min(maxC, Number(opts.colors) || (mode === "portrait" ? 24 : 15)));
         }
         if (opts.colorMode != null) body.colorMode = !!opts.colorMode;
@@ -1357,6 +1439,16 @@ var AssetGenClient = class AssetGenClient {
         }
         return body;
     }
+}
+
+// Anything that rewrites files gives their URLs a new revision (see vfArtUrl).
+for (const name of ["accept", "restoreOriginal", "restoreAll", "writeJson", "writePng", "normalMap"]) {
+    const run = AssetGenClient.prototype[name];
+    AssetGenClient.prototype[name] = async function (...args) {
+        const result = await run.apply(this, args);
+        try { localStorage.setItem("artRev", String(Date.now())); } catch (e) { /* ignore */ }
+        return result;
+    };
 }
 
 var assetGenClient = new AssetGenClient();
@@ -1752,822 +1844,304 @@ var enhancedPaletteUI = new EnhancedPaletteUI();
 "use strict";
 
 /**
- * Theme Editor — themes = baseColor + secondBaseColor.
- * Contrast / saturation are global (shared by all themes).
+ * Faction colour editor (sidebar entry COLORS): sets the main colour of each faction.
+ * Stored in planetConfigManager (getFactionPlanetTheme().baseColor), so ships, planets and the GUI follow.
+ * The class keeps its old name: settings, menu state and the editor dock address it as themeEditorUI.
  */
+// Shipped with the editor: its chunk can load after an app.css that is older than this layout.
+var FACTION_COLOR_CSS = `
+/* Faction colour editor (replaces the theme editor body). */
+html .theme-editor-overlay .fce-body { display: grid; grid-template-columns: 200px minmax(280px, 360px) minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
+html .theme-editor-overlay .fce-list, html .theme-editor-overlay .fce-picker { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+html .theme-editor-overlay .fce-item { display: flex; align-items: center; gap: 10px; min-height: 52px; flex: none; }
+html .theme-editor-overlay .fce-item i { width: 24px; height: 24px; background: var(--fce-color); border: 1px solid #05060a; }
+html .theme-editor-overlay .fce-item.is-active { border-color: var(--fce-color); box-shadow: inset 5px 0 0 var(--fce-color); }
+html .theme-editor-overlay .fce-sv { position: relative; flex: none; height: 300px; cursor: crosshair; touch-action: none;
+    background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--fce-hue)); }
+html .theme-editor-overlay .fce-hue { position: relative; flex: none; height: 28px; cursor: ew-resize; touch-action: none;
+    background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+html .theme-editor-overlay .fce-sv b, html .theme-editor-overlay .fce-hue b { position: absolute; pointer-events: none; border: 3px solid #fff; box-shadow: 0 0 0 2px #05060a; transform: translate(-50%, -50%); }
+html .theme-editor-overlay .fce-sv b { width: 14px; height: 14px; border-radius: 50%; }
+html .theme-editor-overlay .fce-hue b { width: 8px; height: 30px; top: 50%; }
+html .theme-editor-overlay .fce-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+html .theme-editor-overlay .fce-row input { width: 160px; height: 40px; font: inherit; text-align: center; }
+html .theme-editor-overlay .fce-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+html .theme-editor-overlay .fce-swatches button { height: 36px; border: 2px solid #05060a; cursor: pointer; }
+html .theme-editor-overlay .fce-preview { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-height: 0; overflow: auto;
+    background: var(--color-background); color: var(--color-text); border: 2px solid var(--color-border); }
+html .fce-preview .fcp-top { display: flex; gap: 18px; padding: 10px 12px; background: var(--color-surface); border-bottom: 3px solid var(--faction-accent); }
+html .fce-preview .fcp-top strong { margin-right: auto; color: var(--color-primary); }
+html .fce-preview .fcp-tabs { display: flex; gap: 6px; }
+html .fce-preview .fcp-tabs span { flex: 1; padding: 8px; text-align: center; border: 1px solid var(--color-border); color: var(--color-text-secondary); }
+html .fce-preview .fcp-tabs span.on { background: var(--color-primary); color: var(--color-background); }
+html .fce-preview .fcp-main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+html .fce-preview .fcp-menu { display: flex; flex-direction: column; gap: 10px; }
+html .fce-preview button { min-height: 44px; padding: 0 18px; font: inherit; pointer-events: none;
+    background: var(--color-surface); color: var(--color-text); border: 2px solid var(--color-border); }
+html .fce-preview button.on { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-background); }
+html .fce-preview button:disabled { opacity: 0.45; }
+html .fce-preview .fcp-card, html .fce-preview .fcp-dialog { padding: 12px; background: var(--color-background-light); border: 2px solid var(--color-border); }
+html .fce-preview h4 { margin: 0 0 8px; color: var(--color-primary); }
+html .fce-preview .fcp-ship { display: block; width: 108px; margin: 0 auto 10px; image-rendering: pixelated; }
+html .fce-preview .fcp-stat { display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 8px; }
+html .fce-preview .fcp-stat em { height: 10px; background: var(--color-surface); }
+html .fce-preview .fcp-stat i { display: block; height: 100%; background: var(--faction-accent); }
+html .fce-preview .fcp-dialog p { margin: 0 0 4px; }
+html .fce-preview .fcp-dialog small { color: var(--color-text-secondary); }
+html .fce-preview .fcp-dialog div { display: flex; justify-content: space-between; margin-top: 12px; }
+`;
+
 var ThemeEditorUI = class ThemeEditorUI {
     constructor() {
         this.visible = false;
         this.overlay = null;
-        this.editingId = 'grayscale';
-        this.draft = null;
+        this.factions = ['terran', 'kronax', 'voidborn', 'pirate', 'machine'];
+        this.selected = 'terran';
         this.returnToSettings = false;
         this.returnToInGameSettings = false;
-        this._keyHandler = (e) => this.handleKeyDown(e);
-        this.previewGroups = [
-            {
-                title: 'Ships',
-                items: [
-                    { kind: 'ship', key: 'player', label: 'Player' },
-                    { kind: 'ship', key: 'enemyBasic', label: 'Enemy' },
-                    { kind: 'ship', key: 'enemyFast', label: 'Fast' },
-                    { kind: 'ship', key: 'enemyHeavy', label: 'Heavy' },
-                    { kind: 'ship', key: 'enemyBoss', label: 'Boss' }
-                ]
-            },
-            {
-                title: 'Sprites',
-                items: [
-                    { kind: 'factory', key: 'player', label: 'Player' },
-                    { kind: 'factory', key: 'enemy', label: 'Enemy' },
-                    { kind: 'factory', key: 'playerBullet', label: 'P-Bullet' },
-                    { kind: 'factory', key: 'enemyBullet', label: 'E-Bullet' },
-                    { kind: 'factory', key: 'obstacle', label: 'Obstacle' },
-                    { kind: 'factory', key: 'shield', label: 'Shield' },
-                    { kind: 'factory', key: 'obstacleSmall', label: 'Ast S' },
-                    { kind: 'factory', key: 'obstacleMedium', label: 'Ast M' },
-                    { kind: 'factory', key: 'obstacleLarge', label: 'Ast L' }
-                ]
-            },
-            {
-                title: 'Shots',
-                items: [
-                    'shotLaser', 'shotSpread', 'shotRapid', 'shotPlasma', 'shotMissile',
-                    'shotIon', 'shotWave', 'shotBurst', 'shotPierce', 'shotNova'
-                ].map((key) => ({ kind: 'icon', key, label: key.replace(/^shot/, '') }))
-            },
-            {
-                title: 'Abilities',
-                items: (typeof IconSprites !== 'undefined'
-                    ? Object.keys(IconSprites).filter((k) => k.indexOf('ability_') === 0)
-                    : []
-                ).map((key) => ({
-                    kind: 'icon',
-                    key,
-                    label: key.replace(/^ability_/, '').replace(/_/g, ' ')
-                }))
-            },
-            {
-                title: 'Stats',
-                items: (typeof IconSprites !== 'undefined'
-                    ? Object.keys(IconSprites).filter((k) => k.indexOf('stat') === 0)
-                    : []
-                ).map((key) => ({
-                    kind: 'icon',
-                    key,
-                    label: key.replace(/^stat/, '')
-                }))
-            }
-        ];
+        this._keyHandler = (e) => {
+            if (e.key !== 'Escape' || !this.visible) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.hide();
+        };
     }
 
     show(options) {
         const opts = options || {};
         this.returnToSettings = !!opts.returnToSettings;
         this.returnToInGameSettings = !!opts.returnToInGameSettings;
-        // Faction palettes (_faction_*) are generated, not editable — start
-        // on a planet theme preset instead.
-        const requested = opts.paletteId;
-        this.editingId = (requested && String(requested).charAt(0) !== '_') ? requested : 'grayscale';
-        this.loadDraft(this.editingId);
         this.visible = true;
         this.createUI();
-        document.addEventListener('keydown', this._keyHandler);
-        this.previewDraft(false);
+        document.addEventListener('keydown', this._keyHandler, true);
         if (typeof menuStateManager !== 'undefined' && !opts.skipPersist) {
-            menuStateManager.setScreen('theme-editor', { palette: this.editingId });
+            menuStateManager.setScreen('theme-editor', {});
         }
     }
 
     hide() {
+        if (!this.visible) return;
         this.visible = false;
-        document.removeEventListener('keydown', this._keyHandler);
-        if (this._panelResize) {
-            this._panelResize.destroy();
-            this._panelResize = null;
-        }
+        document.removeEventListener('keydown', this._keyHandler, true);
         if (this.overlay) {
             this.overlay.remove();
             this.overlay = null;
         }
-
         if (this.returnToInGameSettings) {
             this.returnToInGameSettings = false;
             this.returnToSettings = false;
-            if (typeof coreLevelManager !== 'undefined'
-                && coreLevelManager.getCurrentLevel
-                && typeof themeContextManager !== 'undefined') {
-                const level = coreLevelManager.getCurrentLevel();
-                if (level) themeContextManager.applyForLevel(level);
-                else themeContextManager.restoreAppTheme();
-            } else if (typeof themeContextManager !== 'undefined') {
-                themeContextManager.restoreAppTheme();
-            }
-            if (typeof settingsManager !== 'undefined') {
-                settingsManager.settings.colorPalette =
-                    (typeof themeContextManager !== 'undefined')
-                        ? themeContextManager.getAppTheme()
-                        : this.editingId;
-                settingsManager.showSettings();
-            }
+            if (typeof settingsManager !== 'undefined') settingsManager.showSettings();
             return;
-        }
-
-        if (typeof themeContextManager !== 'undefined') {
-            themeContextManager.restoreAppTheme();
         }
         if (this.returnToSettings && typeof startScreenManager !== 'undefined') {
             this.returnToSettings = false;
-            if (startScreenManager.settingsItems && startScreenManager.settingsItems[0]) {
-                startScreenManager.settingsItems[0].value =
-                    (typeof themeContextManager !== 'undefined')
-                        ? themeContextManager.getAppTheme()
-                        : this.editingId;
-            }
             startScreenManager.showSettings = true;
             startScreenManager.showCredits = false;
             if (startScreenManager.hasActiveProfile && startScreenManager.hasActiveProfile()
                 && typeof homeStationUI !== 'undefined') {
-                if (!homeStationUI.isVisible) {
-                    homeStationUI.show({ skipPersist: true });
-                }
-                startScreenManager.show({
-                    asOverlay: true,
-                    showSettings: true
-                });
+                if (!homeStationUI.isVisible) homeStationUI.show({ skipPersist: true });
+                startScreenManager.show({ asOverlay: true, showSettings: true });
             } else {
                 startScreenManager.show({ forceMenu: true });
             }
             return;
         }
-        if (typeof menuStateManager !== 'undefined') {
-            menuStateManager.setScreen('start');
+        if (typeof menuStateManager !== 'undefined') menuStateManager.setScreen('start');
+    }
+
+    colorOf(id) {
+        return String(planetConfigManager.getFactionPlanetTheme(id).baseColor).toLowerCase();
+    }
+
+    setColor(id, hex) {
+        this.save(id, hex);
+        this.refresh();
+    }
+
+    /** Store without moving the picker (a drag keeps its hue even at zero saturation). */
+    save(id, hex) {
+        planetConfigManager.setFactionMainColor(id, hex);
+        if (typeof factionShipStyles !== 'undefined') {
+            // A hue / saturation tweak on the hull would shift the picked colour.
+            factionShipStyles.setColorOverride(id, 'hull', null, null);
         }
-    }
-
-    loadDraft(paletteId) {
-        const src = (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.palettes[paletteId])
-            ? colorPaletteSystem.palettes[paletteId]
-            : null;
-        this.draft = {
-            name: (src && src.name) || paletteId,
-            baseColor: (src && (src.baseColor || src.primary)) || '#808080',
-            secondBaseColor: (src && src.secondBaseColor)
-                || (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.defaultSecondBaseColor)
-                || '#FFFFFF'
-        };
-        this.editingId = paletteId;
-        this.syncDerivedColors();
-    }
-
-    getGlobalLook() {
-        if (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.getGlobalLook) {
-            return colorPaletteSystem.getGlobalLook();
-        }
-        return {
-            contrast: 50,
-            saturation: 100,
-            iconContrast: 65,
-            iconBrightness: 50,
-            iconSaturation: 50
-        };
-    }
-
-    syncDerivedColors() {
-        if (!this.draft || typeof colorPaletteSystem === 'undefined') return;
-        const expanded = colorPaletteSystem.expandPalette(this.draft);
-        Object.keys(expanded).forEach((k) => {
-            if (k === 'name' || k === 'baseColor' || k === 'secondBaseColor') return;
-            this.draft[k] = expanded[k];
-        });
-        this.draft.name = this.draft.name || expanded.name;
-        this.draft.baseColor = expanded.baseColor;
-        this.draft.secondBaseColor = expanded.secondBaseColor;
-    }
-
-    previewDraft(persist) {
-        if (!this.draft || typeof colorPaletteSystem === 'undefined') return;
-        this.syncDerivedColors();
-        const tempId = this.editingId;
-        const prev = colorPaletteSystem.palettes[tempId];
-        colorPaletteSystem.palettes[tempId] = Object.assign({}, prev || {}, {
-            name: this.draft.name,
-            baseColor: this.draft.baseColor,
-            secondBaseColor: this.draft.secondBaseColor
-        });
-        colorPaletteSystem.palettes[tempId] = colorPaletteSystem.expandPalette(
-            colorPaletteSystem.palettes[tempId]
-        );
-        if (prev && prev._overridden) colorPaletteSystem.palettes[tempId]._overridden = true;
-        colorPaletteSystem.applyPalette(tempId, { persist: !!persist });
-        if (typeof colorManager !== 'undefined') {
-            colorManager.currentPalette = tempId;
-            colorManager.currentColors = colorPaletteSystem.getCurrentColors();
-            if (colorManager._syncOverlay) colorManager._syncOverlay(tempId);
-        }
-        this.renderGraphicsPreview();
+        if (this.overlay) this.paintShip();
     }
 
     createUI() {
         if (this.overlay) this.overlay.remove();
-
         this.overlay = document.createElement('div');
         this.overlay.className = 'theme-editor-overlay';
+        const swatches = ['#3a6ea5', '#4fb3ff', '#2fbfb0', '#2f8f6b', '#6fbf3a', '#d4b03a',
+            '#e08a2a', '#c44b2f', '#d6405a', '#c04aa0', '#7b2e86', '#8890a0'];
         this.overlay.innerHTML = `
+            <style>${FACTION_COLOR_CSS}</style>
             <div class="theme-editor-panel">
-                <h2 class="theme-editor-title">THEME EDITOR</h2>
-                <p class="theme-editor-hint">Theme = basecolor + 2nd basecolor · Contrast / Saturation = global</p>
-                <div class="theme-editor-body" id="teEditorBody">
-                    <aside class="theme-editor-list" id="teList"></aside>
-                    <div class="pe-resize-handle" data-resize="left" title="Resize theme list"></div>
-                    <div class="theme-editor-detail">
-                        <div class="theme-editor-meta" id="teMeta"></div>
-                        <div class="theme-editor-appearance" id="teAppearance"></div>
-                        <div class="theme-editor-preview-card" id="tePreviewCard">
-                            <div class="te-preview-title">PREVIEW</div>
-                            <div class="te-preview-row">
-                                <button type="button" class="te-preview-btn te-preview-primary">PRIMARY</button>
-                                <button type="button" class="te-preview-btn">SECONDARY</button>
-                            </div>
-                            <p class="te-preview-text">Sample UI text on this theme.</p>
-                        </div>
+                <h2 class="theme-editor-title">FACTION COLORS</h2>
+                <p class="theme-editor-hint">Main color per faction · saves when you release the mouse</p>
+                <div class="fce-body">
+                    <aside class="fce-list">${this.factions.map((id) =>
+                        `<button type="button" class="pe-btn fce-item" data-fce="${id}"><i></i>${id.toUpperCase()}</button>`).join('')}</aside>
+                    <div class="fce-picker">
+                        <div class="fce-sv"><b></b></div>
+                        <div class="fce-hue"><b></b></div>
+                        <label class="fce-row">HEX<input type="text" id="fceHex" maxlength="7" spellcheck="false"></label>
+                        <div class="fce-swatches">${swatches.map((c) =>
+                            `<button type="button" data-sw="${c}" style="background:${c}" title="${c.toUpperCase()}"></button>`).join('')}</div>
                     </div>
-                    <div class="pe-resize-handle" data-resize="right" title="Resize graphics preview"></div>
-                    <aside class="theme-editor-gfx" id="teGfx">
-                        <div class="theme-editor-gfx-title">GRAPHICS PREVIEW</div>
-                        <div class="theme-editor-gfx-scroll" id="teGfxScroll"></div>
-                    </aside>
+                    <div class="fce-preview">${this.previewHtml()}</div>
                 </div>
                 <div class="theme-editor-footer">
-                    <button type="button" class="pe-btn" id="teNew">NEW</button>
-                    <button type="button" class="pe-btn" id="teDuplicate">SAVE AS</button>
-                    <button type="button" class="pe-btn" id="teDelete">DELETE</button>
-                    <button type="button" class="pe-btn pe-primary" id="teSave">SAVE</button>
-                    <button type="button" class="pe-btn" id="teClose">CLOSE</button>
+                    <button type="button" class="pe-btn" id="fceReset">RESET</button>
+                    <button type="button" class="pe-btn" id="fceClose">CLOSE</button>
                 </div>
-                <div class="theme-editor-keys">ESC Close · Themes = basecolor + 2nd basecolor</div>
-            </div>
-        `;
+            </div>`;
         document.body.appendChild(this.overlay);
+        const q = (sel) => this.overlay.querySelector(sel);
+        this.overlay.querySelectorAll('[data-fce]').forEach((b) => b.addEventListener('click', () => {
+            this.selected = b.dataset.fce;
+            this.refresh();
+        }));
+        this.overlay.querySelectorAll('[data-sw]').forEach((b) =>
+            b.addEventListener('click', () => this.setColor(this.selected, b.dataset.sw)));
+        this.bindDrag(q('.fce-sv'), (x, y) => { this.hsv.s = x; this.hsv.v = 1 - y; });
+        this.bindDrag(q('.fce-hue'), (x) => { this.hsv.h = x * 360; });
+        const hex = q('#fceHex');
+        hex.addEventListener('change', () => {
+            const v = '#' + hex.value.trim().replace(/^#/, '');
+            if (/^#[0-9a-f]{6}$/i.test(v)) this.setColor(this.selected, v);
+            else this.refresh();
+        });
+        hex.addEventListener('keydown', (e) => e.stopPropagation());
+        q('#fceReset').addEventListener('click', () => this.setColor(this.selected, null));
+        q('#fceClose').addEventListener('click', () => this.hide());
+        this.refresh();
+    }
 
-        this.setupPanelResize();
-        this.buildGraphicsPreviewDom();
-        this.renderList();
-        this.renderMeta();
-        this.renderAppearance();
-        this.updatePreviewCard();
-        this.renderGraphicsPreview();
+    /** Drag on the colour field / hue bar: preview while moving, save on release. */
+    bindDrag(el, apply) {
+        const move = (e) => {
+            const r = el.getBoundingClientRect();
+            const clamp = (v) => Math.max(0, Math.min(1, v));
+            apply(clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height));
+            this.paint(this.hsvToHex(this.hsv));
+        };
+        el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            el.setPointerCapture(e.pointerId);
+            move(e);
+            el.addEventListener('pointermove', move);
+            const up = () => {
+                el.removeEventListener('pointermove', move);
+                el.removeEventListener('pointerup', up);
+                el.removeEventListener('pointercancel', up);
+                this.save(this.selected, this.hsvToHex(this.hsv));
+            };
+            el.addEventListener('pointerup', up);
+            el.addEventListener('pointercancel', up);
+        });
+    }
 
-        this.overlay.querySelector('#teClose').addEventListener('click', () => this.hide());
-        this.overlay.querySelector('#teSave').addEventListener('click', () => this.saveCurrent());
-        this.overlay.querySelector('#teDuplicate').addEventListener('click', () => this.saveAsNew());
-        this.overlay.querySelector('#teNew').addEventListener('click', () => this.createBlank());
-        this.overlay.querySelector('#teDelete').addEventListener('click', () => this.deleteCurrent());
+    previewHtml() {
+        const bar = (label, pct) => `<div class="fcp-stat"><span>${label}</span><em><i style="width:${pct}%"></i></em></div>`;
+        return `
+            <div class="fcp-top"><strong>GLXEE · STATION</strong><span>CREDITS 12 480</span><span>ORE 312</span></div>
+            <div class="fcp-tabs"><span class="on">HANGAR</span><span>SHOP</span><span>FACTIONS</span><span>LAUNCH</span></div>
+            <div class="fcp-main">
+                <div class="fcp-menu">
+                    <button type="button" tabindex="-1" class="on">CONTINUE</button>
+                    <button type="button" tabindex="-1">NEW GAME</button>
+                    <button type="button" tabindex="-1">SETTINGS</button>
+                    <button type="button" tabindex="-1" disabled>LOCKED</button>
+                </div>
+                <div class="fcp-card">
+                    <h4>CURRENT SHIP</h4>
+                    <canvas class="fcp-ship" width="1" height="1"></canvas>
+                    ${bar('SPEED', 70)}${bar('HULL', 55)}${bar('ARMOR', 30)}${bar('DAMAGE', 45)}
+                </div>
+            </div>
+            <div class="fcp-dialog">
+                <p>Primary text on this faction.</p><small>Secondary text, hints and descriptions.</small>
+                <div><button type="button" tabindex="-1">BACK</button><button type="button" tabindex="-1" class="on">CONFIRM</button></div>
+            </div>`;
+    }
+
+    /** Same palette derivation as the live GUI (themeContextManager.ensureFactionPalette). */
+    paint(color) {
+        if (!this.overlay) return;
+        const pal = colorPaletteSystem.expandPalette({
+            name: 'preview', baseColor: color, secondBaseColor: themeContextManager.lightenHex(color, 0.72)
+        });
+        const root = this.overlay.querySelector('.fce-preview');
+        const vars = {
+            '--color-primary': pal.primary, '--color-secondary': pal.secondary, '--color-accent': pal.accent,
+            '--color-background': pal.background, '--color-background-light': pal.backgroundLight,
+            '--color-surface': pal.surface, '--color-border': pal.border, '--color-text': pal.text,
+            '--color-text-secondary': pal.textSecondary, '--faction-accent': color
+        };
+        Object.keys(vars).forEach((k) => root.style.setProperty(k, vars[k]));
+        const sv = this.overlay.querySelector('.fce-sv');
+        sv.style.setProperty('--fce-hue', 'hsl(' + Math.round(this.hsv.h) + ',100%,50%)');
+        sv.firstElementChild.style.left = (this.hsv.s * 100) + '%';
+        sv.firstElementChild.style.top = ((1 - this.hsv.v) * 100) + '%';
+        this.overlay.querySelector('.fce-hue b').style.left = (this.hsv.h / 3.6) + '%';
+        this.overlay.querySelector('#fceHex').value = color.toUpperCase();
+        this.overlay.querySelector('.fce-item.is-active').style.setProperty('--fce-color', color);
+    }
+
+    paintShip() {
+        const canvas = this.overlay.querySelector('.fcp-ship');
+        const px = typeof factionShipStyles !== 'undefined' && factionShipStyles.getPixelSprite
+            ? factionShipStyles.getPixelSprite(this.selected, 'assault') : null;
+        canvas.hidden = !px;
+        if (!px) return;
+        const colors = factionShipStyles.buildFactionColors(this.selected);
+        canvas.width = px[0].length;
+        canvas.height = px.length;
+        const ctx = canvas.getContext('2d');
+        px.forEach((row, y) => Array.from(row).forEach((v, x) => {
+            if (!Number(v) || !colors[v]) return;
+            ctx.fillStyle = colors[v];
+            ctx.fillRect(x, y, 1, 1);
+        }));
+    }
+
+    hexToHsv(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        const v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+        let h = 0;
+        if (d) h = v === r ? ((g - b) / d) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return { h: (h * 60 + 360) % 360, s: v ? d / v : 0, v: v };
+    }
+
+    hsvToHex(c) {
+        const f = (n) => {
+            const k = (n + c.h / 60) % 6;
+            const x = c.v - c.v * c.s * Math.max(0, Math.min(k, 4 - k, 1));
+            return Math.round(x * 255).toString(16).padStart(2, '0');
+        };
+        return '#' + f(5) + f(3) + f(1);
+    }
+
+    refresh() {
+        if (!this.overlay) return;
+        this.overlay.querySelectorAll('[data-fce]').forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.fce === this.selected);
+            b.style.setProperty('--fce-color', this.colorOf(b.dataset.fce));
+        });
+        const color = this.colorOf(this.selected);
+        this.hsv = this.hexToHsv(color);
+        this.paint(color);
+        this.paintShip();
     }
 }
-
-
-/* --- js/ui/theme-editor/setup-panel-resize.js --- */
-"use strict";
-
-// ThemeEditorUI methods, split from theme-editor.js.
-extendClass(ThemeEditorUI, {
-    setupPanelResize() {
-        const body = this.overlay && this.overlay.querySelector('#teEditorBody');
-        if (!body || typeof setupPanelResize !== 'function') return;
-        if (this._panelResize) {
-            this._panelResize.destroy();
-            this._panelResize = null;
-        }
-        this._panelResize = setupPanelResize({
-            body,
-            root: this.overlay,
-            storageKey: 'tePanelWidths',
-            defaults: { left: 180, right: 340 },
-            mins: { left: 120, right: 220, center: 280 },
-            onChange: () => this.updateGfxColumns()
-        });
-        this.updateGfxColumns();
-    },
-
-    updateGfxColumns() {
-        const gfx = this.overlay && this.overlay.querySelector('#teGfx');
-        if (!gfx) return;
-        const pad = 12;
-        const cellMin = 84;
-        const gap = 6;
-        const avail = Math.max(0, gfx.clientWidth - pad);
-        const cols = Math.max(1, Math.min(8, Math.floor((avail + gap) / (cellMin + gap)) || 1));
-        gfx.style.setProperty('--te-gfx-cols', String(cols));
-    },
-
-    renderList() {
-        const list = this.overlay.querySelector('#teList');
-        if (!list) return;
-        list.innerHTML = '';
-        const palettes = (typeof colorManager !== 'undefined')
-            ? colorManager.getPalettes()
-            : [];
-        palettes.forEach((p) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'theme-editor-item' + (p.id === this.editingId ? ' selected' : '');
-            const baseDot = (typeof colorPaletteSystem !== 'undefined'
-                && colorPaletteSystem.palettes[p.id]
-                && colorPaletteSystem.palettes[p.id].baseColor)
-                || p.baseColor
-                || p.primary;
-            const secondDot = (typeof colorPaletteSystem !== 'undefined'
-                && colorPaletteSystem.palettes[p.id]
-                && colorPaletteSystem.palettes[p.id].secondBaseColor)
-                || p.secondBaseColor
-                || '#FFFFFF';
-            btn.innerHTML = `<span class="te-dot" style="background:linear-gradient(135deg, ${baseDot} 50%, ${secondDot} 50%)"></span><span>${p.name}</span>`;
-            btn.addEventListener('click', () => {
-                this.loadDraft(p.id);
-                this.previewDraft(false);
-                this.renderList();
-                this.renderMeta();
-                this.renderAppearance();
-                this.updatePreviewCard();
-            });
-            list.appendChild(btn);
-        });
-    },
-
-    renderMeta() {
-        const meta = this.overlay.querySelector('#teMeta');
-        if (!meta || !this.draft) return;
-        meta.innerHTML = '';
-        const nameRow = document.createElement('div');
-        nameRow.className = 'theme-editor-name-row';
-        const label = document.createElement('label');
-        label.textContent = 'Name';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'pe-text-input';
-        input.value = this.draft.name || this.editingId;
-        input.addEventListener('input', () => {
-            this.draft.name = input.value;
-        });
-        nameRow.appendChild(label);
-        nameRow.appendChild(input);
-        meta.appendChild(nameRow);
-
-        const idHint = document.createElement('div');
-        idHint.className = 'theme-editor-id';
-        const builtin = typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.isBuiltin(this.editingId);
-        idHint.textContent = builtin
-            ? `ID: ${this.editingId} (builtin — SAVE overwrites locally)`
-            : `ID: ${this.editingId}`;
-        meta.appendChild(idHint);
-    },
-
-    addSlider(parent, labelText, value, onChange) {
-        const row = document.createElement('div');
-        row.className = 'theme-editor-contrast-row';
-        const label = document.createElement('label');
-        label.textContent = labelText;
-        const valEl = document.createElement('span');
-        valEl.className = 'te-contrast-val';
-        valEl.textContent = String(Math.round(value));
-        const slider = document.createElement('input');
-        slider.type = 'range';
-        slider.min = '0';
-        slider.max = '200';
-        slider.step = '1';
-        slider.value = String(value);
-        slider.className = 'te-contrast-slider';
-        slider.addEventListener('input', () => {
-            const v = Number(slider.value);
-            valEl.textContent = String(v);
-            onChange(v);
-        });
-        label.appendChild(slider);
-        row.appendChild(label);
-        row.appendChild(valEl);
-        parent.appendChild(row);
-        return row;
-    },
-
-    renderAppearance() {
-        const root = this.overlay.querySelector('#teAppearance');
-        if (!root || !this.draft) return;
-        root.innerHTML = '';
-
-        const baseTitle = document.createElement('div');
-        baseTitle.className = 'theme-editor-appearance-title';
-        baseTitle.textContent = 'Theme Basecolors';
-        root.appendChild(baseTitle);
-
-        const baseRow = document.createElement('div');
-        baseRow.className = 'theme-editor-swatch te-swatch-base';
-        const baseName = document.createElement('span');
-        baseName.textContent = 'Base';
-        const baseInput = document.createElement('button');
-        baseInput.type = 'button';
-        baseInput.className = 'te-color-swatch';
-        const baseHexVal = this.toHex(this.draft.baseColor);
-        baseInput.dataset.color = baseHexVal;
-        baseInput.style.backgroundColor = baseHexVal;
-        baseInput.setAttribute('aria-label', 'Pick base color');
-        const baseHex = document.createElement('span');
-        baseHex.className = 'te-hex';
-        baseHex.textContent = baseHexVal;
-        baseInput.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof colorPickerOverlay === 'undefined' || !colorPickerOverlay.open) return;
-            colorPickerOverlay.open(baseInput.dataset.color || baseHexVal, {
-                anchor: baseInput,
-                onChange: (hex) => {
-                    const next = this.toHex(hex);
-                    this.draft.baseColor = next;
-                    baseInput.dataset.color = next;
-                    baseInput.style.backgroundColor = next;
-                    baseHex.textContent = next;
-                    this.previewDraft(false);
-                    this.updatePreviewCard();
-                    this.renderList();
-                }
-            });
-        });
-        baseRow.appendChild(baseName);
-        baseRow.appendChild(baseInput);
-        baseRow.appendChild(baseHex);
-        root.appendChild(baseRow);
-
-        const secondRow = document.createElement('div');
-        secondRow.className = 'theme-editor-swatch te-swatch-base';
-        const secondName = document.createElement('span');
-        secondName.textContent = '2nd Base';
-        const secondInput = document.createElement('button');
-        secondInput.type = 'button';
-        secondInput.className = 'te-color-swatch';
-        const secondHexVal = this.toHex(this.draft.secondBaseColor || '#ffffff');
-        secondInput.dataset.color = secondHexVal;
-        secondInput.style.backgroundColor = secondHexVal;
-        secondInput.setAttribute('aria-label', 'Pick second base color');
-        const secondHex = document.createElement('span');
-        secondHex.className = 'te-hex';
-        secondHex.textContent = secondHexVal;
-        secondInput.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof colorPickerOverlay === 'undefined' || !colorPickerOverlay.open) return;
-            colorPickerOverlay.open(secondInput.dataset.color || secondHexVal, {
-                anchor: secondInput,
-                onChange: (hex) => {
-                    const next = this.toHex(hex);
-                    this.draft.secondBaseColor = next;
-                    secondInput.dataset.color = next;
-                    secondInput.style.backgroundColor = next;
-                    secondHex.textContent = next;
-                    this.previewDraft(false);
-                    this.updatePreviewCard();
-                    this.renderList();
-                }
-            });
-        });
-        secondRow.appendChild(secondName);
-        secondRow.appendChild(secondInput);
-        secondRow.appendChild(secondHex);
-        root.appendChild(secondRow);
-
-        const lookTitle = document.createElement('div');
-        lookTitle.className = 'theme-editor-appearance-title';
-        lookTitle.style.marginTop = '12px';
-        lookTitle.textContent = 'Global Look (all themes)';
-        root.appendChild(lookTitle);
-
-        const look = this.getGlobalLook();
-        this.addSlider(root, 'Contrast', look.contrast, (v) => {
-            if (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.setGlobalLook) {
-                colorPaletteSystem.setGlobalLook({ contrast: v }, { apply: false });
-            }
-            this.previewDraft(false);
-            this.updatePreviewCard();
-        });
-
-        this.addSlider(root, 'Saturation', look.saturation, (v) => {
-            if (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.setGlobalLook) {
-                colorPaletteSystem.setGlobalLook({ saturation: v }, { apply: false });
-            }
-            this.previewDraft(false);
-            this.updatePreviewCard();
-        });
-    },
-
-    buildGraphicsPreviewDom() {
-        const scroll = this.overlay.querySelector('#teGfxScroll');
-        if (!scroll) return;
-        scroll.innerHTML = '';
-        this.previewGroups.forEach((group) => {
-            if (!group.items || !group.items.length) return;
-            const section = document.createElement('div');
-            section.className = 'te-gfx-section';
-            const title = document.createElement('div');
-            title.className = 'te-gfx-section-title';
-            title.textContent = group.title;
-            section.appendChild(title);
-            const grid = document.createElement('div');
-            grid.className = 'te-gfx-grid';
-            group.items.forEach((item) => {
-                const cell = document.createElement('div');
-                cell.className = 'te-gfx-cell';
-                cell.dataset.kind = item.kind;
-                cell.dataset.key = item.key;
-                const canvas = document.createElement('canvas');
-                canvas.width = 48;
-                canvas.height = 48;
-                canvas.className = 'te-gfx-canvas';
-                const caption = document.createElement('span');
-                caption.className = 'te-gfx-label';
-                caption.textContent = item.label;
-                caption.title = item.label;
-                cell.appendChild(canvas);
-                cell.appendChild(caption);
-                grid.appendChild(cell);
-            });
-            section.appendChild(grid);
-            scroll.appendChild(section);
-        });
-    },
-
-    getPreviewTint() {
-        if (!this.draft) return '#808080';
-        return this.toHex(this.draft.baseColor || this.draft.primary || '#808080');
-    },
-
-    getSecondPreviewTint() {
-        if (!this.draft) return '#ffffff';
-        return this.toHex(this.draft.secondBaseColor || '#ffffff');
-    },
-});
-
-
-/* --- js/ui/theme-editor/get-contrast-filter.js --- */
-"use strict";
-
-// ThemeEditorUI methods, split from theme-editor.js.
-extendClass(ThemeEditorUI, {
-    getContrastFilter() {
-        const look = this.getGlobalLook();
-        return 0.85 + (look.contrast / 100) * 0.75;
-    },
-
-    getIconContrast() {
-        return this.getGlobalLook().iconContrast;
-    },
-
-    getIconBrightness() {
-        return this.getGlobalLook().iconBrightness;
-    },
-
-    getIconSaturation() {
-        return this.getGlobalLook().iconSaturation;
-    },
-
-    renderGraphicsPreview() {
-        if (!this.overlay || !this.draft) return;
-        const gfx = this.overlay.querySelector('#teGfx');
-        if (gfx) {
-            gfx.style.background = this.draft.background || '#0a0a0a';
-            gfx.style.borderColor = this.draft.border || this.draft.primary;
-            gfx.style.filter = 'none';
-        }
-        const tint = this.getPreviewTint();
-        const iconTint = this.getSecondPreviewTint();
-        const iconContrast = this.getIconContrast();
-        const iconBrightness = this.getIconBrightness();
-        const iconSaturation = this.getIconSaturation();
-        const cells = this.overlay.querySelectorAll('.te-gfx-cell');
-        cells.forEach((cell) => {
-            const canvas = cell.querySelector('canvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            const kind = cell.dataset.kind;
-            const key = cell.dataset.key;
-            if (kind === 'icon' && typeof iconRenderer !== 'undefined') {
-                iconRenderer.drawToCanvas(canvas, key, iconTint, iconContrast, iconBrightness, iconSaturation);
-                return;
-            }
-            if (kind === 'ship') {
-                this.drawShipPreview(ctx, key, tint, canvas.width, canvas.height);
-                return;
-            }
-            if (kind === 'factory') {
-                this.drawFactorySprite(ctx, key, tint, canvas.width, canvas.height);
-            }
-        });
-    },
-
-    drawFactorySprite(ctx, key, tint, w, h) {
-        let sprite = null;
-        if (typeof graphicsManager !== 'undefined' && graphicsManager.getSprite) {
-            sprite = graphicsManager.getSprite(key);
-        } else if (typeof spriteFactory !== 'undefined' && spriteFactory.getSprite) {
-            sprite = spriteFactory.getSprite(key);
-        } else if (typeof SpriteFactory !== 'undefined') {
-            if (!this._spriteFactory) this._spriteFactory = new SpriteFactory();
-            sprite = this._spriteFactory.sprites[key];
-        }
-        if (!sprite) return;
-        this.drawTintedSprite(ctx, sprite, 4, 4, w - 8, h - 8, tint);
-    },
-
-    drawShipPreview(ctx, key, tint, w, h) {
-        if (typeof shipModels === 'undefined') {
-            this.drawFactorySprite(ctx, key === 'player' ? 'player' : 'enemy', tint, w, h);
-            return;
-        }
-        const model = shipModels.getShipModel(key);
-        if (!model || !model.sprite) {
-            this.drawFactorySprite(ctx, key === 'player' ? 'player' : 'enemy', tint, w, h);
-            return;
-        }
-        this.drawTintedSprite(ctx, model.sprite, 2, 2, w - 4, h - 4, tint);
-    },
-
-    drawTintedSprite(ctx, sprite, x, y, width, height, tint) {
-        if (!sprite || !sprite.length) return;
-        const cols = sprite[0].length;
-        const rows = sprite.length;
-        const pw = width / cols;
-        const ph = height / rows;
-        const iconContrast = this.getIconContrast();
-        const iconBrightness = this.getIconBrightness();
-        const iconSaturation = this.getIconSaturation();
-        const lowMap = { 1: 5, 2: 6, 3: 7, 4: 8 };
-        for (let r = 0; r < rows; r++) {
-            for (let c = 0; c < cols; c++) {
-                const idx = sprite[r][c];
-                if (!idx) continue;
-                const shadeIdx = lowMap[idx] || Math.min(15, idx);
-                let gray = (typeof iconRenderer !== 'undefined' && iconRenderer.getGray(shadeIdx))
-                    || '#808080';
-                let color = gray;
-                if (tint && typeof iconRenderer !== 'undefined') {
-                    color = iconRenderer.tintColor(gray, tint);
-                }
-                if (typeof iconRenderer !== 'undefined' && iconRenderer.applyIconLook) {
-                    color = iconRenderer.applyIconLook(color, iconContrast, iconBrightness, iconSaturation);
-                } else if (typeof iconRenderer !== 'undefined' && iconRenderer.applyIconContrast) {
-                    color = iconRenderer.applyIconContrast(color, iconContrast);
-                    if (iconRenderer.applyIconBrightness) {
-                        color = iconRenderer.applyIconBrightness(color, iconBrightness);
-                    }
-                    if (iconRenderer.applyIconSaturation) {
-                        color = iconRenderer.applyIconSaturation(color, iconSaturation);
-                    }
-                } else {
-                    color = this.applyContrastToHex(color, 0.5 + (iconContrast / 100) * 1.2);
-                }
-                ctx.fillStyle = color;
-                ctx.fillRect(x + c * pw, y + r * ph, Math.ceil(pw), Math.ceil(ph));
-            }
-        }
-    },
-
-    applyContrastToHex(hex, factor) {
-        if (!hex || hex.charAt(0) !== '#') return hex;
-        const n = parseInt(hex.slice(1), 16);
-        let r = (n >> 16) & 255;
-        let g = (n >> 8) & 255;
-        let b = n & 255;
-        const mid = 128;
-        r = Math.max(0, Math.min(255, Math.round(mid + (r - mid) * factor)));
-        g = Math.max(0, Math.min(255, Math.round(mid + (g - mid) * factor)));
-        b = Math.max(0, Math.min(255, Math.round(mid + (b - mid) * factor)));
-        return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-    },
-
-    updatePreviewCard() {
-        const card = this.overlay.querySelector('#tePreviewCard');
-        if (!card || !this.draft) return;
-        this.syncDerivedColors();
-        card.style.background = this.draft.background || '#0a0a0a';
-        card.style.borderColor = this.draft.border || this.draft.primary;
-        card.style.color = this.draft.text || '#e0e0e0';
-        card.style.filter = `contrast(${this.getContrastFilter()})`;
-        const title = card.querySelector('.te-preview-title');
-        if (title) title.style.color = this.draft.primary;
-        const primaryBtn = card.querySelector('.te-preview-primary');
-        if (primaryBtn) {
-            primaryBtn.style.background = this.draft.primary;
-            primaryBtn.style.borderColor = this.draft.primary;
-            primaryBtn.style.color = this.draft.background || '#000';
-        }
-        card.querySelectorAll('.te-preview-btn:not(.te-preview-primary)').forEach((btn) => {
-            btn.style.borderColor = this.draft.border || this.draft.primary;
-            btn.style.color = this.draft.textSecondary || this.draft.text;
-            btn.style.background = this.draft.surface || 'transparent';
-        });
-        const text = card.querySelector('.te-preview-text');
-        if (text) text.style.color = this.draft.textSecondary || this.draft.text;
-    },
-
-    toHex(color) {
-        if (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.normalizeHex) {
-            return colorPaletteSystem.normalizeHex(color).toLowerCase();
-        }
-        if (!color || typeof color !== 'string') return '#808080';
-        if (/^#[0-9a-fA-F]{6}$/.test(color)) return color.toLowerCase();
-        if (/^#[0-9a-fA-F]{3}$/.test(color)) {
-            return ('#' + color[1] + color[1] + color[2] + color[2] + color[3] + color[3]).toLowerCase();
-        }
-        return '#808080';
-    },
-
-    saveCurrent() {
-        if (typeof colorPaletteSystem === 'undefined' || !this.draft) return;
-        const data = colorPaletteSystem.compactPalette(this.draft);
-        data.name = this.draft.name || data.name;
-        const id = colorPaletteSystem.upsertPalette(this.editingId, data);
-        this.editingId = id;
-        if (typeof themeContextManager !== 'undefined') {
-            themeContextManager.setAppTheme(id);
-        } else {
-            this.previewDraft(true);
-        }
-        this.renderList();
-        this.renderMeta();
-    },
-
-    async saveAsNew() {
-        if (typeof colorPaletteSystem === 'undefined' || !this.draft) return;
-        const name = await uiDialog.prompt('New theme name', (this.draft.name || 'Custom') + ' Copy');
-        if (name == null) return;
-        const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'custom';
-        const data = colorPaletteSystem.compactPalette(this.draft);
-        data.name = name.trim() || 'Custom';
-        const id = colorPaletteSystem.upsertPalette(slug, data, { forceNew: true });
-        this.loadDraft(id);
-        if (typeof themeContextManager !== 'undefined') {
-            themeContextManager.setAppTheme(id);
-        }
-        this.renderList();
-        this.renderMeta();
-        this.renderAppearance();
-        this.updatePreviewCard();
-        this.renderGraphicsPreview();
-    },
-
-    async createBlank() {
-        if (typeof colorPaletteSystem === 'undefined') return;
-        const name = await uiDialog.prompt('New theme name', 'Custom');
-        if (name == null) return;
-        const data = colorPaletteSystem.compactPalette({
-            name: name.trim() || 'Custom',
-            baseColor: '#00ff88',
-            secondBaseColor: '#ffffff'
-        });
-        const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'custom';
-        const id = colorPaletteSystem.upsertPalette(slug, data, { forceNew: true });
-        this.loadDraft(id);
-        this.previewDraft(false);
-        this.renderList();
-        this.renderMeta();
-        this.renderAppearance();
-        this.updatePreviewCard();
-        this.renderGraphicsPreview();
-    },
-
-    async deleteCurrent() {
-        if (typeof colorPaletteSystem === 'undefined') return;
-        if (colorPaletteSystem.isBuiltin(this.editingId)) {
-            uiDialog.alert('Builtin themes cannot be deleted. Use SAVE AS for a custom copy.');
-            return;
-        }
-        if (!(await uiDialog.confirm(`Delete theme "${this.draft.name || this.editingId}"?`, { okLabel: 'DELETE', danger: true }))) return;
-        colorPaletteSystem.deleteCustomPalette(this.editingId);
-        this.loadDraft('grayscale');
-        if (typeof themeContextManager !== 'undefined') {
-            themeContextManager.setAppTheme('grayscale');
-        }
-        this.renderList();
-        this.renderMeta();
-        this.renderAppearance();
-        this.updatePreviewCard();
-        this.renderGraphicsPreview();
-    },
-
-    handleKeyDown(e) {
-        if (!this.visible) return;
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            this.hide();
-        }
-    },
-});
 
 
 /* --- js/ui/theme-editor.js --- */
 "use strict";
 
-// ThemeEditorUI is defined in theme-editor/core.js and extended by the other files in theme-editor/,
-// which index.html loads before this file.
+// ThemeEditorUI is defined in theme-editor/core.js and loaded before this file.
 var themeEditorUI = new ThemeEditorUI();
 
 
@@ -2582,8 +2156,11 @@ var AssetGenUI = class AssetGenUI {
     constructor() {
         this.visible = false;
         this.overlay = null;
-        this.typeId = "mount";
-        this.selectedId = null;
+        // Reopen the section used last, also after a reload with the library closed.
+        let last = null;
+        try { last = JSON.parse(localStorage.getItem("vf_asset_gen_last_v1") || "null"); } catch (e) { last = null; }
+        this.typeId = (last && last.typeId) || "item";
+        this.selectedId = (last && last.selectedId) || null;
         this.checkedIds = new Set();
         this.stagingId = null;
         this.previewDataUrl = null;
@@ -2633,9 +2210,11 @@ var AssetGenUI = class AssetGenUI {
     }
 
     persistMenuState() {
-        if (typeof menuStateManager === "undefined" || !this.visible) return;
+        if (!this.visible) return;
+        try { localStorage.setItem("vf_asset_gen_last_v1", JSON.stringify({ typeId: this.typeId, selectedId: this.selectedId })); } catch (e) { /* ignore */ }
+        if (typeof menuStateManager === "undefined") return;
         menuStateManager.setScreen("asset-gen", {
-            typeId: this.typeId || "mount",
+            typeId: this.typeId || "item",
             mainTab: this.mainTab || "library",
             selectedId: this.selectedId || null,
             returnToSettings: !!this.returnToSettings,
@@ -2658,9 +2237,22 @@ var AssetGenUI = class AssetGenUI {
     }
 
     normalizeTypeId(typeId) {
+        if (typeId === "weapon" || typeId === "ability" || typeId === "mount") return "item";   // all parts are listed under ITEMS
         if (typeId === "factionShip") return "faction";
         if (typeId === "enemy") return "ship";   // player and enemy hulls are one list (same standard hulls)
         return typeId;
+    }
+
+    /** ITEMS id ("weapon-laser", "energy-…") for a weapon / ability id coming from elsewhere. */
+    itemIdOf(typeId, id) {
+        if (!id || (typeId !== "weapon" && typeId !== "ability")) return id;
+        const slm = (typeof shipLoadoutManager !== "undefined") ? shipLoadoutManager : null;
+        let kind = typeId;
+        if (kind === "ability" && slm) {
+            if (slm.isEnergyId && slm.isEnergyId(id)) kind = "energy";
+            else if (slm.isDefenseId && slm.isDefenseId(id)) kind = "defense";
+        }
+        return kind + "-" + id;
     }
 
     defaultRenderSettings() {
@@ -2745,11 +2337,74 @@ var AssetGenUI = class AssetGenUI {
         } catch (e) { /* keep */ }
         const comfyPort = this.renderSettings.comfyPort || 6767;
         const face = this.isPortraitLibrary && this.isPortraitLibrary();
-        hint.textContent = face
-            ? "GrafikRen · LOAD EXAMPLE → GENERATE / GENERATE ALL · Esc close · Bridge :" +
-                bridgePort + " · ComfyUI :" + comfyPort
-            : "Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :" +
-                bridgePort + " · ComfyUI :" + comfyPort;
+        const keys = face ? [["LOAD EXAMPLE", "then GENERATE"], ["ESC", "close"]]
+            : [["#", "toggle"], ["MULTI-SELECT", "+ GENERATE"], ["ESC", "close"]];
+        const pair = (key, text, tag) => {
+            const item = document.createElement("span");
+            const k = document.createElement(tag);
+            k.textContent = key;
+            item.append(k, " " + text);
+            if (tag === "b") item.className = "ag-ico ag-ico-" + key.toLowerCase();
+            return item;
+        };
+        hint.replaceChildren(...keys.map((k) => pair(k[0], k[1], "kbd")));
+        const ports = this.overlay.querySelector(".ag-head-ports");
+        if (ports) ports.replaceChildren(pair("BRIDGE", ":" + bridgePort, "b"), pair("COMFYUI", ":" + comfyPort, "b"));
+        this.updateBreadcrumb();
+    }
+
+    /** Header: ASSETS › group › category › entry, and below it what the opened entry is. */
+    updateBreadcrumb() {
+        const crumb = this.overlay && this.overlay.querySelector(".ag-crumb");
+        const info = this.overlay && this.overlay.querySelector(".ag-head-info");
+        if (!crumb || !info || typeof assetGenRegistry === "undefined") return;
+        const settings = this.mainTab === "settings";
+        const type = this.normalizeTypeId(this.typeId);
+        const group = AG_TYPE_GROUPS.find((g) => g.types.indexOf(type) >= 0);
+        const typeDef = assetGenRegistry.getTypes().find((t) => t.id === type);
+        const entry = (!settings && this.currentEntry && this.currentEntry()) || null;
+        const path = settings ? ["ASSETS", "SETTINGS"]
+            : ["ASSETS", group && group.label, typeDef && typeDef.label, entry && String(entry.label || entry.id).toUpperCase()].filter(Boolean);
+        crumb.style.setProperty("--tc", (!settings && group && group.color) || "#8aa0c0");
+        crumb.replaceChildren(...path.map((text, i) => {
+            const part = document.createElement("span");
+            part.textContent = text;
+            // Icons: ASSETS itself, the category, and the opened entry's category in the group colour.
+            const icon = i === 0 ? "ag-ico-assets" : (settings ? "ag-ico-settings" : "");
+            if (icon) part.className = "ag-ico " + icon;
+            else if (i === 2 && typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl) {
+                const vec = iconRenderer.vectorIconUrl("agt_" + (type === "shipSegment" ? "segment" : type), 24, (group && group.color) || "#8aa0c0");
+                if (vec) {
+                    const img = document.createElement("img");
+                    img.alt = "";
+                    img.src = vec.url;
+                    part.prepend(img);
+                }
+            } else if (i === 1) part.className = "ag-crumb-group";
+            return part;
+        }));
+        const facts = [];
+        if (settings) facts.push(["", "Bridge, ComfyUI and render settings"]);
+        else if (!entry) facts.push(["", "Nothing selected"]);
+        else {
+            if (entry.targetPath) facts.push(["FILE", entry.targetPath, "file"]);
+            if (entry.size) facts.push(["SIZE", entry.size + "×" + entry.size + " px"]);
+            if (entry.faction) facts.push(["FACTION", String(entry.faction).toUpperCase()]);
+            const status = (typeof AG_USAGE_STATUS !== "undefined") && AG_USAGE_STATUS[entry.type];
+            if (status) facts.push(["", status.ok ? "USED BY THE GAME" : "NOT USED BY THE GAME", status.ok ? "ok" : "off"]);
+        }
+        info.replaceChildren(...facts.map(([name, value, kind]) => {
+            const chip = document.createElement("span");
+            chip.className = "ag-fact ag-ico" + (kind ? " is-" + kind : "") + " ag-ico-" + (kind || (name || "info").toLowerCase());
+            if (name) {
+                const label = document.createElement("i");
+                label.textContent = name;
+                chip.appendChild(label);
+            }
+            chip.append(value);
+            chip.title = (name ? name + " " : "") + value;
+            return chip;
+        }));
     }
 
     applyClientConfig() {
@@ -2791,6 +2446,9 @@ var AssetGenUI = class AssetGenUI {
             window.ensureVfStation(() => { if (this.visible && this.renderDetail) { this.renderList && this.renderList(); this.renderDetail(); } });
         }
         const skipPersist = !!(opts && opts.skipPersist);
+        // A viewer or the station that opened us gets control back on close.
+        if (!this.visible) this._onClose = null;
+        if (opts && typeof opts.onClose === "function") this._onClose = opts.onClose;
         if (opts && Object.prototype.hasOwnProperty.call(opts, "returnToSettings")) {
             this.returnToSettings = !!opts.returnToSettings;
         } else if (!skipPersist) {
@@ -2798,14 +2456,14 @@ var AssetGenUI = class AssetGenUI {
         }
         if (opts && opts.typeId && !opts.type) {
             this.typeId = this.normalizeTypeId(opts.typeId);
-            this.selectedId = opts.selectedId || null;
+            this.selectedId = this.itemIdOf(opts.typeId, opts.selectedId) || null;
             this.clearStaging();
             this.mainTab = opts.mainTab || "library";
             if (opts.factionCategory) this.factionCategory = opts.factionCategory;
         } else if (opts && opts.type && opts.id) {
             this.typeId = this.normalizeTypeId(opts.type);
-            this.selectedId = opts.id;
-            this.checkedIds.add(opts.id);
+            this.selectedId = this.itemIdOf(opts.type, opts.id);
+            this.checkedIds.add(this.selectedId);
             this.clearStaging();
             this.mainTab = "library";
             if (opts.type === "factionShip" || (opts.id && String(opts.id).indexOf("enemy-") === 0)) {
@@ -2863,11 +2521,14 @@ var AssetGenUI = class AssetGenUI {
 // Type menu clusters (order = menu order).
 var AG_TYPE_GROUPS = [
     { id: "people", label: "PEOPLE", color: "#5cb8ff", types: ["portrait", "backdrop", "faction"] },
-    { id: "parts", label: "PARTS", color: "#e0a050", types: ["item", "weapon", "ability", "mount"] },
+    { id: "parts", label: "PARTS", color: "#e0a050", types: ["item", "shot"] },
     { id: "ships", label: "SHIPS", color: "#6fe08a", types: ["ship", "shipSegment"] },
-    { id: "world", label: "WORLD", color: "#b784ff", types: ["planet", "environment", "station", "obstacle"] },
+    { id: "world", label: "WORLD", color: "#b784ff", types: ["galaxy", "planet", "environment", "obstacle", "station"] },
     { id: "ui", label: "UI", color: "#ffd86a", types: ["icon", "bezel"] }
 ];
+
+// Registry types without a menu entry of their own: their parts are listed under ITEMS.
+var AG_MERGED_TYPES = new Set(["weapon", "ability"]);
 
 // Asset-type buttons: [icon key, colour] per type.
 var AG_TYPE_STYLE = {
@@ -2875,22 +2536,40 @@ var AG_TYPE_STYLE = {
     item: ["hsCargo", "#e0a050"], icon: ["hsStar", "#ffd86a"], ability: ["menuAbilities", "#c07cff"], ship: ["hsShip", "#6fe08a"],
     shipSegment: ["hsBlueprint", "#4fbf9a"], enemy: ["menuEnemies", "#ff6a5c"], faction: ["factionTerran", "#ff9a4f"],
     weapon: ["menuWeapons", "#ff7a7a"], planet: ["menuPlanets", "#7aa6f0"], obstacle: ["resOre", "#b9a58a"], environment: ["hsExplore", "#4fd1b8"],
-    bezel: ["agTab", "#9fb4d0"], station: ["hsBlueprint", "#8fe0ff"]
+    shot: ["menuWeapons", "#ffb23c"], galaxy: ["menuPlanets", "#c08cff"], bezel: ["agTab", "#9fb4d0"], station: ["hsBlueprint", "#8fe0ff"]
 };
 
 // AssetGenUI methods, split from asset-gen-ui.js.
 extendClass(AssetGenUI, {
+    /** A card's button bar lives in its header area: right under the title row (not inside it, that is a button). */
+    dockHeadBar(card, bar) {
+        const head = card && card.querySelector(":scope > .ag-card-header");
+        if (!head) return;
+        card.querySelectorAll(":scope > .ag-head-bar").forEach((old) => { if (old !== bar) old.remove(); });
+        bar.classList.add("ag-head-bar");
+        bar.removeAttribute("style");
+        head.after(bar);
+    },
+
     hide() {
         if (!this.visible) return;
         this.visible = false;
         this.hideHoverZoom();
+        if (this.closeStripFlyout) this.closeStripFlyout();
         if (typeof this._unbindPointerTracking === "function") this._unbindPointerTracking();
         if (typeof this._teardownThumbObserver === "function") this._teardownThumbObserver();
         document.removeEventListener("keydown", this._keyHandler, true);
+        if (window.bezelEditorUI) window.bezelEditorUI.unmount();
         if (this.overlay && this.overlay.parentNode) {
             this.overlay.parentNode.removeChild(this.overlay);
         }
         this.overlay = null;
+        if (this._onClose) {
+            const back = this._onClose;
+            this._onClose = null;
+            back();
+            return;
+        }
         if (this.returnToSettings && typeof startScreenManager !== "undefined") {
             this.returnToSettings = false;
             startScreenManager.showSettings = true;
@@ -2993,6 +2672,7 @@ extendClass(AssetGenUI, {
     },
 
     build() {
+        if (window.bezelEditorUI) window.bezelEditorUI.unmount();
         if (this.overlay) {
             this.overlay.parentNode && this.overlay.parentNode.removeChild(this.overlay);
         }
@@ -3006,7 +2686,10 @@ extendClass(AssetGenUI, {
       <button type="button" data-tab="library">LIBRARY</button>
       <button type="button" data-tab="settings">SETTINGS</button>
     </div>
-    <p class="ag-hint">Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :8787 · ComfyUI :6767</p>
+    <div class="ag-head">
+      <div class="ag-head-row"><nav class="ag-crumb" aria-label="Breadcrumb"></nav><div class="ag-head-ports"></div></div>
+      <div class="ag-head-row"><div class="ag-head-info"></div><p class="ag-hint"></p></div>
+    </div>
   </div>
   <div class="ag-body">
     <div class="ag-library" id="agLibraryPane">
@@ -3039,8 +2722,7 @@ extendClass(AssetGenUI, {
               <input type="checkbox" id="agSelectAll">
               <span>SELECT ALL</span>
             </label>
-            <button type="button" id="agClearChecks">CLEAR</button>
-            <button type="button" id="agUsageBtn" title="Where is each graphic category used in the game, and how often (references, files, sections)">USAGE</button>
+            <button type="button" id="agClearChecks" title="Clear the selection" aria-label="Clear the selection">CLEAR</button>
             <span class="ag-label" id="agCheckCount">0 selected</span>
             <label class="ag-names-toggle" id="agNamesToggle" title="Show names under the thumbnails" hidden>
               <input type="checkbox" id="agShowNames" checked>
@@ -3048,9 +2730,10 @@ extendClass(AssetGenUI, {
             </label>
             <div class="ag-zoom-control" id="agZoomControl" hidden>
               <label for="agGridZoom" title="Thumbnail size">ZOOM</label>
-              <input type="range" id="agGridZoom" min="48" max="160" step="4" value="72" aria-label="Thumbnail size">
+              <input type="range" id="agGridZoom" min="24" max="160" step="4" value="72" aria-label="Thumbnail size">
             </div>
           </div>
+          <div class="ag-type-filter" id="agTypeFilter" role="group" aria-label="Filter by type" hidden></div>
             </div>
           <div class="ag-list" id="agList"></div>
             </div>
@@ -3140,15 +2823,31 @@ extendClass(AssetGenUI, {
           </div>
         </div>
         <div class="ag-preview-wrap">
+          <div class="ag-card ag-card-usage" data-section="usage" id="agUsageCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="usage" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">USAGE</span>
+            </button>
+            <div class="ag-card-body">
+              <div class="ag-usage-bar"><button type="button" data-copy title="Copy the full report as text">COPY</button></div>
+              <div class="ag-usage-body">Scanning…</div>
+            </div>
+          </div>
           <div class="ag-card ag-card-preview" data-section="preview">
             <button type="button" class="ag-card-header" data-collapse="preview" aria-expanded="true">
               <span class="ag-card-chevron" aria-hidden="true">▾</span>
               <span class="ag-card-title">PREVIEW</span>
             </button>
+              <label class="ag-env-res" id="agEnvRes" title="Resolution of the terrain preview (240 = full)" hidden>RES
+                <input type="range" min="48" max="240" step="24" aria-label="Preview resolution"><b></b>
+              </label>
             <div class="ag-card-body">
           <div class="ag-preview-pair">
             <div>
               <div class="ag-preview" id="agCurrent"></div>
+              <button type="button" class="ag-focus-all" id="agFocusAll" title="Focus all: fit the whole picture into the view" aria-label="Focus all">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </button>
             </div>
             <div class="ag-new">
               <div class="ag-preview" id="agGenerated"></div>
@@ -3158,6 +2857,76 @@ extendClass(AssetGenUI, {
             </div>
           </div>
             </div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-style" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-style" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STYLE</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="organic"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-anim" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-anim" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ANIMATION</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="live"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-atlas" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-atlas" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ELEMENT ATLAS</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="atlas"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-palette" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-palette" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">PALETTE</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="palette"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-tile" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-tile" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">TILE PAINT</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="tile"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-frame" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-frame" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">FRAME</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="frame"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-crop" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-crop" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">CROP · RANGE</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="crop"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-contract" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-contract" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">CONTRACT</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="contract"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-flux" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-flux" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">FLUX PARTS</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="flux"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-export" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-export" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">SAVE / EXPORT</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="export"></div></div>
           </div>
           <div class="ag-preview-top">
             <div class="ag-card ag-card-item" data-section="item" id="agItemCard" hidden>
@@ -3180,6 +2949,34 @@ extendClass(AssetGenUI, {
               <span class="ag-card-title">STATES</span>
             </button>
               <div class="ag-card-body"><div id="agAreaStates"></div></div>
+            </div>
+            <div class="ag-card ag-card-paint" data-section="paintcanvas" id="agPaintCanvasCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="paintcanvas" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">CANVAS</span>
+            </button>
+              <div class="ag-card-body"></div>
+            </div>
+            <div class="ag-card ag-card-paint" data-section="painttools" id="agPaintToolsCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="painttools" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">TOOLS</span>
+            </button>
+              <div class="ag-card-body"></div>
+            </div>
+            <div class="ag-card ag-card-shot" data-section="shotstyle" id="agShotStyleCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="shotstyle" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STYLE</span>
+            </button>
+              <div class="ag-card-body"><div class="ag-shot-row"></div></div>
+            </div>
+            <div class="ag-card ag-card-shot" data-section="shotstates" id="agShotStatesCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="shotstates" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STATES · LIFECYCLE</span>
+            </button>
+              <div class="ag-card-body"><div class="ag-shot-row"></div></div>
             </div>
             <div class="ag-prompt-col" style="flex:1;min-width:220px">
             <div class="ag-card ag-card-prompt" data-section="prompt">
@@ -3248,10 +3045,17 @@ extendClass(AssetGenUI, {
               <p class="ag-states-help" id="agStatesBoxHelp"></p>
             </div>
           </div>
+          <div class="ag-card" id="agSectionAdjust" data-section="adjust" hidden>
+            <button type="button" class="ag-card-header" data-collapse="adjust" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ADJUSTMENTS</span>
+            </button>
+            <div class="ag-card-body"></div>
+          </div>
           <div class="ag-item-style ag-card" id="agSectionItemStyle" data-section="itemstyle" hidden>
             <button type="button" class="ag-card-header" data-collapse="itemstyle" aria-expanded="true">
               <span class="ag-card-chevron" aria-hidden="true">▾</span>
-              <span class="ag-card-title">ITEM STYLE (changes the prompt)</span>
+              <span class="ag-card-title">STYLE</span>
             </button>
             <div class="ag-card-body">
               <div class="ag-item-view" title="Fixed: every part is drawn straight from above, like in the game">VIEW <b>TOP-DOWN</b> <i>locked</i></div>
@@ -3318,12 +3122,17 @@ extendClass(AssetGenUI, {
 </div>`;
         document.body.appendChild(root);
         this.overlay = root;
+        ["#agComfyActions", "#agSettingsSave"].forEach((sel) => {
+            const hit = root.querySelector(sel);
+            const bar = hit && hit.closest(".ag-actions");
+            if (bar) this.dockHeadBar(bar.closest(".ag-card"), bar);
+        });
         // Pixel icons on section headers and the main action buttons.
         if (typeof iconRenderer !== "undefined") {
             const ico = (key, tint) => iconRenderer.imgHtml(key, 24, "ag-icon-img", tint || undefined);
-            const cardIcons = { reference: "agRef", states: "agLook", look: "agLook", light: "agLight", backdrop: "agBg", faces: "agFaces", types: "navGrid", comfy: "agComfy", render: "agRender", preview: "agBg", item: "agt_item", prompt: "agRef", itemstyle: "agLook", "render-settings": "agRender" };
+            const cardIcons = { paintcanvas: "agStates", painttools: "agLook", adjust: "agLook", shotstyle: "agLook", shotstates: "agStates", reference: "agRef", states: "agLook", look: "agLook", light: "agLight", backdrop: "agBg", faces: "agFaces", types: "navGrid", comfy: "agComfy", render: "agRender", preview: "agBg", station: "agRender", item: "agt_item", prompt: "agRef", itemstyle: "agLook", "render-settings": "agRender", usage: "navChart", areastates: "agStates", "bz-atlas": "agRender", "bz-style": "agLook", "bz-anim": "agStates", "bz-palette": "agBg", "bz-tile": "navGrid", "bz-frame": "agTab", "bz-crop": "agTab", "bz-contract": "agRef", "bz-flux": "agRender", "bz-export": "agStar" };
             const cardColors = { reference: "#4fb3ff", states: "#ff7a6e", look: "#b784ff", light: "#ffe14a", backdrop: "#52e0d0", faces: "#6fe07a", types: "#4fb3ff",
-                comfy: "#4fb3ff", render: "#f2c14e", preview: "#4fb3ff", item: "#e0a050", prompt: "#4fb3ff", itemstyle: "#ffb347", station: "#8fe0ff", "render-settings": "#f2c14e" };
+                comfy: "#4fb3ff", render: "#f2c14e", preview: "#4fb3ff", item: "#e0a050", prompt: "#4fb3ff", itemstyle: "#ffb347", adjust: "#ffb347", station: "#4fb3ff", "render-settings": "#f2c14e", usage: "#ffd86a", areastates: "#ff7a6e", "bz-atlas": "#f2c14e", "bz-style": "#ffb347", "bz-anim": "#ff7a6e", "bz-palette": "#52e0d0", "bz-tile": "#6fe07a", "bz-frame": "#9fb4d0", "bz-crop": "#6aff9a", "bz-contract": "#b784ff", "bz-flux": "#f2c14e", "bz-export": "#4fb3ff" };
             const groupColors = { "ag-act-run": "#4fb3ff", "ag-act-save": "#5fd070", "ag-act-undo": "#ff7a5a", "ag-act-view": "#8a94a8" };
             root.querySelectorAll(".ag-card-header").forEach((h) => {
                 const key = cardIcons[h.dataset.collapse];
@@ -3386,6 +3195,9 @@ extendClass(AssetGenUI, {
             btn.addEventListener("click", () => {
                 if (this.renderSettingsPrefix()) this.readSettingsFromForm();
                 this.mainTab = btn.dataset.tab || "library";
+                // Both render forms show the current values, else the stale one overwrites them.
+                this.fillRenderSettingsGrid(this.overlay.querySelector("#agSettingsGrid"), "agSet");
+                this.fillRenderSettingsGrid(this.overlay.querySelector("#agLibraryRenderGrid"), "agLib");
                 this.renderMainTabs();
                 this.syncPanelVisibility();
                 this.persistMenuState();
@@ -3394,7 +3206,7 @@ extendClass(AssetGenUI, {
 
         const typeSelect = root.querySelector("#agTypeSelect");
         if (typeSelect) {
-            (assetGenRegistry.getTypes() || []).forEach((t) => {
+            (assetGenRegistry.getTypes() || []).filter((t) => !AG_MERGED_TYPES.has(t.id)).forEach((t) => {
                 const opt = document.createElement("option");
                 opt.value = t.id;
                 opt.textContent = t.label;
@@ -3404,7 +3216,7 @@ extendClass(AssetGenUI, {
             const tl = root.querySelector("#agTypeList");
             if (tl) {
                 // Clustered by category: a heading per group (click to fold), types in group order.
-                const allTypes = (assetGenRegistry.getTypes() || []).slice();
+                const allTypes = (assetGenRegistry.getTypes() || []).filter((t) => !AG_MERGED_TYPES.has(t.id));
                 const grpOf = (id) => AG_TYPE_GROUPS.findIndex((g) => g.types.indexOf(id) >= 0);
                 const rank = (id) => { const gi = grpOf(id); return gi < 0 ? 999 : gi * 100 + AG_TYPE_GROUPS[gi].types.indexOf(id); };
                 allTypes.sort((x, y) => rank(x.id) - rank(y.id));
@@ -3443,7 +3255,7 @@ extendClass(AssetGenUI, {
                     b.style.setProperty("--tc", tm[1]);
                     // Vector icon as <img> (a canvas drawn before the SVG is loaded kept showing the old pixel sprite).
                     const ic = document.createElement("img");
-                    ic.className = "ag-type-ico"; ic.alt = "";
+                    ic.className = "ag-type-ico"; ic.alt = ""; ic.decoding = "sync";
                     const vec = typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl
                         && iconRenderer.vectorIconUrl("agt_" + (t.id === "shipSegment" ? "segment" : t.id), 24, tm[1]);
                     if (vec) ic.src = vec.url;
@@ -3460,7 +3272,7 @@ extendClass(AssetGenUI, {
             }
             typeSelect.addEventListener("change", () => {
                 this.typeId = this.normalizeTypeId(typeSelect.value);
-                this.selectedId = null;
+                this.selectedId = (this.typeId === "environment" && this._lastEnvId) || null;
                 this.checkedIds = new Set();
                 this.clearStaging();
                 this.renderTypes();
@@ -3475,9 +3287,24 @@ extendClass(AssetGenUI, {
 
         root.querySelector("#agSelectAll").addEventListener("change", (e) => {
             const on = !!e.target.checked;
-            const entries = this.visibleLibraryEntries();
+            const entries = this.visibleLibraryEntries().filter((x) => !this.isTypeFiltered(x));
             this.checkedIds = new Set(on ? entries.map((x) => x.id) : []);
             this.renderList();
+        });
+        const res = root.querySelector("#agEnvRes input");
+        res.value = String(this.envPreviewRes());
+        root.querySelector("#agEnvRes b").textContent = res.value;
+        res.addEventListener("input", () => {
+            root.querySelector("#agEnvRes b").textContent = res.value;
+            try { localStorage.setItem("vf_ag_env_res", res.value); } catch (e) { /* ignore */ }
+            const entry = this.currentEntry();
+            if (entry) this.drawCurrentPreview(entry);
+            if (entry && entry.type === "environment") this.renderEnvPanel(entry);   // obstacles follow the resolution
+        });
+        // FOCUS ALL = the views' own double-click reset (fit and centre).
+        root.querySelector("#agFocusAll").addEventListener("click", () => {
+            const view = root.querySelector("#agCurrent .ag-big, #agCurrent .ag-st-view");
+            if (view) view.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
         });
         root.querySelector("#agClearChecks").addEventListener("click", () => {
             this.checkedIds = new Set();
@@ -3578,7 +3405,6 @@ extendClass(AssetGenUI, {
             });
         }
         root.querySelector("#agPrompt").addEventListener("input", () => { this._promptEdited = true; });
-        root.querySelector("#agUsageBtn").addEventListener("click", () => this.showUsageReport());
         root.querySelector("#agRestoreChecked").addEventListener("click", async () => {
             const list = this.checkedEntries().filter((e) => e.targetPath);
             if (!list.length || this.busy) { this.setStatus("Select (check) some items first."); return; }
@@ -3663,6 +3489,7 @@ extendClass(AssetGenUI, {
 
     syncPanelVisibility() {
         if (!this.overlay) return;
+        if (this.updateBreadcrumb) this.updateBreadcrumb();
         const lib = this.overlay.querySelector("#agLibraryPane");
         const set = this.overlay.querySelector("#agSettingsPane");
         if (lib) lib.hidden = this.mainTab !== "library";
@@ -3688,7 +3515,7 @@ extendClass(AssetGenUI, {
         if (!this.overlay) return;
         const master = this.overlay.querySelector("#agSelectAll");
         const countEl = this.overlay.querySelector("#agCheckCount");
-        const entries = this.visibleLibraryEntries();
+        const entries = this.visibleLibraryEntries().filter((e) => !this.isTypeFiltered(e));
         const total = entries.length;
         const n = entries.filter((e) => this.checkedIds.has(e.id)).length;
         if (countEl) countEl.textContent = this.checkedIds.size + " selected";
@@ -3717,7 +3544,7 @@ extendClass(AssetGenUI, {
     openInNewTab() {
         try {
             const url = new URL(location.href);
-            url.searchParams.set("assetGen", this.typeId || "mount");
+            url.searchParams.set("assetGen", this.typeId || "weapon");
             url.searchParams.set("assetGenTab", this.mainTab || "library");
             if (this.selectedId) url.searchParams.set("assetGenId", this.selectedId);
             else url.searchParams.delete("assetGenId");
@@ -3801,7 +3628,30 @@ extendClass(AssetGenUI, {
             const all = this.libraryEntriesForType();
             return cat === "all" ? all : all.filter((e) => e.faction === cat);
         }
+        if (this.typeId === "shot") {
+            // One row per shot; muzzle and impact are reached through the STATES card.
+            return this.libraryEntriesForType().filter((e) => !/_(muzzle|impact)$/.test(e.id));
+        }
+        if (this.typeId === "icon") return this.mergeAliasIcons(this.libraryEntriesForType());
         return this.libraryEntriesForType();
+    },
+
+    /** One row per drawing: keys sharing a vector icon are counted on that row ("+2"). The keys stay in the registry. */
+    mergeAliasIcons(entries) {
+        const map = window.VF_VECTOR_ICONS && window.VF_VECTOR_ICONS.map;
+        if (!map) return entries;
+        const groups = new Map();
+        entries.forEach((entry) => {
+            const id = map[entry.id] || "key:" + entry.id;
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(entry);
+        });
+        return Array.from(groups.values(), (group) => {
+            // An alias opened from the game (hover) stands for its group, so the selection stays visible.
+            const shown = group.find((e) => e.id === this.selectedId) || group[0];
+            if (group.length < 2) return shown;
+            return Object.assign({}, shown, { label: (shown.label || shown.id) + " +" + (group.length - 1) });
+        });
     },
 
     syncFactionChrome() {
@@ -4012,7 +3862,7 @@ extendClass(AssetGenUI, {
     loadGridZoom() {
         try {
             const n = parseInt(localStorage.getItem("vf_asset_gen_grid_zoom_v1"), 10);
-            if (Number.isFinite(n)) return Math.min(160, Math.max(48, n));
+            if (Number.isFinite(n)) return Math.min(160, Math.max(24, n));
         } catch (e) { /* ignore */ }
         return 72;
     },
@@ -4024,7 +3874,7 @@ extendClass(AssetGenUI, {
     },
 
     setGridZoom(px) {
-        this.gridZoom = Math.min(160, Math.max(48, Math.round(px) || 72));
+        this.gridZoom = Math.min(160, Math.max(24, Math.round(px) || 72));
         this.saveGridZoom();
         this.applyGridZoom();
     },
@@ -4091,7 +3941,7 @@ extendClass(AssetGenUI, {
         const face = entry.type === "portrait" || entry.kind === "portrait";
         row.innerHTML = "";
         row.dataset.lazyDone = "1";
-        this.drawThumbInto(row, entry, face ? 72 : 56);
+        this.drawThumbInto(row, entry, face ? 72 : entry.type === "shot" ? 48 : 56);
     },
 
     /** Keep the selected row visible by scrolling ONLY the list itself (scrollIntoView would also scroll the whole column). */
@@ -4103,6 +3953,8 @@ extendClass(AssetGenUI, {
     },
 
     renderList() {
+        this.syncUsageCard();
+        this.syncBezelCard();
         if (!this.overlay) return;
         const list = this.overlay.querySelector("#agList");
         this._teardownThumbObserver();
@@ -4140,7 +3992,8 @@ extendClass(AssetGenUI, {
 
         entries.forEach((entry) => {
             const row = document.createElement("div");
-            row.className = "ag-list-item" + (entry.id === this.selectedId ? " ag-on" : "");
+            const picked = entry.type === "shot" ? String(this.selectedId || "").replace(/_(muzzle|impact)$/, "") : this.selectedId;
+            row.className = "ag-list-item" + (entry.id === picked ? " ag-on" : "");
             row.dataset.id = entry.id;
 
             const cb = document.createElement("input");
@@ -4159,10 +4012,11 @@ extendClass(AssetGenUI, {
             thumb.className = "ag-thumb" + (face ? " ag-thumb-face" : "");
             // Defer expensive VXP/getImageData thumbs until the row is near the list viewport.
             if (entry.kitId) { thumb.className = "ag-area-icon"; thumb.innerHTML = agSegmentIcon(entry.segment); }
-            else this._observeLazyThumb(thumb, entry, face ? 72 : 56);
+            else this._observeLazyThumb(thumb, entry, face ? 72 : entry.type === "shot" ? 48 : 56);
+            if (entry.type === "shot") { row.classList.add("ag-row-shot"); thumb.classList.add("ag-thumb-shot"); }
             if (!entry.kitId) thumb.addEventListener("mouseenter", () => {
                 if (thumb.dataset.lazyDone !== "1") {
-                    this.drawThumbInto(thumb, entry, face ? 72 : 56);
+                    this.drawThumbInto(thumb, entry, face ? 72 : entry.type === "shot" ? 48 : 56);
                     thumb.dataset.lazyDone = "1";
                 }
                 this.showHoverZoom(thumb, entry);
@@ -4196,6 +4050,7 @@ extendClass(AssetGenUI, {
 
         this.applyListClusters(list, entries);
         this.applyListInventory(list, entries);
+        this.applyTypeFilter(list, entries);
         this.updateSelectAllState();
         this.applyListView();
         const on = list.querySelector(".ag-list-item.ag-on");
@@ -4326,8 +4181,15 @@ function agSegmentIcon(segment) {
 // ---- LIST clusters: group the rows by part kind (else faction), foldable, each softly tinted -----------------------------
 var AG_CLUSTER_KEY = "vf_ag_list_cluster_v1";
 var AG_CLUSTER_COLORS = {
-    weapon: "#ff6a4a", defense: "#4fb3ff", energy: "#ffd84a", ability: "#b784ff",
-    terran: "#4fb3ff", kronax: "#ff6a5a", voidborn: "#b784ff", pirate: "#ffa04a", machine: "#6fe0c0"
+    weapon: "#ff6a4a", defense: "#4fb3ff", energy: "#ffd84a", physical: "#ff9a4a", ability: "#b784ff",
+    terran: "#4fb3ff", kronax: "#ff6a5a", voidborn: "#b784ff", pirate: "#ffa04a", machine: "#6fe0c0",
+    nav: "#4fb3ff", menu: "#f2c14e", station: "#6fe07a", stats: "#ff6a5a", resources: "#ff9a3c", shots: "#52e0d0", emblems: "#b784ff"
+};
+// ICONS list groups by key prefix; the filter bar and the group heads use the same keys and icons.
+var AG_ICON_GROUPS = [["menu", /^menu/], ["station", /^hs/], ["stats", /^stat/], ["resources", /^res/], ["shots", /^shot/], ["emblems", /^(faction|galaxy)/]];
+var AG_GROUP_ICONS = {
+    weapon: "agt_weapon", defense: "menuDefense", energy: "agt_ability", physical: "agt_weapon", ability: "menuAbilities",
+    nav: "navCompass", menu: "navList", station: "hsStation", stats: "navChart", resources: "resOre", shots: "agt_shot", emblems: "agt_faction"
 };
 extendClass(AssetGenUI, {
     clusterState() {
@@ -4343,6 +4205,154 @@ extendClass(AssetGenUI, {
         try { localStorage.setItem(AG_CLUSTER_KEY, JSON.stringify(this._cluster)); } catch (e) { /* ignore */ }
     },
 
+    /** Group of a list entry: shot group, faction (hull segments, hulls, …) or part type. */
+    groupKeyOf(e) {
+        if (e.type === "icon") return (AG_ICON_GROUPS.find((g) => g[1].test(e.id)) || ["nav"])[0];
+        return e.galaxy || e.shotGroup || (e.kitId ? e.faction : e.partKind || (e.type === "weapon" || e.type === "ability" ? e.type : e.faction)) || "";
+    },
+
+    /** Picked filter per list type (remembered). */
+    listFilterState() {
+        if (!this._listFilter) {
+            let v = null;
+            try { v = JSON.parse(localStorage.getItem("vf_ag_list_filter_v2") || "null"); } catch (e) { v = null; }
+            this._listFilter = v || {};
+        }
+        return this._listFilter;
+    },
+
+    /** True when the filter above the list hides this entry. */
+    isTypeFiltered(entry) {
+        const only = this.listFilterState()[this.typeId];
+        return !!(only && entry && this.groupKeyOf(entry) !== only);
+    },
+
+    /** Filter buttons (ALL + one per group in the list): show only that group, click again for all. */
+    applyTypeFilter(list, entries) {
+        const bar = this.overlay && this.overlay.querySelector("#agTypeFilter");
+        if (!bar) return;
+        const counts = new Map();
+        entries.forEach((e) => { const k = this.groupKeyOf(e); counts.set(k, (counts.get(k) || 0) + 1); });
+        // Portraits, backdrops and factions already have their faction tabs above the list.
+        bar.hidden = counts.size < 2 || counts.has("") || ["portrait", "backdrop", "faction"].indexOf(this.typeId) >= 0;
+        if (bar.hidden) { bar.replaceChildren(); this.syncCountToggle(bar); return; }
+        const state = this.listFilterState();
+        const only = counts.has(state[this.typeId]) ? state[this.typeId] : null;
+        state[this.typeId] = only;
+        const button = (kind, label, count, color) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.dataset.kind = kind || "all";
+            b.style.setProperty("--cl", color);
+            const on = (kind || null) === only;
+            b.className = on ? "is-on" : "";
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+            b.title = label + " · " + count;
+            b.setAttribute("aria-label", b.title);
+            const key = kind && (AG_GROUP_ICONS[kind] || "faction" + kind.charAt(0).toUpperCase() + kind.slice(1));
+            const icon = key && typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(key, 18, "ag-filter-ico", color, false) : "";
+            b.innerHTML = (icon || "<em>" + (kind ? label.slice(0, 3) : "ALL") + "</em>") + "<b>" + count + "</b>";
+            b.addEventListener("click", () => {
+                const picked = kind && kind !== only ? kind : null;
+                state[this.typeId] = picked;
+                try { localStorage.setItem("vf_ag_list_filter_v2", JSON.stringify(state)); } catch (e) { /* ignore */ }
+                if (picked) { this.clusterState().closed[picked] = false; this.saveClusterState(); }   // a picked group opens
+                this.renderList();
+            });
+            return b;
+        };
+        bar.replaceChildren(button(null, "ALL", entries.length, "#cfe0f0"),
+            ...[...counts].map(([kind, n]) => button(kind, kind.toUpperCase(), n, AG_CLUSTER_COLORS[kind] || "#8aa0c0")));
+        this.syncCountToggle(bar);
+        this.balanceTypeFilter(bar);
+        // Rows and group heads of the other groups disappear.
+        const keyById = new Map(entries.map((e) => [e.id, this.groupKeyOf(e)]));
+        list.querySelectorAll(".ag-list-item").forEach((r) => r.classList.toggle("ag-type-out", !!only && keyById.get(r.dataset.id) !== only));
+        list.querySelectorAll(".ag-cluster-head").forEach((h) => h.classList.toggle("ag-type-out", !!only && h.dataset.kind !== only));
+        list.querySelectorAll(".ag-slots").forEach((box) => box.classList.toggle("ag-type-out", !box.querySelector(".ag-list-item:not(.ag-type-out)")));
+        this.updateSelectAllState();
+    },
+
+    /** Toolbar switch beside the view buttons: hide / show the filter counts (remembered; tooltips keep the numbers). */
+    syncCountToggle(bar) {
+        const toggle = this.overlay.querySelector("#agViewToggle");
+        let btn = this.overlay.querySelector("#agCountBtn");
+        const paint = (show) => {
+            bar.classList.toggle("ag-no-counts", !show);
+            btn.classList.toggle("ag-on", show);
+            btn.setAttribute("aria-pressed", show ? "true" : "false");
+            btn.title = show ? "Hide counts" : "Show counts";
+            btn.setAttribute("aria-label", btn.title);
+        };
+        if (!btn && toggle) {
+            btn = document.createElement("button");
+            btn.type = "button"; btn.id = "agCountBtn"; btn.className = "ag-view-btn"; btn.textContent = "#";
+            btn.addEventListener("click", () => {
+                const show = bar.classList.contains("ag-no-counts");
+                try { localStorage.setItem("vf_ag_filter_counts", show ? "1" : "0"); } catch (e) { /* ignore */ }
+                paint(show);
+                this.balanceTypeFilter(bar);
+            });
+            toggle.after(btn);
+        }
+        if (!btn) return;
+        btn.hidden = bar.hidden;
+        paint(localStorage.getItem("vf_ag_filter_counts") !== "0");
+    },
+
+    /** Equal columns, rows filled evenly (8 buttons: 8, 4+4 …), never one stretched leftover. */
+    balanceTypeFilter(bar) {
+        const apply = () => {
+            const n = bar.children.length;
+            if (!n || !bar.clientWidth) return;
+            // Compact buttons so one row fits; narrow buttons put the count under the icon.
+            const fit = Math.max(1, Math.floor((bar.clientWidth + 2) / (26 + 2)));
+            const cols = Math.ceil(n / Math.ceil(n / fit));
+            const max = bar.classList.contains("ag-no-counts") ? 44 : 64;
+            bar.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, " + max + "px))";
+            const width = Math.min(max, (bar.clientWidth - (cols - 1) * 2) / cols);
+            bar.classList.toggle("ag-stacked", !bar.classList.contains("ag-no-counts") && width < 54);
+        };
+        if (!bar._balance && window.ResizeObserver) {
+            bar._balance = new ResizeObserver(() => bar._apply());
+            bar._balance.observe(bar);
+        }
+        bar._apply = apply;
+        apply();
+    },
+
+    /** The bezel editor cards belong to the BEZELS section and follow the selected entry. */
+    syncBezelCard() {
+        if (!this.overlay) return;
+        const on = this.typeId === "bezel";
+        this.overlay.querySelectorAll(".ag-card-bz").forEach((card) => { card.hidden = !on; });
+        if (!on) { if (window.bezelEditorUI) window.bezelEditorUI.unmount(); return; }
+        // After the list has settled on its selection.
+        setTimeout(() => {
+            if (window.bezelEditorUI && this.overlay && this.typeId === "bezel") window.bezelEditorUI.mount(this.overlay, this.selectedId);
+        }, 0);
+    },
+
+    /** USAGE belongs to the ICONS section; counted on the first visit only. */
+    syncUsageCard() {
+        const card = this.overlay && this.overlay.querySelector("#agUsageCard");
+        if (!card) return;
+        card.hidden = this.typeId !== "icon";
+        if (!card.hidden && !card._filled) { card._filled = true; this.showUsageReport(); }
+    },
+
+    /** Group heads stick right below the list's own sticky header and toolbar, whose height varies. */
+    bindClusterStickyTop(list) {
+        const wrap = list.closest(".ag-list-wrap");
+        const tools = wrap && wrap.querySelector(".ag-list-tools");
+        if (!tools || !window.ResizeObserver) return;
+        const apply = () => wrap.style.setProperty("--ag-stick-top", ((parseFloat(getComputedStyle(tools).top) || 0) + tools.offsetHeight) + "px");
+        if (this._stickObs) this._stickObs.disconnect();
+        this._stickObs = new ResizeObserver(apply);
+        this._stickObs.observe(tools);
+        apply();
+    },
+
     applyListClusters(list, entries) {
         const state = this.clusterState();
         // The switch is remembered per category: ungrouping one list leaves the others grouped.
@@ -4350,7 +4360,7 @@ extendClass(AssetGenUI, {
         const type = this.typeId;
         const on = !state.off[type];
         // Hull segments: faction, then start profile.
-        const keyOf = (e) => (e.kitId ? e.faction : e.partKind || (e.type === "weapon" || e.type === "ability" ? e.type : e.faction)) || "";
+        const keyOf = (e) => this.groupKeyOf(e);
         const subOf = (e) => e.kitId || "";
         const kitById = new Map(entries.filter((e) => e.kitId).map((e) => [e.id, e]));
         const groups = new Map();
@@ -4369,22 +4379,30 @@ extendClass(AssetGenUI, {
             btn = document.createElement("button");
             btn.type = "button"; btn.id = "agClusterBtn"; btn.className = "ag-view-btn"; btn.textContent = "CLUSTER";
             btn.title = "Group the list";
+            btn.setAttribute("aria-label", "Group the list");
             btn.addEventListener("click", () => { state.off[this.typeId] = !state.off[this.typeId]; this.saveClusterState(); this.renderList(); });
             toggle.after(btn);
         }
         if (btn) { btn.hidden = !useful; btn.classList.toggle("ag-on", on); btn.setAttribute("aria-pressed", on ? "true" : "false"); }
         if (!useful || !on) return;
+        this.bindClusterStickyTop(list);
 
         const rows = new Map();
         list.querySelectorAll(":scope > .ag-list-item").forEach((r) => rows.set(r.dataset.id, r));
+        // Parts: the group head already names the type, so the rows show the name only.
+        entries.forEach((e) => {
+            const label = e.partKind && e.itemName && rows.get(e.id) && rows.get(e.id).querySelector(".ag-list-label");
+            if (label) label.textContent = String(e.itemName).toUpperCase();
+        });
         groups.forEach((ids, k) => {
             const color = AG_CLUSTER_COLORS[k] || "#8aa0c0";
             const head = document.createElement("button");
             head.type = "button";
             head.className = "ag-cluster-head";
+            head.dataset.kind = k;
             head.style.setProperty("--cl", color);
             const members = ids.map((id) => rows.get(id)).filter(Boolean);
-            const iconKey = { weapon: "agt_weapon", defense: "menuDefense", energy: "agt_ability", ability: "menuAbilities" }[k] || "agt_faction";
+            const iconKey = AG_GROUP_ICONS[k] || "agt_faction";
             const icon = typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(iconKey, 16, "ag-cluster-ico", color, false) : "";
             const text = document.createElement("span");
             head.innerHTML = icon;
@@ -4456,6 +4474,7 @@ extendClass(AssetGenUI, {
                     const el = document.createElement("button");
                     el.type = "button";
                     el.className = "ag-cluster-head ag-cluster-sub";
+                    el.dataset.kind = k;
                     el.style.setProperty("--cl", color);
                     const kit = kitById.get(subRows[0].dataset.id);
                     const kitIco = kit && typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(kit.kitIcon, 28, "ag-class-ico", color, false) : "";
@@ -4569,6 +4588,9 @@ extendClass(AssetGenUI, {
         const mine = this.libraryEntriesForType().filter((e) => e.kitId === entry.kitId && e.faction === entry.faction);
         const byArea = {};
         mine.forEach((e) => { byArea[e.area] = e; });
+        // A part covers AG_AREA_GRID ship voxels; a finer render needs a larger canvas to keep its pixels.
+        const detail = render ? Math.min(8, Math.max(1, Math.ceil(render.width / (AG_AREA_GRID * 2)))) : 1;
+        size *= detail;
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext("2d");
@@ -4581,10 +4603,10 @@ extendClass(AssetGenUI, {
             const part = byArea[area];
             const st = part && this.styleStatesInfo(part);
             if (!st || (solo && (area !== entry.area || side === "wingLeft"))) return;
-            // A new render replaces the area: never resized, one render pixel = one voxel of the ship.
+            // A new render replaces the area in the same footprint, whatever its resolution.
             if (render && area === entry.area) {
                 const voxel = Math.max(1, Math.round(2 * u));
-                const rw = render.width * voxel, rh = render.height * voxel;
+                const rw = AG_AREA_GRID * voxel, rh = AG_AREA_GRID * voxel;
                 ctx.save();
                 ctx.imageSmoothingEnabled = false;
                 const rx = Math.round((x + w / 2) * u - rw / 2), ry = Math.round((y + h / 2) * u - rh / 2);
@@ -4706,12 +4728,40 @@ extendClass(AssetGenUI, {
 
 // ---- Hull areas: STYLE card (same look as the station settings) -----------------------------------------------------------
 var AG_AREA_TRAITS_KEY = "vf_ag_area_traits_v1";
-var AG_AREA_TRAITS = [
-    { k: "plating", label: "PLATING", opts: ["smooth", "paneled", "riveted", "layered"], text: ["completely smooth seamless surface, no seams at all", "surface split into big square panels with deep dark seams", "big round bright rivets in rows all over the surface", "thick stacked armor slabs stepping over each other like scales"] },
-    { k: "armor", label: "ARMOR", opts: ["light", "medium", "heavy"], text: ["very thin skeletal frame with big open gaps", "solid compact body with a thick outer rim", "extremely bulky massive block, very wide and fat, huge armor plates"] },
-    { k: "detail", label: "DETAIL", opts: ["clean", "vents", "pipes", "antennas"], text: ["plain empty surface without any details", "several large black vent slits side by side", "thick bright pipes running along the whole part", "long thin antennas sticking far out of the outline"] },
-    { k: "wear", label: "WEAR", opts: ["new", "used", "battered"], text: ["pristine bright clean metal", "many long dark scratches and stains", "heavily wrecked, big bite-shaped holes in the outline, mismatched patches"] }
-];
+// Per faction: same keys, own names and wording. Unknown factions use the terran set.
+var AG_AREA_TRAITS = {
+    terran: [
+        { k: "plating", label: "HULL PLATING", opts: ["smooth", "paneled", "riveted", "modular"], text: ["smooth seamless navy hull", "big square panels with deep dark seams", "rows of big bright rivets", "bolted rectangular modules with clear gaps"] },
+        { k: "armor", label: "ARMOR", opts: ["light", "medium", "heavy"], text: ["thin open girder frame", "solid compact body with a thick rim", "very bulky block with huge flat armor slabs at right angles"] },
+        { k: "detail", label: "EQUIPMENT", opts: ["clean", "vents", "dishes", "antennas"], text: ["plain empty surface", "several large black vent slits", "round radar dishes on top", "long straight antennas sticking out"] },
+        { k: "wear", label: "SERVICE", opts: ["parade", "veteran", "damaged"], text: ["pristine bright clean metal", "long dark scratches and stains", "scorched, big holes in the outline, replacement plates"] }
+    ],
+    kronax: [
+        { k: "plating", label: "WAR PLATING", opts: ["forged", "scaled", "layered", "spiked"], text: ["smooth heavy forged metal", "overlapping armor scales", "thick stacked slabs stepping over each other", "plates studded with big spikes"] },
+        { k: "armor", label: "BULK", opts: ["raider", "warrior", "warlord"], text: ["lean sharp frame with pointed edges", "solid angular body with a thick rim", "extremely massive triangular bulk, very wide"] },
+        { k: "detail", label: "TROPHIES", opts: ["bare", "horns", "claws", "chains"], text: ["plain surface", "large curved horns sticking out", "pincer claws and fangs at the edges", "thick hanging chains"] },
+        { k: "wear", label: "SCARS", opts: ["fresh", "scarred", "wrecked"], text: ["clean dark polished metal", "deep claw-like gashes", "heavily broken, bite-shaped holes in the outline"] }
+    ],
+    voidborn: [
+        { k: "plating", label: "SKIN", opts: ["smooth", "chitin", "veined", "scaled"], text: ["smooth soft glossy flesh", "curved chitin shell segments", "thick bulging veins all over", "soft rounded organic scales"] },
+        { k: "armor", label: "CARAPACE", opts: ["membrane", "shell", "colossus"], text: ["thin translucent membrane with open gaps", "firm rounded shell", "extremely swollen massive bulbous body"] },
+        { k: "detail", label: "GROWTHS", opts: ["none", "tentacles", "thorns", "eyes", "sacs"], text: ["plain organic surface", "long curling tentacles sticking out", "long curved thorns along the outline", "several big glowing eyes", "swollen round sacs"] },
+        { k: "wear", label: "VITALITY", opts: ["hatchling", "mature", "decaying"], text: ["pristine glossy young tissue", "old ridged tissue with scars", "rotting, torn tissue with holes in the outline"] }
+    ],
+    pirate: [
+        { k: "plating", label: "SCRAP PLATING", opts: ["welded", "patched", "riveted", "caged"], text: ["crude plates with thick weld seams", "mismatched patches of different shades", "big crooked rivets", "metal bars bolted over the surface"] },
+        { k: "armor", label: "BUILD", opts: ["stripped", "rigged", "junkheap"], text: ["skeletal frame with big open gaps", "lopsided solid body", "massive lopsided pile of wreck parts"] },
+        { k: "detail", label: "LOOT", opts: ["bare", "pipes", "chains", "antennas"], text: ["plain surface", "crooked exposed pipes", "hanging chains and hooks", "bent antennas sticking out"] },
+        { k: "wear", label: "CONDITION", opts: ["patched-up", "rusty", "falling apart"], text: ["repaired dull metal", "heavy rust stains and long scratches", "big holes in the outline, loose dangling plates"] }
+    ],
+    machine: [
+        { k: "plating", label: "SURFACE", opts: ["seamless", "hex", "cubic", "circuit"], text: ["perfectly smooth seamless surface", "surface tiled with large hexagons", "grid of identical cubes", "deep straight circuit grooves"] },
+        { k: "armor", label: "DENSITY", opts: ["lattice", "solid", "monolith"], text: ["thin geometric lattice with open gaps", "solid precise geometric body", "extremely massive plain block"] },
+        { k: "detail", label: "MODULES", opts: ["none", "lenses", "nodes", "needles"], text: ["plain empty surface", "one large round lens", "repeating identical square nodes", "thin straight needle antennas"] },
+        { k: "wear", label: "INTEGRITY", opts: ["pristine", "degraded", "corrupted"], text: ["flawless clean surface", "dull surface with straight cracks", "missing square blocks in the outline"] }
+    ]
+};
+var agAreaTraits = (faction) => AG_AREA_TRAITS[String(faction || "").toLowerCase()] || AG_AREA_TRAITS.terran;
 /** What the shape names look like, for the render model. */
 var AG_SHAPE_WORDS = {
     POINTED: "triangular pointed tip", BLUNT: "flat blunt rounded end", FORKED: "forked into two long prongs", NEEDLE: "very thin long needle spike",
@@ -4741,7 +4791,7 @@ extendClass(AssetGenUI, {
     composeAreaPrompt(entry) {
         const info = this.styleStatesInfo(entry);
         const chosen = this.loadAreaTraits()[entry.id] || {};
-        const extra = AG_AREA_TRAITS.filter((d) => chosen[d.k]).map((d) => d.text[d.opts.indexOf(chosen[d.k])]);
+        const extra = agAreaTraits(entry.faction).filter((d) => d.opts.includes(chosen[d.k])).map((d) => d.text[d.opts.indexOf(chosen[d.k])]);
         const part = { front: "nose", center: "core fuselage", back: "aft engine section", wing: "wing" }[entry.area];
         const name = info ? info.labels[info.shown] : "";
         const shape = (entry.area !== "wing" && AG_SHAPE_WORDS[name]) || (name.toLowerCase() + " wing planform");
@@ -4777,6 +4827,9 @@ extendClass(AssetGenUI, {
 
     renderAreaStylePanel(entry, box) {
         box.innerHTML = "";
+        // Ship data still loading: renderAreaStatesCard draws the detail again once it is there.
+        const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+        if (!(loader && loader.isLoaded())) { box.textContent = "LOADING\u2026"; return; }
         const info = this.styleStatesInfo(entry);
         if (!info) return;
         const head = document.createElement("div");
@@ -4806,7 +4859,7 @@ extendClass(AssetGenUI, {
             this.saveAreaSelection();
         }));
         const chosen = Object.assign({}, this.loadAreaTraits()[entry.id]);
-        AG_AREA_TRAITS.forEach((d) => {
+        agAreaTraits(entry.faction).forEach((d) => {
             group.appendChild(this.areaStyleField(d.label, ["auto"].concat(d.opts), d.opts.indexOf(chosen[d.k]) + 1, (n) => {
                 if (n) chosen[d.k] = d.opts[n - 1]; else delete chosen[d.k];
                 this.saveAreaTraits(entry, chosen);
@@ -4840,10 +4893,10 @@ extendClass(AssetGenUI, {
         full.getContext("2d").drawImage(img, 0, 0);
         agDropKey(full);
         const low = document.createElement("canvas");
-        low.width = low.height = AG_AREA_GRID;
+        low.width = low.height = full.width;   // the picture keeps the resolution it was rendered at
         const g = low.getContext("2d");
         g.imageSmoothingEnabled = false;
-        g.drawImage(full, 0, 0, AG_AREA_GRID, AG_AREA_GRID);   // a new render already has this size
+        g.drawImage(full, 0, 0, low.width, low.height);
         agAreaGrays(low);
         agFactionTint(low, factionId);
         if (mirror) agMirrorHalf(low);
@@ -4901,6 +4954,7 @@ extendClass(AssetGenUI, {
                 agCanvasSize(c, SIZE * z);
                 c.style.transform = "translate(-50%, -50%) translate(" + Math.round(v.x) + "px," + Math.round(v.y) + "px)";
             });
+            this.setStarZoom(z / fit);
             return z;
         };
         const show = (layer, canvas) => {
@@ -4924,7 +4978,7 @@ extendClass(AssetGenUI, {
             if (!v.builtin) show(before, this.drawShipWithArea(entry, 96, this.areaSprite(savedImg, entry.faction, entry.area !== "wing"), !v.ship));
         };
         const shownStyle = this.areaStyleIndex(entry);
-        if (this.hasSavedStyle(entry, shownStyle)) savedImg.src = this.areaPath(entry, shownStyle) + "?v=" + Date.now();
+        if (this.hasSavedStyle(entry, shownStyle)) savedImg.src = window.vfArtUrl(this.areaPath(entry, shownStyle));
         let line = null;
         const split = () => {
             if (!line) return;
@@ -5015,7 +5069,7 @@ extendClass(AssetGenUI, {
             out.width = out.height = 48;
             const g = out.getContext("2d");
             g.imageSmoothingEnabled = false;
-            g.drawImage(sprite, 24 - sprite.width, 24 - sprite.height, sprite.width * 2, sprite.height * 2);
+            g.drawImage(sprite, 24 - AG_AREA_GRID, 24 - AG_AREA_GRID, AG_AREA_GRID * 2, AG_AREA_GRID * 2);
             live.result = out;
         };
         img.src = url;
@@ -5126,7 +5180,7 @@ extendClass(AssetGenUI, {
             const ctx = canvas.getContext("2d");
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.imageSmoothingEnabled = false;
-            const px = sprite.width * z;
+            const px = Math.min(canvas.width, sprite.width * z);
             ctx.drawImage(sprite, (canvas.width - px) / 2, (canvas.height - px) / 2, px, px);
         };
         img.src = pending ? pending.dataUrl : this.areaPath(entry, index) + "?v=" + (this._areaBust || (this._areaBust = Date.now()));
@@ -5160,6 +5214,23 @@ extendClass(AssetGenUI, {
     renderAreaStatesCard(entry) {
         const card = this.overlay && this.overlay.querySelector("#agAreaStatesCard");
         if (!card) return;
+        // Environments fill this card with their own states (floor, sides, backgrounds).
+        const current = !entry && this.currentEntry && this.currentEntry();
+        if (current && current.type === "environment") { this.renderEnvStatesCard(current); return; }
+        // The ship data loads after boot: the card takes its place at once and fills when the data is there.
+        const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+        if (entry && !(loader && loader.isLoaded())) {
+            card.hidden = false;
+            card.querySelector("#agAreaStates").textContent = "LOADING\u2026";
+            if (!this._awaitingShips) {
+                this._awaitingShips = true;
+                window.addEventListener("vf-ships-loaded", () => {
+                    this._awaitingShips = false;
+                    if (this.visible) this.renderDetail();
+                }, { once: true });
+            }
+            return;
+        }
         const info = entry && this.styleStatesInfo(entry);
         card.hidden = !info;
         if (!info) return;
@@ -5188,7 +5259,7 @@ extendClass(AssetGenUI, {
         const unsaved = Object.keys(this.areaPending()).length;
         const saveAll = button("SAVE ALL CHANGES" + (unsaved ? " · " + unsaved : ""), unsaved ? "is-on" : "", () => this.saveAllAreaChanges());
         saveAll.disabled = !unsaved;
-        box.appendChild(bar);
+        this.dockHeadBar(card, bar);
         info.labels.forEach((label, index) => {
             const tile = document.createElement("div");
             tile.className = "ag-area-state" + (index === info.shown ? " is-selected" : "") + (index === info.active ? " is-default" : "");
@@ -5476,7 +5547,319 @@ extendClass(AssetGenUI, {
         collapsed[name] = !collapsed[name];
         this.collapsedSections = collapsed;
         this.saveCollapsedSections();
+        const cards = this.overlay ? Array.from(this.overlay.querySelectorAll('.ag-card[data-section="' + name + '"]')) : [];
+        const before = cards.map((card) => {
+            if (card._slideEnd) card._slideEnd();
+            const parts = Array.from(card.querySelectorAll(":scope > .ag-card-body, :scope > .ag-head-bar"));
+            return { height: card.getBoundingClientRect().height, parts: parts.map((el) => [el, getComputedStyle(el).display]) };
+        });
         this.applyCollapsedSections();
+        cards.forEach((card, i) => this.slideCard(card, before[i].height, before[i].parts));
+    },
+
+    /** Glide a card from its old height to the one it has now. Inline !important, because the collapse rules use it. */
+    slideCard(card, from, parts) {
+        const to = card.getBoundingClientRect().height;
+        if (!from || !to || Math.abs(to - from) < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const props = ["height", "min-height", "max-height", "flex", "overflow", "transition"];
+        const before = props.map((p) => [p, card.style.getPropertyValue(p), card.style.getPropertyPriority(p)]);
+        const set = (p, v) => card.style.setProperty(p, v, "important");
+        set("flex", "0 0 auto"); set("min-height", "0"); set("max-height", "none"); set("overflow", "hidden");
+        set("height", from + "px");
+        void card.offsetHeight;   // start value must be laid out before the transition is switched on
+        set("transition", "height .42s cubic-bezier(.22, 1, .36, 1)");
+        set("height", to + "px");
+        // Closing: keep the content on screen and fade it out while the card shrinks over it.
+        const leaving = card.classList.contains("is-collapsed") ? parts.filter(([, display]) => display !== "none") : [];
+        const fades = leaving.map(([el, display]) => {
+            el.style.setProperty("display", display, "important");
+            return el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-out", fill: "forwards" });
+        });
+        const end = () => {
+            clearTimeout(timer);
+            leaving.forEach(([el]) => el.style.removeProperty("display"));
+            fades.forEach((a) => a.cancel());
+            card._slideEnd = null;
+            before.forEach(([p, value, priority]) => { if (value) card.style.setProperty(p, value, priority); else card.style.removeProperty(p); });
+        };
+        const timer = setTimeout(end, 440);
+        card._slideEnd = end;
+    },
+
+    /** Collapsed column: the TYPE icon unfolds the types downwards in the strip itself, icons only. */
+    stripTypeList(card, host, head, redraw) {
+        const KEY = "vf_ag_strip_types_v1";
+        let open = false;
+        try { open = localStorage.getItem(KEY) === "1"; } catch (e) { open = false; }
+        head.title = (open ? "Hide" : "Show") + " the types";
+        head.setAttribute("aria-expanded", open ? "true" : "false");
+        head._agOpen = (e) => {
+            e.preventDefault(); e.stopPropagation();
+            this.closeQuickCard();
+            try { localStorage.setItem(KEY, open ? "0" : "1"); } catch (err) { /* ignore */ }
+            redraw();
+        };
+        // The listeners set up for ordinary strip icons would open the quick menu: use a fresh node.
+        const toggle = head.cloneNode(true);
+        toggle._agOpen = head._agOpen;
+        head.replaceWith(toggle);
+        const bind = (el) => {
+            ["pointerdown", "mousedown"].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation()));
+            el.addEventListener("click", (e) => el._agOpen(e));
+            el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") el._agOpen(e); });
+        };
+        bind(toggle);
+        // Head of the TYPE card: stands out, and drags the card to another column (open list or not).
+        toggle.classList.add("ag-strip-head");
+        toggle.title += " · drag: move the TYPE card";
+        toggle.draggable = true;
+        toggle.addEventListener("dragstart", (e) => {
+            e.stopPropagation();
+            if (!this._cardDrag) return;
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = "move";
+                try { e.dataTransfer.setData("text/plain", "types"); } catch (err) { /* ignore */ }
+            }
+            this._cardDrag.start("types");
+        });
+        toggle.addEventListener("dragend", () => { if (this._cardDrag) this._cardDrag.end(); });
+        if (!open) return;
+        this.closeStripFlyout();
+        let group = null, cluster = [];
+        card.querySelectorAll(".ag-type-btn").forEach((type) => {
+            const img = type.querySelector(".ag-type-ico");
+            if (!img) return;
+            const item = document.createElement("span");
+            item.className = "ag-icon ag-strip-type" + (type.classList.contains("ag-on") ? " ag-on" : "");
+            item.setAttribute("aria-label", type.title);   // no title: the flyout shows the labels
+            item.tabIndex = 0;
+            item.setAttribute("role", "button");
+            item.style.setProperty("--agc", type.style.getPropertyValue("--tc") || "#888");
+            item.appendChild(img.cloneNode(true));
+            item._agOpen = (e) => { e.preventDefault(); e.stopPropagation(); type.click(); };
+            // One colour per type group: a new colour starts a new cluster.
+            const colour = type.style.getPropertyValue("--tc");
+            if (group !== null && colour !== group) item.classList.add("ag-strip-cluster");
+            if (group === null || colour !== group) cluster = [];
+            group = colour;
+            const own = cluster;
+            own.push({ item: item, type: type });
+            item.addEventListener("pointerenter", () => this.showStripFlyout(own, item));
+            bind(item);
+            host.appendChild(item);
+        });
+        // First and last button of every cluster close its frame.
+        const types = Array.from(host.querySelectorAll(":scope > .ag-strip-type"));
+        types.forEach((item, i) => {
+            item.classList.toggle("ag-strip-first", !i || item.classList.contains("ag-strip-cluster"));
+            item.classList.toggle("ag-strip-last", i === types.length - 1 || types[i + 1].classList.contains("ag-strip-cluster"));
+        });
+        this.stripGrip(host);
+    },
+
+    /** Hovering a type: its whole cluster folds out to the right, one labelled row beside each button. */
+    showStripFlyout(cluster, hovered) {
+        if (this._stripFly && this._stripFly._cluster === cluster) return;   // already open: CSS :hover does the rest
+        this.closeStripFlyout();
+        const box = document.createElement("div");
+        box.className = "ag-strip-fly";
+        // The rows ARE the buttons widened to the right: same left edge, icon in the button's width, then the label.
+        const edge = hovered.getBoundingClientRect().left;
+        cluster.forEach((entry) => {
+            const r = entry.item.getBoundingClientRect();
+            // Not a <button>: the game's global button:hover styles would restyle the row.
+            const row = document.createElement("div");
+            row.setAttribute("role", "button");
+            row.tabIndex = -1;
+            const face = document.createElement("span");
+            face.style.width = r.width + "px";
+            const icon = entry.item.querySelector("img");
+            if (icon) face.appendChild(icon.cloneNode(true));
+            row.append(face, document.createTextNode(entry.type.title));
+            row.className = entry.type.classList.contains("ag-on") ? "is-on" : "";
+            row.style.cssText = "left:" + edge + "px;top:" + r.top + "px;height:" + r.height + "px";
+            row.style.setProperty("--ag-from", r.width + "px");
+            row.style.setProperty("--agc", entry.type.style.getPropertyValue("--tc") || "#4fb3ff");
+            row.addEventListener("click", () => { this.closeStripFlyout(); entry.type.click(); });
+            box.appendChild(row);
+        });
+        const group = cluster[0].type.closest(".ag-type-group-body");
+        const name = group && group.previousElementSibling && group.previousElementSibling.lastElementChild;
+        if (name) {
+            const head = document.createElement("b");
+            head.textContent = name.textContent;
+            const column = cluster[0].item.getBoundingClientRect().width;
+            head.style.cssText = "width:" + (260 - column) + "px;left:" + (edge + column) + "px;top:" + (cluster[0].item.getBoundingClientRect().top - 24) + "px";
+            head.style.setProperty("--agc", cluster[0].type.style.getPropertyValue("--tc") || "#4fb3ff");
+            box.appendChild(head);
+        }
+        box._cluster = cluster;
+        document.documentElement.appendChild(box);
+        this._stripFly = box;
+        // Open / closed is decided by the pointer position alone: enter / leave events fire back and forth
+        // when rows appear under a resting pointer, which made the menu flicker.
+        const first = cluster[0].item.getBoundingClientRect(), last = cluster[cluster.length - 1].item.getBoundingClientRect();
+        const right = edge + 260;   // final width: the rows are still growing now
+        this._flyWatch = (e) => {
+            if (e.clientX < edge - 2 || e.clientX > right + 12 || e.clientY < first.top - 3 || e.clientY > last.bottom + 3) this.closeStripFlyout();
+        };
+        document.addEventListener("pointermove", this._flyWatch, true);
+    },
+
+    closeStripFlyout() {
+        if (this._flyWatch) document.removeEventListener("pointermove", this._flyWatch, true);
+        this._flyWatch = null;
+        const box = this._stripFly;
+        this._stripFly = null;
+        if (!box) return;
+        if (!box.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
+        box.classList.add("is-leaving");
+        Array.from(box.children).forEach((el) => {
+            const from = el.tagName === "B" ? {} : { clipPath: "inset(0 0 0 0)" };
+            const to = el.tagName === "B" ? {} : { clipPath: "inset(0 calc(100% - " + el.style.getPropertyValue("--ag-from") + ") 0 0)" };
+            el.animate([Object.assign({ opacity: 1 }, from), Object.assign({ opacity: 0 }, to)], { duration: 200, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" });
+        });
+        setTimeout(() => box.remove(), 210);
+    },
+
+    /** Grip below the unfolded types: drag to set how long the list is, double-click for the full height. */
+    stripGrip(host) {
+        const KEY = "vf_ag_strip_len_v1";
+        const setLength = (px) => {
+            host.style.flex = px ? "0 0 " + px + "px" : "";
+        };
+        let saved = 0;
+        try { saved = Number(localStorage.getItem(KEY)) || 0; } catch (e) { saved = 0; }
+        setLength(saved);
+        const grip = document.createElement("span");
+        grip.className = "ag-strip-grip";
+        grip.title = "Drag: length of the list · double-click: full height";
+        // Neither the strip's click (fold the column) nor its width drag may see these.
+        ["click", "mousedown"].forEach((ev) => grip.addEventListener(ev, (e) => e.stopPropagation()));
+        grip.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            setLength(0);
+            try { localStorage.removeItem(KEY); } catch (err) { /* ignore */ }
+        });
+        grip.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.button !== 0) return;
+            grip.setPointerCapture(e.pointerId);
+            const y0 = e.clientY, h0 = host.getBoundingClientRect().height;
+            const max = host.parentNode.getBoundingClientRect().bottom - host.getBoundingClientRect().top - 24;
+            let h = 0;
+            const move = (m) => { h = Math.round(Math.max(200, Math.min(max, h0 + m.clientY - y0))); setLength(h); };
+            const up = () => {
+                grip.removeEventListener("pointermove", move);
+                grip.removeEventListener("lostpointercapture", up);
+                if (h) { try { localStorage.setItem(KEY, String(h)); } catch (err) { /* ignore */ } }
+            };
+            grip.addEventListener("pointermove", move);
+            grip.addEventListener("lostpointercapture", up);
+        });
+        host.appendChild(grip);
+    },
+
+    /**
+     * Card places are remembered per asset type: on the first draw after a page load every card that was
+     * there last time keeps its spot and height ("LOADING…") until the data has arrived. Only a data-hold
+     * mark is set, the cards' own hidden state stays untouched.
+     */
+    holdCards() {
+        if (this._cardsHeld || !this.overlay || !this.typeId) return;
+        this._cardsHeld = true;
+        let saved = {};
+        try { saved = (JSON.parse(localStorage.getItem("agCardPlaces") || "{}") || {})[this.typeId] || {}; } catch (e) { saved = {}; }
+        const held = [];
+        Object.keys(saved).forEach((name) => {
+            const card = this.overlay.querySelector('.ag-card[data-section="' + name + '"]');
+            if (!card || name === "actions") return;
+            card.style.setProperty("--ag-hold", saved[name] + "px");
+            card.setAttribute("data-hold", "");
+            held.push(card);
+        });
+        if (!held.length) return;
+        this._holding = true;
+        const started = performance.now();
+        const timer = setInterval(() => {
+            const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+            if (!(loader && loader.isLoaded()) && performance.now() - started < 4000) return;
+            clearInterval(timer);
+            setTimeout(() => {
+                held.forEach((card) => { card.removeAttribute("data-hold"); card.style.removeProperty("--ag-hold"); });
+                this._holding = false;
+                this.rememberCards();
+            }, 400);
+        }, 100);
+    },
+
+    rememberCards() {
+        clearTimeout(this._cardsTimer);
+        this._cardsTimer = setTimeout(() => {
+            if (this._holding || !this.visible || !this.typeId || !this.overlay) return;
+            const places = {};
+            this.overlay.querySelectorAll("#agLibraryPane .ag-card[data-section]").forEach((card) => {
+                const h = Math.round(card.getBoundingClientRect().height);
+                if (h > 0) places[card.dataset.section] = h;
+            });
+            if (!Object.keys(places).length) return;
+            try {
+                const all = JSON.parse(localStorage.getItem("agCardPlaces") || "{}") || {};
+                all[this.typeId] = places;
+                localStorage.setItem("agCardPlaces", JSON.stringify(all));
+            } catch (e) { /* optional */ }
+        }, 1500);
+    },
+
+    /** Sections that take the free height of their column (the header's expand button). */
+    filledSections() {
+        try { return JSON.parse(localStorage.getItem("vf_ag_card_fill_v1") || "[]") || []; } catch (e) { return []; }
+    },
+
+    toggleCardFill(name) {
+        let list = this.filledSections();
+        const on = !list.includes(name);
+        list = list.filter((n) => n !== name);
+        if (on) {
+            list.push(name);
+            if ((this.collapsedSections || {})[name]) this.toggleCardCollapse(name);
+        }
+        try { localStorage.setItem("vf_ag_card_fill_v1", JSON.stringify(list)); } catch (e) { /* ignore */ }
+        this.applyCardFill();
+    },
+
+    applyCardFill() {
+        const list = this.filledSections();
+        this.overlay.querySelectorAll(".ag-fill-path").forEach((el) => el.classList.remove("ag-fill-path"));
+        this.overlay.querySelectorAll(".ag-card[data-section]").forEach((card) => {
+            const name = card.dataset.section;
+            const head = card.querySelector(":scope > .ag-card-header");
+            if (!head || name === "actions") return;
+            let btn = head.querySelector(":scope > .ag-card-fill");
+            if (!btn) {
+                // A span: the header itself is a button and must not contain another one.
+                btn = document.createElement("span");
+                btn.className = "ag-card-fill";
+                btn.setAttribute("role", "button");
+                btn.tabIndex = 0;
+                btn.textContent = "\u21D5";
+                const hit = (e) => { e.preventDefault(); e.stopPropagation(); this.toggleCardFill(name); };
+                btn.addEventListener("click", hit);
+                btn.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") hit(e); });
+                btn.addEventListener("pointerdown", (e) => e.stopPropagation());   // no card drag from the button
+                head.appendChild(btn);
+            }
+            const on = list.includes(name);
+            card.classList.toggle("ag-fill", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+            btn.title = on ? "Back to normal height" : "Use the free height of this column";
+            if (!on || card.classList.contains("is-collapsed")) return;
+            // Wrappers between the card and its column have to grow with it.
+            for (let el = card.parentElement; el && !el.matches(".ag-side, .ag-list-wrap, .ag-preview-wrap, .ag-quick, .ag-settings"); el = el.parentElement) {
+                el.classList.add("ag-fill-path");
+            }
+        });
     },
 
     applyCollapsedSections() {
@@ -5489,6 +5872,28 @@ extendClass(AssetGenUI, {
             const header = card.querySelector(".ag-card-header");
             if (header) header.setAttribute("aria-expanded", on ? "false" : "true");
         });
+        this.dockListFilters();
+        this.applyCardFill();
+        this.holdCards();
+        this.rememberCards();
+    },
+
+    /** Collapsed LIST card: its faction filters stay usable, right under the header (the header itself is a button). */
+    dockListFilters() {
+        const card = this.overlay && this.overlay.querySelector("#agSectionFaces");
+        const tools = card && card.querySelector(".ag-list-tools");
+        const head = card && card.querySelector(":scope > .ag-card-header");
+        if (!tools || !head) return;
+        // Portraits / backdrops use the faction tabs, every other grouped list the type filter.
+        const bars = ["#agPortraitFactionTabs", "#agTypeFilter"].map((id) => this.overlay.querySelector(id)).filter(Boolean);
+        if (card.classList.contains("is-collapsed")) {
+            bars.forEach((bar) => { if (bar.parentElement !== card) head.after(bar); });
+        } else {
+            bars.forEach((bar) => {
+                if (bar.parentElement === tools) return;
+                if (bar.id === "agTypeFilter") tools.append(bar); else tools.prepend(bar);
+            });
+        }
     },
 
     renderPortraitFactionTabs() {
@@ -6491,7 +6896,8 @@ var AG_CARD_ORDER_KEY = "vf_asset_gen_card_order_v1";
 var AG_SORT_GROUPS = [
     { host: ".ag-side", sections: ["types", "faces"] },
     { host: ".ag-list-wrap", sections: ["reference", "look", "light", "backdrop"] },
-    { host: ".ag-preview-wrap", sections: ["preview", "item", "station", "areastates", "prompt", "actions", "states", "itemstyle", "render"] },
+    { host: ".ag-preview-wrap", sections: ["usage", "preview", "bz-style", "bz-anim", "bz-atlas", "bz-palette", "bz-tile", "bz-frame", "bz-crop", "bz-contract", "bz-flux", "bz-export", "paintcanvas", "painttools", "adjust", "itemstyle", "item", "station", "areastates", "shotstyle", "shotstates", "prompt", "actions", "states", "render"] },
+    { host: ".ag-settings", sections: ["comfy", "render-settings"] },
 ];
 extendClass(AssetGenUI, {
     loadCardOrder() {
@@ -6585,7 +6991,10 @@ extendClass(AssetGenUI, {
         if (!root) return;
         let drag = null;
         const clearMarks = () => root.querySelectorAll(".ag-drop-before,.ag-drop-after,.ag-dragging").forEach((el) => el.classList.remove("ag-drop-before", "ag-drop-after", "ag-dragging"));
-        const finish = () => { drag = null; clearMarks(); root.classList.remove("ag-card-moving"); };
+        const finish = () => {
+            drag = null; clearMarks(); root.classList.remove("ag-card-moving");
+            root.querySelectorAll(".ag-colbar.ag-drop-into").forEach((el) => el.classList.remove("ag-drop-into"));
+        };
         /** Put card `name` into column `host`, before / after card `ref` (no ref = at the end). */
         const move = (name, host, ref, before) => {
             const layout = this.cardLayout();
@@ -6599,6 +7008,35 @@ extendClass(AssetGenUI, {
             this.applyCardOrder();
         };
         const hostOf = (card) => AG_SORT_GROUPS.map((g) => g.host).find((h) => card.closest(h));
+        // Handles outside the card itself (the TYPE head in a collapsed strip) start the same drag.
+        this._cardDrag = {
+            start: (name) => { drag = name; setTimeout(() => { if (drag) root.classList.add("ag-card-moving"); }, 0); },
+            end: finish,
+        };
+        // A collapsed column takes cards too: drop them on its strip, they go to the end of that column.
+        // (Delegated: the strips may be built later than this.)
+        const stripTarget = (e) => {
+            const bar = drag && e.target.closest && e.target.closest(".ag-colbar.ag-on");
+            const col = bar && bar.nextElementSibling;
+            const host = col && AG_SORT_GROUPS.map((g) => g.host).find((h) => col.matches(h) || col.querySelector(h));
+            return host ? { bar: bar, host: host } : null;
+        };
+        if (!root._agStripDrop) {
+            root._agStripDrop = true;
+            root.addEventListener("dragover", (e) => {
+                const hit = stripTarget(e);
+                root.querySelectorAll(".ag-colbar.ag-drop-into").forEach((el) => { if (!hit || el !== hit.bar) el.classList.remove("ag-drop-into"); });
+                if (!hit) return;
+                e.preventDefault();
+                hit.bar.classList.add("ag-drop-into");
+            });
+            root.addEventListener("drop", (e) => {
+                const hit = stripTarget(e);
+                if (!hit) return;
+                e.preventDefault();
+                move(drag, hit.host, null, false);
+            });
+        }
         AG_SORT_GROUPS.forEach((g) => {
             const column = root.querySelector(g.host);
             if (column) {
@@ -6636,6 +7074,12 @@ extendClass(AssetGenUI, {
                     window.addEventListener("mouseup", () => { card.draggable = false; }, { once: true });
                 });
                 grip.addEventListener("click", (e) => e.stopPropagation());
+                // The whole header drags as well; a click without moving still folds the card.
+                head.addEventListener("mousedown", (e) => {
+                    if (e.button !== 0) return;
+                    card.draggable = true;
+                    window.addEventListener("mouseup", () => { card.draggable = false; }, { once: true });
+                });
                 this.bindCardResize(card, name);
                 // The coloured left edge of the card is a handle too.
                 const onEdge = (e) => { const x = e.clientX - card.getBoundingClientRect().left; return x >= 0 && x <= 12; };
@@ -6755,7 +7199,10 @@ var AG_USAGE_STATUS = {
     enemy: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
     factionShip: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
     faction: { ok: true, note: "assets/icons/sprites: emblem PNG override" },
+    item: { ok: true, note: "assets/icons/sprites: the icon of the weapon / ability / defense / energy part" },
     weapon: { ok: true, note: "assets/icons/sprites: the weapon's shot icon (the old assets/weapons set is no longer loaded)" },
+    shot: { ok: true, note: "assets/shots/sprites: the flying projectile in combat and in the shot editor" },
+    galaxy: { ok: true, note: "assets/galaxies/sprites: the galaxy thumbnail on the profiles screen" },
     planet: { ok: false, note: "assets/levels/sprites: NOT loaded by any loader; planets are drawn procedurally (planet SVGs)" },
     obstacle: { ok: true, note: "assets/obstacles/sprites: PNG override, loaded from its manifest.json" },
     bezel: { ok: true, note: "assets/ui/<faction>-bezel-art.svg: loaded by faction-gui" },
@@ -6773,7 +7220,7 @@ var AG_USAGE_FAMILY = {
     obstacle: /drawObstacle|obstacles?\/sprites|asteroid/g,
     bezel: /bezel/gi,
 };
-var AG_USAGE_KEYED = new Set(["mount", "icon", "ability", "weapon", "faction"]);
+var AG_USAGE_KEYED = new Set(["mount", "icon", "item", "ability", "weapon", "faction"]);
 
 extendClass(AssetGenUI, {
     usageSection(path) {
@@ -6853,7 +7300,7 @@ extendClass(AssetGenUI, {
             + u.sections.size + " sections" + (secs.length ? "\n" + secs.map((s) => s[0] + " ×" + s[1]).join("\n") : "");
     },
 
-    /** Small "×N" badge on a list row; filled as soon as the index is there. */
+    /** Usage numbers as the row tooltip, plus an "unused" badge for graphics the game never loads. */
     addUsageBadge(row, entry) {
         const b = document.createElement("span");
         b.className = "ag-use";
@@ -6864,8 +7311,7 @@ extendClass(AssetGenUI, {
             // The usage numbers are part of the row tooltip.
             row.title = entry.label + "\n" + this.usageText(entry);
             if (status && !status.ok) { b.textContent = "unused"; b.classList.add("is-zero"); }
-            else if (u.scope === "family") { b.remove(); return; }   // nothing per-graphic to show: tooltip only
-            else { b.textContent = "×" + u.hits + " · " + u.sections.size + "§"; if (!u.hits) b.classList.add("is-zero"); }
+            else { b.remove(); return; }   // the usage numbers are in the tooltip only
             b.title = this.usageText(entry);
         };
         // Paint badges in small batches per frame (the regex scan per row froze the list on first open).
@@ -6885,6 +7331,15 @@ extendClass(AssetGenUI, {
     /** Full overview of every category: where it is used, whether the game loads its files, and the per-graphic numbers. */
     async showUsageReport() {
         await this.ensureUsageIndex();
+        // The card is open by default: count in small slices so opening the library does not freeze.
+        let t0 = performance.now();
+        for (const t of assetGenRegistry.getTypes()) {
+            if (!AG_USAGE_KEYED.has(t.id)) continue;
+            for (const e of assetGenRegistry.list(t.id) || []) {
+                this.usageOf(e);
+                if (performance.now() - t0 > 8) { await new Promise((r) => setTimeout(r)); t0 = performance.now(); }
+            }
+        }
         const reg = assetGenRegistry;
         const lines = ["GRAPHICS USAGE (references in the code that the game runs · sections = feature folders)", ""];
         const types = reg.getTypes().map((t) => t.id);
@@ -6906,18 +7361,51 @@ extendClass(AssetGenUI, {
             lines.push("");
         });
         const text = lines.join("\n");
-        let box = this.overlay.querySelector("#agUsageReport");
-        if (!box) {
-            box = document.createElement("div");
-            box.id = "agUsageReport";
-            box.className = "ag-usage-report";
-            box.innerHTML = '<div class="ag-usage-bar"><b>GRAPHICS USAGE</b><button type="button" data-copy>COPY</button><button type="button" data-close>CLOSE</button></div><pre></pre>';
-            box.querySelector("[data-close]").addEventListener("click", () => { box.hidden = true; });
-            box.querySelector("[data-copy]").addEventListener("click", () => { try { navigator.clipboard.writeText(box.querySelector("pre").textContent); } catch (e) { /* ignore */ } });
-            this.overlay.appendChild(box);
+        const card = this.overlay && this.overlay.querySelector("#agUsageCard");
+        if (!card) return;
+        if (!card._bound) {
+            card._bound = true;
+            card.querySelector("[data-copy]").addEventListener("click", () => { try { navigator.clipboard.writeText(card._text || ""); } catch (e) { /* ignore */ } });
         }
-        box.querySelector("pre").textContent = text;
-        box.hidden = false;
+        card._text = text;
+        this.fillUsageReport(card.querySelector(".ag-usage-body"), types);
+    },
+
+    /** One foldable line per category (graphics, unused, state); opened: the note, sections and per-graphic numbers. */
+    fillUsageReport(body, types) {
+        const el = (tag, cls, txt) => {
+            const n = document.createElement(tag);
+            if (cls) n.className = cls;
+            if (txt != null) n.textContent = txt;
+            return n;
+        };
+        const line = (tag, cls, cells) => {
+            const n = el(tag, cls);
+            cells.forEach((c) => n.appendChild(el("span", "", c)));
+            return n;
+        };
+        body.replaceChildren(line("div", "ag-usage-line ag-usage-head", ["CATEGORY", "GRAPHICS", "NEVER BY NAME", "STATE"]));
+        types.forEach((type) => {
+            const list = assetGenRegistry.list(type) || [];
+            const st = AG_USAGE_STATUS[type];
+            const keyed = AG_USAGE_KEYED.has(type);
+            const rows = keyed ? list.map((e) => ({ e: e, u: this.usageOf(e) })).sort((a, b) => a.u.hits - b.u.hits) : [];
+            const det = el("details", st && !st.ok ? "is-off" : "");
+            det.appendChild(line("summary", "ag-usage-line", [type.toUpperCase(), String(list.length),
+                keyed ? String(rows.filter((r) => !r.u.hits).length) : "–", st ? (st.ok ? "IN USE" : "NOT USED") : "?"]));
+            if (st) det.appendChild(el("p", "", st.note));
+            const fam = AG_USAGE_FAMILY[type] ? this.usageCount([AG_USAGE_FAMILY[type]]) : null;
+            if (fam) {
+                det.appendChild(el("p", "", "Whole category: " + fam.hits + " references in " + fam.files + " files · "
+                    + [...fam.sections.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((s) => s[0] + " ×" + s[1]).join(", ")));
+            }
+            if (rows.length) {
+                det.appendChild(line("div", "ag-usage-line ag-usage-head", ["GRAPHIC", "REFERENCES", "FILES", "SECTIONS"]));
+                rows.forEach((r) => det.appendChild(line("div", "ag-usage-line" + (r.u.hits ? "" : " is-zero"),
+                    [r.e.spriteKey || r.e.id, String(r.u.hits), String(r.u.files), String(r.u.sections.size)])));
+            }
+            body.appendChild(det);
+        });
     },
 });
 
@@ -6975,22 +7463,39 @@ extendClass(AssetGenUI, {
             bar.setAttribute("role", "button");
             bar.tabIndex = 0;
             bar.addEventListener("keydown", (e) => { if (e.target === bar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); bar.click(); } });
-            // Collapsed strip: show the icons of the cards inside that column (in their current order).
+            // Every strip (open or collapsed) shows the icons of the cards inside that column (in their current order).
             const icons = () => {
                 if (this._quick && this._quick.bar === bar) return;   // its card is out in the quick menu: keep the strip as is
                 // Column without any content for this type (OPTIONS for items): no strip, there is nothing to open.
                 bar.hidden = c[1] === "mid" && !col.querySelector(":scope > .ag-card:not([hidden]):not(.ag-home-off), :scope > .ag-faction-chrome:not([hidden]), :scope > .ag-portrait-chrome:not([hidden])");
                 const old = bar.querySelector(".ag-colbar-icons");
+                // The column mutates all the time (thumbnails, previews): rebuild only when the strip would differ.
+                let stored = "";
+                try { stored = localStorage.getItem("vf_ag_strip_types_v1") + "|" + localStorage.getItem("vf_ag_strip_len_v1"); } catch (e) { stored = ""; }
+                const signature = [col.classList.contains("ag-col-collapsed"), stored]
+                    .concat(Array.from(col.querySelectorAll(".ag-card[data-section]")).map((card) => card.dataset.section + ":" + card.style.order + ":"
+                        + !!card.closest("[hidden]:not([data-hold])") + card.classList.contains("ag-home-off") + !!card.querySelector(":scope > .ag-card-header > .ag-icon")))
+                    .concat(Array.from(col.querySelectorAll(".ag-type-btn")).map((type) => type.dataset.type + type.classList.contains("ag-on")))
+                    .join(";");
+                if (old && old.dataset.signature === signature) return;
                 if (old) old.remove();
-                if (!col.classList.contains("ag-col-collapsed")) return;
                 const host = document.createElement("span");
                 host.className = "ag-colbar-icons";
+                host.dataset.signature = signature;
                 Array.from(col.querySelectorAll(".ag-card[data-section]"))
-                    .filter((card) => !card.closest("[hidden]") && !card.classList.contains("ag-home-off"))
+                    .filter((card) => !card.closest("[hidden]:not([data-hold])") && !card.classList.contains("ag-home-off"))
                     .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
                     .forEach((card) => {
-                        const img = card.querySelector(":scope > .ag-card-header > .ag-icon");
-                        if (!img) return;
+                        const head = card.querySelector(":scope > .ag-card-header");
+                        if (!head) return;
+                        let img = head.querySelector(":scope > .ag-icon");
+                        if (!img) {   // a card without its own header icon still gets a button
+                            if (typeof iconRenderer === "undefined") return;
+                            img = document.createElement("span");
+                            img.className = "ag-icon";
+                            const actions = card.dataset.section === "actions";
+                            img.innerHTML = iconRenderer.imgHtml(actions ? "agPlay" : "agRender", 24, "ag-icon-img", actions ? "#6fe07a" : "#4fb3ff");
+                        }
                         const i = img.cloneNode(true);
                         const t = card.querySelector(":scope > .ag-card-header > .ag-card-title");
                         i.title = t ? t.textContent.trim() : card.dataset.section;
@@ -6999,14 +7504,21 @@ extendClass(AssetGenUI, {
                         i.setAttribute("role", "button");
                         i.tabIndex = 0;
                         ["pointerdown", "mousedown"].forEach((ev) => i.addEventListener(ev, (e) => e.stopPropagation()));
-                        const openIt = (e) => { e.preventDefault(); e.stopPropagation(); this.toggleQuickCard(card, bar, i); };
+                        const openIt = (e) => {
+                            e.preventDefault(); e.stopPropagation();
+                            if (col.classList.contains("ag-col-collapsed")) { this.toggleQuickCard(card, bar, i); return; }
+                            // Open column: the card is already there, unfold it and bring it into view.
+                            if (card.classList.contains("is-collapsed")) head.click();
+                            card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                        };
                         i._agOpen = openIt;
                         i.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openIt(e); });
                         host.appendChild(i);
+                        if (card.dataset.section === "types" && col.classList.contains("ag-col-collapsed")) this.stripTypeList(card, host, i, icons);
                     });
                 bar.appendChild(host);
             };
-            new MutationObserver(icons).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"], childList: true });
+            new MutationObserver(() => { icons(); this.rememberCards(); }).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class", "data-hold"], childList: true });
             const apply = (collapsed) => {
                 col.classList.toggle("ag-col-collapsed", collapsed);
                 bar.classList.toggle("ag-on", collapsed);
@@ -7066,11 +7578,154 @@ extendClass(AssetGenUI, {
 });
 
 
-// ---- ENVIRONMENTS: per planet, edit the background layers and the obstacle set right in the generator ---------------------
+// ---- ENVIRONMENTS: per planet, the combat environment (terrain look), backgrounds, obstacles and events ------------------
+var AG_ENV_OPEN_KEY = "vf_ag_env_open_v1";
+var AG_ENV_TRIGGERS = { hpBelow: "HP BELOW %", shieldBelow: "SHIELD BELOW %", elapsed: "AFTER SECONDS" };
+var AG_ENV_ROLES = ["assault", "repair", "shieldBattery", "gunner", "blocker", "bomber", "jammer", "tether"];
 extendClass(AssetGenUI, {
+    /** The combat code draws the real terrain; it is loaded once, then list and preview are drawn again. */
+    ensureEnvRenderer() {
+        if (this._envRendererAsked || typeof window.ensureVfCombat !== "function") return;
+        if (typeof obstacleManager !== "undefined" && typeof renderManager !== "undefined" && renderManager.drawScrollTerrain) return;
+        this._envRendererAsked = true;
+        window.ensureVfCombat(() => {
+            if (!this.visible || (this.typeId !== "environment" && this.typeId !== "obstacle")) return;
+            this.renderList();
+            this.renderDetail();
+        });
+    },
+
+    /** Terrain of a planet as combat draws it (floor, canyon walls, growth). False while the combat code is missing. */
+    drawTerrainEnvironmentInto(canvas, cfg, part) {
+        const om = (typeof obstacleManager !== "undefined") ? obstacleManager : null;
+        const rm = (typeof renderManager !== "undefined") ? renderManager : null;
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (!om || !rm || !rm.drawScrollTerrain || !pm || !pm.getPlanetEnvironment) { this.ensureEnvRenderer(); return false; }
+        const buffer = document.createElement("canvas");
+        buffer.width = 240; buffer.height = 240;
+        const ctx = buffer.getContext("2d");
+        // setEnvironment resets the walls: keep what a paused game had and put it back.
+        const keys = ["environment", "terrainDamage", "terrainCut", "_terrainProfile", "_wallSilCache", "_terrainDamageEpoch"];
+        const saved = keys.map((k) => om[k]);
+        try {
+            om.setEnvironment(pm.getPlanetEnvironment(cfg.id, cfg));
+            // part "sides": the floor pass still runs (it prepares the walls) but is wiped again.
+            rm.drawScrollTerrain(ctx, 240, 240);
+            if (part === "sides") ctx.clearRect(0, 0, 240, 240);
+            if (part !== "floor" && rm.drawScrollTerrainWalls) rm.drawScrollTerrainWalls(ctx);
+            if (!part && rm.drawEnvironmentLife) rm.drawEnvironmentLife(ctx, 240, 240);
+        } catch (e) {
+            console.warn("Environment preview failed", e);
+            return false;
+        } finally {
+            keys.forEach((k, i) => { om[k] = saved[i]; });
+        }
+        const out = canvas.getContext("2d");
+        out.imageSmoothingEnabled = false;
+        out.drawImage(buffer, 0, 0, canvas.width, canvas.height);
+        return true;
+    },
+
+    /** An obstacle as combat draws it on this planet (the old 6x8 sprites are not what the game shows). */
+    drawCombatObstacle(host, planetId, cfg, def, px) {
+        const om = (typeof obstacleManager !== "undefined") ? obstacleManager : null;
+        const rm = (typeof renderManager !== "undefined") ? renderManager : null;
+        if (!om || !rm || !rm.bakeObstacleImage) return false;
+        const kind = def.kind || def.obstacleKind || "asteroid";
+        const type = String(def.type || def.id || "");
+        // Everything but plain rocks and shields: build a real obstacle and let combat draw it.
+        if ((kind !== "asteroid" && kind !== "shield") || type === "boulder") return this.drawBuiltObstacle(host, kind, type, def, px);
+        const saved = om.environment;
+        try {
+            // Only swap the look; setEnvironment would also reset the walls of a paused game.
+            om.environment = planetConfigManager.getPlanetEnvironment(planetId, cfg);
+            const img = rm.bakeObstacleImage({ kind: kind, width: def.width || 10, height: def.height || 10 }, kind === "shield");
+            const c = document.createElement("canvas");
+            // Same pixels per game unit as the terrain PREVIEW (240 units at RES pixels).
+            const scale = this.envPreviewRes() / 240;
+            c.width = Math.max(1, Math.round((def.width || 10) * scale));
+            c.height = Math.max(1, Math.round((def.height || 10) * scale));
+            const g = c.getContext("2d");
+            g.imageSmoothingEnabled = false;
+            g.drawImage(img, 0, 0, c.width, c.height);
+            c.style.cssText = "max-width:" + px + "px;max-height:" + px + "px;width:" + px + "px;height:" + px + "px;object-fit:contain;image-rendering:pixelated";
+            host.appendChild(c);
+            return true;
+        } catch (e) {
+            return false;
+        } finally {
+            om.environment = saved;
+        }
+    },
+
+    drawBuiltObstacle(host, kind, type, def, px) {
+        const om = obstacleManager, rm = renderManager;
+        if (!om.buildObstacleFromDef || !rm.drawObstacleSprite) return false;
+        const base = def.width || def.obstacleSize || ({ fog: 40, boulder: 34, crate: 12 })[type] || 20;
+        const w = type === "boulder" ? Math.round(base * 1.4) : base, h = def.height || base;
+        const pad = Math.round(Math.max(w, h) * 0.3);
+        const c = document.createElement("canvas");
+        const scale = 4;
+        c.width = (w + pad * 2) * scale; c.height = (h + pad * 2) * scale;
+        const g = c.getContext("2d");
+        g.imageSmoothingEnabled = false;
+        g.scale(scale, scale);
+        const size = [rm._fieldW, rm._fieldH];
+        try {
+            const o = om.buildObstacleFromDef({ kind: kind, type: type || kind, width: w, height: h,
+                reflectShape: type.indexOf("reflector_") === 0 ? type.slice(10) : null, reflectAngle: 30, reflectSpin: 0 }, { x: pad, y: pad, width: w, height: h });
+            o.width = w; o.height = h;
+            if (type === "boulder") o.isBoulder = true;
+            if (type === "crate") Object.assign(o, { isCrate: true, age: 0, color: "#c9a45a" });
+            rm._fieldW = w + pad * 2; rm._fieldH = h + pad * 2;
+            rm.drawObstacleSprite(g, o);
+        } catch (e) {
+            console.warn("Obstacle preview failed", type, e);
+            return false;
+        } finally {
+            rm._fieldW = size[0]; rm._fieldH = size[1];
+        }
+        c.style.cssText = "width:" + px + "px;height:" + px + "px;object-fit:contain;image-rendering:pixelated";
+        host.appendChild(c);
+        return true;
+    },
+
+    /** Settings fields of a built-in obstacle: [key, label, min, max, step, game default]. */
+    obstacleGlobalFields(type) {
+        const size = (n) => ["size", "SIZE", 8, 48, 1, n];
+        const mirror = { plate: 24, wedge: 22, gem: 22, corner: 22, dish: 24, dome: 20 }[type.slice(10)];
+        if (mirror) return [size(mirror), ["health", "HP", 1, 99, 1, 8], ["speed", "SPEED", 0.1, 5, 0.05, 0.55], ["collisionDamage", "RAM DAMAGE", 1, 99, 1, 10]];
+        if (type === "prism") return [size(14), ["health", "HP", 1, 99, 1, 4], ["speed", "SPEED", 0.1, 5, 0.05, 0.6], ["collisionDamage", "RAM DAMAGE", 1, 99, 1, 12], ["prismSplitCount", "SPLIT INTO", 2, 4, 1, 3], ["prismAngleDeg", "FAN ANGLE", 5, 60, 1, 18]];
+        if (type === "bulwark") return [size(16), ["speed", "SPEED", 0.1, 5, 0.05, 0.5], ["collisionDamage", "RAM DAMAGE", 1, 99, 1, 20]];
+        if (type === "boulder") return [["chance", "ROCKS THAT BECOME BOULDERS %", 0, 100, 5, 35]];
+        if (type === "crate") return [["minSec", "EVERY (MIN S)", 3, 120, 1, 18], ["maxSec", "EVERY (MAX S)", 3, 180, 1, 28], ["fake", "TRAPS %", 0, 100, 5, 25]];
+        return null;
+    },
+
+    obstacleGlobals() {
+        try { return JSON.parse(localStorage.getItem("vf_obstacle_global_v1") || "{}") || {}; } catch (e) { return {}; }
+    },
+
+    setObstacleGlobal(type, key, value) {
+        const all = this.obstacleGlobals();
+        all[type] = Object.assign({}, all[type]);
+        if (value == null) delete all[type]; else all[type][key] = value;
+        try { localStorage.setItem("vf_obstacle_global_v1", JSON.stringify(all)); } catch (e) { /* ignore */ }
+        this.setStatus("Saved obstacle " + type);
+    },
+
+    /** Environment the OBSTACLES section shows and edits (remembered). */
+    obstaclePlanet() {
+        const ids = planetConfigManager.getPlanetIds() || [];
+        const saved = this._obsPlanet || localStorage.getItem("vf_ag_obs_planet") || this._lastEnvId;
+        return ids.indexOf(saved) >= 0 ? saved : ids[0];
+    },
+
     renderEnvPanel(entry) {
         let box = this.overlay.querySelector("#agEnvPanel");
-        const on = !!(entry && entry.type === "environment" && typeof planetConfigManager !== "undefined");
+        // OBSTACLES section: the same panel, reduced to one obstacle type on a pickable environment.
+        const isObs = !!(entry && entry.type === "obstacle");
+        const on = !!(entry && (entry.type === "environment" || isObs) && typeof planetConfigManager !== "undefined");
         if (!on) { if (box) box.hidden = true; return; }
         if (!box) {
             const top = this.overlay.querySelector(".ag-preview-top");
@@ -7080,15 +7735,18 @@ extendClass(AssetGenUI, {
             top.insertBefore(box, top.firstChild);
         }
         box.hidden = false;
+        const planetId = isObs ? this.obstaclePlanet() : entry.id;
+        if (!isObs) this._lastEnvId = planetId;
+        this.ensureEnvRenderer();
         const pm = planetConfigManager;
-        const cfg = JSON.parse(JSON.stringify(pm.getConfig(entry.id) || {}));
+        const cfg = JSON.parse(JSON.stringify(pm.getConfig(planetId) || {}));
         const patterns = pm.getAllPatternIds ? pm.getAllPatternIds() : [];
         let timer = null;
         const commit = (refresh) => {
             clearTimeout(timer);
             timer = setTimeout(() => {
-                try { pm.setConfig(entry.id, cfg); if (pm.saveGalaxies) pm.saveGalaxies(); } catch (e) { this.setStatus("Save failed: " + (e && e.message || e)); return; }
-                this.setStatus("Saved environment " + entry.id);
+                try { pm.setConfig(planetId, cfg); if (pm.saveGalaxies) pm.saveGalaxies(); } catch (e) { this.setStatus("Save failed: " + (e && e.message || e)); return; }
+                this.setStatus("Saved environment " + planetId);
                 const th = this.overlay.querySelector('#agList [data-id="' + entry.id + '"] .ag-thumb');
                 if (th) this.drawThumbInto(th, entry, 56);
                 this.drawCurrentPreview(entry);
@@ -7096,74 +7754,235 @@ extendClass(AssetGenUI, {
             }, 250);
         };
         const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-        const num = (obj, key, min, max, step) => {
-            const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; i.value = obj[key] != null ? obj[key] : 0;
-            i.addEventListener("input", () => { obj[key] = Number(i.value); commit(false); });
+        const field = (label, control) => { const f = el("label", "ag-env-field"); f.append(el("span", "ag-env-lbl", label), control); return f; };
+        const num = (obj, key, min, max, step, fallback) => {
+            const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step;
+            i.value = obj[key] != null ? obj[key] : (fallback != null ? fallback : 0);
+            i.addEventListener("input", () => { if (i.value === "") return; obj[key] = Number(i.value); commit(false); });
             return i;
         };
+        const select = (options, value, onChange) => {
+            const s = el("select");
+            const list = options.map((o) => (Array.isArray(o) ? o : [o, o]));
+            if (value != null && !list.some((o) => o[0] === value)) list.unshift([value, value]);
+            list.forEach(([v, text]) => { const o = el("option", null, text); o.value = v; if (v === value) o.selected = true; s.appendChild(o); });
+            s.addEventListener("change", () => onChange(s.value));
+            return s;
+        };
+        const check = (obj, key) => {
+            const c = el("input"); c.type = "checkbox"; c.checked = obj[key] !== false;
+            c.addEventListener("change", () => { obj[key] = c.checked; commit(false); });
+            return c;
+        };
+        const button = (cls, text, title, onClick) => { const b = el("button", cls, text); b.type = "button"; b.title = title; b.addEventListener("click", onClick); return b; };
+        let open = {};
+        try { open = JSON.parse(localStorage.getItem(AG_ENV_OPEN_KEY) || "{}") || {}; } catch (e) { open = {}; }
+        const section = (key, title, color) => {
+            const d = el("details", "ag-env-sec"); d.dataset.env = key; d.style.setProperty("--tc", color);
+            d.open = open[key] !== false;
+            d.appendChild(el("summary", "ag-env-head", title));
+            d.addEventListener("toggle", () => {
+                open[key] = d.open;
+                try { localStorage.setItem(AG_ENV_OPEN_KEY, JSON.stringify(open)); } catch (e) { /* ignore */ }
+            });
+            box.appendChild(d);
+            return d;
+        };
         box.innerHTML = "";
-        box.appendChild(el("div", "ag-env-title", "ENVIRONMENT · " + String(cfg.name || entry.id).toUpperCase()));
 
-        // Backgrounds
-        const bgs = el("div", "ag-env-sec"); bgs.style.setProperty("--tc", "#4fd1b8");
-        bgs.appendChild(el("div", "ag-env-head", "BACKGROUNDS"));
-        (cfg.backgroundLayers || []).forEach((layer, i) => {
-            const row = el("div", "ag-env-row");
-            const vis = el("input"); vis.type = "checkbox"; vis.checked = layer.visible !== false;
-            vis.addEventListener("change", () => { layer.visible = vis.checked; commit(false); });
-            const sel = el("select");
-            const ids = patterns.indexOf(layer.pattern) >= 0 ? patterns : [layer.pattern].concat(patterns);
-            ids.forEach((id) => { const o = el("option", null, id); o.value = id; if (id === layer.pattern) o.selected = true; sel.appendChild(o); });
-            sel.addEventListener("change", () => { layer.pattern = sel.value; commit(false); });
-            const op = el("input"); op.type = "range"; op.min = 0; op.max = 1; op.step = 0.01; op.value = layer.opacity != null ? layer.opacity : 0.2; op.title = "opacity";
-            op.addEventListener("input", () => { layer.opacity = Number(op.value); commit(false); });
-            const del = el("button", "ag-env-x", "✕"); del.type = "button"; del.title = "Remove layer";
-            del.addEventListener("click", () => { cfg.backgroundLayers.splice(i, 1); commit(true); });
-            row.append(vis, sel, op, el("span", "ag-env-lbl", "SPD"), num(layer, "speed", 0, 5, 0.05), del);
-            bgs.appendChild(row);
+        if (isObs) {
+            const names = (pm.getPlanetIds() || []).map((id) => [id, String((pm.getConfig(id) || {}).name || id).toUpperCase()]);
+            box.appendChild(field("ENVIRONMENT", select(names, planetId, (v) => {
+                this._obsPlanet = v;
+                try { localStorage.setItem("vf_ag_obs_planet", v); } catch (e) { /* ignore */ }
+                this.renderList();
+                this.renderDetail();
+            })));
+        } else {
+        // Terrain: what combat derives from the planet, plus the settings that change it.
+        const terrain = section("terrain", "TERRAIN", "#4fd1b8");
+        const env = pm.getPlanetEnvironment ? pm.getPlanetEnvironment(planetId, cfg) : null;
+        if (env) {
+            const facts = el("div", "ag-env-chips");
+            [["STYLE", env.style], ["SURFACE", env.surface], ["LOOK", env.planetStyle], ["FLOORS", (env.floors || []).join(", ")],
+                ["MATERIALS", (env.materials || []).join(", ")], ["ZONES", Object.keys(env.zones || {}).join(", ")]]
+                .filter((f) => f[1]).forEach(([k, v]) => { const chip = el("span", "ag-env-chip"); chip.append(el("i", null, k), String(v)); facts.appendChild(chip); });
+            terrain.appendChild(facts);
+        }
+        const row = el("div", "ag-env-row");
+        const factions = (pm.availableFactions || []).map((f) => (typeof f === "string" ? f : f.id));
+        cfg.factions = cfg.factions || [];
+        [["OWNER", 0], ["SECOND", 1]].forEach(([label, i]) => {
+            row.appendChild(field(label, select([["", "—"]].concat(factions.map((f) => [f, f])), cfg.factions[i] || "", (v) => {
+                cfg.factions[i] = v;
+                cfg.factions = cfg.factions.filter((f, at, all) => f && all.indexOf(f) === at);
+                commit(true);
+            })));
         });
-        const addBg = el("button", "ag-env-add", "+ BACKGROUND"); addBg.type = "button";
-        addBg.addEventListener("click", () => {
+        row.appendChild(field("THEME", select([["", "—"], "fire", "ocean", "purple", "sunset", "retro"], cfg.theme || "", (v) => { cfg.theme = v || null; commit(true); })));
+        terrain.appendChild(row);
+
+        const bgs = section("backgrounds", "BACKGROUNDS · " + (cfg.backgroundLayers || []).length, "#5cb8ff");
+        (cfg.backgroundLayers || []).forEach((layer, i) => {
+            const line = el("div", "ag-env-row");
+            const op = el("input"); op.type = "range"; op.min = 0; op.max = 1; op.step = 0.01; op.value = layer.opacity != null ? layer.opacity : 0.2;
+            op.addEventListener("input", () => { layer.opacity = Number(op.value); commit(false); });
+            line.append(check(layer, "visible"), select(patterns, layer.pattern, (v) => { layer.pattern = v; commit(false); }),
+                field("OPACITY", op), field("SPEED", num(layer, "speed", 0, 5, 0.05)),
+                button("ag-env-x", "✕", "Remove layer", () => { cfg.backgroundLayers.splice(i, 1); commit(true); }));
+            bgs.appendChild(line);
+        });
+        bgs.appendChild(button("ag-env-add", "+ BACKGROUND", "Add a background layer", () => {
             cfg.backgroundLayers = cfg.backgroundLayers || [];
             cfg.backgroundLayers.push({ pattern: patterns[0] || "stars", speed: 0.3, opacity: 0.15, scale: 1, visible: true, colorSource: "primary", color: null, height: 300, y: 0 });
             commit(true);
-        });
-        bgs.appendChild(addBg);
-        box.appendChild(bgs);
+        }));
 
-        // Obstacles
-        const obs = el("div", "ag-env-sec"); obs.style.setProperty("--tc", "#b9a58a");
-        obs.appendChild(el("div", "ag-env-head", "OBSTACLES"));
-        const known = (this.constructor && assetGenRegistry.listObstacles) ? assetGenRegistry.listObstacles() : [];
-        (cfg.obstacles || []).forEach((o, i) => {
-            const row = el("div", "ag-env-row");
-            const th = el("span", "ag-env-th");
-            const ent = known.find((k) => k.id === o.type) || { type: "obstacle", id: o.type, obstacleSprite: o.sprite, obstacleKind: o.kind };
-            this.drawThumbInto(th, ent, 24);
-            const sel = el("select");
-            const types = known.map((k) => k.id); if (types.indexOf(o.type) < 0) types.unshift(o.type);
-            types.forEach((id) => { const op = el("option", null, id); op.value = id; if (id === o.type) op.selected = true; sel.appendChild(op); });
-            sel.addEventListener("change", () => { o.type = sel.value; const k = known.find((x) => x.id === sel.value); if (k) { o.kind = k.obstacleKind || o.kind; if (k.obstacleSprite) o.sprite = k.obstacleSprite; } commit(true); });
-            const del = el("button", "ag-env-x", "✕"); del.type = "button"; del.title = "Remove obstacle";
-            del.addEventListener("click", () => { cfg.obstacles.splice(i, 1); commit(true); });
-            row.append(th, sel, el("span", "ag-env-lbl", "WGT"), num(o, "weight", 0, 20, 1), el("span", "ag-env-lbl", "SPD"), num(o, "speed", 0, 5, 0.05), el("span", "ag-env-lbl", "HP"), num(o, "health", 1, 99, 1), del);
-            obs.appendChild(row);
+        }
+
+        const obs = section("obstacles", "OBSTACLES · " + (cfg.obstacles || []).length, "#d9a96a");
+        obs.appendChild(field("SPAWN EVERY (MS)", num(cfg, "obstacleSpawnRate", 200, 10000, 100, 2000)));
+        const known = assetGenRegistry.listObstacles ? assetGenRegistry.listObstacles() : [];
+        // Left: every obstacle type, ticked = spawns on this planet. Right: the settings of the picked one.
+        const used = cfg.obstacles = cfg.obstacles || [];
+        const rows = used.map((o, i) => ({ key: "i" + i, type: o.type, o: o, i: i }))
+            .concat(known.filter((k) => !used.some((o) => o.type === k.id)).map((k) => ({ key: "t" + k.id, type: k.id, o: null })));
+        const shown = isObs ? rows.filter((r) => r.type === entry.id) : rows;
+        const entOf = (r) => known.find((k) => k.id === r.type) || { type: "obstacle", id: r.type, obstacleSprite: r.o && r.o.sprite, obstacleKind: r.o && r.o.kind };
+        const thumb = (r, px) => {
+            const th = button("ag-env-th", "", "Edit the graphic of " + r.type, () => this.show({ type: "obstacle", id: r.type }));
+            if (!this.drawCombatObstacle(th, planetId, cfg, r.o || entOf(r), px)) this.drawThumbInto(th, entOf(r), px);
+            return th;
+        };
+        const stash = this._envObsStash || (this._envObsStash = {});
+        const toggle = (r, on) => {
+            if (!on) {
+                stash[planetId + "|" + r.type] = used.splice(r.i, 1)[0];   // ticking again restores its values
+                this._envObsSel = "t" + r.type;
+            } else {
+                const k = entOf(r);
+                const side = k.obstacleKind === "fog" ? 40 : (k.obstacleKind === "crystal" ? 14 : 7);
+                const o = stash[planetId + "|" + r.type] || { type: r.type, kind: k.obstacleKind || "asteroid", sprite: k.obstacleSprite || "obstacleSmall", weight: 1, direction: "ltr", speed: 0.8, width: side, height: side, destructible: true, health: 1, opacity: 1 };
+                o.id = "o" + (used.length + 1) + "_" + Date.now().toString(36).slice(-3);
+                used.push(o);
+                this._envObsSel = "i" + (used.length - 1);
+            }
+            commit(true);
+        };
+        const split = el("div", "ag-env-obs");
+        const listBox = el("div", "ag-env-obs-list");
+        const detail = el("div", "ag-env-obs-detail");
+        const pick = (r) => {
+            this._envObsSel = r.key;
+            listBox.querySelectorAll(".ag-env-obs-row").forEach((n) => n.classList.toggle("is-on", n.dataset.key === r.key));
+            const head = el("div", "ag-env-obs-head");
+            head.append(thumb(r, 40), el("b", null, r.type));
+            detail.replaceChildren(head);
+            const fields = this.obstacleGlobalFields(r.type);
+            if (fields) {
+                const set = this.obstacleGlobals()[r.type] || {};
+                const grid = el("div", "ag-env-obs-fields");
+                fields.forEach(([key, label, min, max, step, fallback]) => {
+                    const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; i.value = set[key] != null ? set[key] : fallback;
+                    i.addEventListener("change", () => this.setObstacleGlobal(r.type, key, Math.max(min, Math.min(max, Number(i.value) || min))));
+                    grid.appendChild(field(label, i));
+                });
+                detail.append(el("p", "ag-env-obs-hint", "Built into the game: these values apply on every planet."), grid,
+                    button("ag-env-add", "GAME DEFAULTS", "Forget the changes for this type", () => { this.setObstacleGlobal(r.type, null, null); this.renderEnvPanel(entry); }));
+                return;
+            }
+            const o = r.o;
+            if (!o) {
+                detail.appendChild(el("p", "ag-env-obs-hint", "Not on this planet. Tick it in the list to add it."));
+                return;
+            }
+            const grid = el("div", "ag-env-obs-fields");
+            grid.append(
+                field("KIND", select(pm.availableObstacleKinds || ["asteroid", "shield"], o.kind, (v) => { o.kind = v; commit(true); })),
+                field("MOVES", select(pm.availableObstacleDirections || ["ltr", "rtl"], o.direction, (v) => { o.direction = v; commit(false); })),
+                field("WEIGHT", num(o, "weight", 0, 20, 1)), field("SPEED", num(o, "speed", 0, 5, 0.05)),
+                field("HP", num(o, "health", 1, 99, 1)), field("WIDTH", num(o, "width", 1, 200, 1)), field("HEIGHT", num(o, "height", 1, 200, 1)),
+                field("DESTRUCTIBLE", check(o, "destructible")));
+            detail.append(grid, button("ag-env-add", "DUPLICATE", "A second entry of this type with its own values", () => {
+                used.push(Object.assign(JSON.parse(JSON.stringify(o)), { id: "o" + (used.length + 1) + "_" + Date.now().toString(36).slice(-3) }));
+                this._envObsSel = "i" + (used.length - 1);
+                commit(true);
+            }));
+        };
+        shown.forEach((r) => {
+            const global = !!this.obstacleGlobalFields(r.type);
+            const active = global ? (this.obstacleGlobals()[r.type] || {}).enabled !== false : !!r.o;
+            const row = el("div", "ag-env-obs-row" + (active ? "" : " is-off"));
+            row.dataset.key = r.key;
+            const box = el("input");
+            box.type = "checkbox"; box.checked = active;
+            box.setAttribute("aria-label", r.type + (global ? " in the game" : " on this planet"));
+            box.addEventListener("change", () => {
+                if (!global) { toggle(r, box.checked); return; }
+                this.setObstacleGlobal(r.type, "enabled", box.checked);
+                row.classList.toggle("is-off", !box.checked);
+            });
+            const name = button("ag-env-obs-name", r.type, "Show the settings of " + r.type, () => pick(r));
+            row.append(box, thumb(r, 20), name);
+            listBox.appendChild(row);
         });
-        const addOb = el("button", "ag-env-add", "+ OBSTACLE"); addOb.type = "button";
-        addOb.addEventListener("click", () => {
-            cfg.obstacles = cfg.obstacles || [];
-            const base = cfg.obstacles[0] ? JSON.parse(JSON.stringify(cfg.obstacles[0])) : { kind: "asteroid", type: "small_asteroid", weight: 1, direction: "ltr", speed: 0.8, width: 7, height: 7, destructible: true, health: 1, sprite: "obstacleSmall", opacity: 1 };
-            base.id = "o" + (cfg.obstacles.length + 1) + "_" + Date.now().toString(36).slice(-3);
-            cfg.obstacles.push(base); commit(true);
+        split.append(listBox, detail);
+        obs.appendChild(split);
+        const first = shown.find((r) => r.key === this._envObsSel) || shown[0];
+        if (first) pick(first);
+
+        if (isObs) return;   // events belong to the environment
+
+        // Events: reinforcements an enemy of this planet calls in.
+        const enemies = cfg.enemies || [];
+        const total = enemies.reduce((n, e) => n + (e.combatEvents || []).length, 0);
+        const events = section("events", "EVENTS · " + total, "#ff7a9c");
+        const types = pm.availableEnemyTypes || ["enemyBasic"];
+        const catalog = (typeof combatEventConfigManager !== "undefined") ? combatEventConfigManager : null;
+        enemies.forEach((enemy) => {
+            const group = el("div", "ag-env-enemy");
+            group.appendChild(el("b", null, (enemy.champion ? "★ " : "") + enemy.type + " · from " + (enemy.spawnAt || 0) + "s"));
+            (enemy.combatEvents || []).forEach((ev, i) => {
+                const line = el("div", "ag-env-row ag-env-item");
+                const share = ev.trigger !== "elapsed";
+                const when = el("input"); when.type = "number"; when.min = 0; when.max = share ? 100 : 600; when.step = share ? 5 : 1;
+                when.value = share ? Math.round((ev.threshold != null ? ev.threshold : 0.35) * 100) : (ev.elapsedSec || 0);
+                when.addEventListener("input", () => {
+                    if (when.value === "") return;
+                    if (share) ev.threshold = Number(when.value) / 100; else ev.elapsedSec = Number(when.value);
+                    commit(false);
+                });
+                const info = catalog && catalog.getConfig ? catalog.getConfig(ev.role) : null;
+                if (info) line.title = info.name + ": " + info.description;
+                line.append(
+                    field("WHEN", select(Object.entries(AG_ENV_TRIGGERS), ev.trigger, (v) => { ev.trigger = v; commit(true); })),
+                    field(share ? "PERCENT" : "SECONDS", when),
+                    field("CALLS", select(AG_ENV_ROLES, ev.role, (v) => { ev.role = v; commit(true); })),
+                    field("SHIP", select(types, ev.type, (v) => { ev.type = v; commit(false); })),
+                    field("COUNT", num(ev, "count", 1, 6, 1, 1)),
+                    field("ONCE", check(ev, "once")),
+                    button("ag-env-x", "✕", "Remove event", () => { enemy.combatEvents.splice(i, 1); commit(true); }));
+                group.appendChild(line);
+            });
+            group.appendChild(button("ag-env-add", "+ EVENT", "Add an event to this enemy", () => {
+                enemy.combatEvents = enemy.combatEvents || [];
+                enemy.combatEvents.push({ id: "evt_" + Date.now().toString(36), trigger: "hpBelow", threshold: 0.5, once: true, count: 1, role: "assault", type: "enemyBasic" });
+                commit(true);
+            }));
+            events.appendChild(group);
         });
-        obs.appendChild(addOb);
-        box.appendChild(obs);
+        if (!enemies.length) events.appendChild(el("div", "ag-env-lbl", "This planet has no enemies, so it has no events."));
     },
 });
 
 
 // ---- ITEM STYLE card: material / shape / colours / glow / wear ... for item icons (the view is always top-down) -----------
 var AG_ITEM_STYLE_KEY = "vf_ag_item_style_v1";
+/** Slider tracks are drawn by CSS; --fill says how far they are filled. */
+function agPaintRange(input) {
+    const min = Number(input.min) || 0, max = Number(input.max) || 100;
+    input.style.setProperty("--fill", (max > min ? (Number(input.value) - min) / (max - min) * 100 : 0) + "%");
+}
 var AG_ITEM_STYLE_LABELS = { shape: "SHAPE", material: "MATERIAL", palette: "COLOUR", glow: "GLOW", wear: "WEAR", detail: "DETAIL", outline: "OUTLINE", shading: "SHADING", light: "LIGHT FROM" };
 extendClass(AssetGenUI, {
     loadItemStyle() {
@@ -7179,6 +7998,13 @@ extendClass(AssetGenUI, {
         if (entry && entry.type === "item" && typeof assetGenRegistry !== "undefined" && assetGenRegistry.itemPrompt) {
             return assetGenRegistry.itemPrompt(entry.partKind || "ability", entry.itemName || entry.label || "part", this.loadItemStyle());
         }
+        if (entry && (entry.type === "weapon" || entry.type === "ability")) {
+            // Only what was actually chosen is added to the entry's own prompt.
+            const st = this.loadItemStyle();
+            const extra = Object.keys(AG_ITEM_STYLE_LABELS).filter((k) => st[k] && st[k] !== "auto")
+                .map((k) => st[k] + " " + AG_ITEM_STYLE_LABELS[k].toLowerCase());
+            return [entry.promptSuffix || ""].concat(extra).join(", ");
+        }
         if (entry && entry.type === "portrait" && this.composePortraitPrompt) return this.composePortraitPrompt(entry);
         if (entry && entry.type === "station") return this.composeStationPrompt(entry);
         if (entry && entry.kitId) return this.composeAreaPrompt(entry);
@@ -7188,9 +8014,14 @@ extendClass(AssetGenUI, {
     renderItemStyle(entry) {
         const card = this.overlay && this.overlay.querySelector("#agSectionItemStyle");
         if (!card) return;
-        const on = !!(entry && entry.type === "item");
+        const on = !!(entry && (entry.type === "item" || entry.type === "weapon" || entry.type === "ability"));
         card.hidden = !on;
+        const adjust = this.overlay.querySelector("#agSectionAdjust");
+        if (adjust) adjust.hidden = !on;
         if (!on) return;
+        if (adjust) this.renderItemLook(adjust, entry);
+        const view = card.querySelector(".ag-item-view");
+        if (view) view.hidden = entry.type !== "item";
         const grid = card.querySelector("#agItemStyleGrid");
         const opts = (typeof assetGenRegistry !== "undefined" && assetGenRegistry.ITEM_STYLE_OPTS) || {};
         const st = this.loadItemStyle();
@@ -7213,8 +8044,66 @@ extendClass(AssetGenUI, {
                 const e = this.currentEntry && this.currentEntry();
                 if (prompt && e) { prompt.value = this.composePrompt(e); this._promptEdited = false; this._promptFor = e.id; }
             });
-            f.appendChild(l); f.appendChild(sel); grid.appendChild(f);
+            // Slider over the same choices, between the name and the value.
+            const range = document.createElement("input");
+            range.type = "range";
+            range.min = 0; range.max = list.length - 1; range.step = 1;
+            range.value = Math.max(0, list.indexOf(sel.value));
+            range.setAttribute("aria-label", AG_ITEM_STYLE_LABELS[k]);
+            range.addEventListener("input", () => { sel.value = list[Number(range.value)]; sel.dispatchEvent(new Event("change")); });
+            sel.addEventListener("change", () => { range.value = list.indexOf(sel.value); agPaintRange(range); });
+            agPaintRange(range);
+            f.appendChild(l); f.appendChild(range); f.appendChild(sel); grid.appendChild(f);
         });
+    },
+
+    /** Sliders for the drawn icon of this part: preview and list follow while dragging. */
+    renderItemLook(card, entry) {
+        if (typeof physicalItem === "undefined" || !physicalItem.setLook) return;
+        const part = this.itemPartOf(entry);
+        let box = card.querySelector(".ag-item-look");
+        if (box && box.dataset.part === part.kind + ":" + part.id) return;
+        if (box) box.remove();
+        box = document.createElement("div");
+        box.className = "ag-item-look";
+        box.dataset.part = part.kind + ":" + part.id;
+        const body = card.querySelector(".ag-card-body");
+        body.appendChild(box);
+        const redraw = () => { this.renderDetail(); this.refreshThumb(entry); };
+        const look = physicalItem.lookOf(part.kind, part.id);
+        const rows = [["width", "WIDTH", 60, 140], ["length", "LENGTH", 60, 130], ["faction", "FACTION COLOUR", 0, 180],
+            ["tint", "PART COLOUR", 0, 250], ["bright", "BRIGHTNESS", 50, 160], ["outline", "OUTLINE", 0, 100]];
+        if (part.kind === "weapon") rows.push(["details", "FACTION DETAILS", 0, 1]);
+        rows.forEach(([name, label, min, max]) => {
+            const scale = name === "details" ? 1 : 100;
+            const row = document.createElement("label");
+            const text = document.createElement("span");
+            text.textContent = label;
+            const input = document.createElement("input");
+            input.type = "range";
+            input.min = min; input.max = max; input.value = Math.round(look[name] * scale);
+            const out = document.createElement("output");
+            const show = () => { out.textContent = name === "details" ? (Number(input.value) ? "ON" : "OFF") : input.value + "%"; };
+            show();
+            agPaintRange(input);
+            input.addEventListener("input", () => {
+                agPaintRange(input);
+                show();
+                physicalItem.setLook(part.kind, part.id, name, Number(input.value) / scale);
+                redraw();
+            });
+            row.append(text, input, out);
+            box.appendChild(row);
+        });
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.textContent = "RESET ICON";
+        reset.addEventListener("click", () => {
+            physicalItem.setLook(part.kind, part.id, null);
+            box.remove();
+            redraw();
+        });
+        box.appendChild(reset);
     },
 
     resetItemStyle() {
@@ -7249,13 +8138,23 @@ extendClass(AssetGenUI, {
         const z = this.overlay && this.overlay.querySelector("#agCurrent .ag-zoom");
         const pz = this._pz;
         if (!z || !pz) return;
-        // The middle of the graphic never leaves the viewport, so it cannot be dragged or zoomed out of sight.
+        // Zoomed in, every edge can be dragged to the middle; zoomed out, the middle stays inside the viewport.
         const big = z.parentNode;
         if (big && big.clientWidth && big.clientHeight) {
-            pz.x = Math.max(-big.clientWidth / 2, Math.min(big.clientWidth / 2, pz.x));
-            pz.y = Math.max(-big.clientHeight / 2, Math.min(big.clientHeight / 2, pz.y));
+            const lx = Math.max(big.clientWidth, z.offsetWidth * pz.s) / 2;
+            const ly = Math.max(big.clientHeight, z.offsetHeight * pz.s) / 2;
+            pz.x = Math.max(-lx, Math.min(lx, pz.x));
+            pz.y = Math.max(-ly, Math.min(ly, pz.y));
         }
         z.style.transform = "translate(-50%, -50%) translate(" + Math.round(pz.x) + "px," + Math.round(pz.y) + "px) scale(" + pz.s + ")";
+        // pz.base is the fitted factor (0 for a restored hand-set zoom before layout).
+        this.setStarZoom(pz.s / (pz.base || pz.fit || pz.s));
+    },
+
+    /** Space behind the preview zooms along, but much weaker than the graphic (1 = fitted view). */
+    setStarZoom(ratio) {
+        const box = this.overlay && this.overlay.querySelector("#agCurrent");
+        if (box) box.style.setProperty("--ag-star-k", Math.pow(ratio > 0 ? ratio : 1, 0.35).toFixed(3));
     },
 
     bindPreviewTools() {
@@ -7301,7 +8200,7 @@ extendClass(AssetGenUI, {
 
 
 // ---- Inventory preview: S / M / L on a normal slot grid, each toggleable and movable (test only, nothing saved in game) --
-var AG_INV = { cell: 48, cols: 6, rows: 6, key: "vf_ag_inv_sizes_v1" };
+var AG_INV = { cell: 48, cols: 6, rows: 4, key: "vf_ag_inv_sizes_v1" };
 var AG_INV_SIZES = [
     { n: "S", span: [1, 1], at: { x: 0, y: 0 } },
     { n: "M", span: [1, 2], at: { x: 2, y: 0 } },
@@ -7437,7 +8336,10 @@ extendClass(AssetGenUI, {
         if (!this._invPos) {
             try { this._invPos = JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch (e) { this._invPos = {}; }
         }
-        const all = this._invPos[entry.id] || (this._invPos[entry.id] = AG_INV_SIZES.map((z) => ({ x: z.at.x, y: z.at.y })));
+        // Stored places that lie outside the grid (saved on a taller one) fall back to the default places.
+        const inside = (p, i) => p && p.x + AG_INV_SIZES[i].span[0] <= AG_INV.cols && p.y + AG_INV_SIZES[i].span[1] <= AG_INV.rows;
+        if (!this._invPos[entry.id] || !this._invPos[entry.id].every(inside)) this._invPos[entry.id] = AG_INV_SIZES.map((z) => ({ x: z.at.x, y: z.at.y }));
+        const all = this._invPos[entry.id];
 
         // Keep the tiles in the ITEM card in step with the selection.
         this.overlay.querySelectorAll("#agItemStats .ag-item-variant").forEach((t, i) => t.classList.toggle("is-shown", shown[i] && !shown.every(Boolean)));
@@ -7495,7 +8397,6 @@ extendClass(AssetGenUI, {
             this.applyPreviewPanZoom();
             this.savePanZoom();
         });
-        bar.appendChild(focus);
         const grid = document.createElement("div");
         grid.className = "ag-inv";
         grid.style.cssText = "width:" + W + "px;height:" + H + "px;background-size:" + C + "px " + C + "px";
@@ -7591,19 +8492,9 @@ extendClass(AssetGenUI, {
 
         zoom.appendChild(grid);
         big.appendChild(zoom);
-        stage.append(bar, big);
+        stage.append(bar, big, focus);   // focus sits in the top right corner (CSS)
         box.classList.add("is-inv");
         box.appendChild(stage);
-        // Too narrow for one row: the toolbar jumps out of the field and sits underneath it; back inside when there is room.
-        const fitBar = () => {
-            if (!stage.isConnected) { if (this._invBarObs) this._invBarObs.disconnect(); return; }
-            const narrow = box.clientWidth < 320;
-            if (narrow && bar.parentNode !== box.parentNode) { bar.classList.add("is-out"); box.after(bar); }
-            else if (!narrow && bar.parentNode !== stage) { bar.classList.remove("is-out"); stage.prepend(bar); }
-        };
-        if (this._invBarObs) this._invBarObs.disconnect();
-        if (window.ResizeObserver) { this._invBarObs = new ResizeObserver(fitBar); this._invBarObs.observe(box); }
-        fitBar();
 
         if (!this._pz || this._pz.id !== entry.id) this._pz = this.newPanZoom(entry.id, 1);
         this.bindPreviewTools();
@@ -7619,6 +8510,7 @@ extendClass(AssetGenUI, {
             const fit = Math.max(0.25, Math.min((big.clientWidth - 4) / W, (big.clientHeight - 4) / H));
             if (pz.s === pz.base) pz.s = fit;
             if (pz.base > 0) pz.base = fit;
+            pz.fit = fit;
             this.applyPreviewPanZoom();
             // Size just switched: glide from the previous view onto the shown part(s).
             if (!this._invFocusPending) return;
@@ -7884,6 +8776,148 @@ extendClass(AssetGenUI, {
         return cell;
     },
 
+    /** One lifecycle state of a shot, drawn by the game's own routines (muzzle flash, projectile, hit particles). */
+    paintIngameShot(x, entryId, px, muzzleAge, scale) {
+        const wm = (typeof weaponConfigManager !== "undefined") ? weaponConfigManager : null;
+        const weaponId = entryId.replace(/_(muzzle|impact)$/, "");
+        const state = entryId.slice(weaponId.length + 1);
+        const w = (wm && wm.getWeapon(weaponId)) || {};
+        x.clearRect(0, 0, px, px);
+        x.save();
+        if (state === "muzzle" && typeof BulletManager !== "undefined") {
+            const ship = { width: 40, height: 40 };
+            x.translate(px / 2, px * 0.7);
+            x.scale(px / 20, px / 20);
+            x.translate(-20, -28);
+            BulletManager.prototype.drawMuzzleFlashes.call({
+                muzzleFlashes: { thumb: { t: performance.now() - (muzzleAge || 0), id: weaponId, muzzle: { lx: 20, ly: 28, lw: 3 } } },
+                currentShipModel: { width: 40, height: 40, layout: { width: 40, height: 40 } }
+            }, x, Object.assign({ x: 0, y: 0 }, ship));
+        } else if (state === "impact" && typeof ParticleSystem !== "undefined") {
+            const particles = new ParticleSystem();
+            const color = getComputedStyle(document.documentElement).getPropertyValue("--color-text").trim() || "#ffffff";
+            x.translate(px / 2, px / 2);
+            x.scale(px / 20, px / 20);
+            particles.createHitParticles(0, 0, 3, color);
+            for (let i = 0; i < 4; i++) particles.update();
+            particles.render(x);
+        } else if (!state && typeof renderManager !== "undefined" && renderManager.drawTypedBullet) {
+            const bw = Math.max(1, Number(w.width) || 2);
+            const bh = Math.max(4, Number(w.height) || 8);
+            const total = bh + Math.min(14, Math.round(bh * 1.1));
+            const color = (wm && wm.getWeaponUiColor && wm.getWeaponUiColor(weaponId)) || "#ffffff";
+            const k = scale || Math.max(1, Math.floor(px * 0.95 / total * 2) / 2);   // half steps fill small thumbs better
+            x.translate(px / 2, px / 2);
+            x.scale(k, k);
+            renderManager.drawTypedBullet(x, { weaponId: weaponId, x: -bw / 2, y: -total / 2, width: bw, height: bh }, color, -bw / 2, -total / 2, bw, bh);
+        }
+        x.restore();
+    },
+
+    /** Running lifecycle animation on a canvas; ends by itself once the canvas leaves the page. */
+    animateShot(canvas, entryId) {
+        const x = canvas.getContext("2d");
+        const px = canvas.width;
+        const weaponId = entryId.replace(/_(muzzle|impact)$/, "");
+        const state = entryId.slice(weaponId.length + 1);
+        const start = performance.now();
+        let burst = null, burstRound = -1;
+        const frame = () => {
+            if (!canvas.isConnected) return;
+            requestAnimationFrame(frame);
+            if (!window.vfShotFx || !canvas.offsetParent) return;
+            const fx = window.vfShotFx(weaponId);
+            const age = performance.now() - start;
+            const art = window.vfShotArt(entryId);
+            const color = (typeof weaponConfigManager !== "undefined" && weaponConfigManager.getWeaponUiColor
+                && weaponConfigManager.getWeaponUiColor(weaponId)) || "#ffffff";
+            x.clearRect(0, 0, px, px);
+            x.imageSmoothingEnabled = false;
+            x.save();
+            if (state === "muzzle") {
+                const t = age % (fx.muzzleMs + 350);
+                if (art) { if (t < fx.muzzleMs) x.drawImage(art, px / 4, px / 4, px / 2, px / 2); }
+                else this.paintIngameShot(x, entryId, px, t);
+            } else if (state === "impact") {
+                const round = Math.floor(age / 700);
+                if (art) {
+                    const t = (age % 700) / 300;
+                    const side = px * (0.4 + 0.5 * t);
+                    if (t < 1) { x.globalAlpha = 1 - t; x.drawImage(art, (px - side) / 2, (px - side) / 2, side, side); }
+                } else {
+                    if (round !== burstRound) {
+                        burstRound = round;
+                        burst = new ParticleSystem();
+                        burst.createHitParticles(0, 0, fx.impactCount, { speed: 1.35 * fx.impactSpeed / 100, colors: [color, "#ffffff"] });
+                    }
+                    x.translate(px / 2, px / 2);
+                    x.scale(px / 32, px / 32);
+                    burst.update();
+                    burst.render(x);
+                }
+            } else {
+                // Flies upwards through the box, over and over.
+                const w = (typeof weaponConfigManager !== "undefined" && weaponConfigManager.getWeapon(weaponId)) || {};
+                const bw = Math.max(1, Number(w.width) || 2);
+                const bh = Math.max(4, Number(w.height) || 8);
+                const k = Math.max(1, Math.floor(px / (bh * 3)));
+                const room = px / k;
+                const y = room - (age / 14) % (room + bh * 2);
+                x.scale(k, k);
+                const left = (room - bw) / 2;
+                if (art) x.drawImage(art, left, y, bw, bh);
+                else if (typeof renderManager !== "undefined") renderManager.drawTypedBullet(x, { weaponId: weaponId, x: left, y: y, width: bw, height: bh }, color, left, y, bw, bh);
+            }
+            x.restore();
+        };
+        const run = () => requestAnimationFrame(frame);
+        if (window.ensureVfCombat) window.ensureVfCombat(run);
+        else run();
+    },
+
+    /** Double a pixel picture and round its staircases (EPX / Scale2x). */
+    smoothPixels(source) {
+        const w = source.width, h = source.height;
+        const from = new Uint32Array(source.getContext("2d").getImageData(0, 0, w, h).data.buffer);
+        const out = document.createElement("canvas");
+        out.width = w * 2; out.height = h * 2;
+        const ctx = out.getContext("2d");
+        const image = ctx.createImageData(w * 2, h * 2);
+        const to = new Uint32Array(image.data.buffer);
+        const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : from[y * w + x]);
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const p = at(x, y), a = at(x, y - 1), b = at(x + 1, y), c = at(x - 1, y), d = at(x, y + 1);
+                const i = y * 2 * w * 2 + x * 2;
+                to[i] = c === a && c !== d && a !== b ? a : p;
+                to[i + 1] = a === b && a !== c && b !== d ? b : p;
+                to[i + w * 2] = d === c && d !== b && c !== a ? c : p;
+                to[i + w * 2 + 1] = b === d && b !== a && d !== c ? d : p;
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+        return out;
+    },
+
+    /** Cut the empty space off a shot and scale it to the full icon height. */
+    fitShotIcon(target, source, px) {
+        const sw = source.width, sh = source.height;
+        const data = source.getContext("2d").getImageData(0, 0, sw, sh).data;
+        let l = sw, t = sh, r = -1, b = -1;
+        for (let i = 3; i < data.length; i += 4) {
+            if (data[i] < 12) continue;
+            const cx = ((i - 3) / 4) % sw, cy = Math.floor((i - 3) / 4 / sw);
+            l = Math.min(l, cx); r = Math.max(r, cx); t = Math.min(t, cy); b = Math.max(b, cy);
+        }
+        target.clearRect(0, 0, px, px);
+        if (r < l) return;
+        const w = r - l + 1, h = b - t + 1;
+        const f = Math.min(px / w, px / h);
+        target.imageSmoothingEnabled = true;
+        target.imageSmoothingQuality = "high";
+        target.drawImage(source, l, t, w, h, (px - w * f) / 2, (px - h * f) / 2, w * f, h * f);
+    },
+
     drawThumbInto(box, entry, size) {
         const info = entry && entry.kitId && this.styleStatesInfo(entry);
         if (info) {
@@ -7902,6 +8936,12 @@ extendClass(AssetGenUI, {
         const keepColor = this.keepFactionColor(entry);
         const factionTint = keepColor && entry.type !== "portrait"
             ? this.factionColor(this.entryFactionId(entry)) : null;
+
+        // Bezels show the editor's art, not the static SVG file.
+        if (entry.type === "bezel" && window.bezelEditorUI) {
+            const art = window.bezelEditorUI.artCanvas(entry.id, px);
+            if (art) { box.appendChild(art); return; }
+        }
 
         // Stations always go through their own path: a loaded PNG override would otherwise be shown grey.
         if (entry.type === "station") { this.drawFallbackThumb(box, entry, px, key); return; }
@@ -8012,7 +9052,7 @@ extendClass(AssetGenUI, {
                     miss.style.color = "#888";
                     box.appendChild(miss);
                 }
-                img.src = entry.targetPath + (entry.targetPath.indexOf("?") >= 0 ? "&" : "?") + "v=" + Date.now();
+                img.src = window.vfArtUrl(entry.targetPath);
             } else if (!drawProceduralFace()) {
                 const miss = document.createElement("span");
                 miss.textContent = "FACE";
@@ -8028,6 +9068,24 @@ extendClass(AssetGenUI, {
         if ((entry.type === "item" || entry.type === "ability" || entry.type === "weapon") && typeof physicalItem !== "undefined" && physicalItem.wrap) {
             box.appendChild(this.drawItemCell(entry, px, null));
             return;
+        }
+
+        // 0b) Icons with a vector version: show the SVG itself, as the game does. A canvas draw would fall back
+        // to the old pixel sprite while the vector is still decoding and never repaint.
+        if ((entry.type === "icon" || (entry.type === "faction" && entry.kind === "emblem"))
+            && typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl) {
+            // Emblem entries are keyed faction-terran, the drawings factionTerran.
+            const vecKey = key.replace(/^faction-(\w)/, (_, c) => "faction" + c.toUpperCase());
+            const vec = iconRenderer.vectorIconUrl(vecKey, px, entry.type === "faction" ? factionTint : null);
+            if (vec) {
+                const img = document.createElement("img");
+                img.alt = "";
+                img.src = vec.url;
+                img.width = px;
+                img.height = px;
+                box.appendChild(img);
+                return;
+            }
         }
 
         // 1) Loaded PNG override
@@ -8138,6 +9196,7 @@ extendClass(AssetGenUI, {
 
     /** Environment preview: the planet's parallax background layers + its obstacle sprites along the bottom. */
     drawEnvironmentInto(canvas, cfg) {
+        if (this.drawTerrainEnvironmentInto && this.drawTerrainEnvironmentInto(canvas, cfg)) return;
         const w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d");
         ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = "#05060a"; ctx.fillRect(0, 0, w, h);
@@ -8168,6 +9227,100 @@ extendClass(AssetGenUI, {
                 sp.forEach((row, r) => row.forEach((v, cc) => { if (!v) return; ctx.fillStyle = cols[v] || "#aaa"; ctx.fillRect(ox + cc * cell, oy + r * cell, cell, cell); }));
             });
         }
+    },
+
+    /** One state of an environment: "" = everything, "floor", "sides" or "bg<n>" (a background layer). */
+    drawEnvironmentState(canvas, cfg, state) {
+        if (!state) { this.drawEnvironmentInto(canvas, cfg); return; }
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (state === "floor" || state === "sides") { this.drawTerrainEnvironmentInto(canvas, cfg, state); return; }
+        const layer = (cfg.backgroundLayers || [])[Number(state.slice(2))];
+        if (!layer || typeof parallaxManager === "undefined" || !parallaxManager.drawLayerPattern) return;
+        let color = cfg.baseColor || "#808080";
+        try { color = planetConfigManager.resolveLayerColor(layer) || color; } catch (e) { /* base colour */ }
+        ctx.fillStyle = "#05060a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.scale(canvas.width / 400, canvas.height / 600);
+        try { parallaxManager.drawLayerPattern(ctx, Object.assign({}, layer, { y: 0, color: color, colorSource: "custom", opacity: 1, visible: true }), 0); } catch (e) { /* skip layer */ }
+        ctx.restore();
+    },
+
+    /** STATES card of an environment: whole picture, floor, side walls and each background; click = show in PREVIEW. */
+    renderEnvStatesCard(entry) {
+        const card = this.overlay && this.overlay.querySelector("#agAreaStatesCard");
+        const cfg = card && typeof planetConfigManager !== "undefined" && planetConfigManager.getConfig(entry.id);
+        if (!cfg) return;
+        card.hidden = false;
+        const box = card.querySelector("#agAreaStates");
+        const grid = document.createElement("div");
+        grid.className = "ag-env-states";
+        const states = [["", "ALL"], ["floor", "FLOOR"], ["sides", "SIDES"]]
+            .concat((cfg.backgroundLayers || []).map((l, i) => ["bg" + i, "BG " + (i + 1)]));
+        states.forEach(([id, label]) => {
+            const tile = document.createElement("button");
+            tile.type = "button";
+            tile.className = "ag-env-state" + ((this._envState || "") === id ? " is-on" : "");
+            tile.setAttribute("aria-pressed", (this._envState || "") === id ? "true" : "false");
+            const c = document.createElement("canvas");
+            c.width = 96; c.height = 96;
+            this.drawEnvironmentState(c, cfg, id);
+            const name = document.createElement("span");
+            name.textContent = label;
+            tile.append(c, name);
+            tile.addEventListener("click", () => { this._envState = id; this.drawCurrentPreview(entry); });
+            grid.appendChild(tile);
+        });
+        box.replaceChildren(grid);
+    },
+
+    /** List thumbnail (32x32): a bright mini landscape from the planet's data (colour, surface, canyon width, faction).
+     *  The real combat terrain turns into a dark blur at this size; it stays in the large preview. */
+    drawEnvironmentThumb(canvas, cfg) {
+        const pm = planetConfigManager;
+        let env = {};
+        try { env = pm.getPlanetEnvironment(cfg.id, cfg) || {}; } catch (e) { env = {}; }
+        const hex = /^#[0-9a-f]{6}$/i.test(env.base || "") ? env.base : (/^#[0-9a-f]{6}$/i.test(cfg.baseColor || "") ? cfg.baseColor : "#7a7f88");
+        const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+        // Lift dark planet colours to a readable brightness, then derive the shades from that.
+        const lift = Math.max(1, 190 / Math.max(1, ...rgb));
+        const shade = (f, white) => "rgb(" + rgb.map((v) => Math.round(Math.min(255, v * lift * f) * (1 - (white || 0)) + 255 * (white || 0))).join(",") + ")";
+        let seed = [...String(cfg.id || "")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+        const rnd = (n) => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 16) % n; };
+        const ctx = canvas.getContext("2d");
+        const box = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+
+        box(shade(0.8), 0, 0, 32, 32);
+        const surface = env.surface || "plain";
+        if (surface === "banded") {
+            for (let y = 2 + rnd(3); y < 32; y += 5 + rnd(3)) box(shade(1, 0.18), 0, y, 32, 2);
+        } else if (surface === "lava" || surface === "toxic") {
+            const hot = surface === "lava" ? ["#ff7a1a", "#ffd04a"] : ["#6fe03a", "#d8ff6a"];
+            for (let n = 0; n < 3; n++) {
+                let x = 8 + rnd(16);
+                for (let y = n * 11; y < n * 11 + 10; y++) { x += rnd(3) - 1; box(hot[0], x, y, 2, 1); if (!rnd(3)) box(hot[1], x, y, 1, 1); }
+            }
+        } else if (surface === "ice") {
+            for (let n = 0; n < 9; n++) { const x = rnd(28), y = rnd(30); box("#eaf8ff", x, y, 3 + rnd(4), 1); box("#bfe6ff", x + 1, y + 1, 2, 1); }
+        } else if (surface === "void") {
+            for (let n = 0; n < 16; n++) box(n % 3 ? shade(1, 0.5) : "#ffffff", rnd(32), rnd(32), 1, 1);
+        } else {
+            for (let n = 0; n < 5; n++) { const x = 6 + rnd(17), y = rnd(27); box(shade(0.55), x, y, 4, 3); box(shade(1, 0.3), x, y + 3, 4, 1); }
+        }
+        // Canyon walls left and right; wider canyons leave narrower walls. Bright rim towards the flight lane.
+        const base = Math.round(7 / Math.max(0.7, env.width || 1));
+        let left = base, right = base;
+        for (let y = 0; y < 32; y += 2) {
+            left = Math.max(2, Math.min(10, left + rnd(5) - 2));
+            right = Math.max(2, Math.min(10, right + rnd(5) - 2));
+            box(shade(0.38), 0, y, left, 2); box(shade(1, 0.4), left, y, 1, 2);
+            box(shade(0.38), 32 - right, y, right, 2); box(shade(1, 0.4), 31 - right, y, 1, 2);
+        }
+        // Holder of the planet: a small faction-coloured marker with a dark outline.
+        const mark = { terran: "#4fb3ff", kronax: "#ff4a3a", voidborn: "#c08cff", pirate: "#ffa02a", machine: "#4fe8c0" }[env.homeFaction];
+        if (mark) { box("#05060a", 12, 22, 8, 8); box(mark, 14, 24, 4, 4); }
     },
 
     /** Segments (crop of the parent hull), planets (pixel globe), obstacles (sprite factory) and bezels (SVG). */
@@ -8211,6 +9364,15 @@ extendClass(AssetGenUI, {
             }
             return false;
         }
+        if (t === "obstacle" && this.drawCombatObstacle && typeof planetConfigManager !== "undefined") {
+            // As combat draws it on the environment picked in this section.
+            this.ensureEnvRenderer();
+            const planetId = this.obstaclePlanet();
+            const cfg = planetConfigManager.getConfig(planetId) || {};
+            const def = (cfg.obstacles || []).find((o) => o.type === entry.id)
+                || { type: entry.id, kind: entry.obstacleKind, width: entry.obstacleSize || 7, height: entry.obstacleSize || 7 };
+            if (this.drawCombatObstacle(box, planetId, cfg, def, px)) return true;
+        }
         if (t === "obstacle" && typeof graphicsManager !== "undefined" && graphicsManager.spriteFactory) {
             const f = graphicsManager.spriteFactory;
             const sp = this.obstacleMatrix(entry, f);
@@ -8232,14 +9394,62 @@ extendClass(AssetGenUI, {
             box.appendChild(c);
             return true;
         }
+        if (t === "shot") {
+            // Exactly what the game draws; a rendered PNG replaces it, as it does in combat.
+            const c = document.createElement("canvas");
+            c.width = px; c.height = px;
+            c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            const x = c.getContext("2d");
+            let hasArt = false;
+            const listIcon = px === 48;
+            const paint = () => {
+                if (hasArt) return;
+                if (!listIcon) { this.paintIngameShot(x, entry.id, px); return; }
+                const big = document.createElement("canvas");
+                big.width = big.height = 48;   // room for glow and trail at one canvas pixel per game pixel
+                this.paintIngameShot(big.getContext("2d"), entry.id, 48, 0, 1);
+                this.fitShotIcon(x, this.smoothPixels(this.smoothPixels(this.smoothPixels(big))), px);
+            };
+            // The game's drawing code lives in the combat bundle.
+            if (window.vfCombatReady && !window.vfCombatReady()) window.ensureVfCombat(paint);
+            else paint();
+            const img = new Image();
+            img.onload = () => {
+                hasArt = true;
+                if (listIcon) {
+                    const big = document.createElement("canvas");
+                    big.width = img.width; big.height = img.height;
+                    big.getContext("2d").drawImage(img, 0, 0);
+                    this.fitShotIcon(x, big, px);
+                    return;
+                }
+                x.clearRect(0, 0, px, px);
+                x.imageSmoothingEnabled = false;
+                const f = Math.min(px / img.width, px / img.height);
+                x.drawImage(img, (px - img.width * f) / 2, (px - img.height * f) / 2, img.width * f, img.height * f);
+            };
+            img.src = entry.targetPath + "?v=" + (this._areaBust || 0);
+            box.appendChild(c);
+            return true;
+        }
+        if (t === "galaxy") {
+            // The accepted picture; empty until one was rendered.
+            const img = document.createElement("img");
+            img.src = entry.targetPath + "?v=" + (this._areaBust || 0);
+            img.alt = "";
+            img.onerror = () => img.remove();
+            img.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            box.appendChild(img);
+            return true;
+        }
         if (t === "environment") {
             const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
             const cfg = pm && pm.getConfig ? pm.getConfig(entry.id) : null;
             if (!cfg) return false;
             const c = document.createElement("canvas");
-            c.width = px; c.height = px;
+            c.width = 32; c.height = 32;
             c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
-            this.drawEnvironmentInto(c, cfg);
+            this.drawEnvironmentThumb(c, cfg);
             box.appendChild(c);
             return true;
         }
@@ -8593,6 +9803,13 @@ extendClass(AssetGenUI, {
         if (!box) return;
         box.innerHTML = "";
         box.classList.remove("is-inv");
+        const res = this.overlay.querySelector("#agEnvRes");
+        if (res) res.hidden = !(entry && entry.type === "environment");
+
+        // Ships and ship parts always fly through space (.is-space in asset-gen-ui.css).
+        this.overlay.classList.toggle("is-space", !!(entry
+            && (["ship", "enemy", "factionShip", "shipSegment"].includes(entry.type) || entry.kitId)));
+        if (entry && entry.type === "environment") this.renderEnvStatesCard(entry);
         if (this.bindFaceView) this.bindFaceView(box, !!(entry && (entry.type === "portrait" || entry.kind === "portrait")), entry);
         if (box.parentNode) box.parentNode.querySelectorAll(":scope > .ag-inv-bar").forEach((b) => b.remove());
         if (!entry) return;
@@ -8621,8 +9838,11 @@ extendClass(AssetGenUI, {
             const t0 = performance.now();
             clearInterval(this._backdropTimer);
             const paint = () => {
-                if (!box.isConnected || this.currentEntry() !== entry) { clearInterval(this._backdropTimer); return; }
+                const now = this.currentEntry();   // a fresh object on every call: compare by id
+                if (!box.isConnected || !now || now.type !== entry.type || now.id !== entry.id) { clearInterval(this._backdropTimer); return; }
                 this.drawBackdropInto(box, entry, 256, (performance.now() - t0) / 1000);
+                const cv = box.querySelector("canvas.ag-backdrop-cv");
+                if (cv) cv.style.objectFit = "contain";   // the box stretches the canvas: keep its proportions
             };
             paint();
             this._backdropTimer = setInterval(paint, 110);
@@ -8650,6 +9870,17 @@ extendClass(AssetGenUI, {
         const render = () => {
             if (useState) return this.drawItemCell(entry, BASE, sel.lv);
             const host = document.createElement("div");
+            // Environments: the real combat terrain here, the painted thumbnail is for the list only.
+            const cfg = entry.type === "environment" && typeof planetConfigManager !== "undefined" ? planetConfigManager.getConfig(entry.id) : null;
+            if (cfg) {
+                const c = document.createElement("canvas");
+                c.width = this.envPreviewRes(); c.height = c.width;
+                c.style.cssText = "width:" + BASE + "px;height:" + BASE + "px;image-rendering:pixelated";
+                const known = !/^bg/.test(this._envState || "") || (cfg.backgroundLayers || [])[Number(this._envState.slice(2))];
+                this.drawEnvironmentState(c, cfg, known ? this._envState || "" : "");
+                host.appendChild(c);
+                return host;
+            }
             this.drawThumbInto(host, entry, BASE);
             return host;
         };
@@ -8672,11 +9903,19 @@ extendClass(AssetGenUI, {
             const fit = Math.max(1, Math.floor(Math.min(big.clientWidth - 8, big.clientHeight - 8) / BASE));
             if (pz.s === pz.base) pz.s = fit;   // not zoomed by hand
             if (pz.base > 0) pz.base = fit;
+            pz.fit = fit;
             this.applyPreviewPanZoom();
         });
+        if (entry.type === "environment") return;   // a scenery has no 1:1 size to compare
         const small = this.addOriginalInset(box, BASE);
         small.appendChild(render());
         small.nextElementSibling.textContent = (useState ? ["S", "M", "L"][sel.lv] + " · " : "") + "1:1";
+    },
+
+    /** Pixel resolution of the environment preview (the terrain is drawn at 240). */
+    envPreviewRes() {
+        const n = parseInt(localStorage.getItem("vf_ag_env_res"), 10);
+        return Number.isFinite(n) ? Math.max(48, Math.min(240, n)) : 240;
     },
 
     /**
@@ -9180,6 +10419,139 @@ extendClass(AssetGenUI, {
         return group;
     },
 
+    /** SHOTS only: STYLE card (look of this weapon's projectile) and STATES card (muzzle → flight → impact). */
+    /** CANVAS and TOOLS cards: the component editor's pixel painter on the selected pixel sprite. */
+    renderPaintCards(entry) {
+        const canvasCard = this.overlay.querySelector("#agPaintCanvasCard");
+        const toolsCard = this.overlay.querySelector("#agPaintToolsCard");
+        if (!canvasCard || !toolsCard) return;
+        // An item paints the pixel sprite of its weapon / ability icon.
+        if (entry && entry.type === "item") entry = Object.assign({}, entry, { type: entry.partKind === "weapon" ? "weapon" : "ability" });
+        const types = ["weapon", "ability", "ship", "enemy", "factionShip", "faction", "obstacle", "icon"];
+        const on = !!(entry && !entry.kitId && !entry.builtin && types.indexOf(entry.type) >= 0 && typeof ComponentEditorUI !== "undefined");
+        canvasCard.hidden = toolsCard.hidden = !on;
+        if (!on) return;
+        let painter = this._painter;
+        if (!painter) {
+            painter = this._painter = new ComponentEditorUI();
+            // It paints what the generator has selected and leaves the component editor's own selection alone.
+            painter.currentEntry = () => this._paintEntry;
+            painter.persistSelection = () => {};
+        }
+        this._paintEntry = entry;
+        painter.typeId = entry.type;
+        painter.selectedId = entry.id;
+        painter.root = this.overlay;
+        painter.visible = true;
+        if (!canvasCard.querySelector("#ceCanvas")) {
+            const shell = document.createElement("div");
+            shell.innerHTML = painter.buildShellHtml();
+            canvasCard.querySelector(".ag-card-body").append(shell.querySelector("#ceCanvasWrap"), shell.querySelector("#ceSelectedLabel"));
+            const status = document.createElement("div");
+            status.id = "ceStatus";
+            status.className = "hs-comp-status";
+            toolsCard.querySelector(".ag-card-body").append(shell.querySelector("#cePaintBar"), status);
+        }
+        painter.ensureMeta().then(() => {
+            if (this._paintEntry !== entry) return;
+            painter.loadEntryFields();
+            painter.bindPaint();
+            painter.drawCenter();
+        });
+    },
+
+    renderShotCards(entry) {
+        const isShot = !!entry && entry.type === "shot";
+        const card = (id) => {
+            const el = this.overlay.querySelector(id);
+            if (!el) return null;
+            el.hidden = !isShot;
+            const row = el.querySelector(".ag-shot-row");
+            row.replaceChildren();
+            return row;
+        };
+        const styles = card("#agShotStyleCard");
+        const states = card("#agShotStatesCard");
+        if (!isShot || !styles || !states) return;
+        const weapon = entry.id.replace(/_(muzzle|impact)$/, "");
+        const current = assetGenRegistry.shotStyleOf(weapon).key;
+        assetGenRegistry.shotStyles().forEach((st) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = st.key === current ? "on" : "";
+            btn.textContent = st.label;
+            btn.addEventListener("click", () => {
+                assetGenRegistry.setShotStyle(weapon, st.key);
+                this._promptFor = null;
+                this.renderDetail();
+            });
+            styles.appendChild(btn);
+        });
+        this.renderShotSliders(styles, weapon);
+        ["_muzzle", "", "_impact"].forEach((suffix, i) => {
+            const state = assetGenRegistry.get("shot", weapon + suffix);
+            if (!state) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ag-shot-state" + (state.id === entry.id ? " on" : "");
+            const view = document.createElement("span");
+            const name = document.createElement("b");
+            name.textContent = (i + 1) + " " + ["MUZZLE", "FLIGHT", "IMPACT"][i];
+            btn.append(view, name);
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 96;
+            view.appendChild(canvas);
+            this.animateShot(canvas, state.id);
+            btn.addEventListener("click", () => { this.selectLibraryEntry(state); });
+            states.appendChild(btn);
+        });
+    },
+
+    /** STYLE card sliders: change the running animation and, except IMPACT, combat as well. */
+    renderShotSliders(host, weapon) {
+        const box = document.createElement("div");
+        box.className = "ag-shot-fx";
+        host.appendChild(box);
+        const build = () => {
+            if (!box.isConnected || !window.vfShotFx) return;
+            box.replaceChildren();
+            const values = window.vfShotFx(weapon);
+            [
+                ["FLIGHT", [["glow", "GLOW", 0, 100], ["core", "CORE", 0, 150], ["trail", "TRAIL LENGTH", 0, 300], ["trailAlpha", "TRAIL STRENGTH", 0, 300], ["pulse", "PULSE", 0, 100]]],
+                ["MUZZLE", [["muzzleSize", "SIZE", 40, 300], ["muzzleMs", "TIME (ms)", 40, 400]]],
+                ["IMPACT · PREVIEW ONLY", [["impactCount", "SPARKS", 1, 24], ["impactSpeed", "SPREAD", 30, 300]]]
+            ].forEach(([title, rows]) => {
+                const head = document.createElement("h5");
+                head.textContent = title;
+                box.appendChild(head);
+                rows.forEach(([key, label, min, max]) => {
+                    const row = document.createElement("label");
+                    const name = document.createElement("span");
+                    name.textContent = label;
+                    const input = document.createElement("input");
+                    input.type = "range";
+                    input.min = min; input.max = max; input.value = values[key];
+                    const out = document.createElement("output");
+                    out.textContent = values[key];
+                    input.addEventListener("input", () => {
+                        out.textContent = input.value;
+                        window.vfSetShotFx(weapon, key, Number(input.value));
+                    });
+                    row.append(name, input, out);
+                    box.appendChild(row);
+                });
+            });
+            const reset = document.createElement("button");
+            reset.type = "button";
+            reset.textContent = "RESET";
+            reset.addEventListener("click", () => { window.vfSetShotFx(weapon, null, null); build(); });
+            box.appendChild(reset);
+        };
+        // The values live with the game's drawing code (combat bundle).
+        if (window.ensureVfCombat) window.ensureVfCombat(() => build());
+        else build();
+    },
+
     /** Card with the settings of the selected faction's station (all its stages). */
     renderStationPanel(entry) {
         const card = this.overlay.querySelector("#agStationCard");
@@ -9265,6 +10637,7 @@ extendClass(AssetGenUI, {
         const cols = Array.from(this.overlay.querySelectorAll(".ag-list-wrap,.ag-preview-wrap,.ag-list"));
         const tops = cols.map((c) => c.scrollTop);
         try { this.renderDetailInner(); } finally {
+            if (this.updateBreadcrumb) this.updateBreadcrumb();
             cols.forEach((c, i) => { if (c.scrollTop !== tops[i]) c.scrollTop = tops[i]; });
             requestAnimationFrame(() => cols.forEach((c, i) => { if (Math.abs(c.scrollTop - tops[i]) > 1) c.scrollTop = tops[i]; }));
         }
@@ -9378,6 +10751,8 @@ extendClass(AssetGenUI, {
         this.drawCurrentPreview(entry);
         this.renderItemStats(entry);
         this.renderStationPanel(entry);
+        this.renderShotCards(entry);
+        this.renderPaintCards(entry);
         if (this.renderEnvPanel) this.renderEnvPanel(entry);
         const gen = this.overlay.querySelector("#agGenerated");
         if (!gen) return;
@@ -9644,9 +11019,9 @@ extendClass(AssetGenUI, {
             opts.prependStyle = false;
             opts.glyph = true;
         }
-        // Hull areas: rendered on the same coarse pixel grid as the areas the game draws.
+        // Hull areas: the SIZE slider sets the picture's resolution; always gray.
         if (entry && entry.kitId) {
-            opts.size = AG_AREA_GRID;
+            opts.size = s.outSize;
             opts.colorMode = false;       // black and white, like all hull areas
             opts.colors = AG_AREA_GRAYS;
             // The picked style tile goes along as the shape to start from.
@@ -10060,7 +11435,6 @@ document.addEventListener("keydown", (e) => {
 var ComponentEditorUI = class ComponentEditorUI {
     constructor() {
         this.INGAME_TYPES = [
-            { id: "mount", label: "MOUNTS" },
             { id: "weapon", label: "WEAPONS" },
             { id: "ship", label: "SHIPS" },
             { id: "shipSegment", label: "SHIP SEGMENTS" },
@@ -10077,7 +11451,7 @@ var ComponentEditorUI = class ComponentEditorUI {
         this.hostEl = null;
         this.overlay = null;
         this.root = null;
-        this.typeId = "mount";
+        this.typeId = "weapon";
         this.selectedId = null;
         this.stagingId = null;
         this.previewDataUrl = null;
@@ -10169,7 +11543,7 @@ var ComponentEditorUI = class ComponentEditorUI {
         }
         try {
             localStorage.setItem(this._selStorageKey, JSON.stringify({
-                typeId: this.typeId || "mount",
+                typeId: this.typeId || "weapon",
                 selectedId: this.selectedId || null,
                 selectedByType: this._selByType || {}
             }));
@@ -10367,6 +11741,65 @@ extendClass(ComponentEditorUI, {
 </div>`;
     },
 
+    /** Rearrange the shell into LIST · PAINT · PREVIEW columns with cards (all element ids stay). */
+    _buildColumns(host) {
+        const shell = host && host.querySelector(".hs-comp-layout");
+        if (!shell || typeof SoundtrackEditorUI === "undefined") return;
+        for (const name of ["cardState", "saveCardState", "_makeSortable", "_applyCardOrder", "_buildNavCards", "_makeCard",
+            "_bindSplitter", "_navTarget", "_makeStrip", "_layoutColumns"]) {
+            ComponentEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = "ceCols";
+        this.cardsKey = "vf-ce-cards-geom";
+        this.navKey = "vf-ce-nav-geom";
+        this.optionCards = ["ce-canvas", "ce-tools"];
+        this.optLabel = "PAINT";
+        this.mainLabel = "PREVIEW";
+        const q = (s) => shell.querySelector(s);
+        const el = (tag, cls, id) => {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            if (id) node.id = id;
+            return node;
+        };
+        const body = el("div", "difficulty-editor-body");
+        const nav = el("aside", "difficulty-editor-nav");
+        const main = el("main", "difficulty-editor-controls");
+        const title = (text) => {
+            const node = el("div", "de-section-title");
+            node.textContent = text;
+            return node;
+        };
+        nav.append(title("TYPE"), q("#ceTypeChips"), title("COMPONENTS"), q("#ceList"));
+        const canvasParts = [q(".hs-comp-icon-actions"), q("#ceCanvasWrap"), q("#ceSelectedLabel")];
+        const tools = [q("#cePaintBar")];
+        const preview = [q("#ceShipPreview")];
+        const props = [q("#ceComponentProps")];
+        const gen = [q(".hs-comp-gen-row"), q("#cePrompt").previousElementSibling, q("#cePrompt"),
+            q(".hs-comp-fields"), q(".hs-comp-actions"), q("#ceStatus")];
+        body.append(nav, main);
+        const state = this.cardState();
+        [["ce-canvas", "CANVAS", canvasParts], ["ce-tools", "TOOLS", tools], ["ce-preview", "PREVIEW", preview],
+            ["ce-props", "PROPERTIES", props], ["ce-gen", "GRAPHICS · GENERATE", gen]]
+            .forEach(([key, label, nodes]) => this._makeCard(main, state, key, label, nodes));
+        shell.className = "hs-comp-layout ce-cols";
+        shell.id = "ceCols";
+        shell.replaceChildren(body);
+        this._bindSplitter(body);
+        this._buildNavCards(nav);
+        nav.addEventListener("click", (e) => {
+            const head = e.target.closest(".de-section-title");
+            if (!head) return;
+            const closed = head.classList.toggle("ste-collapsed");
+            const now = this.cardState();
+            now.closed["nav:" + head.parentElement.dataset.card] = closed;
+            this.saveCardState(now);
+        });
+        this._applyCardOrder(main, "main");
+        this._layoutColumns(main);
+    },
+
     toggleLeftSidebar(collapse) {
         if (collapse != null) this.leftCollapsed = !!collapse;
         else this.leftCollapsed = !this.leftCollapsed;
@@ -10409,6 +11842,7 @@ extendClass(ComponentEditorUI, {
         this.visible = true;
         this.applyOpts(opts);
         hostEl.innerHTML = this.buildShellHtml();
+        this._buildColumns(hostEl);
         this.root = hostEl;
         this.bindRoot();
         this.ensureMeta().then(() => {
@@ -10430,6 +11864,7 @@ extendClass(ComponentEditorUI, {
         this.root = this.overlay.querySelector("#ceOverlayBody");
         if (this.root && !this.root.querySelector(".hs-comp-layout")) {
             this.root.innerHTML = this.buildShellHtml();
+            this._buildColumns(this.root);
         }
         this.bindRoot();
         this.hideBackgroundUI();
@@ -10624,7 +12059,7 @@ extendClass(ComponentEditorUI, {
         this._bound = true;
 
         const genBtn = r.querySelector("#ceGenerate");
-        if (!genBtn) return;
+        if (!genBtn) { this.bindPaint(); return; }
         genBtn.onclick = () => this.onGenerate();
         const procBtn = r.querySelector("#ceProcedural");
         if (procBtn) procBtn.onclick = () => this.onProceduralGenerate();
@@ -10688,6 +12123,13 @@ extendClass(ComponentEditorUI, {
         if (colRight) colRight.onclick = (e) => { e.stopPropagation(); this.toggleRightSidebar(true); };
         if (expRight) expRight.onclick = () => this.toggleRightSidebar(false);
 
+        this.bindPaint();
+    },
+
+    /** Palette, tools and canvas; also used alone by the painter inside the asset generator. */
+    bindPaint() {
+        const r = this.root;
+        if (!r) return;
         const drawBtn = r.querySelector("#ceToolDraw");
         const eraseBtn = r.querySelector("#ceToolErase");
         if (drawBtn) drawBtn.onclick = () => this.setPaintTool("draw");
@@ -11130,9 +12572,12 @@ extendClass(ComponentEditorUI, {
     renderTypeChips() {
         const box = this.root && this.root.querySelector("#ceTypeChips");
         if (!box) return;
-        box.innerHTML = this.INGAME_TYPES.map((t) =>
-            `<button type="button" class="hs-comp-chip${t.id === this.typeId ? " active" : ""}" data-ce-type="${t.id}">${t.label}</button>`
-        ).join("");
+        // Icon buttons; the name is the tooltip (text stays only where there is no icon).
+        box.innerHTML = this.INGAME_TYPES.map((t) => {
+            const vec = typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl
+                && iconRenderer.vectorIconUrl("agt_" + (t.id === "shipSegment" ? "segment" : t.id), 24, "#e0a050");
+            return `<button type="button" class="hs-comp-chip${vec ? " ce-ico-chip" : ""}${t.id === this.typeId ? " active" : ""}" data-ce-type="${t.id}" title="${t.label}" aria-label="${t.label}">${vec ? `<img src="${vec.url}" alt="">` : t.label}</button>`;
+        }).join("");
         box.querySelectorAll("[data-ce-type]").forEach((btn) => {
             btn.addEventListener("click", () => {
                 this.typeId = btn.getAttribute("data-ce-type");
@@ -11284,6 +12729,18 @@ extendClass(ComponentEditorUI, {
     },
 
     drawThumbInto(box, entry, size) {
+        // Weapons and abilities: the pixel sprite is what gets painted and saved, so show exactly that
+        // (the asset generator shows the inventory casing, which cannot be painted here).
+        const key = entry && (entry.spriteKey || entry.id);
+        if (entry && (entry.type === "weapon" || entry.type === "ability")
+            && typeof iconRenderer !== "undefined" && iconRenderer.getSprite(key)) {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = Math.max(16, size || 24);
+            iconRenderer.drawToCanvas(canvas, key);
+            box.innerHTML = "";
+            box.appendChild(canvas);
+            return;
+        }
         if (typeof assetGenUI !== "undefined" && assetGenUI.drawThumbInto) {
             assetGenUI.drawThumbInto(box, entry, size);
             return;
@@ -11600,8 +13057,8 @@ extendClass(ComponentEditorUI, {
     },
 
     _fillEditFromThumb(entry, size) {
-        // Weapons: edit the raw (upright) current shot sprite, not the tilted list thumbnail.
-        if (entry && entry.type === "weapon" && typeof iconRenderer !== "undefined" && iconRenderer.drawToCanvas) {
+        // Weapons and abilities: edit the raw pixel sprite at its own size.
+        if (entry && (entry.type === "weapon" || entry.type === "ability") && typeof iconRenderer !== "undefined" && iconRenderer.drawToCanvas) {
             const raw = document.createElement("canvas");
             raw.width = size; raw.height = size;
             iconRenderer.drawToCanvas(raw, entry.spriteKey || entry.id);
@@ -11922,7 +13379,12 @@ extendClass(ComponentEditorUI, {
             keys.forEach((k) => { ModuleSprites[k] = matrix; });
         }
         if (typeof IconSprites !== "undefined" && IconSprites) {
-            keys.forEach((k) => { if (IconSprites[k] !== undefined) IconSprites[k] = matrix; });
+            // Icons from the JSON store are read-only getters here: assigning would throw and stop the stroke.
+            keys.forEach((k) => {
+                if (IconSprites[k] === undefined) return;
+                const prop = Object.getOwnPropertyDescriptor(IconSprites, k);
+                if (!prop || prop.writable || prop.set) IconSprites[k] = matrix;
+            });
         }
         // Live ship preview: canvas is a valid drawImage source (overrides PNG until reload)
         if (typeof spriteLoader !== "undefined" && spriteLoader.sprites) {
@@ -12559,7 +14021,23 @@ var DifficultyEditorUI = class DifficultyEditorUI {
         this.visible = false;
         this.profileId = (typeof difficultyConfigManager !== 'undefined')
             ? difficultyConfigManager.current : 'normal';
-        this.ensureOverlay();
+        this.faction = null;
+        this.tier = '1';
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = 'difficultyEditorOverlay';
+        this.cardsKey = 'vf-de-cards-geom';
+        this.navKey = 'vf-de-nav-geom';
+        this.optionCards = ['de-global', 'de-ai'];
+        this.optLabel = 'ALLGEMEIN';
+        this.mainLabel = 'GEGNERTYPEN';
+    }
+
+    /** Borrowed at first open: the soundtrack editor is loaded after this file. */
+    _borrowCardSystem() {
+        for (const name of ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+            '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns']) {
+            DifficultyEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
     }
 
     ensureOverlay() {
@@ -12578,33 +14056,33 @@ var DifficultyEditorUI = class DifficultyEditorUI {
                         <div class="de-section-title">PRESET</div>
                         <div id="deProfiles"></div>
                         <div class="de-section-title">ENEMY AI</div>
-                        <label class="de-select-label">FACTION
-                            <select id="deFaction"></select>
-                        </label>
-                        <label class="de-select-label">SHIP TIER
-                            <select id="deTier">
-                                <option value="1">TIER 1</option>
-                                <option value="2">TIER 2</option>
-                                <option value="3">TIER 3</option>
-                                <option value="4">TIER 4</option>
-                            </select>
-                        </label>
+                        <div id="deAiPick"></div>
                     </aside>
                     <main class="difficulty-editor-controls" id="deControls"></main>
                 </div>
                 <footer class="difficulty-editor-footer">
+                    <button type="button" class="pe-btn" id="deBack">BACK</button>
                     <button type="button" class="pe-btn" id="deReset">RESET PRESET</button>
                     <button type="button" class="pe-btn pe-primary" id="deSave">SAVE</button>
-                    <button type="button" class="pe-btn" id="deBack">BACK</button>
                 </footer>
             </div>`;
         document.body.appendChild(overlay);
+        this._borrowCardSystem();
+        const nav = overlay.querySelector('.difficulty-editor-nav');
+        this._bindSplitter(overlay.querySelector('.difficulty-editor-body'));
+        this._buildNavCards(nav);
+        nav.addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+        });
         overlay.querySelector('#deClose').addEventListener('click', () => this.hide());
         overlay.querySelector('#deBack').addEventListener('click', () => this.hide());
         overlay.querySelector('#deSave').addEventListener('click', () => this.save());
         overlay.querySelector('#deReset').addEventListener('click', () => this.reset());
-        overlay.querySelector('#deFaction').addEventListener('change', () => this.renderAI());
-        overlay.querySelector('#deTier').addEventListener('change', () => this.renderAI());
     }
 
     show() {
@@ -12666,50 +14144,76 @@ var DifficultyEditorUI = class DifficultyEditorUI {
             output.textContent = Number(input.value).toFixed(step < 1 ? 2 : 0);
             onInput(Number(input.value));
         });
+        // Multipliers that differ from the neutral 1.00 stand out.
+        const mark = () => row.classList.toggle('is-changed', step < 1 && Math.abs(Number(input.value) - 1) > 0.001);
+        input.addEventListener('input', mark);
+        mark();
         row.append(title, input, output);
         return row;
     }
 
-    appendSection(root, title, fields, profile) {
-        const h = document.createElement('h3');
-        h.textContent = title;
-        root.appendChild(h);
-        fields.forEach(([label, key, min, max, step]) => {
-            const val = profile[key] != null ? profile[key] : 1;
-            root.appendChild(this.makeSlider(label, key, min, max, step, val, (value) => {
-                profile[key] = value;
-            }));
+    appendSection(root, state, key, title, fields, profile) {
+        const rows = fields.map(([label, field, min, max, step]) => {
+            const val = profile[field] != null ? profile[field] : 1;
+            return this.makeSlider(label, field, min, max, step, val, (value) => {
+                profile[field] = value;
+            });
         });
+        this._makeCard(root, state, key, title, rows);
+    }
+
+    _choices(box, values, current, onPick) {
+        box.replaceChildren(...values.map(([id, label]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'de-profile-btn' + (id === current ? ' active' : '');
+            button.dataset.id = id;
+            button.setAttribute('aria-pressed', id === current ? 'true' : 'false');
+            button.textContent = label;
+            button.addEventListener('click', () => onPick(id));
+            return button;
+        }));
     }
 
     render() {
         const manager = window.difficultyConfigManager;
         if (!manager) return;
-        const profiles = document.getElementById('deProfiles');
-        profiles.innerHTML = '';
-        Object.keys(manager.profiles).forEach((id) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'de-profile-btn' + (id === this.profileId ? ' active' : '');
-            button.textContent = id.toUpperCase();
-            button.addEventListener('click', () => {
-                this.profileId = id;
-                this.render();
-            });
-            profiles.appendChild(button);
-        });
-        const faction = document.getElementById('deFaction');
-        faction.innerHTML = Object.keys(manager.factionProfiles)
-            .map((id) => `<option value="${id}">${id.toUpperCase()}</option>`).join('');
+        const factions = Object.keys(manager.factionProfiles);
+        if (factions.indexOf(this.faction) < 0) this.faction = factions[0];
+        this._choices(document.getElementById('deProfiles'),
+            Object.keys(manager.profiles).map((id) => [id, id.toUpperCase()]), this.profileId,
+            (id) => { this.profileId = id; this.render(); });
+        this.renderAiPick();
         this.renderProfile();
-        this.renderAI();
+    }
+
+    /** Faction and ship tier of the AI card; picking one leaves the unsaved preset values alone. */
+    renderAiPick() {
+        const manager = window.difficultyConfigManager;
+        const host = document.getElementById('deAiPick');
+        const group = (title, values, current, onPick) => {
+            const box = document.createElement('div');
+            box.className = 'de-pick';
+            const head = document.createElement('b');
+            head.textContent = title;
+            const list = document.createElement('div');
+            this._choices(list, values, current, (id) => { onPick(id); this.renderAiPick(); this.renderAI(); });
+            box.append(head, list);
+            return box;
+        };
+        host.replaceChildren(
+            group('FRAKTION', Object.keys(manager.factionProfiles).map((id) => [id, id.toUpperCase()]), this.faction, (id) => { this.faction = id; }),
+            group('SCHIFFS-TIER', ['1', '2', '3', '4'].map((id) => [id, 'TIER ' + id]), this.tier, (id) => { this.tier = id; }));
     }
 
     renderProfile() {
         const root = document.getElementById('deControls');
         const profile = window.difficultyConfigManager.getProfile(this.profileId);
+        const scroll = Array.from(root.querySelectorAll('.ste-col')).map((c) => c.scrollTop);
         root.innerHTML = '';
-        this.appendSection(root, 'GLOBAL COMBAT VALUES', [
+        root.classList.remove('ste-columns');
+        const state = this.cardState();
+        this.appendSection(root, state, 'de-global', 'GLOBAL · ' + this.profileId.toUpperCase(), [
             ['Enemy damage', 'enemyDamageMul', 0, 3, 0.05],
             ['Player damage', 'playerDamageMul', 0, 3, 0.05],
             ['Enemy health', 'enemyHealthMul', 0.25, 4, 0.05],
@@ -12718,42 +14222,47 @@ var DifficultyEditorUI = class DifficultyEditorUI {
             ['Max active enemies', 'enemyMaxActive', 1, 10, 1],
             ['Obstacle frequency', 'obstacleSpawnMul', 0.25, 3, 0.05]
         ], profile);
-        this.appendSection(root, 'CHAMPION', [
+        const ai = document.createElement('div');
+        ai.id = 'deAiBody';
+        this._makeCard(root, state, 'de-ai', 'ENEMY AI', [ai]);
+        this.appendSection(root, state, 'de-champion', 'CHAMPION', [
             ['Damage', 'championDamageMul', 0.25, 3, 0.05],
             ['Health', 'championHealthMul', 0.25, 4, 0.05],
             ['Speed', 'championSpeedMul', 0.25, 3, 0.05],
             ['Evasion', 'championEvasionMul', 0.25, 3, 0.05]
         ], profile);
-        this.appendSection(root, 'SIDE ENEMIES', [
+        this.appendSection(root, state, 'de-side', 'SIDE ENEMIES', [
             ['Damage', 'sideDamageMul', 0.25, 3, 0.05],
             ['Health', 'sideHealthMul', 0.25, 4, 0.05],
             ['Speed', 'sideSpeedMul', 0.25, 3, 0.05],
             ['Count', 'sideCountMul', 0.25, 3, 0.05]
         ], profile);
-        this.appendSection(root, 'BOSS', [
+        this.appendSection(root, state, 'de-boss', 'BOSS', [
             ['Damage', 'bossDamageMul', 0.25, 3, 0.05],
             ['Health', 'bossHealthMul', 0.25, 4, 0.05],
             ['Speed', 'bossSpeedMul', 0.25, 3, 0.05],
             ['Attack rate', 'bossAttackRateMul', 0.25, 3, 0.05]
         ], profile);
+        this._applyCardOrder(root, 'main');
+        this._layoutColumns(root);
+        root.querySelectorAll('.ste-col').forEach((c, i) => { c.scrollTop = scroll[i] || 0; });
         root.dataset.profile = this.profileId;
         root._profileDraft = profile;
+        this.renderAI();
     }
 
     renderAI() {
         const manager = window.difficultyConfigManager;
-        const faction = document.getElementById('deFaction').value;
-        const tier = document.getElementById('deTier').value;
+        const faction = this.faction;
+        const tier = this.tier;
         const cfg = manager.factionProfiles[faction];
         const tierCfg = manager.tierProfiles[tier];
-        const root = document.getElementById('deControls');
-        const old = root.querySelector('.de-ai-controls');
-        if (old) old.remove();
-        const aiRoot = document.createElement('section');
-        aiRoot.className = 'de-ai-controls';
-        const heading = document.createElement('h3');
-        heading.textContent = `${faction.toUpperCase()} — TIER ${tier} AI`;
-        aiRoot.appendChild(heading);
+        const aiRoot = document.getElementById('deAiBody');
+        if (!aiRoot || !cfg || !tierCfg) return;
+        aiRoot.replaceChildren();
+        const card = aiRoot.closest('.ste-card');
+        card.dataset.faction = faction;
+        card.querySelector('.ste-card-head').textContent = `ENEMY AI · ${faction.toUpperCase()} · TIER ${tier}`;
         [['Evasion', 'evasion'], ['Prediction', 'prediction'], ['Damage', 'damage']]
             .forEach(([label, key]) => {
                 aiRoot.appendChild(this.makeSlider(label, key, 0, 3, 0.05, (cfg[key] || 1) * (tierCfg[key] || 1), (value) => {
@@ -12764,14 +14273,19 @@ var DifficultyEditorUI = class DifficultyEditorUI {
         const kit = manager.getBossWeaponKit ? manager.getBossWeaponKit(faction) : null;
         const beh = manager.getBossBehaviorKit ? manager.getBossBehaviorKit(faction) : null;
         if (kit) {
-            const note = document.createElement('p');
-            note.className = 'de-kit-note';
+            const note = document.createElement('dl');
+            note.className = 'de-kit';
             const seq = beh && beh.patterns ? beh.patterns.join(' → ') : 'fan → aimed → sweep';
-            const style = beh && beh.style ? beh.style : '?';
-            note.textContent = `Boss kit — ${style} · fan: ${kit.fan} · aimed: ${kit.aimed} · sweep: ${kit.sweep} · ${seq}`;
+            [['BOSS-STIL', beh && beh.style ? beh.style : '?'], ['FAN', kit.fan], ['AIMED', kit.aimed],
+                ['SWEEP', kit.sweep], ['ABFOLGE', seq]].forEach(([name, value]) => {
+                const term = document.createElement('dt');
+                term.textContent = name;
+                const text = document.createElement('dd');
+                text.textContent = value;
+                note.append(term, text);
+            });
             aiRoot.appendChild(note);
         }
-        root.appendChild(aiRoot);
     }
 
     save() {
@@ -14641,7 +16155,7 @@ extendClass(EnemyViewerUI, {
 extendClass(EnemyViewerUI, {
     openGfxEditor() {
         const enemy = this.enemies[this.selectedIndex];
-        if (!enemy || typeof componentEditorUI === 'undefined') return;
+        if (!enemy) return;
         let type = 'enemy';
         let id = enemy.id;
         if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
@@ -14654,14 +16168,16 @@ extendClass(EnemyViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'enemy-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {
@@ -15443,7 +16959,7 @@ extendClass(ShipViewerUI, {
 
     openGfxEditor() {
         const ship = this.ships[this.selectedIndex];
-        if (!ship || typeof componentEditorUI === 'undefined') return;
+        if (!ship) return;
         let type = 'ship';
         let id = ship.id;
         if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
@@ -15456,14 +16972,16 @@ extendClass(ShipViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'ship-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {
@@ -16174,13 +17692,13 @@ extendClass(AbilityViewerUI, {
 
     openGfxEditor() {
         const ability = this.abilities[this.selectedIndex];
-        if (!ability || typeof componentEditorUI === 'undefined') return;
+        if (!ability) return;
         let type = 'ability';
         let id = ability.id;
         const mountKey = ability.mountSprite || null;
         if (mountKey && typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
             const mountHit = assetGenRegistry.findByKey(mountKey);
-            if (mountHit) {
+            if (mountHit && mountHit.type !== 'mount') {
                 type = mountHit.type;
                 id = mountHit.id;
             }
@@ -16193,14 +17711,16 @@ extendClass(AbilityViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'ability-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {
@@ -16881,13 +18401,13 @@ extendClass(WeaponViewerUI, {
 
     openGfxEditor() {
         const wpn = this.weapons[this.selectedIndex];
-        if (!wpn || typeof componentEditorUI === 'undefined') return;
+        if (!wpn) return;
         let type = 'weapon';
         let id = wpn.id;
         const mountKey = wpn.mountSprite || null;
         if (mountKey && typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
             const mountHit = assetGenRegistry.findByKey(mountKey);
-            if (mountHit) {
+            if (mountHit && mountHit.type !== 'mount') {
                 type = mountHit.type;
                 id = mountHit.id;
             }
@@ -16900,14 +18420,16 @@ extendClass(WeaponViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'weapon-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {
@@ -17623,26 +19145,21 @@ extendClass(DefenseViewerUI, {
 
     openGfxEditor() {
         const item = this.items[this.selectedIndex];
-        if (!item || typeof componentEditorUI === 'undefined') return;
-        let type = 'mount';
-        let id = item.mountSprite || ('mount_' + item.id);
-        if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
-            const hit = assetGenRegistry.findByKey(id) || assetGenRegistry.get('ability', item.id);
-            if (hit) {
-                type = hit.type;
-                id = hit.id;
-            }
-        }
+        if (!item) return;
+        const type = 'ability';
+        const id = item.id;
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'defense-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {
@@ -24466,10 +25983,21 @@ var AbilityEditorUI = class AbilityEditorUI {
         this.returnTo = null;
         this.selectedId = 'player_control';
         this.draft = null;
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = 'abilityEditorOverlay';
+        this.cardsKey = 'vf-ae-cards-geom';
+        this.navKey = 'vf-ae-nav-geom';
+        this.optionCards = ['ae-preview', 'ae-ident'];
+        this.optLabel = 'FÄHIGKEIT';
+        this.mainLabel = 'DETAILS';
     }
 
-    init() {
-        this.ensureOverlay();
+    /** Borrowed at first open: the soundtrack editor is loaded after this file. */
+    _borrowCardSystem() {
+        for (const name of ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+            '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns']) {
+            AbilityEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
     }
 
     ensureOverlay() {
@@ -24477,26 +26005,40 @@ var AbilityEditorUI = class AbilityEditorUI {
 
         const overlay = document.createElement('div');
         overlay.id = 'abilityEditorOverlay';
-        overlay.className = 'planet-editor-overlay ability-editor-overlay hidden';
+        overlay.className = 'difficulty-editor-overlay ability-editor-overlay hidden';
         overlay.innerHTML = `
-            <div class="planet-editor-panel">
-                <div class="planet-editor-header">
+            <div class="difficulty-editor-panel">
+                <header class="difficulty-editor-header">
                     <h2>ABILITY EDITOR</h2>
-                    <div class="planet-editor-planet-select" id="aeTypeSelect"></div>
+                    <span class="ae-dirty" id="aeDirty" hidden>● UNGESPEICHERT</span>
+                    <button type="button" class="de-close" id="aeX">×</button>
+                </header>
+                <div class="difficulty-editor-body">
+                    <aside class="difficulty-editor-nav" id="aeList"></aside>
+                    <main class="difficulty-editor-controls" id="aeControls"></main>
                 </div>
-                <div class="planet-editor-body ae-body-single">
-                    <div class="planet-editor-controls" id="aeControls"></div>
-                </div>
-                <div class="planet-editor-footer">
+                <footer class="difficulty-editor-footer">
+                    <button type="button" class="pe-btn" id="aeClose">CLOSE</button>
                     <button type="button" class="pe-btn" id="aeNew">NEW</button>
                     <button type="button" class="pe-btn" id="aeReset">RESET</button>
                     <button type="button" class="pe-btn pe-primary" id="aeSave">SAVE</button>
-                    <button type="button" class="pe-btn" id="aeClose">CLOSE</button>
-                </div>
+                </footer>
             </div>
         `;
         document.body.appendChild(overlay);
 
+        this._borrowCardSystem();
+        this._bindSplitter(overlay.querySelector('.difficulty-editor-body'));
+        overlay.querySelector('#aeList').addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+            title.nextElementSibling.style.display = closed ? 'none' : '';
+        });
+        overlay.querySelector('#aeX').addEventListener('click', () => this.hide());
         overlay.querySelector('#aeSave').addEventListener('click', () => this.save());
         overlay.querySelector('#aeReset').addEventListener('click', () => this.reset());
         overlay.querySelector('#aeNew').addEventListener('click', () => this.createNew());
@@ -24594,8 +26136,9 @@ var AbilityEditorUI = class AbilityEditorUI {
     }
 
     renderTypeSelect() {
-        const root = document.getElementById('aeTypeSelect');
+        const root = document.getElementById('aeList');
         if (!root) return;
+        const scroll = root.scrollTop;
         root.innerHTML = '';
         const ids = typeof abilityConfigManager !== 'undefined'
             ? abilityConfigManager.getIds()
@@ -24612,13 +26155,14 @@ var AbilityEditorUI = class AbilityEditorUI {
             });
             if (!members.length) return;
             const color = COL[cl.id] || COL.other;
+            const head = document.createElement('div');
+            head.className = 'de-section-title';
+            head.textContent = cl.label + ' · ' + members.length;
             const group = document.createElement('div');
             group.className = 'ae-cluster';
+            group.id = 'aeList-' + (COL[cl.id] ? cl.id : 'other');
             group.style.setProperty('--cl', color);
-            const head = document.createElement('div');
-            head.className = 'ae-cluster-head';
-            head.textContent = cl.label + ' · ' + members.length;
-            group.appendChild(head);
+            root.append(head, group);
             members.forEach((id) => {
                 const meta = metaOf(id);
                 const btn = document.createElement('button');
@@ -24636,8 +26180,10 @@ var AbilityEditorUI = class AbilityEditorUI {
                 });
                 group.appendChild(btn);
             });
-            root.appendChild(group);
         });
+        this._buildNavCards(root);
+        root.querySelectorAll('.de-section-title.ste-collapsed').forEach((t) => { t.nextElementSibling.style.display = 'none'; });
+        root.scrollTop = scroll;
     }
 
     /** Compare the draft with a freshly loaded copy of the saved config. */
@@ -24685,55 +26231,115 @@ var AbilityEditorUI = class AbilityEditorUI {
         box.querySelector('[data-a="save"]').focus();
     }
 
+    /** Cards: preview · name and icon · classification · texts. */
     renderControls() {
         const root = document.getElementById('aeControls');
         if (!root || !this.draft) return;
         root.innerHTML = '';
+        root.classList.remove('ste-columns');
+        const state = this.cardState();
+        const el = (tag, cls) => {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            return node;
+        };
+        const changed = () => { this.updatePreview(); this.markDirty(); };
 
-        const preview = document.createElement('div');
-        preview.className = 'ae-preview';
-        preview.innerHTML = `<span class="ae-preview-icon">${typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.resolveIconHtml(this.draft.icon || '◆', 32, 'cv-ability-icon-img') : (this.draft.icon || '◆')}</span>` +
-            `<span class="ae-preview-name">${this.draft.name || this.draft.id}</span>`;
-        root.appendChild(preview);
+        const preview = el('div', 'ae-preview');
+        preview.append(el('span', 'ae-preview-icon'), el('span', 'ae-preview-name'));
+        this._makeCard(root, state, 'ae-preview', 'VORSCHAU', [preview, el('div', 'ae-badges'), el('p', 'ae-preview-text')]);
 
-        root.appendChild(this.makeTextInput('Name', this.draft.name || '', (v) => {
-            this.draft.name = v;
-            this.updatePreview();
-        }));
-        root.appendChild(this.makeTextInput('Icon key', this.draft.icon || '', (v) => {
-            this.draft.icon = v || '◆';
-            this.updatePreview();
-        }));
-        root.appendChild(this.makeTextInput('Description', this.draft.description || '', (v) => {
-            this.draft.description = v;
-        }));
-        root.appendChild(this.makeTextInput('UI summary', this.draft.uiDescription || '', (v) => {
-            this.draft.uiDescription = v;
-        }));
+        this._makeCard(root, state, 'ae-ident', 'NAME & ICON', [
+            this.makeTextInput('Name', this.draft.name || '', (v) => { this.draft.name = v; changed(); }),
+            this.makeTextInput('Icon key', this.draft.icon || '', (v) => { this.draft.icon = v || '◆'; changed(); })
+        ]);
 
         const clusters = (typeof abilityConfigManager !== 'undefined'
             ? abilityConfigManager.clusterOrder.map((c) => c.id)
             : ['core', 'mobility', 'offense', 'defense', 'combat', 'other']);
-        root.appendChild(this.makeSelect('Cluster', this.draft.cluster || 'other', clusters, (v) => {
-            this.draft.cluster = v;
-        }));
-        root.appendChild(this.makeSelect('Type', this.draft.type || 'passive', ['passive', 'active'], (v) => {
-            this.draft.type = v;
-        }));
-        root.appendChild(this.makeSlider('Tier', this.draft.tier || 1, 1, 5, 1, (v) => {
-            this.draft.tier = Math.round(v);
-        }));
+        this._makeCard(root, state, 'ae-class', 'EINORDNUNG', [
+            this.makeChoice('Cluster', this.draft.cluster || 'other', clusters, (v) => { this.draft.cluster = v; changed(); }),
+            this.makeChoice('Type', this.draft.type || 'passive', ['passive', 'active'], (v) => { this.draft.type = v; changed(); }),
+            this.makeSlider('Tier', this.draft.tier || 1, 1, 5, 1, (v) => { this.draft.tier = Math.round(v); changed(); })
+        ]);
+
+        this._makeCard(root, state, 'ae-text', 'TEXTE', [
+            this.makeTextArea('Description', this.draft.description || '', (v) => { this.draft.description = v; changed(); }),
+            this.makeTextArea('UI summary', this.draft.uiDescription || '', (v) => { this.draft.uiDescription = v; changed(); })
+        ]);
+
+        this._applyCardOrder(root, 'main');
+        this._layoutColumns(root);
+        this.updatePreview();
+        this.markDirty();
+    }
+
+    markDirty() {
+        const mark = document.getElementById('aeDirty');
+        if (mark) mark.hidden = !this.hasUnsavedChanges();
     }
 
     updatePreview() {
-        const icon = document.querySelector('#aeControls .ae-preview-icon');
-        const name = document.querySelector('#aeControls .ae-preview-name');
+        const root = document.getElementById('aeControls');
+        if (!root || !this.draft) return;
+        const d = this.draft;
+        const icon = root.querySelector('.ae-preview-icon');
         if (icon) {
             icon.innerHTML = typeof abilityConfigManager !== 'undefined'
-                ? abilityConfigManager.resolveIconHtml(this.draft.icon || '◆', 32, 'cv-ability-icon-img')
-                : (this.draft.icon || '◆');
+                ? abilityConfigManager.resolveIconHtml(d.icon || '◆', 32, 'cv-ability-icon-img')
+                : (d.icon || '◆');
         }
-        if (name) name.textContent = this.draft.name || this.draft.id;
+        const name = root.querySelector('.ae-preview-name');
+        if (name) name.textContent = d.name || d.id;
+        const badges = root.querySelector('.ae-badges');
+        if (badges) {
+            badges.replaceChildren(...[d.cluster || 'other', d.type || 'passive', 'tier ' + (d.tier || 1)].map((text) => {
+                const badge = document.createElement('span');
+                badge.textContent = text;
+                return badge;
+            }));
+        }
+        const summary = root.querySelector('.ae-preview-text');
+        if (summary) summary.textContent = d.uiDescription || d.description || '';
+        const card = root.querySelector('.ste-card-ae-preview');
+        if (card) card.dataset.cluster = d.cluster || 'other';
+    }
+
+    makeChoice(labelText, value, options, onChange) {
+        const row = document.createElement('div');
+        row.className = 'pe-row ae-choice';
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        const box = document.createElement('div');
+        options.forEach((opt) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'pe-btn';
+            button.dataset.value = opt;
+            button.textContent = opt;
+            button.setAttribute('aria-pressed', opt === value ? 'true' : 'false');
+            button.addEventListener('click', () => {
+                box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === button ? 'true' : 'false'));
+                onChange(opt);
+            });
+            box.appendChild(button);
+        });
+        row.append(label, box);
+        return row;
+    }
+
+    makeTextArea(labelText, value, onChange) {
+        const row = document.createElement('div');
+        row.className = 'pe-row ae-area';
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        const area = document.createElement('textarea');
+        area.rows = 3;
+        area.value = value;
+        area.addEventListener('keydown', (e) => e.stopPropagation());
+        area.addEventListener('input', () => onChange(area.value));
+        row.append(label, area);
+        return row;
     }
 
     makeSlider(labelText, value, min, max, step, onChange) {
@@ -24762,25 +26368,6 @@ var AbilityEditorUI = class AbilityEditorUI {
         return row;
     }
 
-    makeSelect(labelText, value, options, onChange) {
-        const row = document.createElement('div');
-        row.className = 'pe-row';
-        const label = document.createElement('label');
-        label.textContent = labelText;
-        const select = document.createElement('select');
-        options.forEach((opt) => {
-            const o = document.createElement('option');
-            o.value = opt;
-            o.textContent = opt;
-            if (opt === value) o.selected = true;
-            select.appendChild(o);
-        });
-        select.addEventListener('change', () => onChange(select.value));
-        row.appendChild(label);
-        row.appendChild(select);
-        return row;
-    }
-
     makeTextInput(labelText, value, onChange) {
         const row = document.createElement('div');
         row.className = 'pe-row';
@@ -24802,7 +26389,7 @@ var AbilityEditorUI = class AbilityEditorUI {
         this.loadDraft();
         this.renderTypeSelect();
         this.renderControls();
-        const header = document.querySelector('#abilityEditorOverlay .planet-editor-header h2');
+        const header = document.querySelector('#abilityEditorOverlay .difficulty-editor-header h2');
         if (header) {
             const prev = header.textContent;
             header.textContent = 'SAVED';
@@ -24819,7 +26406,6 @@ var AbilityEditorUI = class AbilityEditorUI {
 }
 
 var abilityEditorUI = new AbilityEditorUI();
-abilityEditorUI.init();
 
 
 /* --- js/ui/shot-behavior-editor.js --- */
@@ -24838,6 +26424,13 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         this._previewBullets = [];
         this._previewAnimId = null;
         this._previewLastTs = 0;
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = 'shotBehaviorEditorOverlay';
+        this.cardsKey = 'vf-sbe-cards-geom';
+        this.navKey = 'vf-sbe-nav-geom';
+        this.optionCards = ['sb-fire', 'sb-flight', 'sb-volley', 'sb-graphic', 'sb-hitbox'];
+        this.optLabel = 'SETTINGS';
+        this.mainLabel = 'PREVIEW';
         this._keyHandler = (e) => {
             if (e.key === 'Escape' && this.visible) {
                 e.preventDefault();
@@ -24846,8 +26439,15 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         };
     }
 
-    init() {
-        this.ensureOverlay();
+    /** The overlay is built at first open: the shared card system loads after this file. */
+    init() {}
+
+    /** Borrowed at first open: the soundtrack editor is loaded after this file. */
+    _borrowCardSystem() {
+        for (const name of ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+            '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns']) {
+            ShotBehaviorEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
     }
 
     ensureOverlay() {
@@ -24855,35 +26455,70 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
 
         const overlay = document.createElement('div');
         overlay.id = 'shotBehaviorEditorOverlay';
-        overlay.className = 'planet-editor-overlay shot-behavior-editor-overlay hidden';
+        overlay.className = 'difficulty-editor-overlay shot-behavior-editor-overlay hidden';
         overlay.innerHTML = `
-            <div class="planet-editor-panel">
-                <div class="planet-editor-header">
+            <div class="difficulty-editor-panel">
+                <header class="difficulty-editor-header">
                     <h2>SHOT BEHAVIOR</h2>
-                    <div class="planet-editor-planet-select" id="sbeTypeSelect"></div>
+                    <button type="button" class="de-close" id="sbeX">×</button>
+                </header>
+                <div class="difficulty-editor-body">
+                    <aside class="difficulty-editor-nav" id="sbeTypeSelect"></aside>
+                    <main class="difficulty-editor-controls" id="sbeControls"></main>
                 </div>
-                <div class="planet-editor-body has-preview" id="sbeBody">
-                    <div class="planet-editor-controls" id="sbeControls"></div>
-                    <aside class="content-viewer-preview planet-editor-preview-wrap" id="sbePreviewWrap">
-                        <div class="pe-preview-viewport" id="sbePreviewViewport">
-                            <canvas id="sbePreview" width="160" height="240"></canvas>
-                        </div>
-                        <div class="pe-preview-label">FLIGHT PREVIEW</div>
-                    </aside>
-                </div>
-                <div class="planet-editor-footer">
+                <footer class="difficulty-editor-footer">
+                    <button type="button" class="pe-btn" id="sbeClose">CLOSE</button>
                     <button type="button" class="pe-btn" id="sbeReset">RESET</button>
                     <button type="button" class="pe-btn pe-primary" id="sbeSave">SAVE</button>
-                    <button type="button" class="pe-btn" id="sbeClose">CLOSE</button>
-                </div>
-                <div class="content-viewer-hint">Dev Mode · edits apply after SAVE · ESC Close</div>
+                </footer>
             </div>
         `;
+        // Preview parts live outside the markup: every rebuild of the cards moves the same nodes in again.
+        const parts = document.createElement('div');
+        parts.innerHTML = `
+            <div class="sbe-pilot" id="sbePilot"></div>
+            <div class="pe-preview-viewport" id="sbePreviewViewport"><canvas id="sbePreview" width="240" height="260"></canvas></div>
+            <div class="sbe-switch" id="sbeSwitch">
+                <button type="button" data-shape="graphic">GRAPHIC</button>
+                <button type="button" data-shape="hit" class="on">HITBOX</button>
+                <button type="button" class="sbe-zoom" data-zoom="out" title="Zoom out">−</button>
+                <button type="button" class="sbe-zoom" data-zoom="fit" title="Reset view">1:1</button>
+                <button type="button" class="sbe-zoom" data-zoom="in" title="Zoom in">+</button>
+            </div>
+            <canvas id="sbeShape" width="240" height="210"></canvas>
+            <div class="sbe-hint" id="sbeHint">Hover a setting to preview it.</div>`;
+        const [pilot, view, shapeSwitch, shape, hint] = Array.from(parts.children);
+        this._parts = { view: [pilot, view], shape: [shapeSwitch, shape], effect: [hint] };
         document.body.appendChild(overlay);
+        this._borrowCardSystem();
+        this._bindSplitter(overlay.querySelector('.difficulty-editor-body'));
+        overlay.querySelector('#sbeTypeSelect').addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+            title.nextElementSibling.style.display = closed ? 'none' : '';
+        });
+        this.bindShapeDrag(shape);
+        shapeSwitch.addEventListener('click', (e) => {
+            const zoom = e.target.closest('[data-zoom]');
+            if (zoom) {
+                if (zoom.dataset.zoom === 'fit') { this._zoom = 6; this._pan = null; }
+                else this.setShapeZoom((this._zoom || 6) * (zoom.dataset.zoom === 'in' ? 1.4 : 1 / 1.4));
+                return;
+            }
+            const btn = e.target.closest('[data-shape]');
+            if (!btn) return;
+            this._shapeMode = btn.dataset.shape;
+            shapeSwitch.querySelectorAll('[data-shape]').forEach((x) => x.classList.toggle('on', x === btn));
+        });
 
         overlay.querySelector('#sbeSave').addEventListener('click', () => this.save());
         overlay.querySelector('#sbeReset').addEventListener('click', () => this.reset());
         overlay.querySelector('#sbeClose').addEventListener('click', () => this.hide());
+        overlay.querySelector('#sbeX').addEventListener('click', () => this.hide());
         document.addEventListener('keydown', this._keyHandler);
     }
 
@@ -24906,8 +26541,11 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         document.getElementById('shotBehaviorEditorOverlay').classList.remove('hidden');
         this.renderTypeSelect();
         this.renderControls();
+        this.pickPilot();
         this.resetPreview();
         this.startPreview();
+        // Shot, flash and hit drawing are the game's own: they live in the combat bundle.
+        if (window.ensureVfCombat) window.ensureVfCombat(() => {});
         if (!fromRestore) this.persistMenuState();
     }
 
@@ -24964,6 +26602,10 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
             bulletSpacing: w.bulletSpacing || 4,
             waveAmp: w.waveAmp || 0,
             pierce: !!w.pierce,
+            hitWidth: w.hitWidth || null,
+            hitHeight: w.hitHeight || null,
+            hitX: w.hitX || 0,
+            hitY: w.hitY || 0,
             bulletType: w.bulletType,
             iconKey: w.iconKey,
             faction: w.faction,
@@ -24975,10 +26617,27 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
     renderTypeSelect() {
         const root = document.getElementById('sbeTypeSelect');
         if (!root) return;
-        root.innerHTML = '';
         const ids = typeof weaponConfigManager !== 'undefined'
             ? weaponConfigManager.getIds()
             : [this.selectedId];
+        // Clustered by weapon type (Dev Library choice, else the shot style): these four fire solid matter, the rest energy.
+        const PHYSICAL = ['missile', 'spread', 'burst', 'pierce'];
+        const isPhysical = (id) => typeof weaponConfigManager !== 'undefined' && !!weaponConfigManager.getWeaponTypeInfo
+            && PHYSICAL.indexOf(weaponConfigManager.getWeaponTypeInfo(id).id) >= 0;
+        const groups = {};
+        root.innerHTML = '';
+        [['energy', 'ENERGY', ids.filter((id) => !isPhysical(id))], ['physical', 'PHYSICAL', ids.filter(isPhysical)]]
+            .forEach(([key, title, members]) => {
+                if (!members.length) return;
+                const head = document.createElement('div');
+                head.className = 'de-section-title';
+                head.textContent = `${title} · ${members.length}`;
+                const list = document.createElement('div');
+                list.className = 'sbe-list';
+                list.id = 'sbeList-' + key;
+                root.append(head, list);
+                members.forEach((id) => { groups[id] = list; });
+            });
         ids.forEach((id) => {
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -24995,67 +26654,132 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
                 this.loadDraft();
                 this.renderTypeSelect();
                 this.renderControls();
+                this.pickPilot();
                 this.resetPreview();
                 this.persistMenuState();
             });
-            root.appendChild(btn);
+            groups[id].appendChild(btn);
         });
+        this._buildNavCards(root);
+        root.querySelectorAll('.de-section-title.ste-collapsed').forEach((t) => { t.nextElementSibling.style.display = 'none'; });
     }
 
     renderControls() {
+        this._hoverKey = null;
+        this._hover = null;
         const root = document.getElementById('sbeControls');
         if (!root || !this.draft) return;
         root.innerHTML = '';
+        root.classList.remove('ste-columns');
+        // The setting rows are collected here first, then clustered into their cards.
+        const bin = document.createElement('div');
 
-        const head = document.createElement('div');
-        head.className = 'ae-preview';
-        const icon = (typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml)
-            ? iconRenderer.weaponImgHtml(this.draft.id, 28, 'cv-ability-icon-img', this.draft.name)
-            : '◆';
-        head.innerHTML = `<span class="ae-preview-icon">${icon}</span>`
-            + `<span class="ae-preview-name">${this.draft.name || this.draft.id}</span>`;
-        root.appendChild(head);
-
-        root.appendChild(this.makeSlider('Speed', this.draft.speed, 1, 24, 0.5, (v) => {
+        bin.appendChild(this.makeSlider('Speed', this.draft.speed, 1, 24, 0.5, (v) => {
             this.draft.speed = v;
             this.resetPreview();
         }));
-        root.appendChild(this.makeSlider('Damage', this.draft.damage, 1, 28, 1, (v) => {
+        bin.appendChild(this.makeSlider('Damage', this.draft.damage, 1, 28, 1, (v) => {
             this.draft.damage = Math.round(v);
         }));
-        root.appendChild(this.makeSlider('Cooldown ms', this.draft.cooldown, 80, 1200, 10, (v) => {
+        bin.appendChild(this.makeSlider('Cooldown ms', this.draft.cooldown, 80, 1200, 10, (v) => {
             this.draft.cooldown = Math.round(v);
         }));
-        root.appendChild(this.makeSlider('Energy', this.draft.energyCost, 0, 12, 1, (v) => {
+        bin.appendChild(this.makeSlider('Energy', this.draft.energyCost, 0, 12, 1, (v) => {
             this.draft.energyCost = Math.round(v);
         }));
-        root.appendChild(this.makeSlider('Hit W', this.draft.width, 1, 4, 1, (v) => {
+        bin.appendChild(this.makeSlider('Width', this.draft.width, 1, 4, 1, (v) => {
             this.draft.width = Math.round(v);
             this.resetPreview();
         }));
-        root.appendChild(this.makeSlider('Hit H', this.draft.height, 3, 16, 1, (v) => {
+        bin.appendChild(this.makeSlider('Height', this.draft.height, 3, 16, 1, (v) => {
             this.draft.height = Math.round(v);
             this.resetPreview();
         }));
-        root.appendChild(this.makeSlider('Count', this.draft.bulletCount || 1, 1, 8, 1, (v) => {
+        const hit = this.hitSizeOf(this.draft);
+        bin.appendChild(this.makeSlider('Hit W', hit.w, 1, 20, 0.5, (v) => {
+            this.draft.hitWidth = v;
+            this.resetPreview();
+        }));
+        bin.appendChild(this.makeSlider('Hit H', hit.h, 1, 24, 0.5, (v) => {
+            this.draft.hitHeight = v;
+            this.resetPreview();
+        }));
+        bin.appendChild(this.makeSlider('Hit X', this.draft.hitX || 0, -12, 12, 0.5, (v) => {
+            this.draft.hitX = v;
+            this.resetPreview();
+        }));
+        bin.appendChild(this.makeSlider('Hit Y', this.draft.hitY || 0, -12, 12, 0.5, (v) => {
+            this.draft.hitY = v;
+            this.resetPreview();
+        }));
+        bin.appendChild(this.makeSlider('Count', this.draft.bulletCount || 1, 1, 8, 1, (v) => {
             this.draft.bulletCount = Math.round(v);
             this.resetPreview();
         }));
-        root.appendChild(this.makeSlider('Spread', this.draft.spreadAngle || 0, 0, 1.2, 0.05, (v) => {
+        bin.appendChild(this.makeSlider('Spread', this.draft.spreadAngle || 0, 0, 1.2, 0.05, (v) => {
             this.draft.spreadAngle = v;
             this.resetPreview();
         }));
-        root.appendChild(this.makeSlider('Spacing', this.draft.bulletSpacing || 4, 0, 12, 1, (v) => {
+        bin.appendChild(this.makeSlider('Spacing', this.draft.bulletSpacing || 4, 0, 12, 1, (v) => {
             this.draft.bulletSpacing = Math.round(v);
             this.resetPreview();
         }));
-        root.appendChild(this.makeSlider('Wave amp', this.draft.waveAmp || 0, 0, 4, 0.1, (v) => {
+        bin.appendChild(this.makeSlider('Wave amp', this.draft.waveAmp || 0, 0, 4, 0.1, (v) => {
             this.draft.waveAmp = v;
             this.resetPreview();
         }));
-        root.appendChild(this.makeToggle('Pierce', !!this.draft.pierce, (v) => {
+        bin.appendChild(this.makeToggle('Pierce', !!this.draft.pierce, (v) => {
             this.draft.pierce = v;
         }));
+        this.clusterControls(bin, root);
+        this.addArtCard(root);
+        const state = this.cardState();
+        this._makeCard(root, state, 'sb-view', 'FLIGHT VIEW', this._parts.view);
+        this._makeCard(root, state, 'sb-shape', 'SHAPE', this._parts.shape);
+        this._makeCard(root, state, 'sb-effect', 'EFFECT', this._parts.effect);
+        this._applyCardOrder(root, 'main');
+        this._layoutColumns(root);
+    }
+
+    /** GRAPHIC cluster: the rendered projectile and the way to (re-)render it. */
+    addArtCard(root) {
+        const box = root.querySelector('.sbe-set[data-set="graphic"] > div');
+        if (!box) return;
+        const id = this.selectedId;
+        const card = document.createElement('div');
+        card.className = 'sbe-art';
+        card.innerHTML = `<div class="sbe-art-view"><span>NO GRAPHIC YET</span></div>`
+            + `<button type="button" class="pe-btn">RENDER IN GRAFIKREN</button>`;
+        const img = new Image();
+        img.onload = () => card.querySelector('.sbe-art-view').replaceChildren(img);
+        img.alt = '';
+        img.src = 'assets/shots/sprites/' + encodeURIComponent(id) + '.png?v=' + Date.now();
+        card.querySelector('button').addEventListener('click', () => {
+            if (typeof assetGenUI === 'undefined') return;
+            this.returnTo = null;
+            this.hide();
+            assetGenUI.show({ type: 'shot', id: id, returnToSettings: false });
+        });
+        box.appendChild(card);
+    }
+
+    /** Move the setting rows into titled clusters (matched by their label). */
+    clusterControls(bin, root) {
+        const state = this.cardState();
+        const rows = {};
+        bin.querySelectorAll('.pe-row').forEach((row) => { rows[row.querySelector('label').textContent] = row; });
+        [['fire', 'FIRE', ['Damage', 'Cooldown ms', 'Energy', 'Pierce']],
+            ['flight', 'FLIGHT', ['Speed', 'Wave amp']],
+            ['volley', 'VOLLEY', ['Count', 'Spread', 'Spacing']],
+            ['graphic', 'GRAPHIC', ['Width', 'Height']],
+            ['hitbox', 'HITBOX', ['Hit W', 'Hit H', 'Hit X', 'Hit Y']]].forEach(([key, title, labels]) => {
+            const box = document.createElement('section');
+            box.className = 'sbe-set';
+            box.dataset.set = key;
+            box.innerHTML = '<div></div>';
+            labels.forEach((l) => { if (rows[l]) box.lastElementChild.appendChild(rows[l]); });
+            this._makeCard(root, state, 'sb-' + key, title, [box]);
+        });
     }
 
     makeToggle(labelText, value, onChange) {
@@ -25076,6 +26800,8 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         });
         row.appendChild(label);
         row.appendChild(btn);
+        row.addEventListener('pointermove', () => this.showHover(labelText, onChange, !value, value ? 'ON' : 'OFF', value ? 'OFF' : 'ON'));
+        row.addEventListener('pointerleave', () => this.clearHover());
         return row;
     }
 
@@ -25097,12 +26823,156 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         input.addEventListener('input', () => {
             const v = Number(input.value);
             val.textContent = format(v);
+            this.clearHover();
             onChange(v);
         });
+        // Hovering the track previews the value under the pointer without setting it.
+        row.addEventListener('pointermove', (e) => {
+            if (e.buttons) return;
+            let v = Number(input.value);
+            if (e.target === input && input.offsetWidth) {
+                const r = Math.max(0, Math.min(1, e.offsetX / input.offsetWidth));
+                v = Number((min + Math.round(r * (max - min) / step) * step).toFixed(4));
+            }
+            this.showHover(labelText, onChange, v, format(input.value), format(v));
+        });
+        row.addEventListener('pointerleave', () => this.clearHover());
         row.appendChild(label);
         row.appendChild(val);
         row.appendChild(input);
         return row;
+    }
+
+    /** The pilot (active one first) whose ship carries this weapon; else a hull that can mount it. */
+    pickPilot() {
+        const id = this.selectedId;
+        const pm = typeof profileManager !== 'undefined' ? profileManager : null;
+        const scm = typeof shipConfigManager !== 'undefined' ? shipConfigManager : null;
+        const active = pm && pm.getActiveProfile ? pm.getActiveProfile() : null;
+        const pilots = pm && pm.getProfiles ? pm.getProfiles() : [];
+        pilots.sort((a, b) => Number(!!active && b.id === active.id) - Number(!!active && a.id === active.id));
+        let found = null;
+        pilots.some((p) => [p.activeShipId].concat(Object.keys(p.shipLoadouts || {})).some((shipId) => {
+            const L = shipId && p.shipLoadouts && p.shipLoadouts[shipId];
+            if (!L || (L.weaponSlots || L.weapons || []).indexOf(id) < 0) return false;
+            found = { shipId, faction: p.faction, pilot: p.name || p.id, active: !!active && p.id === active.id };
+            return true;
+        }));
+        if (!found && scm && scm.configs) {
+            const shipId = Object.keys(scm.configs).find((k) => (scm.configs[k].availableWeapons || []).indexOf(id) >= 0);
+            if (shipId) found = { shipId, faction: scm.configs[shipId].faction, pilot: null };
+        }
+        // Fresh from disk: it may just have been rendered.
+        if (window.vfShotArt) ['', '_muzzle', '_impact'].forEach((suffix) => window.vfShotArt(id + suffix, true));
+        this._pilot = found;
+        this._shipImage = null;
+        this._shipTop = null;
+        this._rocks = [];
+        const label = document.getElementById('sbePilot');
+        if (!label) return;
+        const ship = found && scm ? ((scm.getConfig(found.shipId) || {}).name || found.shipId) : '';
+        label.textContent = !found ? 'NO PILOT OR HULL USES THIS WEAPON'
+            : found.pilot ? `PILOT ${found.pilot} · ${ship}` : `NO PILOT USES IT · SAMPLE HULL ${ship}`;
+    }
+
+    /** The pilot's ship at the bottom of the flight preview (a plain muzzle until its art is there). */
+    drawShip(ctx, canvas) {
+        const pilot = this._pilot;
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        if (!this._shipImage && pilot && loader && (!loader.isLoaded || loader.isLoaded())
+            && typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel) {
+            try {
+                const model = Object.assign({}, shipConfigManager.getMergedModel(pilot.shipId),
+                    { id: pilot.shipId, faction: pilot.faction, factionPreview: true });
+                // Equipped parts are only readable for the active pilot.
+                if (pilot.active && typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) {
+                    shipLoadoutManager.applyLayoutToModel(model, pilot.shipId);
+                    model.faction = pilot.faction;
+                }
+                const mw = Math.max(1, model.width || 20);
+                const mh = Math.max(1, model.height || 16);
+                const scale = Math.min(56 / mw, 48 / mh);
+                const image = document.createElement('canvas');
+                image.width = Math.ceil(mw * scale) + 8;
+                image.height = Math.ceil(mh * scale) + 8;
+                const ic = image.getContext('2d');
+                ic.imageSmoothingEnabled = false;
+                loader.renderShip(ic, model, 4, 4, scale, null, 0, { showThrusterGlow: true, allowColorMountSprites: true });
+                this._shipImage = image;
+                this._shipTop = canvas.height - image.height;
+            } catch (e) {
+                console.warn('[shot editor] ship preview failed', e);
+                this._pilot = null;
+            }
+        }
+        if (this._shipImage) {
+            ctx.drawImage(this._shipImage, Math.round((canvas.width - this._shipImage.width) / 2), canvas.height - this._shipImage.height);
+            return;
+        }
+        ctx.fillStyle = '#3a4656';
+        ctx.fillRect(canvas.width / 2 - 6, canvas.height - 18, 12, 10);
+        ctx.fillStyle = '#7a8a9c';
+        ctx.fillRect(canvas.width / 2 - 3, canvas.height - 22, 6, 4);
+    }
+
+    /** Hit box in game: the weapon's own values, else the shot's tip. */
+    hitSizeOf(src) {
+        return {
+            w: src.hitWidth || Math.max(2, Number(src.width) || 2),
+            h: src.hitHeight || Math.max(3, Math.min(5, Number(src.height) || 8))
+        };
+    }
+
+    showHover(label, apply, value, nowText, thenText) {
+        const key = label + '|' + thenText + '|' + nowText;
+        if (this._hoverKey === key || !this.draft) return;
+        this._hoverKey = key;
+        const real = this.draft;
+        this._hover = null;
+        this.draft = Object.assign({}, real);
+        try {
+            apply(value);
+        } finally {
+            this._hover = this.draft;
+            this.draft = real;
+        }
+        this.resetPreview();
+        const hint = document.getElementById('sbeHint');
+        if (!hint) return;
+        const TEXT = {
+            'Damage': 'Damage of each projectile.',
+            'Cooldown ms': 'Pause between volleys. Lower fires faster.',
+            'Energy': 'Energy used per volley.',
+            'Pierce': 'Shots pass through targets instead of stopping.',
+            'Speed': 'How fast the projectiles fly.',
+            'Wave amp': 'Side-to-side swing of the flight path.',
+            'Count': 'Projectiles per volley.',
+            'Spread': 'Fan angle between the projectiles.',
+            'Spacing': 'Side-by-side distance (only without spread).',
+            'Width': 'Drawn width of the shot.',
+            'Height': 'Drawn length of the shot.',
+            'Hit W': 'Width of the hit box (red outline), independent of the graphic.',
+            'Hit H': 'Height of the hit box, measured back from the tip.',
+            'Hit X': 'Shifts the hit box left or right.',
+            'Hit Y': 'Shifts the hit box: negative ahead of the tip, positive back.'
+        };
+        const stats = (d) => {
+            const perSec = 1000 / Math.max(1, d.cooldown);
+            return [d.damage * (d.bulletCount || 1) * perSec, d.energyCost * perSec];
+        };
+        const was = stats(real), will = stats(this._hover);
+        const line = (name, a, b, more) => `<div class="${b === a ? '' : (b > a) === more ? 'up' : 'down'}"><span>${name}</span><b>${a.toFixed(1)} → ${b.toFixed(1)}</b></div>`;
+        hint.innerHTML = `<strong>${label}: ${nowText}${thenText !== nowText ? ' → ' + thenText : ''}</strong><p>${TEXT[label] || ''}</p>`
+            + line('Damage / s', was[0], will[0], true) + line('Energy / s', was[1], will[1], false);
+    }
+
+    clearHover() {
+        if (!this._hoverKey) return;
+        this._hoverKey = null;
+        this._hover = null;
+        this.resetPreview();
+        const hint = document.getElementById('sbeHint');
+        if (hint) hint.textContent = 'Hover a setting to preview it.';
     }
 
     resetPreview() {
@@ -25112,20 +26982,21 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
     }
 
     spawnPreviewVolley() {
-        if (!this.draft) return;
+        const d = this._hover || this.draft;
+        if (!d) return;
         const canvas = document.getElementById('sbePreview');
         if (!canvas) return;
         const cx = canvas.width / 2;
-        const y0 = canvas.height - 28;
-        const count = Math.max(1, Math.round(this.draft.bulletCount || 1));
-        const spread = Number(this.draft.spreadAngle) || 0;
-        const spacing = Number(this.draft.bulletSpacing) || 0;
-        const spd = Math.max(0.5, Number(this.draft.speed) || 10);
-        const w = Math.max(1, Number(this.draft.width) || 2);
-        const h = Math.max(3, Number(this.draft.height) || 8);
-        const wave = Number(this.draft.waveAmp) || 0;
+        const y0 = this._shipTop != null ? this._shipTop : canvas.height - 28;
+        const count = Math.max(1, Math.round(d.bulletCount || 1));
+        const spread = Number(d.spreadAngle) || 0;
+        const spacing = Number(d.bulletSpacing) || 0;
+        const spd = Math.max(0.5, Number(d.speed) || 10);
+        const w = Math.max(1, Number(d.width) || 2);
+        const h = Math.max(3, Number(d.height) || 8);
+        const wave = Number(d.waveAmp) || 0;
         const color = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponUiColor)
-            ? (weaponConfigManager.getWeaponUiColor(this.draft.id) || '#7ec8ff')
+            ? (weaponConfigManager.getWeaponUiColor(d.id) || '#7ec8ff')
             : '#7ec8ff';
         for (let i = 0; i < count; i++) {
             const t = count === 1 ? 0 : (i / (count - 1)) - 0.5;
@@ -25140,7 +27011,7 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
                 angle: ang || undefined,
                 waveAmp: wave,
                 wavePhase: 0,
-                type: wave > 0 ? 'wave_beam' : (this.draft.bulletType || 'laser_beam'),
+                type: wave > 0 ? 'wave_beam' : (d.bulletType || 'laser_beam'),
                 color
             });
         }
@@ -25172,7 +27043,8 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         const canvas = document.getElementById('sbePreview');
         if (!canvas) return;
         this._previewAcc = (this._previewAcc || 0) + dtMs;
-        const cd = Math.max(120, Number(this.draft && this.draft.cooldown) || 300);
+        const shown = this._hover || this.draft;
+        const cd = Math.max(120, Number(shown && shown.cooldown) || 300);
         if (this._previewAcc >= cd || this._previewBullets.length === 0) {
             this._previewAcc = 0;
             this.spawnPreviewVolley();
@@ -25198,6 +27070,7 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
             b.y += bdy;
             if (b.y + b.height < 0) this._previewBullets.splice(i, 1);
         }
+        this.updateRocks(dtMs, canvas);
     }
 
     drawPreview() {
@@ -25207,25 +27080,250 @@ var ShotBehaviorEditorUI = class ShotBehaviorEditorUI {
         if (!ctx) return;
         ctx.fillStyle = '#07090e';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        // Muzzle marker
-        ctx.fillStyle = '#3a4656';
-        ctx.fillRect(canvas.width / 2 - 6, canvas.height - 18, 12, 10);
-        ctx.fillStyle = '#7a8a9c';
-        ctx.fillRect(canvas.width / 2 - 3, canvas.height - 22, 6, 4);
+        this.drawShip(ctx, canvas);
         for (let i = 0; i < this._previewBullets.length; i++) {
             const b = this._previewBullets[i];
-            ctx.globalAlpha = 0.35;
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, Math.max(1, b.width) + 2, Math.max(1, b.height) + 2);
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = b.color || '#7ec8ff';
-            ctx.fillRect(Math.round(b.x), Math.round(b.y), Math.max(1, b.width), Math.max(1, b.height));
-            // Hitbox outline
+            const art = window.vfShotArt && window.vfShotArt(this.selectedId);
+            this.drawIngameShot(ctx, art, Math.round(b.x), Math.round(b.y), Math.max(1, b.width), Math.max(1, b.height), b.color);
+            // Hitbox outline: centred on the shot, from its tip backwards.
+            const hb = this.hitSizeOf(this._hover || this.draft);
             ctx.strokeStyle = 'rgba(255,80,80,0.85)';
             ctx.lineWidth = 1;
-            ctx.strokeRect(Math.round(b.x) + 0.5, Math.round(b.y) + 0.5, Math.max(1, b.width) - 1, Math.max(1, b.height) - 1);
+            const shift = this._hover || this.draft;
+            ctx.strokeRect(Math.round(b.x + b.width / 2 - hb.w / 2 + (shift.hitX || 0)) + 0.5, Math.round(b.y + (shift.hitY || 0)) + 0.5, Math.max(1, hb.w - 1), Math.max(1, hb.h - 1));
         }
         ctx.globalAlpha = 1;
+        this.drawRocks(ctx);
+        // Impact picture (if rendered) where shots hit.
+        const impact = window.vfShotArt && window.vfShotArt(this.selectedId + '_impact');
+        this._impacts = (this._impacts || []).filter((hit) => {
+            if (impact) ctx.drawImage(impact, Math.round(hit.x - 8), Math.round(hit.y - 8), 16, 16);
+            else if (!hit.burst && typeof ParticleSystem !== 'undefined') {
+                // No picture: the particle flecks the game spawns on a hit.
+                hit.burst = new ParticleSystem();
+                hit.burst.createHitParticles(hit.x, hit.y, 5, '#ffb23c');
+            }
+            if (!impact && hit.burst) { hit.burst.update(); hit.burst.render(ctx); }
+            return (hit.left -= 16) > 0;
+        });
+        this.drawShape();
+    }
+
+    /** One shot, enlarged, left of the ship: hit box in red; while hovering, the current size stays as a dashed outline. */
+    /** Lower panel: the enlarged shot; graphic and hit box share one spot, anchored at the shot's tip. */
+    shapeRect(src, part) {
+        const Z = this._zoom || 6;
+        const pan = this._pan || { x: 0, y: 0 };
+        const cx = 120 + pan.x;
+        const top = 105 - 4 * Z + pan.y;
+        if (part === 'graphic') {
+            const w = Math.max(1, Number(src.width) || 2) * Z;
+            return { x: cx - w / 2, y: top, w: w, h: Math.max(3, Number(src.height) || 8) * Z };
+        }
+        const hit = this.hitSizeOf(src);
+        return { x: cx + ((src.hitX || 0) - hit.w / 2) * Z, y: top + (src.hitY || 0) * Z, w: hit.w * Z, h: hit.h * Z };
+    }
+
+    /** Zoom the shape view; the middle of the view stays put. */
+    setShapeZoom(z) {
+        const next = Math.max(3, Math.min(24, z));
+        const now = this._zoom || 6;
+        const pan = this._pan || { x: 0, y: 0 };
+        this._pan = { x: pan.x * next / now, y: pan.y * next / now };
+        this._zoom = next;
+    }
+
+    /** Drag a corner handle to resize graphic or hit box, drag inside the hit box to move it. */
+    bindShapeDrag(canvas) {
+        const point = (e) => {
+            const r = canvas.getBoundingClientRect();
+            const k = Math.min(r.width / canvas.width, r.height / canvas.height) || 1;
+            return {
+                x: (e.clientX - r.left - (r.width - canvas.width * k) / 2) / k,
+                y: (e.clientY - r.top - (r.height - canvas.height * k) / 2) / k
+            };
+        };
+        const targetAt = (p) => {
+            if (!this.draft) return null;
+            const part = this._shapeMode || 'hit';
+            const r = this.shapeRect(this.draft, part);
+            if (Math.abs(p.x - r.x - r.w) <= 8 && Math.abs(p.y - r.y - r.h) <= 8) return { part, mode: 'size' };
+            const inside = p.x >= r.x - 4 && p.x <= r.x + r.w + 4 && p.y >= r.y - 4 && p.y <= r.y + r.h + 4;
+            return part === 'hit' && inside ? { part, mode: 'move' } : null;
+        };
+        const half = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v * 2) / 2));
+        let drag = null;
+        canvas.style.touchAction = 'none';
+        canvas.addEventListener('pointerdown', (e) => {
+            const p = point(e);
+            if (e.button !== 0 || !this.draft) return;
+            // Empty space drags the view.
+            const t = targetAt(p) || { part: null, mode: 'pan' };
+            e.preventDefault();
+            this.clearHover();
+            canvas.setPointerCapture(e.pointerId);
+            drag = {
+                t, p, pan: this._pan || { x: 0, y: 0 }, hit: this.hitSizeOf(this.draft), x: this.draft.hitX || 0, y: this.draft.hitY || 0,
+                w: Number(this.draft.width) || 2, h: Number(this.draft.height) || 8
+            };
+        });
+        canvas.addEventListener('pointermove', (e) => {
+            const p = point(e);
+            if (!drag) {
+                const t = targetAt(p);
+                canvas.style.cursor = !t ? 'grab' : t.mode === 'size' ? 'nwse-resize' : 'move';
+                return;
+            }
+            const dx = (p.x - drag.p.x) / (this._zoom || 6);
+            const dy = (p.y - drag.p.y) / (this._zoom || 6);
+            const d = this.draft;
+            if (drag.t.mode === 'pan') {
+                this._pan = { x: drag.pan.x + p.x - drag.p.x, y: drag.pan.y + p.y - drag.p.y };
+            } else if (drag.t.part === 'graphic') {
+                // Width grows to both sides of the centre, length downwards.
+                d.width = Math.max(1, Math.min(4, Math.round(drag.w + dx * 2)));
+                d.height = Math.max(3, Math.min(16, Math.round(drag.h + dy)));
+            } else if (drag.t.mode === 'move') {
+                d.hitX = half(drag.x + dx, -12, 12);
+                d.hitY = half(drag.y + dy, -12, 12);
+            } else {
+                d.hitWidth = half(drag.hit.w + dx * 2, 1, 20);
+                d.hitHeight = half(drag.hit.h + dy, 1, 24);
+            }
+        });
+        const end = () => {
+            if (!drag) return;
+            const panned = drag.t.mode === 'pan';
+            drag = null;
+            if (panned) return;
+            this.renderControls();
+            this.resetPreview();
+        };
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            this.setShapeZoom((this._zoom || 6) * (e.deltaY < 0 ? 1.2 : 1 / 1.2));
+        }, { passive: false });
+        canvas.addEventListener('pointerup', end);
+        canvas.addEventListener('pointercancel', end);
+    }
+
+    drawIngameShot(ctx, art, x, y, w, h, color) {
+        if (art) { ctx.drawImage(art, x, y, w, h); return; }
+        const tint = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponUiColor
+            && weaponConfigManager.getWeaponUiColor(this.selectedId)) || color || '#7ec8ff';
+        if (typeof renderManager !== 'undefined' && renderManager.drawTypedBullet) {
+            const alpha = ctx.globalAlpha;
+            ctx.save();
+            renderManager.drawTypedBullet(ctx, { weaponId: this.selectedId, x: x, y: y, width: w, height: h }, tint, x, y, w, h);
+            ctx.restore();
+            ctx.globalAlpha = alpha;
+        } else {
+            ctx.fillStyle = tint;
+            ctx.fillRect(x, y, w, h);
+        }
+    }
+
+    drawShape() {
+        const canvas = document.getElementById('sbeShape');
+        const d = this._hover || this.draft;
+        if (!canvas || !d) return;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#07090e';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const color = (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponUiColor
+            && weaponConfigManager.getWeaponUiColor(d.id)) || '#7ec8ff';
+        const editHit = (this._shapeMode || 'hit') === 'hit';
+        const graphic = this.shapeRect(d, 'graphic');
+        const hit = this.shapeRect(d, 'hit');
+        ctx.globalAlpha = editHit ? 0.55 : 1;
+        const art = window.vfShotArt && window.vfShotArt(d.id);
+        if (art) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(art, graphic.x, graphic.y, graphic.w, graphic.h);
+        } else {
+            // Enlarged from the shot's own pixel size, so the shape matches combat.
+            const bw = Math.max(1, Number(d.width) || 2);
+            const bh = Math.max(1, Number(d.height) || 8);
+            ctx.save();
+            ctx.translate(graphic.x, graphic.y);
+            ctx.scale(graphic.w / bw, graphic.h / bh);
+            this.drawIngameShot(ctx, null, 0, 0, bw, bh, color);
+            ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+        const frame = (r, style) => { ctx.strokeStyle = style; ctx.strokeRect(r.x - 0.5, r.y - 0.5, r.w + 1, r.h + 1); };
+        if (editHit) {
+            ctx.fillStyle = 'rgba(255, 80, 80, 0.3)';
+            ctx.fillRect(hit.x, hit.y, hit.w, hit.h);
+        }
+        // The part not being edited stays as a faint outline for alignment.
+        ctx.globalAlpha = editHit ? 0.4 : 1;
+        frame(graphic, '#c58cff');
+        ctx.globalAlpha = editHit ? 1 : 0.4;
+        frame(hit, '#ff5050');
+        ctx.globalAlpha = 1;
+        const active = editHit ? hit : graphic;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(active.x + active.w - 3, active.y + active.h - 3, 7, 7);
+        if (this._hover) {
+            ctx.setLineDash([3, 2]);
+            frame(this.shapeRect(this.draft, editHit ? 'hit' : 'graphic'), '#ffffff');
+            ctx.setLineDash([]);
+        }
+        const size = editHit ? this.hitSizeOf(d) : { w: d.width, h: d.height };
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = editHit ? '#ff8080' : '#c58cff';
+        ctx.fillText((editHit ? 'HITBOX ' : 'GRAPHIC ') + size.w + ' × ' + size.h, 120, canvas.height - 6);
+        ctx.textAlign = 'start';
+    }
+
+    /** Rocks drifting into the flight preview, hit with the same box the game uses. */
+    updateRocks(dtMs, canvas) {
+        const sm = (dtMs || 16) / 16.67;
+        const rocks = this._rocks || (this._rocks = []);
+        this._rockAcc = (this._rockAcc || 0) + dtMs;
+        if (this._rockAcc > 1100 && rocks.length < 4) {
+            this._rockAcc = 0;
+            const r = 6 + Math.random() * 6;
+            rocks.push({ x: canvas.width / 2 + (Math.random() - 0.5) * canvas.width * 0.5, y: -r, r: r, hp: 40, speed: 0.35 + Math.random() * 0.4, flash: 0 });
+        }
+        const d = this._hover || this.draft;
+        const hit = this.hitSizeOf(d);
+        for (let i = rocks.length - 1; i >= 0; i--) {
+            const rock = rocks[i];
+            rock.y += rock.speed * sm;
+            rock.flash = Math.max(0, rock.flash - dtMs);
+            for (let j = this._previewBullets.length - 1; j >= 0 && rock.hp > 0; j--) {
+                const b = this._previewBullets[j];
+                const x = b.x + b.width / 2 - hit.w / 2 + (d.hitX || 0);
+                const y = b.y + (d.hitY || 0);
+                // Swept by one step, so fast shots cannot jump over a rock.
+                const reach = hit.h + b.speed * sm;
+                if (b.hitRock === rock || x > rock.x + rock.r || x + hit.w < rock.x - rock.r
+                    || y > rock.y + rock.r || y + reach < rock.y - rock.r) continue;
+                b.hitRock = rock;
+                rock.hp -= Number(d.damage) || 1;
+                rock.flash = 90;
+                this._impacts = this._impacts || [];
+                this._impacts.push({ x: b.x + b.width / 2, y: b.y, left: 160 });
+                if (!d.pierce) this._previewBullets.splice(j, 1);
+            }
+            if (rock.hp <= 0 || rock.y - rock.r > canvas.height) rocks.splice(i, 1);
+        }
+    }
+
+    drawRocks(ctx) {
+        (this._rocks || []).forEach((rock) => {
+            ctx.fillStyle = rock.flash ? '#ffffff' : '#8a7a68';
+            ctx.beginPath();
+            for (let i = 0; i < 7; i++) {
+                const a = i / 7 * Math.PI * 2;
+                const r = rock.r * (i % 2 ? 0.8 : 1);
+                ctx.lineTo(rock.x + Math.cos(a) * r, rock.y + Math.sin(a) * r);
+            }
+            ctx.fill();
+        });
     }
 
     save() {
@@ -26641,64 +28739,37 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
     constructor() {
         this.selectedKind = 'screen';
         this.selectedId = 'start';
-        this.customScreenEntriesKey = 'vf_soundtrack_screen_entries_v1';
+        // Where the editor was left; a reload brings it back like that.
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem('vf_soundtrack_editor_v1') || 'null'); } catch (e) { saved = null; }
+        if (saved) {
+            this.selectedKind = saved.kind || this.selectedKind;
+            this.selectedId = saved.id || this.selectedId;
+            this.view = saved.view || (saved.tracker ? 'notes' : 'json');
+            this.trackerPattern = saved.pattern || 0;
+        }
+        // Entries that no longer exist (custom screen types, faction themes) fall back to the start screen.
+        const gone = (this.selectedKind === 'screen' && ['start', 'title'].indexOf(this.selectedId) < 0)
+            || String(this.selectedId).indexOf('faction:') === 0;
+        if (gone) { this.selectedKind = 'screen'; this.selectedId = 'start'; }
         this.ensureOverlay();
     }
 
-    /** Devmode-added screen entries, persisted across reloads. */
-    loadCustomScreenEntries() {
+    saveViewState(open) {
+        if (open != null) this._open = open;
         try {
-            const raw = localStorage.getItem(this.customScreenEntriesKey);
-            const parsed = raw ? JSON.parse(raw) : [];
-            return Array.isArray(parsed) ? parsed : [];
-        } catch (e) {
-            return [];
-        }
+            localStorage.setItem('vf_soundtrack_editor_v1', JSON.stringify({
+                open: !!this._open, kind: this.selectedKind, id: this.selectedId,
+                view: this.view || 'json', pattern: this.trackerPattern || 0
+            }));
+        } catch (e) { /* storage unavailable */ }
     }
 
-    saveCustomScreenEntries(entries) {
-        try {
-            localStorage.setItem(this.customScreenEntriesKey, JSON.stringify(entries));
-        } catch (e) { /* storage unavailable or quota exceeded */ }
-    }
-
-    /** Screen-role tracks: id → library key + label. */
     getScreenEntries() {
-        const defaults = [
+        return [
             { id: 'start', key: 'menu', label: 'START SCREEN' },
             { id: 'title', key: 'title-intro', label: 'TITLE FANFARE' }
         ];
-        return defaults.concat(this.loadCustomScreenEntries());
-    }
-
-    addScreenEntry() {
-        const label = window.prompt('Screentyp Name (z.B. CREDITS SCREEN):');
-        if (!label || !label.trim()) return;
-        const id = window.prompt('Screentyp ID (eindeutig, z.B. credits):', label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-        if (!id || !id.trim()) return;
-        const key = window.prompt('Library Key für diesen Screentyp (z.B. credits-theme):', id.trim());
-        if (!key || !key.trim()) return;
-        const entries = this.loadCustomScreenEntries();
-        const cleanId = id.trim();
-        if (this.getScreenEntries().some((e) => e.id === cleanId)) {
-            window.alert('ID bereits vorhanden.');
-            return;
-        }
-        entries.push({ id: cleanId, key: key.trim(), label: label.trim().toUpperCase() });
-        this.saveCustomScreenEntries(entries);
-        this.selectedKind = 'screen';
-        this.selectedId = cleanId;
-        this.render();
-    }
-
-    removeScreenEntry(id) {
-        const entries = this.loadCustomScreenEntries().filter((e) => e.id !== id);
-        this.saveCustomScreenEntries(entries);
-        if (this.selectedKind === 'screen' && this.selectedId === id) {
-            this.selectedKind = 'screen';
-            this.selectedId = 'start';
-        }
-        this.render();
     }
 
     screenLibraryKey(id) {
@@ -26707,9 +28778,11 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
     }
 
     getStageIds() {
-        if (typeof levelManager !== 'undefined' && levelManager.getAllStageIds) {
+        // The level manager belongs to the game instance; there is no global of its own.
+        const levels = window.game && window.game.coreLevelManager;
+        if (levels && levels.getAllStageIds) {
             try {
-                const ids = levelManager.getAllStageIds();
+                const ids = levels.getAllStageIds();
                 if (Array.isArray(ids) && ids.length) return ids;
             } catch (e) { /* fall through */ }
         }
@@ -26746,7 +28819,6 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
                 out.push(p + '-boss:' + f);
             });
         });
-        this.getFactionIds().forEach((f) => out.push('faction:' + f));
         return out;
     }
 
@@ -26784,6 +28856,10 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
                         <div id="steFactionList"></div>
                         <div class="de-section-title">VICTORY / LOSE</div>
                         <div id="steEndingList"></div>
+                        <div class="de-section-title">MAP · SHOP · CORRIDOR</div>
+                        <div id="steWorldList"></div>
+                        <div class="de-section-title">STORY INTRO</div>
+                        <div id="steIntroList"></div>
                         <div class="de-section-title">STAGES</div>
                         <div id="steStageList"></div>
                         <div class="de-section-title">ENEMY TYPES</div>
@@ -26797,11 +28873,16 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             </div>`;
         document.body.appendChild(overlay);
         const q = (s) => overlay.querySelector(s);
+        this._bindSplitter(overlay.querySelector('.difficulty-editor-body'));
+        this._buildNavCards(overlay.querySelector('.difficulty-editor-nav'));
         q('#steFilter').addEventListener('input', () => this.applyFilter());
         q('.difficulty-editor-nav').addEventListener('click', (e) => {
             const t = e.target.closest('.de-section-title');
             if (!t) return;
-            t.classList.toggle('ste-collapsed');
+            const closed = t.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + t.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
             this.applyFilter();
         });
         q('#steClose').addEventListener('click', () => this.hide());
@@ -26824,6 +28905,7 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'de-profile-btn';
+        b.dataset.key = id;
         b.textContent = (hasMark ? '♪ ' : '') + label + (onRemove ? ' ×' : '');
         if (kind === this.selectedKind && id === this.selectedId) b.classList.add('pe-primary');
         b.addEventListener('click', (e) => {
@@ -26838,6 +28920,630 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
         container.appendChild(b);
     }
 
+    cardState() {
+        let state = null;
+        try { state = JSON.parse(localStorage.getItem(this.cardsKey || 'vf-ste-cards-geom') || 'null'); } catch (e) { state = null; }
+        return Object.assign({ nav: [], main: [], closed: {} }, state);
+    }
+
+    saveCardState(state) {
+        try { localStorage.setItem(this.cardsKey || 'vf-ste-cards-geom', JSON.stringify(state)); } catch (e) { /* ignore */ }
+    }
+
+    /** Card system like GrafikRen: drag a card by its header; main cards also move between the two columns. */
+    _makeSortable(column, card, head, columnKey) {
+        head.draggable = true;
+        head.addEventListener('dragstart', (e) => {
+            this._dragCard = card;
+            card.classList.add('ste-dragging');
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                try { e.dataTransfer.setData('text/plain', card.dataset.card); } catch (err) { /* ignore */ }
+            }
+        });
+        card.addEventListener('dragover', (e) => {
+            const drag = this._dragCard;
+            const target = card.parentNode;
+            if (!drag || drag === card) return;
+            const columns = (node) => node.parentNode && node.parentNode.classList.contains('ste-col');
+            if (drag.parentNode !== target && !(columns(drag) && columns(card))) return;
+            e.preventDefault();
+            const box = card.getBoundingClientRect();
+            target.insertBefore(drag, e.clientY < box.top + box.height / 2 ? card : card.nextSibling);
+        });
+        card.addEventListener('drop', (e) => e.preventDefault());
+        head.addEventListener('dragend', () => {
+            this._dragCard = null;
+            card.classList.remove('ste-dragging');
+            const state = this.cardState();
+            const main = card.parentNode.classList.contains('ste-col');
+            const cards = main
+                ? Array.from(card.parentNode.parentNode.querySelectorAll(':scope > .ste-col > .ste-card'))
+                : Array.from(card.parentNode.querySelectorAll(':scope > .ste-card'));
+            state[columnKey] = cards.map((c) => c.dataset.card);
+            if (main) {
+                state.where = state.where || {};
+                cards.forEach((c) => { state.where[c.dataset.card] = c.parentNode.dataset.col; });
+            }
+            this.saveCardState(state);
+        });
+    }
+
+    _applyCardOrder(column, columnKey) {
+        const order = this.cardState()[columnKey];
+        const cards = Array.from(column.querySelectorAll(':scope > .ste-card'));
+        const rank = (card) => { const at = order.indexOf(card.dataset.card); return at < 0 ? order.length + cards.indexOf(card) : at; };
+        cards.slice().sort((a, b) => rank(a) - rank(b)).forEach((card) => column.appendChild(card));
+    }
+
+    /** Left column: one card per section; the section title is its header (click = fold, as before). */
+    _buildNavCards(nav) {
+        const closed = this.cardState().closed;
+        Array.from(nav.querySelectorAll(':scope > .de-section-title')).forEach((title) => {
+            const list = title.nextElementSibling;
+            if (!list) return;
+            const card = document.createElement('section');
+            card.className = 'ste-card';
+            card.dataset.card = list.id;
+            nav.insertBefore(card, title);
+            card.append(title, list);
+            title.classList.toggle('ste-collapsed', !!closed['nav:' + list.id]);
+            this._makeSortable(nav, card, title, 'nav');
+        });
+        this._applyCardOrder(nav, 'nav');
+        // Filter bar: ALL plus one icon button per list card (icon and colour of its header). Click again for all.
+        // (Inside this method on purpose: the other editors borrow the card methods by name.)
+        const old = nav.querySelector(':scope > .ste-filterbar');
+        if (old) old.remove();
+        const cards = Array.from(nav.querySelectorAll(':scope > .ste-card'));
+        if (cards.length < 2 || nav.closest('#ceCols')) return;   // component editor: its TYPE card already is the filter
+        const bar = document.createElement('div');
+        bar.className = 'ste-filterbar';
+        bar.setAttribute('role', 'group');
+        bar.setAttribute('aria-label', 'Filter lists');
+        const apply = () => {
+            const only = this.cardState().navFilter;
+            const known = cards.some((c) => c.dataset.card === only);
+            cards.forEach((c) => c.classList.toggle('ste-filtered-out', known && c.dataset.card !== only));
+            bar.querySelectorAll('button').forEach((b) => {
+                const on = known ? b.dataset.card === only : !b.dataset.card;
+                b.classList.toggle('is-on', on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+        };
+        const add = (card) => {
+            const title = card && card.querySelector('.de-section-title');
+            const label = title ? title.textContent.trim() : 'ALL';
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.dataset.card = card ? card.dataset.card : '';
+            b.title = label;
+            b.setAttribute('aria-label', label);
+            b.textContent = card ? label.slice(0, 3) : 'ALL';
+            b.addEventListener('click', () => {
+                const now = this.cardState();
+                const pick = card && now.navFilter !== card.dataset.card ? card.dataset.card : null;
+                now.navFilter = pick;
+                if (pick) {   // a picked card opens
+                    now.closed['nav:' + pick] = false;
+                    title.classList.remove('ste-collapsed');
+                    if (title.nextElementSibling) title.nextElementSibling.style.display = '';
+                }
+                this.saveCardState(now);
+                apply();
+            });
+            bar.appendChild(b);
+            // A card that gets merged into another one (possibly after this point) loses its button.
+            if (title) {
+                const prune = () => { if (title.classList.contains('ste-merged')) b.remove(); };
+                new MutationObserver(prune).observe(title, { attributes: true, attributeFilter: ['class'] });
+                prune();
+            }
+            if (title) requestAnimationFrame(() => {
+                const style = getComputedStyle(title);
+                const icon = style.getPropertyValue('--ico').trim();
+                const color = style.getPropertyValue('--s').trim() || style.getPropertyValue('--agc').trim();
+                if (color) b.style.setProperty('--s', color);
+                if (icon) {
+                    b.style.setProperty('--ico', icon);
+                    b.classList.add('has-ico');
+                    b.textContent = '';
+                }
+            });
+        };
+        add(null);
+        cards.forEach(add);
+        nav.insertBefore(bar, cards[0]);
+        apply();
+    }
+
+    /** Right column: INFO, SOURCE (media overrides), ACTIONS and EDITOR cards around what was just rendered. */
+    _buildMainCards(host) {
+        const nodes = Array.from(host.children);
+        const editors = nodes.filter((n) => n.matches('textarea, .ste-score'));
+        const tracker = nodes.find((n) => n.matches('.ste-tracker'));
+        if (!editors.length) return;
+        const toolbar = nodes.find((n) => n.matches('.ste-toolbar'));
+        const status = nodes.find((n) => n.id === 'steTrackerStatus');
+        const rest = nodes.filter((n) => editors.indexOf(n) < 0 && n !== toolbar && n !== status && n !== tracker && n.type !== 'file');
+        const firstControl = rest.findIndex((n) => n.matches('.de-slider-row'));
+        const info = firstControl < 0 ? rest : rest.slice(0, firstControl);
+        // Media overrides: the YouTube / file rows, without the tracker heading that follows them.
+        const source = firstControl < 0 ? [] : rest.slice(firstControl);
+        const tail = [];
+        while (source.length && source[source.length - 1].matches('.de-section-title, .ss-code-hint')) tail.unshift(source.pop());
+        const state = this.cardState();
+        const make = (key, label, children) => this._makeCard(host, state, key, label, children);
+        make('info', 'INFO', info.concat(tail));
+        make('source', 'SOURCE · YOUTUBE / AUDIO', source);
+        make('actions', 'ACTIONS', [toolbar, status].filter(Boolean));
+        make('editor', 'EDITOR', editors);
+        make('tracker', 'TRACKER', [tracker].filter(Boolean));
+        make('styles', 'STYLE BANKS · MUSIC EDITOR', [this._styleBankHost()]);
+        this._applyCardOrder(host, 'main');
+        this._layoutColumns(host);
+    }
+
+    _makeCard(host, state, key, label, children) {
+            if (!children.length) return;
+            const card = document.createElement('section');
+            card.className = 'ste-card ste-card-' + key + (state.closed[key] ? ' is-collapsed' : '');
+            card.dataset.card = key;
+            const head = document.createElement('button');
+            head.type = 'button';
+            head.className = 'ste-card-head';
+            head.textContent = label;
+            head.setAttribute('aria-expanded', state.closed[key] ? 'false' : 'true');
+            head.addEventListener('click', () => {
+                const closed = card.classList.toggle('is-collapsed');
+                head.setAttribute('aria-expanded', closed ? 'false' : 'true');
+                const now = this.cardState();
+                now.closed[key] = closed;
+                this.saveCardState(now);
+            });
+            const body = document.createElement('div');
+            body.className = 'ste-card-body';
+            body.append(...children);
+            // ⇕ fills the free height of the column; the grip under the card sets a fixed height.
+            const fill = document.createElement('span');
+            fill.className = 'ste-card-fill';
+            fill.setAttribute('role', 'button');
+            fill.title = 'Fill the free height';
+            head.appendChild(fill);
+            const grip = document.createElement('div');
+            grip.className = 'ste-card-grip';
+            grip.title = 'Drag: card height (double-click: default)';
+            const size = () => {
+                const now = this.cardState();
+                const full = !!(now.fill || {})[key];
+                const h = (now.height || {})[key];
+                card.classList.toggle('is-fill', full);
+                card.classList.toggle('is-sized', !full && !!h);
+                card.style.height = !full && h ? h + 'px' : '';
+                fill.setAttribute('aria-pressed', full ? 'true' : 'false');
+            };
+            const keep = (name, value) => {
+                const now = this.cardState();
+                now[name] = Object.assign({}, now[name], { [key]: value });
+                this.saveCardState(now);
+            };
+            fill.addEventListener('click', (e) => {
+                e.stopPropagation();
+                keep('fill', !(this.cardState().fill || {})[key]);
+                if (card.classList.contains('is-collapsed')) head.click();
+                size();
+            });
+            grip.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                grip.setPointerCapture(e.pointerId);
+                const y0 = e.clientY, h0 = card.offsetHeight;
+                const scale = card.getBoundingClientRect().height / h0 || 1;
+                const move = (m) => {
+                    keep('fill', false);
+                    keep('height', Math.round(Math.max(70, h0 + (m.clientY - y0) / scale)));
+                    size();
+                };
+                const up = () => {
+                    grip.removeEventListener('pointermove', move);
+                    grip.removeEventListener('lostpointercapture', up);
+                };
+                grip.addEventListener('pointermove', move);
+                grip.addEventListener('lostpointercapture', up);
+            });
+            grip.addEventListener('dblclick', () => { keep('height', 0); size(); });
+            card.append(head, body, grip);
+            size();
+            host.appendChild(card);
+            this._makeSortable(host, card, head, 'main');
+    }
+
+    /** Startup sound: presets and actions on top, then the controls of the startup sound editor as cards. */
+    _renderStartup(host) {
+        if (typeof startupSoundEditorUI === 'undefined') return;
+        const ui = startupSoundEditorUI;
+        const button = (label, onClick, primary) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pe-btn' + (primary ? ' pe-primary' : '');
+            b.textContent = label;
+            b.addEventListener('click', onClick);
+            return b;
+        };
+        const row = (children) => {
+            const d = document.createElement('div');
+            d.className = 'de-slider-row ste-btn-row';
+            d.append(...children);
+            return d;
+        };
+        const use = (params) => {
+            ui.params = params;
+            ui.render();
+            startupSound.play(ui.params, true);
+        };
+        const body = document.createElement('div');
+        ui.mount(body, () => {
+            const groups = { code: [], voice: [], notes: [] };
+            let key = 'code';
+            Array.from(body.children).forEach((node) => {
+                const name = node.matches('.de-section-title') ? node.textContent : '';
+                if (name === 'CODE' || name === 'VOICE' || name === 'NOTES') { key = name.toLowerCase(); return; }
+                groups[key].push(node);
+            });
+            host.innerHTML = '';
+            const state = this.cardState();
+            const presets = Object.keys(startupSound.presets)
+                .map((n) => button(n, () => use(startupSound.clone(startupSound.presets[n]))));
+            this._makeCard(host, state, 'ss-actions', 'ACTIONS', [
+                row(presets.concat(button('RANDOMIZE', () => use(startupSound.randomize())))),
+                row([
+                    button('▶ PLAY', () => startupSound.play(ui.params, true)),
+                    button('APPLY CODE', () => ui.syncParamsFromCode(true)),
+                    button('SAVE', () => { if (ui.syncParamsFromCode(false)) startupSound.save(ui.params); }, true)
+                ])
+            ]);
+            this._makeCard(host, state, 'ss-code', 'CODE', groups.code);
+            this._makeCard(host, state, 'ss-voice', 'VOICE', groups.voice);
+            this._makeCard(host, state, 'ss-notes', 'NOTES', groups.notes);
+            this._applyCardOrder(host, 'main');
+            this._layoutColumns(host);
+        });
+    }
+
+    /** Column strips like GrafikRen: click = hide / show, drag = resize the column left of the strip. */
+    _bindSplitter(body) {
+        const nav = body.querySelector('.difficulty-editor-nav');
+        let saved = 0;
+        try { saved = Number(localStorage.getItem(this.navKey || 'vf-ste-nav-geom')) || 0; } catch (e) { saved = 0; }
+        if (saved) body.style.setProperty('--ste-nav', saved + 'px');
+        body.insertBefore(this._makeStrip('list', 'LIST', nav, () => null), nav);
+    }
+
+    _navTarget() {
+        const body = document.querySelector('#' + (this.overlayId || 'soundtrackEditorOverlay') + ' .difficulty-editor-body');
+        const nav = body && body.querySelector('.difficulty-editor-nav');
+        if (!nav || !nav.offsetWidth) return null;
+        return {
+            el: nav,
+            set: (w) => body.style.setProperty('--ste-nav', Math.max(150, w) + 'px'),
+            store: () => { try { localStorage.setItem(this.navKey || 'vf-ste-nav-geom', String(nav.offsetWidth)); } catch (e) { /* ignore */ } },
+            reset: () => { body.style.removeProperty('--ste-nav'); try { localStorage.removeItem(this.navKey || 'vf-ste-nav-geom'); } catch (e) { /* ignore */ } }
+        };
+    }
+
+    _makeStrip(key, label, column, target) {
+        const bar = document.createElement('div');
+        bar.className = 'ste-colbar';
+        bar.dataset.col = key;
+        bar.tabIndex = 0;
+        bar.setAttribute('role', 'button');
+        const closed = () => !!(this.cardState().cols || {})[key];
+        const save = (name, value) => {
+            const state = this.cardState();
+            state.cols = Object.assign({}, state.cols, { [name]: value });
+            this.saveCardState(state);
+        };
+        const apply = () => {
+            const off = closed();
+            column.classList.toggle('ste-col-collapsed', off);
+            bar.classList.toggle('on', off);
+            bar.setAttribute('aria-expanded', off ? 'false' : 'true');
+            bar.title = (off ? 'Show ' : 'Hide ') + label + (key === 'list' ? '' : ' · drag to resize');
+            bar.innerHTML = '<span>' + (off ? '▸' : '◂') + '</span><span class="ste-colbar-t">' + label + '</span>';
+            if (!off) return;
+            // Collapsed: the icons of the cards inside; a click on one opens the column with that card.
+            column.querySelectorAll('.ste-card').forEach((card) => {
+                const head = card.querySelector(':scope > .ste-card-head, :scope > .de-section-title');
+                if (!head) return;
+                const style = getComputedStyle(head);
+                const icon = document.createElement('i');
+                icon.dataset.label = head.textContent.trim();
+                icon.style.setProperty('--ico', style.getPropertyValue('--ico'));
+                icon.style.background = style.color;
+                icon.addEventListener('click', () => {
+                    if (card.classList.contains('is-collapsed') || head.classList.contains('ste-collapsed')) head.click();
+                });
+                bar.appendChild(icon);
+            });
+        };
+        let dragged = false;
+        bar.addEventListener('click', () => {
+            if (dragged) { dragged = false; return; }
+            save(key, !closed());
+            apply();
+        });
+        bar.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            e.stopPropagation();
+            bar.click();
+        });
+        bar.addEventListener('pointerdown', (e) => {
+            const left = target();
+            dragged = false;
+            if (e.button !== 0 || !left || e.target.tagName === 'I') return;
+            const x0 = e.clientX, w0 = left.el.offsetWidth;
+            // The stage may be scaled: pointer pixels per layout pixel.
+            const scale = left.el.getBoundingClientRect().width / w0 || 1;
+            const move = (ev) => {
+                if (!dragged && Math.abs(ev.clientX - x0) < 4) return;
+                dragged = true;
+                left.set(Math.round(w0 + (ev.clientX - x0) / scale));
+            };
+            const up = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                if (dragged) left.store();
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+        });
+        // Collapsed: hovering the icons widens them into labelled rows; a click opens the column at that card.
+        let fly = null, watch = null;
+        const closeFly = () => {
+            if (watch) document.removeEventListener('pointermove', watch, true);
+            watch = null;
+            if (fly) fly.remove();
+            fly = null;
+        };
+        bar.addEventListener('mouseover', (e) => {
+            if (fly || e.target.tagName !== 'I' || !closed()) return;
+            const icons = Array.from(bar.querySelectorAll('i'));
+            const box = bar.getBoundingClientRect();
+            const WIDTH = 230;
+            const right = box.left + WIDTH > window.innerWidth;
+            const left = right ? box.right - WIDTH : box.left;
+            fly = document.createElement('div');
+            fly.className = 'ste-fly' + (right ? ' is-right' : '');
+            icons.forEach((icon, i) => {
+                const r = icon.getBoundingClientRect();
+                const next = icons[i + 1];
+                const row = document.createElement('div');
+                row.setAttribute('role', 'menuitem');
+                row.style.cssText = 'left:' + left + 'px;top:' + (r.top - 6) + 'px;width:' + WIDTH + 'px;height:' + (next ? next.getBoundingClientRect().top - r.top : r.height + 12) + 'px';
+                row.style.setProperty('--c', icon.style.background || '#7cc4ff');
+                const face = document.createElement('i');
+                face.style.setProperty('--ico', icon.style.getPropertyValue('--ico'));
+                row.append(face, document.createTextNode(icon.dataset.label || icon.title));
+                row.addEventListener('click', (ev) => { ev.stopPropagation(); closeFly(); bar.click(); icon.click(); });
+                fly.appendChild(row);
+            });
+            document.documentElement.appendChild(fly);
+            const top = icons[0].getBoundingClientRect().top, bottom = icons[icons.length - 1].getBoundingClientRect().bottom;
+            // By pointer position only: enter / leave events would make the rows flicker.
+            watch = (m) => {
+                if (!bar.isConnected || m.clientX < left - 8 || m.clientX > left + WIDTH + 8 || m.clientY < top - 10 || m.clientY > bottom + 10) closeFly();
+            };
+            document.addEventListener('pointermove', watch, true);
+        });
+        bar.addEventListener('click', closeFly);
+
+        // Icons need computed styles, so wait until the column is in the document.
+        apply();
+        requestAnimationFrame(apply);
+        return bar;
+    }
+
+    /** Spread the main cards over two columns (OPTIONS, EDITOR), each behind its own strip. */
+    _layoutColumns(host) {
+        const cards = Array.from(host.querySelectorAll(':scope > .ste-card'));
+        if (!cards.length) return;
+        const state = this.cardState();
+        const where = state.where || {};
+        const options = this.optionCards || ['info', 'source', 'actions', 'ss-actions', 'ss-voice'];
+        const make = (key) => {
+            const col = document.createElement('div');
+            col.className = 'ste-col';
+            col.dataset.col = key;
+            // Dropping on the free space moves the card to the end of this column.
+            col.addEventListener('dragover', (e) => {
+                const drag = this._dragCard;
+                if (!drag || e.target !== col || !drag.parentNode.classList.contains('ste-col')) return;
+                e.preventDefault();
+                col.appendChild(drag);
+            });
+            return col;
+        };
+        const opt = make('opt');
+        const ed = make('ed');
+        cards.forEach((card) => {
+            const key = card.dataset.card;
+            ((where[key] || (options.indexOf(key) >= 0 ? 'opt' : 'ed')) === 'opt' ? opt : ed).appendChild(card);
+        });
+        const setOpt = (w) => { opt.style.flex = w ? '0 0 ' + Math.max(220, w) + 'px' : ''; };
+        const storeOpt = (w) => {
+            const now = this.cardState();
+            now.cols = Object.assign({}, now.cols, { optW: w });
+            this.saveCardState(now);
+        };
+        setOpt((state.cols || {}).optW);
+        const optTarget = () => (opt.offsetWidth
+            ? { el: opt, set: setOpt, store: () => storeOpt(opt.offsetWidth) }
+            : this._navTarget());
+        host.classList.add('ste-columns');
+        host.append(
+            this._makeStrip('opt', this.optLabel || 'OPTIONS', opt, () => this._navTarget()), opt,
+            this._makeStrip('ed', this.mainLabel || 'EDITOR', ed, optTarget), ed
+        );
+    }
+
+    /** Map, shop, corridor and story intro pieces, grouped like the other sections. */
+    _renderWorldNav() {
+        const planets = this.getPlanetIds().filter((p) => !/-boss$/.test(p));
+        const fill = (listId, groups) => {
+            const list = document.getElementById(listId);
+            if (!list) return;
+            list.replaceChildren(...groups.map(([head, color, entries]) => {
+                const box = document.createElement('div');
+                box.className = 'ste-group';
+                const title = document.createElement('b');
+                title.textContent = head;
+                title.style.setProperty('--c', color);
+                box.appendChild(title);
+                entries.forEach(([label, key]) => {
+                    const own = typeof vfTrackerManager !== 'undefined' && vfTrackerManager.library[key];
+                    this.renderNavButton(box, label, 'planet', key, !!own);
+                    box.lastChild.title = key;
+                    box.lastChild.style.setProperty('--c', color);
+                });
+                return box;
+            }));
+        };
+        const perPlanet = (prefix) => planets.map((p) => [p, prefix + ':' + p]);
+        fill('steWorldList', [
+            ['MAP', '#5aa8ff', perPlanet('map').concat([['deep space', 'map-void']])],
+            ['SHOP', '#f2c14e', perPlanet('shop')],
+            ['CORRIDOR', '#ff8ad0', perPlanet('corridor')]
+        ]);
+        fill('steIntroList', [
+            ['GENERAL', '#c8d4e6', [['standard', 'intro']]],
+            ['PLANET', '#ffb347', perPlanet('intro')],
+            ['FACTION', '#b784ff', this.getFactionIds().map((f) => [f, 'intro:' + f])]
+        ]);
+    }
+
+    /** Group the long lists (by planet / outcome) and colour them: normal and boss side by side. */
+    _clusterNav(planetList, factionList, endingList) {
+        const planetColor = { mars: '#ff7a4a', jupiter: '#e0b070', saturn: '#e8d86a', neptune: '#5aa8ff', pluto: '#b49cff' };
+        const factionColor = (id) => {
+            const fallback = { terran: '#4fb3ff', kronax: '#ff6a5a', voidborn: '#b784ff', pirate: '#ffa04a', machine: '#6fe0c0' }[id];
+            const set = typeof planetConfigManager !== 'undefined' && planetConfigManager.getFactionMainColor
+                && planetConfigManager.getFactionMainColor(id);
+            return set || fallback || '#8aa0c0';
+        };
+        // One place per situation: menus, combat (all of a planet together), result, overrides.
+        const buttonsOf = (list) => (list ? Array.from(list.querySelectorAll('.de-profile-btn')) : []);
+        const retitle = (list, text) => {
+            const title = list && list.previousElementSibling;
+            if (title) title.textContent = text;
+        };
+        const merged = (list) => {
+            if (!list) return;
+            list.classList.add('ste-merged');
+            if (list.previousElementSibling) list.previousElementSibling.classList.add('ste-merged');
+        };
+        // Short caption in the button; the full key stays for the filter, the tooltip and the header.
+        const caption = (b, label, color) => {
+            b.title = b.dataset.key;
+            b.textContent = (b.textContent.indexOf('♪') === 0 ? '♪ ' : '') + label;
+            b.style.setProperty('--c', color);
+            return b;
+        };
+        const group = (head, color, buttons, wide) => {
+            const box = document.createElement('div');
+            box.className = 'ste-group';
+            const title = document.createElement('b');
+            title.textContent = head;
+            title.style.setProperty('--c', color);
+            box.appendChild(title);
+            buttons.forEach((b) => { b.classList.toggle('ste-wide', !!wide); box.appendChild(b); });
+            return box;
+        };
+
+        const screenList = document.getElementById('steScreenList');
+        const menuList = document.getElementById('steMenuList');
+        if (screenList) {
+            buttonsOf(menuList).forEach((b) => screenList.appendChild(b));
+        }
+        retitle(screenList, 'MENUS');
+        merged(menuList);
+
+        if (factionList) {
+            const combat = new Map(buttonsOf(planetList).concat(buttonsOf(factionList)).map((b) => [b.dataset.key, b]));
+            const factions = this.getFactionIds();
+            // One planet at a time (the others would repeat the same twelve entries): chips pick it.
+            const planets = this.getPlanetIds().filter((p) => !/-boss$/.test(p));
+            const chosen = this.selectedKind === 'planet' ? String(this.selectedId).split(':')[0].replace(/-boss$/, '') : '';
+            if (planets.indexOf(chosen) >= 0) this.navPlanet = chosen;
+            if (planets.indexOf(this.navPlanet) < 0) this.navPlanet = planets[0];
+            const chips = document.createElement('div');
+            chips.className = 'ste-chips';
+            // One line per situation: name, then its normal and boss piece side by side.
+            const line = (name, color, normal, boss) => {
+                const row = document.createElement('div');
+                row.className = 'ste-row';
+                row.style.setProperty('--c', color);
+                const text = document.createElement('span');
+                text.textContent = name;
+                row.appendChild(text);
+                [[normal, 'fight'], [boss, 'boss']].forEach(([b, label], i) => {
+                    if (!b) return;
+                    caption(b, label, color);
+                    b.style.gridColumn = String(i + 2);
+                    row.appendChild(b);
+                });
+                return row;
+            };
+            const blocks = planets.map((planet) => {
+                const color = planetColor[planet] || '#8aa0c0';
+                const block = document.createElement('div');
+                block.className = 'ste-group ste-planet' + (planet === this.navPlanet ? ' on' : '');
+                const head = document.createElement('b');
+                head.textContent = planet.toUpperCase();
+                head.style.setProperty('--c', color);
+                block.appendChild(head);
+                [''].concat(factions).forEach((faction) => {
+                    const tail = faction ? ':' + faction : '';
+                    block.appendChild(line(faction || 'standard', faction ? factionColor(faction) : color,
+                        combat.get(planet + tail), combat.get(planet + '-boss' + tail)));
+                });
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.textContent = planet;
+                chip.style.setProperty('--c', color);
+                chip.className = planet === this.navPlanet ? 'on' : '';
+                // A note marks planets that have an own piece somewhere.
+                if (Array.from(block.querySelectorAll('.de-profile-btn')).some((x) => x.textContent.indexOf('♪') === 0)) chip.textContent = '♪ ' + planet;
+                chip.addEventListener('click', () => {
+                    this.navPlanet = planet;
+                    chips.querySelectorAll('button').forEach((c) => c.classList.toggle('on', c === chip));
+                    blocks.forEach((x) => x.classList.toggle('on', x === block));
+                });
+                chips.appendChild(chip);
+                return block;
+            });
+            factionList.replaceChildren(chips, ...blocks);
+            retitle(factionList, 'COMBAT');
+            merged(planetList);
+        }
+
+        if (endingList) {
+            const endings = new Map(buttonsOf(endingList).map((b) => [b.dataset.key, b]));
+            const row = [];
+            [''].concat(this.getFactionIds()).forEach((faction) => {
+                ['victory', 'lose'].forEach((outcome) => {
+                    const b = endings.get(outcome + (faction ? ':' + faction : ''));
+                    const color = faction ? factionColor(faction) : (outcome === 'victory' ? '#5dff8a' : '#ff6a5a');
+                    if (b) row.push(caption(b, faction || 'standard', color));
+                });
+            });
+            endingList.replaceChildren(group('VICTORY  |  LOSE', '#5dff8a', row));
+            retitle(endingList, 'RESULT');
+        }
+        retitle(document.getElementById('steStageList'), 'STAGE OVERRIDES');
+        retitle(document.getElementById('steEnemyList'), 'ENEMY OVERRIDES');
+    }
+
     show() {
         this.ensureOverlay();
         this._returnToSettings = !!(typeof startScreenManager !== 'undefined' && startScreenManager
@@ -26850,12 +29556,14 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
         const overlay = document.getElementById('soundtrackEditorOverlay');
         if (overlay.parentNode !== document.body) document.body.appendChild(overlay);
         overlay.classList.remove('hidden');
+        this.saveViewState(true);
         this.render();
     }
 
     hide() {
         const overlay = document.getElementById('soundtrackEditorOverlay');
         if (overlay) overlay.classList.add('hidden');
+        this.saveViewState(false);
         if (typeof localAudioManager !== 'undefined') localAudioManager.stop();
         if (typeof vfTrackerManager !== 'undefined') vfTrackerManager.stop();
         if (this._returnToSettings && typeof startScreenManager !== 'undefined' && startScreenManager) {
@@ -26873,6 +29581,7 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
     }
 
     render() {
+        this.saveViewState();
         const screenList = document.getElementById('steScreenList');
         const menuList = document.getElementById('steMenuList');
         const planetList = document.getElementById('stePlanetList');
@@ -26888,26 +29597,16 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
         stageList.innerHTML = '';
         enemyList.innerHTML = '';
 
-        const customScreenIds = this.loadCustomScreenEntries().map((e) => e.id);
         this.getScreenEntries().forEach((entry) => {
             const custom = typeof vfTrackerManager !== 'undefined' && vfTrackerManager.library[entry.key];
             if (screenList) {
-                this.renderNavButton(screenList, entry.label, 'screen', entry.id, !!custom,
-                    customScreenIds.indexOf(entry.id) !== -1 ? () => this.removeScreenEntry(entry.id) : null);
+                this.renderNavButton(screenList, entry.label, 'screen', entry.id, !!custom);
             }
         });
-        if (screenList) {
-            const addBtn = document.createElement('button');
-            addBtn.type = 'button';
-            addBtn.className = 'de-profile-btn';
-            addBtn.textContent = '+ ADD SCREENTYP';
-            addBtn.addEventListener('click', () => this.addScreenEntry());
-            screenList.appendChild(addBtn);
-        }
-
         const menuHas = typeof soundtrackConfigManager !== 'undefined'
             && soundtrackConfigManager.hasTrack(soundtrackConfigManager.getMenuTrack());
         this.renderNavButton(menuList, 'Start Media', 'menu', 'menu', menuHas);
+        this.renderNavButton(menuList, 'Startup Sound', 'startup', 'startup', false);
 
         this.getPlanetIds().forEach((id) => {
             const custom = typeof vfTrackerManager !== 'undefined' && vfTrackerManager.library[id];
@@ -26937,11 +29636,14 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             this.renderNavButton(enemyList, id, 'enemy', id, has);
         });
 
+        this._clusterNav(planetList, factionList, endingList);
+        this._renderWorldNav();
         this._updateCurrentSelectionLabel();
         this.applyFilter();
 
         const host = document.getElementById('steControls');
         host.innerHTML = '';
+        host.classList.remove('ste-columns');
         if (!this.selectedId) {
             const hint = document.createElement('p');
             hint.className = 'ss-code-hint';
@@ -26949,9 +29651,11 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             host.appendChild(hint);
             return;
         }
+        if (this.selectedKind === 'startup') { this._renderStartup(host); return; }
         if (this.selectedKind === 'screen') this.renderScreenTracker(host, this.selectedId);
         else if (this.selectedKind === 'planet') this.renderPlanetTracker(host, this.selectedId);
         else this.renderOverrideEditor(host, this.selectedKind, this.selectedId);
+        this._buildMainCards(host);
     }
 
     /** Filters nav buttons by text; hides empty sections; honours collapsed state. */
@@ -26960,14 +29664,22 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
         const input = document.getElementById('steFilter');
         if (!nav || !input) return;
         const needle = input.value.trim().toLowerCase();
+        // While searching, every planet is searched.
+        nav.classList.toggle('ste-filtering', !!needle);
         nav.querySelectorAll('.de-section-title').forEach((title) => {
             const list = title.nextElementSibling;
             if (!list) return;
             let visible = 0;
             list.querySelectorAll('.de-profile-btn').forEach((b) => {
-                const match = !needle || b.textContent.toLowerCase().indexOf(needle) !== -1;
+                const match = !needle || (b.textContent + ' ' + (b.dataset.key || '')).toLowerCase().indexOf(needle) !== -1;
                 b.style.display = match ? '' : 'none';
                 if (match) visible++;
+            });
+            list.querySelectorAll('.ste-group').forEach((group) => {
+                group.hidden = !Array.from(group.querySelectorAll('.de-profile-btn')).some((b) => b.style.display !== 'none');
+            });
+            list.querySelectorAll('.ste-row').forEach((row) => {
+                row.hidden = !Array.from(row.querySelectorAll('.de-profile-btn')).some((b) => b.style.display !== 'none');
             });
             title.style.display = needle && !visible ? 'none' : '';
             list.style.display = (!needle && title.classList.contains('ste-collapsed')) || (needle && !visible) ? 'none' : '';
@@ -26988,6 +29700,8 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             if (entry) label = entry.label;
         } else if (this.selectedKind === 'menu') {
             label = 'START MEDIA';
+        } else if (this.selectedKind === 'startup') {
+            label = 'STARTUP SOUND';
         } else if (this.selectedKind === 'stage') {
             label = 'STAGE: ' + this.selectedId;
         } else if (this.selectedKind === 'enemy') {
@@ -27115,7 +29829,7 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             const reader = new FileReader();
             reader.onload = () => {
                 ta.value = String(reader.result || '');
-                status.textContent = 'Loaded ' + file.name + ' — press APPLY JSON.';
+                status.textContent = 'Loaded ' + file.name + ' — press APPLY.';
             };
             reader.readAsText(file);
         });
@@ -27147,8 +29861,263 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             this.render();
         });
 
-        btnRow.append(applyBtn, previewBtn, stopBtn, exportBtn, importBtn, promptBtn, resetBtn, fileInput);
+        const trackerHost = document.createElement('div');
+        trackerHost.className = 'ste-tracker';
+        const jsonBtn = document.createElement('button');
+        jsonBtn.type = 'button';
+        jsonBtn.className = 'pe-btn';
+        jsonBtn.textContent = 'JSON';
+        const scoreBtn = document.createElement('button');
+        scoreBtn.type = 'button';
+        scoreBtn.className = 'pe-btn';
+        scoreBtn.textContent = 'SCORE';
+        const scoreHost = document.createElement('div');
+        scoreHost.className = 'ste-score';
+        const showTracker = () => {
+            // SCORE and JSON are two views of the same piece; the note grid has its own card.
+            const view = this.view === 'score' ? 'score' : 'json';
+            scoreHost.hidden = view !== 'score';
+            ta.hidden = view !== 'json';
+            [[scoreBtn, 'score'], [jsonBtn, 'json']].forEach(([btn, name]) => btn.setAttribute('aria-pressed', view === name ? 'true' : 'false'));
+            this._renderTrackerGrid(trackerHost, ta, status);
+            trackerHost._src = ta.value;
+            if (view === 'score') { this._renderScore(scoreHost, ta, status); scoreHost._src = ta.value; }
+        };
+        // Tracker and score edit the same JSON: redraw the one being entered if the other changed it.
+        const keepFresh = (box, draw) => {
+            box.addEventListener('pointerleave', () => { box._src = ta.value; });
+            box.addEventListener('pointerenter', () => {
+                if (box.hidden || box._src === ta.value) return;
+                box._src = ta.value;
+                draw(box, ta, status);
+            });
+        };
+        keepFresh(trackerHost, (...args) => this._renderTrackerGrid(...args));
+        keepFresh(scoreHost, (...args) => this._renderScore(...args));
+        const pick = (view) => { this.view = view; this.saveViewState(); showTracker(); };
+        scoreBtn.addEventListener('click', () => pick('score'));
+        jsonBtn.addEventListener('click', () => pick('json'));
+        // Hand-edited or imported JSON shows up in the grid too.
+        ta.addEventListener('change', showTracker);
+
+        // Toolbar: view · playback · files ……… reset, apply (confirming action far right).
+        const set = (cls, ...nodes) => {
+            const box = document.createElement('div');
+            box.className = 'ste-set ' + cls;
+            box.append(...nodes);
+            return box;
+        };
+        previewBtn.textContent = '▶ PLAY';
+        stopBtn.textContent = '■ STOP';
+        exportBtn.textContent = 'EXPORT';
+        importBtn.textContent = 'IMPORT';
+        promptBtn.textContent = 'LLM PROMPT';
+        resetBtn.textContent = 'RESET';
+        applyBtn.textContent = 'APPLY';
+        btnRow.classList.add('ste-toolbar');
+        btnRow.append(set('view', scoreBtn, jsonBtn), set('play', previewBtn, stopBtn), set('files', importBtn, exportBtn, promptBtn),
+            set('commit', resetBtn, applyBtn), fileInput);
         host.appendChild(btnRow);
+        host.appendChild(trackerHost);
+        host.appendChild(scoreHost);
+        showTracker();
+    }
+
+    /** Run `ready` once the music editor script is there (dev-only file, in no bundle). */
+    _withMusicEditor(host, ready) {
+        if (typeof MusicEditorUI !== 'undefined') { ready(); return; }
+        host.textContent = 'Loading the music editor …';
+        let script = document.getElementById('vfMusicEditorScript');
+        if (!script) {
+            script = document.createElement('script');
+            script.id = 'vfMusicEditorScript';
+            script.src = 'js/ui/dev/music-editor.js?v=dev-3';
+            document.head.appendChild(script);
+        }
+        script.addEventListener('load', () => { host.textContent = ''; ready(); });
+        script.addEventListener('error', () => { script.remove(); host.textContent = 'Music editor not available (dev builds only).'; });
+    }
+
+    /** The style banks of the Music Editor, kept alive across re-renders. */
+    _styleBankHost() {
+        if (!this._styleHost) {
+            const host = document.createElement('div');
+            host.className = 'ste-styles';
+            host.addEventListener('keydown', (e) => e.stopPropagation());
+            this._styleHost = host;
+        }
+        // After the host is in the page: mounting looks it up there.
+        setTimeout(() => this._withMusicEditor(this._styleHost, () => {
+            if (!this._styleEditor) this._styleEditor = new MusicEditorUI();
+            this._styleEditor.mount(this._styleHost, { compact: true });
+            this._styleEditor._startPlayhead();
+        }), 0);
+        return this._styleHost;
+    }
+
+    /** The Music Editor (score + curve) working on this piece instead of a style bank. */
+    _renderScore(host, ta, status) {
+        host.replaceChildren();
+        if (typeof MusicEditorUI === 'undefined') {
+            this._withMusicEditor(host, () => this._renderScore(host, ta, status));
+            return;
+        }
+        let track;
+        try {
+            track = VFTrackerParse.toCompact(ta.value.trim() ? JSON.parse(ta.value) : this._blankTrack());
+        } catch (e) {
+            host.textContent = 'JSON not readable: ' + (e && e.message ? e.message : e);
+            return;
+        }
+        if (track.rowsPerPattern !== 16 || track.channels !== 4) {
+            host.textContent = 'SCORE needs 4 channels with 16 steps. Use NOTES for this piece.';
+            return;
+        }
+        const CHANNELS = ['bass', 'lead', 'arp', 'drums'];
+        const editor = new MusicEditorUI();
+        editor.packCount = track.patterns.length;
+        editor._packLabels = track.patterns.map((p) => 'PATTERN ' + p.id);
+        editor.styleId = 'piece';
+        const bank = track.patterns.map((p) => {
+            const pack = {};
+            CHANNELS.forEach((name, i) => { pack[name] = p.channels[i] || ''; });
+            return pack;
+        });
+        editor._activeBank = () => bank;
+        const write = () => {
+            track.patterns.forEach((p, i) => { p.channels = CHANNELS.map((name) => editor._padChannel(bank[i][name])); });
+            const json = JSON.stringify(track, null, 2);
+            if (json !== ta.value) ta.value = json;
+            return true;
+        };
+        editor._persistBank = write;
+        editor.apply = () => { write(); };
+        editor._buildStylePreviewTrack = () => track;
+        editor._previewBpm = () => track.bpm;
+        editor._previewInstruments = () => track.instruments;
+        editor.preview = () => {
+            write();
+            if (typeof soundManager !== 'undefined' && soundManager.ensureContext) soundManager.ensureContext();
+            if (typeof vfTrackerManager === 'undefined') return;
+            vfTrackerManager.setVolume((typeof soundManager !== 'undefined' && soundManager.musicBusVolume)
+                ? Math.max(0.25, soundManager.musicBusVolume()) : 0.35);
+            vfTrackerManager.play('preview:style:piece', track, { force: true, forceHard: true });
+            editor._previewOn = true;
+            editor._syncPreviewBtn();
+        };
+        host.innerHTML = editor._editorInnerHtml();
+        editor._bindRoot(host);
+        editor.loadCurrent();
+        const meStatus = host.querySelector('#meStatus');
+        if (meStatus) meStatus.textContent = '';
+        // Whatever was changed in the score goes straight into the JSON, like in the note grid.
+        const sync = () => setTimeout(write, 0);
+        ['pointerup', 'change', 'click', 'keyup'].forEach((type) => host.addEventListener(type, sync));
+        this._scoreEditor = editor;
+    }
+
+    /** An empty 4-channel loop for pieces that have no tracker data yet. */
+    _blankTrack() {
+        const rows = new Array(16).fill('.').join(' ');
+        const inst = (id, name, wave, volume) => ({ id: id, name: name, wave: wave, volume: volume, attack: 0.001, decay: 0.05, sustain: 0.4, release: 0.06 });
+        return {
+            format: 'vftrack', version: 1, meta: { title: 'New track' }, bpm: 120, rowsPerBeat: 4, rowsPerPattern: 16, channels: 4,
+            instruments: [inst(1, 'wave', 'triangle', 0.6), inst(2, 'pulse1', 'square', 0.45), inst(3, 'pulse2', 'square', 0.28), inst(4, 'noise', 'noise', 0.22)],
+            patterns: [{ id: 0, channels: [rows, rows, rows, rows] }], order: [0], loop: true
+        };
+    }
+
+    /** Step grid over the JSON in the text field: every change is written back there, APPLY / PREVIEW use it. */
+    _renderTrackerGrid(host, ta, status) {
+        host.replaceChildren();
+        let track;
+        try {
+            track = VFTrackerParse.toCompact(ta.value.trim() ? JSON.parse(ta.value) : this._blankTrack());
+        } catch (e) {
+            host.textContent = 'JSON not readable: ' + (e && e.message ? e.message : e);
+            return;
+        }
+        const write = () => { ta.value = JSON.stringify(track, null, 2); };
+        const rowsPer = track.rowsPerPattern;
+        const at = Math.min(this.trackerPattern || 0, track.patterns.length - 1);
+        const pattern = track.patterns[at];
+        const cells = pattern.channels.map((str) => String(str).split(/\s+/));
+        const redraw = () => this._renderTrackerGrid(host, ta, status);
+        const el = (tag, text, cls) => {
+            const node = document.createElement(tag);
+            if (text != null) node.textContent = text;
+            if (cls) node.className = cls;
+            return node;
+        };
+        const field = (value, title, onChange) => {
+            const input = el('input');
+            input.type = 'text';
+            input.value = value;
+            input.spellcheck = false;
+            input.setAttribute('aria-label', title);
+            input.addEventListener('keydown', (e) => e.stopPropagation());
+            input.addEventListener('change', () => onChange(input));
+            return input;
+        };
+
+        const bar = el('div', null, 'ste-tracker-bar');
+        track.patterns.forEach((p, i) => {
+            const tab = el('button', 'PATTERN ' + p.id, i === at ? 'pe-btn on' : 'pe-btn');
+            tab.type = 'button';
+            tab.addEventListener('click', () => { this.trackerPattern = i; this.saveViewState(); redraw(); });
+            bar.appendChild(tab);
+        });
+        const add = el('button', '+ COPY', 'pe-btn');
+        add.type = 'button';
+        add.title = 'Copy this pattern and append it to the order';
+        add.addEventListener('click', () => {
+            const id = Math.max(...track.patterns.map((p) => Number(p.id) || 0)) + 1;
+            track.patterns.push({ id: id, channels: pattern.channels.slice() });
+            track.order = track.order.concat(id);
+            this.trackerPattern = track.patterns.length - 1;
+            write();
+            redraw();
+        });
+        bar.append(add, el('span', 'BPM'), field(track.bpm, 'BPM', (input) => {
+            const bpm = Number(input.value);
+            if (bpm >= 30 && bpm <= 300) { track.bpm = bpm; write(); } else input.value = track.bpm;
+        }), el('span', 'ORDER', 'order'), field(track.order.join(' '), 'Pattern order', (input) => {
+            const ids = track.patterns.map((p) => String(p.id));
+            const order = input.value.trim().split(/[\s,]+/);
+            if (order.every((id) => ids.indexOf(id) >= 0)) { track.order = order.map(Number); write(); }
+            else input.value = track.order.join(' ');
+        }));
+        host.appendChild(bar);
+        host.appendChild(el('p', 'Cell: C-4:2 (note:instrument) or C-4:2:40 (with volume 0-64) · . = nothing · OFF = stop · Instruments: '
+            + track.instruments.map((i) => i.id + ' ' + i.name).join(', '), 'ss-code-hint'));
+
+        const grid = el('div', null, 'ste-tracker-grid');
+        grid.style.setProperty('--ch', track.channels);
+        grid.appendChild(el('b', '#'));
+        for (let c = 0; c < track.channels; c++) grid.appendChild(el('b', 'CH ' + (c + 1)));
+        for (let r = 0; r < rowsPer; r++) {
+            grid.appendChild(el('i', String(r).padStart(2, '0'), r % 4 ? '' : 'beat'));
+            for (let c = 0; c < track.channels; c++) {
+                const input = field((cells[c] && cells[c][r]) || '.', 'Step ' + r + ' channel ' + (c + 1), (node) => {
+                    const value = node.value.trim() || '.';
+                    if (!/^(\.|OFF|[A-G][#b-]?-?\d(:\d+(:\d+)?)?)$/i.test(value)) {
+                        status.textContent = 'Not a note: ' + value;
+                        node.value = cells[c][r] || '.';
+                        return;
+                    }
+                    cells[c][r] = value;
+                    for (let k = 0; k < rowsPer; k++) cells[c][k] = cells[c][k] || '.';
+                    pattern.channels[c] = cells[c].join(' ');
+                    node.value = value;
+                    node.classList.toggle('empty', value === '.');
+                    write();
+                    status.textContent = 'Changed — APPLY to keep it.';
+                });
+                if (input.value === '.') input.classList.add('empty');
+                grid.appendChild(input);
+            }
+        }
+        host.appendChild(grid);
     }
 
     buildLlmPrompt(planet) {
@@ -27208,9 +30177,7 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
         hint.className = 'ss-code-hint';
         hint.textContent = screenId === 'title'
             ? 'One-shot title fanfare before the Start Screen loop. Set loop:false in the JSON.'
-            : screenId === 'start'
-                ? 'Start Screen / Planet Select Hauptmelodie. Media override (YouTube / local) lives under MEDIA OVERRIDE.'
-                : 'Benutzerdefinierter Screentyp (Library Key "' + key + '"). Wiedergabe erfolgt nur, wenn dieser Key an entsprechender Stelle im Code abgespielt wird.';
+            : 'Start Screen / Planet Select Hauptmelodie. Media override (YouTube / local) lives under MEDIA OVERRIDE.';
         host.appendChild(hint);
 
         this._addTrackerTools(host, {
@@ -27400,6 +30367,12 @@ var TransmissionEditorUI = class TransmissionEditorUI {
     constructor() {
         this.overridesKey = 'vf_transmission_overrides_v1';
         this.selectedStoryId = null;
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = 'transmissionEditorOverlay';
+        this.cardsKey = 'vf-te-cards-geom';
+        this.navKey = 'vf-te-nav-geom';
+        this.optionCards = ['te-story', 'te-actions'];
+        this.mainLabel = 'DIALOG';
         this.ensureOverlay();
     }
 
@@ -27508,6 +30481,16 @@ var TransmissionEditorUI = class TransmissionEditorUI {
             </div>`;
         document.body.appendChild(overlay);
         const q = (s) => overlay.querySelector(s);
+        this._bindSplitter(q('.difficulty-editor-body'));
+        q('#teNav').addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+            title.nextElementSibling.style.display = closed ? 'none' : '';
+        });
         q('#teClose').addEventListener('click', () => this.hide());
         q('#teBack').addEventListener('click', () => this.hide());
         q('#teExportAll').addEventListener('click', () => this.exportAll());
@@ -27569,6 +30552,7 @@ var TransmissionEditorUI = class TransmissionEditorUI {
         this.renderNav();
         const host = document.getElementById('teControls');
         host.innerHTML = '';
+        host.classList.remove('ste-columns');
         const found = this.selectedStoryId ? this.findPath(this.selectedStoryId) : null;
         if (!found) {
             const hint = document.createElement('p');
@@ -27580,172 +30564,348 @@ var TransmissionEditorUI = class TransmissionEditorUI {
         this.renderStoryEditor(host, found.kitId, found.path);
     }
 
+    /** List: one card per faction, inside it one group per start kit. */
     renderNav() {
         const nav = document.getElementById('teNav');
         if (!nav) return;
+        const scroll = nav.scrollTop;
         nav.innerHTML = '';
         const defs = this.getStoryPathDefs();
         const overrides = this.loadOverrides();
+        const el = (...a) => this._el(...a);
+        const lists = {};
         Object.keys(defs).forEach((kitId) => {
-            const section = document.createElement('div');
-            section.className = 'de-section-title';
-            section.textContent = kitId.replace(/_/g, ' ').toUpperCase();
-            nav.appendChild(section);
+            const faction = this._factionOfKit(kitId);
+            if (!lists[faction]) {
+                const title = document.createElement('div');
+                title.className = 'de-section-title';
+                title.textContent = faction.toUpperCase();
+                lists[faction] = document.createElement('div');
+                lists[faction].id = 'teList-' + faction;
+                nav.append(title, lists[faction]);
+            }
+            const group = document.createElement('div');
+            group.className = 'ste-group';
+            const head = document.createElement('b');
+            head.textContent = kitId.replace(/_/g, ' ').toUpperCase();
+            group.appendChild(head);
             (defs[kitId] || []).forEach((path) => {
                 const b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'de-profile-btn';
-                b.textContent = (this._prune(overrides[path.id]) ? '✎ ' : '') + path.title;
+                b.className = 'de-profile-btn ste-wide';
+                const own = this._prune(overrides[path.id]);
+                // The story's own icon, as in the story selection.
+                const icon = el('span', 'te-story-icon');
+                if (typeof profileSelectionManager !== 'undefined' && profileSelectionManager.storyIconHtml) {
+                    icon.innerHTML = profileSelectionManager.storyIconHtml(path.icon, 24);
+                }
+                b.append(icon, el('span', '', (own ? '✎ ' : '') + ((own && own.title) || path.title)));
                 if (path.id === this.selectedStoryId) b.classList.add('pe-primary');
                 b.addEventListener('click', () => {
                     this.selectedStoryId = path.id;
                     this.render();
                 });
-                nav.appendChild(b);
+                group.appendChild(b);
             });
+            lists[faction].appendChild(group);
         });
+        this._buildNavCards(nav);
+        nav.querySelectorAll('.de-section-title.ste-collapsed').forEach((title) => { title.nextElementSibling.style.display = 'none'; });
+        nav.scrollTop = scroll;
     }
 
+    /** The start kits per faction (as in profile-selection/core-kits.js); the rest are machine kits. */
+    _factionOfKit(kitId) {
+        const table = {
+            terran: ['standard_issue', 'fleet_charter', 'engineer_corps', 'test_pilot'],
+            kronax: ['clan_blood', 'warlord_tithe', 'raider_pack', 'duelist'],
+            voidborn: ['void_drifter', 'rift_seeker', 'echo_deep', 'ascendant'],
+            pirate: ['scavenger', 'smuggler', 'brigand', 'hauler_thief']
+        };
+        return Object.keys(table).find((f) => table[f].indexOf(kitId) >= 0) || 'machine';
+    }
+
+    _speakerColor(who) {
+        const name = String(who || '').trim().toUpperCase();
+        return { YOU: '#5dff8a', COMMAND: '#f2c14e', OPS: '#4fd1b8' }[name] || '#b784ff';
+    }
+
+    _el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text != null) node.textContent = text;
+        return node;
+    }
+
+    _button(label, onClick, cls) {
+        const b = this._el('button', 'pe-btn' + (cls ? ' ' + cls : ''), label);
+        b.type = 'button';
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    _field(tag, value, label, onChange) {
+        const input = document.createElement(tag);
+        if (tag === 'input') input.type = 'text';
+        input.value = value;
+        input.spellcheck = false;
+        input.setAttribute('aria-label', label);
+        input.addEventListener('keydown', (e) => e.stopPropagation());
+        input.addEventListener('change', () => onChange(input));
+        return input;
+    }
+
+    /** Cards: STORY (title, card text) · ACTIONS · DIALOG lines · PREVIEW as the player reads it. */
     renderStoryEditor(host, kitId, path) {
         const eff = this.getEffective(path.id, path.title, path.blurb);
+        const state = this.cardState();
+        const el = (...a) => this._el(...a);
 
-        const title = document.createElement('div');
-        title.className = 'de-section-title';
-        title.textContent = 'TRANSMISSION · ' + path.id + ' (kit: ' + kitId + ')' + (eff.overridden ? ' — ÜBERSCHRIEBEN' : '');
-        host.appendChild(title);
-
-        // Title
-        const titleRow = document.createElement('div');
-        titleRow.className = 'de-slider-row';
-        const titleLabel = document.createElement('label');
-        titleLabel.textContent = 'TITEL';
-        const titleInput = document.createElement('input');
-        titleInput.type = 'text';
-        titleInput.value = eff.title;
-        titleInput.spellcheck = false;
-        titleInput.addEventListener('keydown', (e) => e.stopPropagation());
-        titleInput.addEventListener('change', () => {
-            this.patchOverride(path.id, { title: titleInput.value.trim() || null });
+        // STORY
+        const meta = el('p', 'ss-code-hint', kitId.replace(/_/g, ' ').toUpperCase() + ' · ' + path.id
+            + (eff.overridden ? ' · ✎ geändert' : ' · Original'));
+        const titleInput = this._field('input', eff.title, 'Titel', (input) => {
+            this.patchOverride(path.id, { title: input.value.trim() || null });
             this.renderNav();
         });
-        titleRow.append(titleLabel, titleInput);
-        host.appendChild(titleRow);
-
-        // Blurb (shown on the cutscene title card + logbook synopsis)
-        const blurbTitle = document.createElement('div');
-        blurbTitle.className = 'de-section-title';
-        blurbTitle.textContent = 'BLURB (Kartentext / Logbuch)';
-        host.appendChild(blurbTitle);
-        const blurbArea = document.createElement('textarea');
-        blurbArea.rows = 2;
-        blurbArea.style.width = '100%';
-        blurbArea.spellcheck = false;
-        blurbArea.value = eff.blurb;
-        blurbArea.addEventListener('keydown', (e) => e.stopPropagation());
-        blurbArea.addEventListener('change', () => {
-            this.patchOverride(path.id, { blurb: blurbArea.value.trim() || null });
+        const blurb = this._field('textarea', eff.blurb, 'Kartentext', (input) => {
+            this.patchOverride(path.id, { blurb: input.value.trim() || null });
+            this.renderNav();
         });
-        host.appendChild(blurbArea);
+        blurb.rows = 4;
+        this._makeCard(host, state, 'te-story', 'STORY', [meta,
+            el('label', 'te-label', 'TITEL'), titleInput,
+            el('label', 'te-label', 'KARTENTEXT · Titelkarte und Logbuch'), blurb]);
 
-        // Dialogue lines ("TRANSMISSION · n/4")
-        const linesTitle = document.createElement('div');
-        linesTitle.className = 'de-section-title';
-        linesTitle.textContent = 'TRANSMISSION LINES';
-        host.appendChild(linesTitle);
-        const hint = document.createElement('p');
-        hint.className = 'ss-code-hint';
-        hint.textContent = 'who = Absender (z.B. COMMAND, OPS, YOU). "YOU" wird im Spiel durch den Pilotennamen ersetzt.';
-        host.appendChild(hint);
+        // ACTIONS: destructive left, confirming right.
+        const buttons = el('div', 'de-slider-row ste-btn-row');
+        buttons.append(
+            this._button('RESET', () => {
+                if (window.confirm('Änderungen für "' + path.id + '" verwerfen?')) this.resetStory(path.id);
+            }),
+            this._button('EXPORT STORY', () => this.exportStory(path)),
+            this._button('▶ PREVIEW', () => this.previewStory(path), 'pe-primary'));
+        const status = el('p', 'ss-code-hint');
+        status.id = 'teStatus';
+        this._makeCard(host, state, 'te-actions', 'ACTIONS', [
+            el('p', 'ss-code-hint', 'Änderungen werden beim Verlassen eines Feldes gespeichert.'), buttons, status]);
 
+        // DIALOG
         const lines = eff.lines.slice();
-        const linesHost = document.createElement('div');
-        host.appendChild(linesHost);
-
-        const commitLines = () => this.patchOverride(path.id, { lines: lines.slice() });
-
-        const renderLines = () => {
-            linesHost.innerHTML = '';
-            lines.forEach((line, i) => {
-                const row = document.createElement('div');
-                row.className = 'de-slider-row';
-                const whoInput = document.createElement('input');
-                whoInput.type = 'text';
-                whoInput.value = line.who || '';
-                whoInput.placeholder = 'WHO';
-                whoInput.style.maxWidth = '140px';
-                whoInput.spellcheck = false;
-                whoInput.addEventListener('keydown', (e) => e.stopPropagation());
-                whoInput.addEventListener('change', () => { lines[i].who = whoInput.value; commitLines(); });
-
-                const textInput = document.createElement('input');
-                textInput.type = 'text';
-                textInput.value = line.text || '';
-                textInput.placeholder = 'Zeile …';
-                textInput.style.flex = '1';
-                textInput.spellcheck = false;
-                textInput.addEventListener('keydown', (e) => e.stopPropagation());
-                textInput.addEventListener('change', () => { lines[i].text = textInput.value; commitLines(); });
-
-                const removeBtn = document.createElement('button');
-                removeBtn.type = 'button';
-                removeBtn.className = 'pe-btn';
-                removeBtn.textContent = '×';
-                removeBtn.addEventListener('click', () => {
-                    lines.splice(i, 1);
-                    commitLines();
-                    renderLines();
-                });
-
-                row.append(whoInput, textInput, removeBtn);
-                linesHost.appendChild(row);
+        const linesHost = el('div');
+        const chat = el('div', 'te-chat');
+        const commit = () => { this.patchOverride(path.id, { lines: lines.slice() }); this.renderNav(); renderChat(); };
+        // Preview bubbles: click opens speaker and text for editing, drag the head to reorder.
+        let openAt = -1;
+        let dragFrom = -1;
+        const saveFromChat = () => {
+            this.patchOverride(path.id, { lines: lines.slice() });
+            this.renderNav();
+            renderLines();
+        };
+        const bubbleEditor = (i, paintHead) => {
+            const box = el('div', 'te-bubble-edit');
+            const chips = el('div', 'te-chips');
+            const who = this._field('input', lines[i].who || '', 'Wer spricht, Zeile ' + (i + 1), (input) => setWho(input.value));
+            who.placeholder = 'WER SPRICHT';
+            const paint = () => {
+                const name = String(lines[i].who || '').toUpperCase();
+                chips.querySelectorAll('button').forEach((c) => c.setAttribute('aria-pressed', c.textContent === name ? 'true' : 'false'));
+                paintHead();
+            };
+            const setWho = (value) => {
+                lines[i] = Object.assign({}, lines[i], { who: value });
+                who.value = value;
+                paint();
+                saveFromChat();
+            };
+            ['COMMAND', 'OPS', 'YOU'].forEach((name) => {
+                const chip = this._button(name, () => setWho(name));
+                chip.style.setProperty('--c', this._speakerColor(name));
+                chips.appendChild(chip);
             });
+            const text = this._field('textarea', lines[i].text || '', 'Was gesagt wird, Zeile ' + (i + 1), () => saveFromChat());
+            text.rows = 2;
+            text.placeholder = 'Was wird gesagt?';
+            text.addEventListener('input', () => {
+                lines[i] = Object.assign({}, lines[i], { text: text.value });
+                paintHead();
+                grow(text);
+            });
+            const row = el('div', 'te-line-head');
+            row.append(chips, who, this._button('× LÖSCHEN', () => {
+                lines.splice(i, 1);
+                openAt = -1;
+                saveFromChat();
+                renderChat();
+            }, 'te-delete'));
+            box.append(el('label', 'te-label', 'WER'), row, el('label', 'te-label', 'WAS'), text);
+            paint();
+            return box;
+        };
+        const renderChat = () => {
+            chat.replaceChildren(...lines.map((line, i) => {
+                const bubble = el('div', 'te-bubble');
+                const head = el('button', 'te-bubble-head');
+                head.type = 'button';
+                head.draggable = true;
+                head.title = 'Klicken: bearbeiten · Ziehen: verschieben';
+                head.setAttribute('aria-expanded', i === openAt ? 'true' : 'false');
+                const name = el('b');
+                const said = el('span');
+                head.append(name, said);
+                const paintHead = () => {
+                    const who = String(lines[i].who || 'VOICE').toUpperCase();
+                    bubble.classList.toggle('you', who === 'YOU');
+                    bubble.style.setProperty('--c', this._speakerColor(who));
+                    name.textContent = who + ' · ' + (i + 1) + '/' + lines.length;
+                    said.textContent = lines[i].text || '…';
+                };
+                paintHead();
+                bubble.appendChild(head);
+                if (i === openAt) {
+                    bubble.classList.add('open');
+                    bubble.appendChild(bubbleEditor(i, paintHead));
+                }
+                head.addEventListener('click', () => {
+                    openAt = openAt === i ? -1 : i;
+                    renderChat();
+                    const area = chat.querySelector('.te-bubble.open textarea');
+                    if (area) { grow(area); area.focus(); }
+                });
+                head.addEventListener('dragstart', (e) => {
+                    dragFrom = i;
+                    if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(i));
+                    }
+                });
+                head.addEventListener('dragend', () => {
+                    dragFrom = -1;
+                    chat.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+                });
+                const after = (e) => {
+                    const r = bubble.getBoundingClientRect();
+                    return e.clientY > r.top + r.height / 2;
+                };
+                bubble.addEventListener('dragover', (e) => {
+                    if (dragFrom < 0) return;
+                    e.preventDefault();
+                    bubble.classList.toggle('drop-after', after(e));
+                    bubble.classList.toggle('drop-before', !after(e));
+                });
+                bubble.addEventListener('dragleave', () => bubble.classList.remove('drop-before', 'drop-after'));
+                bubble.addEventListener('drop', (e) => {
+                    if (dragFrom < 0) return;
+                    e.preventDefault();
+                    let to = i + (after(e) ? 1 : 0);
+                    if (dragFrom < to) to--;
+                    if (to !== dragFrom) {
+                        const open = openAt >= 0 ? lines[openAt] : null;
+                        lines.splice(to, 0, lines.splice(dragFrom, 1)[0]);
+                        openAt = open ? lines.indexOf(open) : -1;
+                        saveFromChat();
+                    }
+                    dragFrom = -1;
+                    renderChat();
+                });
+                return bubble;
+            }));
+        };
+        const focusLine = (i) => {
+            const box = linesHost.children[i];
+            if (!box) return;
+            const card = box.closest('.ste-card');
+            if (card && card.classList.contains('is-collapsed')) card.querySelector('.ste-card-head').click();
+            const text = box.querySelector('textarea');
+            grow(text);
+            text.focus();
+            box.scrollIntoView({ block: 'nearest' });
+        };
+        const grow = (area) => {
+            area.style.height = 'auto';
+            if (area.scrollHeight) area.style.height = (area.scrollHeight + 2) + 'px';
+        };
+        // A new line answers the previous one: after YOU comes COMMAND, otherwise YOU.
+        const insert = (at) => {
+            const before = String((lines[at - 1] || {}).who || '').toUpperCase();
+            lines.splice(at, 0, { who: before === 'YOU' || !before ? 'COMMAND' : 'YOU', text: '' });
+            commit();
+            renderLines();
+            focusLine(at);
+        };
+        const renderLines = () => {
+            linesHost.replaceChildren(...lines.map((line, i) => {
+                const box = el('div', 'te-line');
+                const chips = el('div', 'te-chips');
+                const paint = () => {
+                    const name = String(lines[i].who || '').toUpperCase();
+                    box.style.setProperty('--c', this._speakerColor(name));
+                    chips.querySelectorAll('button').forEach((c) => c.setAttribute('aria-pressed', c.textContent === name ? 'true' : 'false'));
+                };
+                const setWho = (value) => {
+                    lines[i] = Object.assign({}, lines[i], { who: value });
+                    paint();
+                    commit();
+                };
+                // Own senders go into the field; the three usual ones are one click.
+                const who = this._field('input', line.who || '', 'Absender Zeile ' + (i + 1), (input) => setWho(input.value));
+                who.placeholder = 'ABSENDER';
+                ['COMMAND', 'OPS', 'YOU'].forEach((name) => {
+                    const chip = this._button(name, () => { who.value = name; setWho(name); });
+                    chip.style.setProperty('--c', this._speakerColor(name));
+                    chips.appendChild(chip);
+                });
+                const move = (step) => {
+                    const to = i + step;
+                    if (to < 0 || to >= lines.length) return;
+                    lines.splice(to, 0, lines.splice(i, 1)[0]);
+                    commit();
+                    renderLines();
+                    focusLine(to);
+                };
+                const head = el('div', 'te-line-head');
+                const up = this._button('↑', () => move(-1));
+                const down = this._button('↓', () => move(1));
+                const add = this._button('+', () => insert(i + 1));
+                const remove = this._button('×', () => { lines.splice(i, 1); commit(); renderLines(); });
+                up.title = 'Nach oben'; down.title = 'Nach unten'; add.title = 'Neue Zeile darunter'; remove.title = 'Zeile löschen';
+                up.disabled = i === 0;
+                down.disabled = i === lines.length - 1;
+                head.append(el('i', '', String(i + 1)), chips, who, up, down, add, remove);
+                const count = el('small', 'te-count');
+                const text = this._field('textarea', line.text || '', 'Text Zeile ' + (i + 1), () => commit());
+                text.rows = 1;
+                text.placeholder = 'Zeile …';
+                // Preview and length follow the typing; saving happens when the field is left.
+                const typed = () => {
+                    lines[i] = Object.assign({}, lines[i], { text: text.value });
+                    count.textContent = text.value.length + ' Zeichen';
+                    grow(text);
+                    renderChat();
+                };
+                text.addEventListener('input', typed);
+                text.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter' || e.shiftKey) return;
+                    e.preventDefault();
+                    insert(i + 1);
+                });
+                count.textContent = text.value.length + ' Zeichen';
+                box.append(head, text, count);
+                paint();
+                return box;
+            }));
+            requestAnimationFrame(() => linesHost.querySelectorAll('textarea').forEach(grow));
         };
         renderLines();
+        renderChat();
+        this._makeCard(host, state, 'te-lines', 'DIALOG ZEILEN', [
+            el('p', 'ss-code-hint', 'Enter = neue Zeile darunter · Shift+Enter = Umbruch · "YOU" wird im Spiel zum Pilotennamen.'), linesHost,
+            this._button('+ ZEILE', () => insert(lines.length))]);
+        this._makeCard(host, state, 'te-preview', 'SO LIEST ES DER SPIELER', [chat]);
 
-        const addLineBtn = document.createElement('button');
-        addLineBtn.type = 'button';
-        addLineBtn.className = 'pe-btn';
-        addLineBtn.textContent = '+ ADD LINE';
-        addLineBtn.addEventListener('click', () => {
-            lines.push({ who: 'COMMAND', text: '' });
-            commitLines();
-            renderLines();
-        });
-        host.appendChild(addLineBtn);
-
-        // Actions
-        const btnRow = document.createElement('div');
-        btnRow.className = 'de-slider-row';
-
-        const previewBtn = document.createElement('button');
-        previewBtn.type = 'button';
-        previewBtn.className = 'pe-btn pe-primary';
-        previewBtn.textContent = 'PREVIEW';
-        previewBtn.addEventListener('click', () => this.previewStory(path));
-        btnRow.appendChild(previewBtn);
-
-        const exportBtn = document.createElement('button');
-        exportBtn.type = 'button';
-        exportBtn.className = 'pe-btn';
-        exportBtn.textContent = 'EXPORT STORY';
-        exportBtn.addEventListener('click', () => this.exportStory(path));
-        btnRow.appendChild(exportBtn);
-
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'pe-btn';
-        resetBtn.textContent = 'RESET';
-        resetBtn.addEventListener('click', () => {
-            if (window.confirm('Änderungen für "' + path.id + '" verwerfen?')) this.resetStory(path.id);
-        });
-        btnRow.appendChild(resetBtn);
-
-        host.appendChild(btnRow);
-
-        const status = document.createElement('p');
-        status.className = 'ss-code-hint';
-        status.id = 'teStatus';
-        host.appendChild(status);
+        this._applyCardOrder(host, 'main');
+        this._layoutColumns(host);
     }
 
     /** Launches the real launch-cutscene with the current (unsaved-to-code) edits. */
@@ -27804,7 +30964,8 @@ var TransmissionEditorUI = class TransmissionEditorUI {
     }
 
     _showExportFallback(text) {
-        const host = document.getElementById('teControls');
+        const host = document.querySelector('#teControls .ste-card-te-actions .ste-card-body')
+            || document.getElementById('teControls');
         if (!host) return;
         const ta = document.createElement('textarea');
         ta.rows = 14;
@@ -27841,7 +31002,1374 @@ var TransmissionEditorUI = class TransmissionEditorUI {
         window.alert(ids.length + ' geänderte Transmission(en) in die Zwischenablage kopiert.');
     }
 }
+// Same card and column system as the soundtrack editor (loaded just before this file).
+// (A named list: a statement starting with "[" would attach to the class, which the bundle leaves without ";".)
+var TE_SHARED_METHODS = ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+    '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns'];
+for (const name of TE_SHARED_METHODS) TransmissionEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
 var transmissionEditorUI = new TransmissionEditorUI();
+
+
+/* --- js/ui/backdrop-editor.js --- */
+"use strict";
+
+// Backdrop Editor (dev mode → EDIT dock → BACKDROP): the start-screen station backdrop as cards.
+// PREVIEW shows the live backdrop; RES / PIXEL and one card per layer (STATION, SHIP, PLANET) replace
+// the old floating BACKDROP panel. Values are remembered (vf_backdrop_adjust_v1) and applied on load.
+var BackdropEditorUI = class BackdropEditorUI {
+    constructor() {
+        this.overlayId = 'backdropEditorOverlay';
+        this.cardsKey = 'vf-bde-cards-geom';
+        this.navKey = 'vf-bde-nav-geom';
+        this.optionCards = ['bd-res', 'bd-station', 'bd-ship', 'bd-planet', 'bd-actions'];
+        this.mainLabel = 'PREVIEW';
+        this.previewAs = 'base';
+        this.bgKind = 'vista';
+        // Remember who / which background was open last.
+        try {
+            const sel = JSON.parse(localStorage.getItem('vf_bde_sel_v1') || '{}') || {};
+            if (['base', 'terran', 'kronax', 'pirate', 'machine', 'voidborn'].indexOf(sel.previewAs) >= 0) this.previewAs = sel.previewAs;
+            if (/^(vista|menu|station|hangar|shop|craft|upgrade|travel|explorations|profiles)$/.test(sel.bgKind || '')) this.bgKind = sel.bgKind;
+        } catch (e) { /* defaults */ }
+        this._home = null;
+        this.ensureOverlay();
+    }
+
+    isOpen() {
+        const o = document.getElementById(this.overlayId);
+        return !!o && !o.classList.contains('hidden');
+    }
+
+    /** The live backdrop of the start screen (made here when the start screen has not built it yet). */
+    backdrop() {
+        const sm = typeof startScreenManager !== 'undefined' ? startScreenManager : null;
+        if (!sm || typeof StartStationBackdrop === 'undefined') return null;
+        if (!sm._stationBackdrop) {
+            sm._stationBackdrop = new StartStationBackdrop();
+            const pm = typeof profileManager !== 'undefined' ? profileManager : null;
+            let base = null;
+            try { base = pm && pm.getRecentProfiles ? ((pm.hasActiveProfile() && pm.getActiveProfile()) || pm.getRecentProfiles(1)[0] || null) : null; } catch (e) { base = null; }
+            sm._stationBackdrop.setBase(base);
+        }
+        return sm._stationBackdrop;
+    }
+
+    ensureOverlay() {
+        if (document.getElementById(this.overlayId)) return;
+        const overlay = document.createElement('div');
+        overlay.id = this.overlayId;
+        overlay.className = 'difficulty-editor-overlay hidden';
+        overlay.innerHTML = `
+            <div class="difficulty-editor-panel">
+                <header class="difficulty-editor-header">
+                    <h2>BACKDROP EDITOR</h2>
+                    <button type="button" class="de-close" id="bdClose">×</button>
+                </header>
+                <div class="difficulty-editor-body">
+                    <aside class="difficulty-editor-nav" id="bdNav"></aside>
+                    <main class="difficulty-editor-controls" id="bdControls"></main>
+                </div>
+                <footer class="difficulty-editor-footer">
+                    <span class="bde-bar-icon" aria-hidden="true">◉</span>
+                    <span class="ss-code-hint bde-status" id="bdStatus"></span>
+                    <span class="ag-status-services bde-services" aria-label="Service status">
+                        <span class="ag-service-state" id="bdBridgeInd" data-state="unknown" title="Asset bridge">◉</span>
+                        <span class="ag-service-state" id="bdComfyInd" data-state="unknown" title="ComfyUI">◉</span>
+                        <button type="button" class="ag-status-action" id="bdBridgeRestart" title="Stop and start the asset bridge (loads changed bridge code)">RESTART BRIDGE</button>
+                        <button type="button" class="ag-status-action" id="bdComfyStart">START COMFYUI</button>
+                        <a class="ag-status-action" id="bdComfyOpen" href="http://127.0.0.1:6767" target="_blank" rel="noopener">OPEN COMFYUI ↗</a>
+                    </span>
+                    <span class="bde-render-bar">
+                        <button type="button" class="pe-btn" id="bdStop">STOP</button>
+                        <button type="button" class="pe-btn" id="bdAccept">ACCEPT</button>
+                        <button type="button" class="pe-btn pe-primary" id="bdRender">RENDER</button>
+                    </span>
+                    <button type="button" class="pe-btn" id="bdBack">BACK</button>
+                </footer>
+            </div>`;
+        document.body.appendChild(overlay);
+        const q = (s) => overlay.querySelector(s);
+        let scrollT = 0;
+        overlay.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => this.saveScroll(), 150); }, true);
+        this._bindSplitter(q('.difficulty-editor-body'));
+        q('#bdNav').addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+            title.nextElementSibling.style.display = closed ? 'none' : '';
+        });
+        const kf = () => { const kind = this.bgKind || 'vista'; const fac = (this.previewAs && this.previewAs !== 'base') ? this.previewAs : (document.documentElement.getAttribute('data-vf-faction') || 'terran'); return [kind, fac]; };
+        q('#bdRender').addEventListener('click', () => { const [kind, fac] = kf(); const pb = document.querySelector('#bdControls .bde-prompt-main'); this.runRender(pb ? pb.value : this.composePrompt(kind, fac), kind, fac); });
+        q('#bdStop').addEventListener('click', () => { const b = this._batch; if (b) b.cancel = true; try { assetGenClient.interrupt(); } catch (e) { /* ignore */ } this.setStatus('Interrupted.'); });
+        q('#bdAccept').addEventListener('click', () => { const [kind, fac] = kf(); this.acceptRender(kind, fac); });
+        q('#bdComfyStart').addEventListener('click', () => this.startComfy());
+        q('#bdBridgeRestart').addEventListener('click', async () => {
+            this.setStatus('Restarting the asset bridge…');
+            try { await assetGenClient.stopBridgeViaDevServer(); } catch (e) { /* maybe not running */ }
+            try { await new Promise((r) => setTimeout(r, 800)); await assetGenClient.startBridgeViaDevServer(); await new Promise((r) => setTimeout(r, 1500)); } catch (e) { this.setStatus(String(e && e.message || e)); return; }
+            this.refreshComfyStatus();
+        });
+        q('#bdClose').addEventListener('click', () => this.hide());
+        q('#bdBack').addEventListener('click', () => this.hide());
+        overlay.addEventListener('keydown', (e) => {
+            if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') && e.key !== 'Escape') return;
+            e.stopPropagation();
+            if (e.key === 'Escape') this.hide();
+        });
+    }
+
+    show() {
+        this.ensureOverlay();
+        const bd = this.backdrop();
+        if (!bd) { console.error('[backdrop editor] StartStationBackdrop is not available'); return; }
+        if (typeof startScreenManager !== 'undefined' && startScreenManager) {
+            this._returnToSettings = !!(startScreenManager.showSettings || startScreenManager.overlayMode || startScreenManager.embeddedMode);
+            if (startScreenManager.overlayMode) startScreenManager.hideOverlay();
+            if (startScreenManager.embeddedMode) startScreenManager.hideEmbedded();
+        }
+        if (typeof settingsManager !== 'undefined' && settingsManager.hideSettings) settingsManager.hideSettings();
+        const overlay = document.getElementById(this.overlayId);
+        if (overlay.parentNode !== document.body) document.body.appendChild(overlay);
+        overlay.classList.remove('hidden');
+        if (this.previewAs !== 'base') bd.hover({ id: 'bd-preview-' + this.previewAs, name: this.previewAs.toUpperCase(), faction: this.previewAs });
+        this.render();
+    }
+
+    scrollTargets() {
+        const o = document.getElementById(this.overlayId);
+        return o ? Array.from(o.querySelectorAll('#bdNav, #bdControls, .ste-col, .difficulty-editor-nav')) : [];
+    }
+    saveScroll() {
+        try {
+            const out = {};
+            this.scrollTargets().forEach((n, i) => { out[(n.id || n.className.split(' ')[0]) + ':' + i] = n.scrollTop; });
+            localStorage.setItem('vf_bde_scroll_v1', JSON.stringify(out));
+        } catch (e) { /* not kept */ }
+    }
+    restoreScroll() {
+        let pos = {};
+        try { pos = JSON.parse(localStorage.getItem('vf_bde_scroll_v1') || '{}') || {}; } catch (e) { pos = {}; }
+        const apply = () => this.scrollTargets().forEach((n, i) => { const v = pos[(n.id || n.className.split(' ')[0]) + ':' + i]; if (v) n.scrollTop = v; });
+        requestAnimationFrame(() => { apply(); setTimeout(apply, 120); });
+    }
+
+    saveSel() { try { localStorage.setItem('vf_bde_sel_v1', JSON.stringify({ previewAs: this.previewAs, bgKind: this.bgKind })); } catch (e) { /* not kept */ } }
+
+    hide() {
+        const overlay = document.getElementById(this.overlayId);
+        this._giveBack();
+        if (overlay) overlay.classList.add('hidden');
+        const bd = this.backdrop();
+        if (bd) bd.hover(null);
+        if (this._returnToSettings && typeof startScreenManager !== 'undefined' && startScreenManager) {
+            this._returnToSettings = false;
+            startScreenManager.showSettings = true;
+            startScreenManager.showCredits = false;
+            if (startScreenManager.hasActiveProfile && startScreenManager.hasActiveProfile() && typeof homeStationUI !== 'undefined') {
+                if (!homeStationUI.isVisible) homeStationUI.show({ skipPersist: true });
+                startScreenManager.show({ asOverlay: true, showSettings: true });
+            } else {
+                startScreenManager.show({ forceMenu: true });
+            }
+        }
+    }
+
+    /** The backdrop element goes back behind the start screen. */
+    _giveBack() {
+        const bd = this.backdrop();
+        if (!bd || !this._home) return;
+        const { parent, next } = this._home;
+        this._home = null;
+        if (parent && parent.isConnected) parent.insertBefore(bd.el, next && next.parentNode === parent ? next : null);
+        else if (bd.el.parentNode) bd.el.remove();
+    }
+
+    render() {
+        this.renderNav();
+        const host = document.getElementById('bdControls');
+        host.innerHTML = '';
+        host.classList.remove('ste-columns');
+        const bd = this.backdrop();
+        const state = this.cardState();
+        const el = (...a) => this._el(...a);
+        const make = (key, label, kids) => this._makeCard(host, state, key, label, kids);
+
+        // PREVIEW: the live backdrop itself, moved into the card.
+        const stage = el('div', 'bde-stage');
+        if (!this._home) this._home = { parent: bd.el.parentNode, next: bd.el.nextSibling };
+        stage.appendChild(bd.el);
+        // Any other screen background of the faction (assets/factions/<id>/ui/bg-<kind>.png) shows on top of the live vista.
+        if (this.bgKind && this.bgKind !== 'vista') {
+            const fac = (this.previewAs && this.previewAs !== 'base') ? this.previewAs : (document.documentElement.getAttribute('data-vf-faction') || 'terran');
+            const img = el('div', 'bde-bg');
+            img.style.backgroundImage = 'url("assets/factions/' + fac + '/ui/bg-' + this.bgKind + '.png?v=' + (this._rev || 0) + '")';
+            stage.appendChild(img);
+            stage.classList.add('has-bg');
+        }
+        const meta = el('p', 'ss-code-hint bde-meta');
+        meta.id = 'bdMeta';
+        this.attachZoom(stage);
+        make('bd-view', 'PREVIEW', [stage, meta]);
+
+        // RES / PIXEL
+        const px = el('div', 'bde-px');
+        [1, 2, 4].forEach((v) => {
+            const b = this._button(String(v), () => {
+                try { if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.setFx) uiAppearanceManager.setFx('pixelSize', String(v)); } catch (e) { /* ignore */ }
+                bd.W = 0; bd.H = 0; bd._gpCell = 0;
+                bd._syncSize();
+                this.syncMeta();
+            });
+            b.dataset.px = String(v);
+            px.appendChild(b);
+        });
+        make('bd-res', 'RESOLUTION', [
+            this._slider('RES', 0.25, 3, 0.05, bd.devResMult, (v) => {
+                bd.devResMult = v;
+                bd.W = 0; bd.H = 0;
+                bd._syncSize();
+                this.save();
+                this.syncMeta();
+            }, (v) => v.toFixed(2) + 'x'),
+            el('label', 'te-label', 'PIXEL'), px]);
+
+        // One card per layer
+        const layers = [['station', 'STATION', 'bd-station'], ['ship', 'SHIP', 'bd-ship'], ['planet', 'PLANET', 'bd-planet']];
+        layers.forEach(([key, label, card]) => {
+            const a = bd.adjust[key];
+            const redraw = () => { bd.draw(bd._faction, bd._tier, bd._seed, bd._lastFrameT); this.save(); };
+            make(card, label, [
+                this._slider('X', -200, 200, 1, a.dx, (v) => { a.dx = v; redraw(); }, (v) => v.toFixed(0)),
+                this._slider('Y', -200, 200, 1, a.dy, (v) => { a.dy = v; redraw(); }, (v) => v.toFixed(0)),
+                this._slider('SCALE', 0.2, 6, 0.05, a.scale, (v) => { a.scale = v; redraw(); }, (v) => v.toFixed(2))
+            ]);
+        });
+
+        // STYLE (per faction, saved) -> composes the prompt of the render card
+        const rd = this._rd || (this._rd = { busy: false, dataUrl: '', stagingId: '', manual: false });
+        const kind = this.bgKind || 'vista';
+        const fac = (this.previewAs && this.previewAs !== 'base') ? this.previewAs : (document.documentElement.getAttribute('data-vf-faction') || 'terran');
+        const facOf = () => fac;
+        const st = this.styleOf(fac);
+        const promptBox = document.createElement('textarea');
+        const autoPrompt = () => { const p = this.composePrompt(kind, fac); this._lastAuto = p; return p; };
+        const refresh = () => {
+            this.saveStyle();
+            promptBox.value = autoPrompt();
+            this.scheduleProfile(kind, fac);
+        };
+        const C = { look: '#7fb8ee', light: '#ffc857', tech: '#6fe0a8', fac: (bd.palettes[fac] && bd.palettes[fac].accent) || '#c8a0ff' };
+        const sl = (cat, label, min, max, step, key, fmt) => {
+            const row = this._slider(label, min, max, step, st[key], (v) => { st[key] = v; refresh(); }, fmt || ((v) => String(v)));
+            row.querySelector('label').style.color = C[cat];
+            return row;
+        };
+        const dd = (cat, label, key, options) => {
+            const row = this._el('div', 'de-slider-row bde-row');
+            const lab = this._el('label', 'te-label', label);
+            lab.style.color = C[cat];
+            const sel = document.createElement('select');
+            sel.className = 'bde-select';
+            options.forEach((o) => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; if (String(st[key]) === String(o[0])) op.selected = true; sel.appendChild(op); });
+            sel.addEventListener('change', () => { st[key] = isNaN(Number(sel.value)) ? sel.value : Number(sel.value); refresh(); });
+            sel.addEventListener('keydown', (e) => e.stopPropagation());
+            row.append(lab, sel, this._el('span', 'bde-out', ''));
+            return row;
+        };
+        const motif = document.createElement('input');
+        motif.type = 'text'; motif.className = 'bde-prompt'; motif.value = st.motif;
+        motif.addEventListener('input', () => { st.motif = motif.value; refresh(); });
+        motif.addEventListener('keydown', (e) => e.stopPropagation());
+        const motifLab = this._el('label', 'te-label', fac.toUpperCase() + ' MOTIF');
+        motifLab.style.color = C.fac;
+        const pal = bd.palettes[fac] || { hull: '#3A6EA5', edge: '#1a3048', accent: '#7ec8ff' };
+        const mixHex = (a, b, t) => { const p = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; const x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+        const colRow = (label, key, dflt) => {
+            if (!st[key]) st[key] = dflt;
+            const row = this._el('div', 'de-slider-row bde-row');
+            const lab = this._el('label', 'te-label', label);
+            lab.style.color = st[key];
+            const inp = document.createElement('input');
+            inp.type = 'color'; inp.className = 'bde-color'; inp.value = st[key];
+            const out = this._el('span', 'bde-out', st[key].toUpperCase());
+            inp.addEventListener('input', () => { st[key] = inp.value; lab.style.color = inp.value; out.textContent = inp.value.toUpperCase(); refresh(); });
+            row.append(lab, inp, out);
+            return row;
+        };
+        const resetCols = this._button('RESET FACTION COLOURS', () => { ['colHull', 'colAccent', 'colShadow', 'colSecond', 'colDetail', 'colLight', 'colScreen', 'colObj1', 'colObj2', 'colObj3', 'colBloom', 'colEye', 'colCocoon', 'colOptic'].forEach((k) => { delete st[k]; }); this.saveStyle(); this.render(); });
+        const crestRows = [
+            dd('fac', 'CREST STYLE', 'crestMode', [['wall', 'Painted on the wall (takes its light)'], ['banner', 'Hanging banner (object in the scene)'], ['plaque', 'Metal plaque'], ['engraved', 'Engraved / embossed'], ['glow', 'Glowing sign']]),
+            dd('fac', 'CREST POSITION', 'crestPos', [['auto', 'Auto: find a wall in the scene'], ['top', 'Top centre'], ['left', 'Left wall'], ['right', 'Right wall'], ['center', 'Centre'], ['bl', 'Bottom left'], ['br', 'Bottom right'], ['tl', 'Top left'], ['tr', 'Top right']]),
+            sl('fac', 'CREST SIZE', 5, 50, 1, 'crestSize', (v) => v + '%'),
+            sl('fac', 'CREST OPACITY', 20, 100, 5, 'crestOpacity', (v) => v + '%'),
+        ];
+        make('bd-style', 'STYLE · ' + fac.toUpperCase(), [
+            dd('look', 'STYLE', 'look', [['pixel', 'Pixel art'], ['painterly', 'Painterly pixel'], ['dither', 'Dithered retro'], ['flat', 'Flat vector'], ['noir', 'Dark noir']]),
+            sl('fac', 'FACTION STRENGTH', 0, 100, 5, 'factionPower', (v) => (v < 34 ? 'subtle' : v < 67 ? 'clear' : 'unmistakable')),
+            dd('look', 'ROOM LOOK', 'roomLook', [[1, 'Each room: own mood, light & views'], [0, 'Same look for all rooms']]),
+            dd('look', 'CAMERA', 'camera', [['wide', 'Wide establishing'], ['corridor', 'One-point corridor'], ['pano', 'Panorama'], ['cutaway', 'Interior cutaway'], ['low', 'Low angle, looking up'], ['worm', 'Worm\'s-eye from the floor, looking up'], ['ceiling', 'Straight up at the ceiling'], ['towering', 'From the ground up a huge structure'], ['high', 'High angle, looking down'], ['iso', 'Isometric'], ['door', 'Through a doorway'], ['side', 'Side view, flat'], ['detail', 'Close-up on a detail'], ['corner', 'Corner view, two walls'], ['fish', 'Fisheye / curved'], ['window', 'Looking out of a window'], ['balcony', 'From a balcony overlooking']]),
+            sl('look', 'CAMERA HEIGHT', 0, 100, 5, 'height', (v) => (v < 34 ? 'floor level' : v < 67 ? 'eye level' : 'overhead')),
+            sl('look', 'LENS', 0, 100, 5, 'lens', (v) => (v < 34 ? 'ultra wide' : v < 67 ? 'normal' : 'telephoto')),
+            sl('look', 'TILT', -30, 30, 5, 'tilt', (v) => (v === 0 ? 'level' : (v > 0 ? '+' : '') + v + '°')),
+            ...this.extraControls(fac, st, C, sl, dd, colRow, refresh),
+            dd('look', 'FOCAL POINT', 'focus', [['center', 'Centre'], ['left', 'Left third'], ['right', 'Right third'], ['deep', 'Far end / vanishing point'], ['low', 'Foreground object']]),
+            this._button('🎲 RANDOM CAMERA', () => { this.rollCamera(fac); const r = this._rd; if (r) r.manual = false; this.render(); }),
+            sl('look', 'DETAIL', 1, 10, 1, 'detail'),
+            sl('look', 'DEPTH', 1, 5, 1, 'depth', (v) => v + ' layers'),
+            sl('light', 'LIGHT', 0, 100, 5, 'light', (v) => v + '%'),
+            sl('light', 'HAZE', 0, 100, 5, 'haze', (v) => v + '%'),
+            sl('light', 'CONTRAST', 0, 100, 5, 'contrast', (v) => v + '%'),
+            sl('tech', 'COLORS', 4, 256, 4, 'colors'),
+            sl('tech', 'STEPS', 2, 20, 1, 'steps'),
+            dd('tech', 'GEN SIZE', 'genSize', [[512, '512'], [768, '768'], [1024, '1024'], [1344, '1344']]),
+            sl('tech', 'SEED', -1, 999999, 1, 'seed', (v) => (v < 0 ? 'random' : String(v))),
+            ...((fo) => fo ? [dd('fac', 'ARCHITECTURE', 'arch', fo.arch.map((o, i) => [i, o[0]])), dd('fac', 'PROPS', 'props', fo.props.map((o, i) => [i, o[0]])), dd('fac', 'LIGHTING', 'lighting', fo.lighting.map((o, i) => [i, o[0]]))] : [])(BackdropEditorUI.FAC_OPTS()[fac]),
+            sl('fac', 'WEAR', 0, 100, 5, 'wear', (v) => (v < 34 ? 'pristine' : v < 67 ? 'used' : 'ruined')),
+            sl('fac', 'CLUTTER', 0, 100, 5, 'clutter', (v) => v + '%'),
+            sl('fac', 'SCALE', 0, 100, 5, 'scale', (v) => (v < 34 ? 'cramped' : v < 67 ? 'roomy' : 'vast')),
+            dd('fac', 'WINDOW VIEW', 'view', [['auto', 'Only where the room has one'], ['planet', 'Planet outside'], ['stars', 'Starfield'], ['nebula', 'Nebula'], ['none', 'No window']]),
+            dd('fac', 'ACTIVITY', 'activity', [['quiet', 'Quiet / empty'], ['busy', 'Busy (signs of crew)'], ['alert', 'Red alert'], ['damaged', 'Battle damaged']]),
+            dd('fac', 'EMBLEM', 'emblem', [[1, 'Faction banners & insignia'], [0, 'No insignia']]),
+            motifLab, motif,
+            colRow('HULL', 'colHull', pal.hull), colRow('ACCENT', 'colAccent', pal.accent), colRow('SHADOW', 'colShadow', pal.edge),
+            colRow('LIGHTS', 'colLight', mixHex(pal.accent, '#ffffff', 0.45)),
+            sl('fac', 'COLOUR VARIETY', 0, 100, 5, 'variety', (v) => (v < 20 ? 'one colour world' : v < 60 ? 'some accents' : 'colourful objects')),
+            colRow('OBJECT COLOUR 1', 'colObj1', '#d9534f'), colRow('OBJECT COLOUR 2', 'colObj2', '#f0c040'), colRow('OBJECT COLOUR 3', 'colObj3', '#4f9fd9'), resetCols]);
+
+        make('bd-crest', 'CREST · ' + fac.toUpperCase(), st.crest ? crestRows : [el('p', 'ss-code-hint', 'Crest is off: nothing is stamped into the renders. Switch it on with the icon in the header.')]);
+        {
+            const addToggle = (head, key, onLabel, offLabel, title, extra) => {
+                if (!head) return;
+                const t = document.createElement('span');
+                t.className = 'bde-head-toggle' + (st[key] ? ' is-on' : '');
+                t.setAttribute('role', 'switch');
+                t.setAttribute('aria-checked', st[key] ? 'true' : 'false');
+                t.title = title;
+                t.textContent = onLabel;   // icon only; the state is the colour, the name is in the tooltip
+                t.title = title + ' - ' + (st[key] ? 'ON' : 'OFF');
+                t.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    st[key] = st[key] ? 0 : 1;
+                    if (extra) extra(st[key]);
+                    this.saveStyle();
+                    if (this._rd) this._rd.manual = false;
+                    this.render();
+                });
+                head.insertBefore(t, head.querySelector('.ste-card-fill'));
+            };
+            addToggle(host.querySelector('[data-card="bd-crest"] .ste-card-head'), 'crest', '⚜', '⚜', 'Stamp the faction crest (assets/factions/<id>/ui/emblem.png) into every rendered background', null);
+            const sHead = host.querySelector('[data-card="bd-style"] .ste-card-head');
+            addToggle(sHead, 'autosave', '💾', '💾', 'Save every finished render to assets/factions/<id>/ui/bg-<kind>.png at once (no ACCEPT needed)', null);
+            addToggle(sHead, 'vary', '🎲', '🎲', 'Random camera for every scene (every render and every background you pick)', (on) => { if (on) this.rollCamera(fac); });
+            [sHead, host.querySelector('[data-card="bd-crest"] .ste-card-head')].forEach((hd) => {
+                const ts = hd && hd.querySelectorAll('.bde-head-toggle');
+                if (ts && ts[0]) ts[0].style.marginLeft = 'auto';
+                if (ts) Array.from(ts).slice(1).forEach((t) => { t.style.marginLeft = '0'; });
+            });
+        }
+
+        // RENDER (ComfyUI via the asset bridge, same pipeline as the Asset Generator)
+        promptBox.className = 'bde-prompt';
+        promptBox.rows = 5;
+        promptBox.value = autoPrompt();
+        promptBox.addEventListener('input', () => { rd.text = promptBox.value; });   // a change of any setting rebuilds the prompt; lasting additions go into EXTRA WORDS
+        promptBox.addEventListener('keydown', (e) => e.stopPropagation());
+        const rbtns = el('div', 'de-slider-row ste-btn-row');
+        const bRender = this._button('RENDER', () => this.runRender(promptBox.value, kind, fac), 'pe-primary');
+        promptBox.classList.add('bde-prompt-main');
+        const extraLab = el('label', 'te-label', 'EXTRA WORDS (always appended to the prompt)');
+        const extra = document.createElement('input');
+        extra.type = 'text'; extra.className = 'bde-prompt'; extra.value = st.extra || '';
+        extra.addEventListener('keydown', (e) => e.stopPropagation());
+        extra.addEventListener('input', () => { st.extra = extra.value; refresh(); });
+        rbtns.append(this._button('REBUILD PROMPT', () => { promptBox.value = autoPrompt(); }));
+        { const pl = el('label', 'te-label', 'PROMPT (' + kind.toUpperCase() + ' · ' + fac.toUpperCase() + ')'); pl.style.color = C.fac; make('bd-render', 'RENDER · COMFYUI', [pl, promptBox, extraLab, extra, rbtns]); }
+        this.refreshComfyStatus();
+
+        // BATCH: render the whole background package of one or all factions (not the vista), saved as they finish
+        {
+            const bs = this.batchState();
+            const kindsRow = el('div', 'bde-batch-kinds');
+            ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'].forEach((k) => {
+                const lab = document.createElement('label');
+                lab.className = 'bde-batch-chk';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox'; cb.checked = bs.kinds.indexOf(k) >= 0;
+                cb.addEventListener('change', () => { const kk = bs.kinds.filter((x) => x !== k); if (cb.checked) kk.push(k); this.setSelected(kk); });
+                lab.append(cb, document.createTextNode(' ' + k.toUpperCase()));
+                kindsRow.appendChild(lab);
+            });
+            const scope = document.createElement('select');
+            scope.className = 'bde-select';
+            [[0, 'Only ' + fac.toUpperCase()], [1, 'All 5 factions']].forEach((o) => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; if (Number(bs.all) === o[0]) op.selected = true; scope.appendChild(op); });
+            scope.addEventListener('change', () => { bs.all = scope.value === '1'; });
+            const saveSel = document.createElement('select');
+            saveSel.className = 'bde-select';
+            [[1, 'Save every result at once'], [0, 'Keep as preview only']].forEach((o) => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; if (Number(bs.save) === o[0]) op.selected = true; saveSel.appendChild(op); });
+            saveSel.addEventListener('change', () => { bs.save = saveSel.value === '1'; });
+            const brow = el('div', 'de-slider-row ste-btn-row');
+            brow.append(
+                this._button('CANCEL', () => { bs.cancel = true; try { assetGenClient.interrupt(); } catch (e) { /* ignore */ } }),
+                this._button('START PACKAGE', () => this.runBatch(), 'pe-primary'));
+            make('bd-batch', 'PACKAGE · ALL BACKGROUNDS (NO VISTA)', [el('label', 'te-label', 'BACKGROUNDS'), kindsRow, el('label', 'te-label', 'FACTIONS'), scope, el('label', 'te-label', 'RESULT'), saveSel, brow]);
+        }
+
+        // ACTIONS: destructive left, confirming right.
+        const status = el('p', 'ss-code-hint');
+        const row = el('div', 'de-slider-row ste-btn-row');
+        row.append(
+            this._button('RESET', () => {
+                bd.adjust = StartStationBackdrop.cloneDefaults();
+                bd.devResMult = StartStationBackdrop.DEFAULT_RES;
+                bd.W = 0; bd.H = 0;
+                bd._syncSize();
+                this.save();
+                this.render();
+            }),
+            this._button('COPY VALUES', () => {
+                const text = 'Station backdrop dev values:\n' + JSON.stringify(bd.adjust, null, 2) + '\nres: ' + bd.devResMult + '\npixelSize: ' + bd._gp();
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+                status.textContent = 'Values copied.';
+            }, 'pe-primary'));
+        make('bd-actions', 'ACTIONS', [el('p', 'ss-code-hint', 'Changes are saved at once and used by the start screen.'), row, status]);
+
+        this._applyCardOrder(host, 'main');
+        this._layoutColumns(host);
+        this.syncMeta();
+        this.restoreScroll();
+    }
+
+    static STYLE_DEFAULTS() { return { look: 'painterly', camera: 'wide', detail: 7, depth: 4, light: 55, haze: 35, contrast: 60, colors: 24, steps: 8, genSize: 1024, seed: -1, roomLook: 1, factionPower: 80, autosave: 0, crest: 0, crestMode: 'wall', crestPos: 'auto', crestSize: 16, crestOpacity: 90, variety: 50, height: 50, lens: 40, tilt: 0, focus: 'center', vary: 0, arch: 0, props: 0, lighting: 0, wear: 30, clutter: 40, scale: 50, view: 'planet', activity: 'quiet', emblem: 1, keep2: 90, profile: 'natural', sat: 100, hue: 0, bri: 100, mix: 70 }; }
+    /** Faction specific choices: [label, prompt words]. */
+    static FAC_OPTS() {
+        return {
+            terran: { arch: [['Riveted steel hall', 'riveted steel plating, structural ribs, glass panels'], ['Clean white lab', 'clean white panels, glossy surfaces, minimal design'], ['Naval bridge', 'naval command deck, brass trim, consoles'], ['Brutalist concrete bunker', 'brutalist concrete walls, heavy bolted doors, utilitarian lighting'], ['Orbital greenhouse ring', 'curved orbital ring with greenery, glass roof and white struts'], ['Art-deco starliner lobby', 'art-deco lobby, brass and marble, geometric patterns, grand staircase'], ['Frontier colony dome', 'prefab colony dome interior, modular pods, dust and work lamps'], ['Research atrium', 'multi-storey research atrium, glass lifts, suspended walkways']],
+                props: [['Consoles & screens', 'holo consoles and monitors'], ['Crates & cargo', 'stacked cargo crates, forklifts'], ['Banners & flags', 'fleet banners and flags'], ['Hologram displays', 'floating hologram displays and data panels'], ['Cryo pods & medbay', 'cryo pods and medical beds'], ['Plants & benches', 'potted plants, benches and vending machines'], ['Drones & robots', 'service drones and maintenance robots'], ['Flags & plaques', 'framed plaques, medals and wall flags']],
+                lighting: [['Cool white', 'cool white strip lights'], ['Blue night shift', 'dim blue night lighting'], ['Warm amber', 'warm amber work lights'], ['Overcast skylight', 'soft diffuse light from a skylight'], ['Emergency strobes', 'amber emergency strobes and warning lights'], ['Sunrise through glass', 'low golden sun streaming through windows'], ['Holo glow', 'blue holographic glow as main light']] },
+            kronax: { arch: [['Forge hall', 'forge hall with furnaces and anvils, black iron'], ['Armoured bunker', 'thick armoured bunker walls, bolted slabs'], ['War throne room', 'war throne room with spikes and skull trophies'], ['Colosseum arena', 'sunken war arena with tiers of stone and iron, blood sand floor'], ['Skull cathedral', 'cathedral of black iron with towering arches and skull ossuaries'], ['Siege tunnel', 'narrow riveted siege tunnel, heavy blast doors, hanging braziers'], ['Smelting works', 'huge smelting works with molten rivers, catwalks and chimneys'], ['Warlord command citadel', 'citadel command hall with war maps carved in metal slabs']],
+                props: [['Chains & hooks', 'hanging chains and hooks'], ['Weapon racks', 'weapon racks and trophies'], ['Molten channels', 'channels of molten metal'], ['Skull trophies', 'skulls and bones mounted as trophies'], ['Armour stands', 'armour stands and heavy helmets'], ['Siege engines', 'parked siege engines and cannons'], ['Braziers & fire pits', 'burning braziers and fire pits'], ['Prisoner cages', 'hanging cages and shackles']],
+                lighting: [['Forge glow', 'orange forge glow from below'], ['Blood red', 'deep red emergency lighting'], ['Ember sparks', 'drifting embers and sparks'], ['Torchlight', 'flickering torchlight with deep shadows'], ['Lava underglow', 'red lava underglow lighting from below'], ['Furnace backlight', 'strong furnace backlight, silhouettes and haze'], ['Dim blood moon', 'dim red moonlight through slits']] },
+            pirate: { arch: [['Scrap hold', 'cobbled scrap-metal cargo hold'], ['Smuggler bar', 'cramped smuggler bar with mismatched furniture'], ['Hidden dock', 'hidden asteroid dock with patched hull plates'], ['Wrecked freighter interior', 'inside a half-wrecked freighter, torn bulkheads, bent beams'], ['Asteroid tavern', 'rough-hewn asteroid cavern turned tavern, barrels and string lights'], ['Black market bazaar', 'tarp-covered black market bazaar, stalls in several layers, neon scraps'], ['Stolen warship deck', 'captured warship deck patched with mismatched plates and flags'], ['Junkyard dock', 'floating junkyard dock with cranes, wreck piles and sparks']],
+                props: [['Loot piles', 'piles of loot and crates'], ['Jolly flags & rags', 'tattered flags and hanging rags'], ['Jury-rigged cables', 'tangled jury-rigged cables and pipes'], ['Barrels & kegs', 'barrels, kegs and bottles'], ['Treasure chests', 'open treasure chests with spilling coins'], ['Stolen goods', 'stacked stolen cargo with mismatched labels'], ['Wanted posters', 'wanted posters, maps pinned to walls'], ['Parrot & mascots', 'odd mascots, trinkets and skull-and-bones charms']],
+                lighting: [['Lantern light', 'warm swinging lanterns'], ['Neon signs', 'flickering neon signs'], ['Dim & smoky', 'dim smoky air with shafts of light'], ['Candle & lamp mix', 'many small candles and oil lamps'], ['Sodium street light', 'dirty yellow sodium lights and steam'], ['Strobing neon', 'strobing pink and green neon'], ['Moonlit hull gaps', 'moonlight shafts through hull gaps']] },
+            machine: { arch: [['Collective cube interior', 'inside a giant machine cube, endless grid of identical modules, tangled conduits, green light slits'], ['Regeneration alcoves', 'wall of regeneration alcoves in rows, each with a dormant drone and green glow'], ['Assimilation chamber', 'assimilation chamber with cable-fed platforms and clamps'], ['Server cathedral', 'endless server racks like a cathedral, symmetric'], ['Assembly line', 'automated assembly line with robotic arms'], ['Core chamber', 'central core chamber, concentric rings'], ['Monolith vault', 'sealed monolithic vault, perfectly flat black walls with thin glowing seams'], ['Fabricator cathedral', 'huge fabricator hall with symmetric rows of arms and conveyors'], ['Data lattice', 'infinite lattice of crossing beams and floating data cubes'], ['Cooling tunnel', 'long cooling tunnel with coolant pipes and frost, rhythmic lights'], ['Hive of drones', 'hive hall with honeycomb docking cells for drones']],
+                props: [['Cable bundles & conduits', 'thick cable bundles, pistons and conduits everywhere'], ['Dormant drones in alcoves', 'dormant cyborg drones standing in alcoves'], ['Assimilation clamps', 'robotic clamps, tubes and injectors'], ['Data conduits', 'glowing data conduits'], ['Robot arms', 'idle robotic arms'], ['Drone swarms', 'hovering drones'], ['Server racks', 'rows of server racks with blinking diodes'], ['Idle androids', 'powered-down androids standing in rows'], ['Floating cubes', 'floating geometric cubes and rings'], ['Power coils', 'tesla-like power coils and capacitors'], ['Scanner gates', 'scanner gates and laser grids']],
+                lighting: [['Borg green glow', 'sickly green light from slits and status panels, near darkness'], ['Green grid pulse', 'rhythmic green pulses running along cables'], ['Teal pulse', 'pulsing teal light strips'], ['Cold white', 'sterile cold white light'], ['Scanning beams', 'sweeping scanner beams'], ['Laser grid light', 'thin red laser grids cutting through darkness'], ['Soft status glow', 'only soft status indicator glow, mostly dark'], ['Spotlit centre', 'one cold spotlight on the centre, black surroundings'], ['Data-stream flicker', 'flickering data-stream light on walls']] },
+            voidborn: { arch: [['Living cavern', 'living cavern of ribbed flesh and bone'], ['Crystal grotto', 'crystalline grotto with violet crystals'], ['Ritual hall', 'ritual hall with floating shards'], ['Throat of the beast', 'tunnel like the throat of a living beast, ribbed muscular walls'], ['Shard sanctum', 'sanctum of floating obsidian shards and a pulsing violet core'], ['Spore garden', 'garden of giant glowing spore pods and drifting motes'], ['Bone cathedral', 'cathedral built from enormous bones and fused ribs'], ['Dream gallery', 'surreal gallery with warped geometry and mirror-like membranes']],
+                props: [['Tendrils & veins', 'writhing tendrils and glowing veins'], ['Egg clusters', 'clusters of pulsing eggs'], ['Floating shards', 'floating void shards'], ['Pulsing eggs', 'pulsing translucent eggs and sacs'], ['Hanging cocoons', 'hanging cocoons with glowing shapes inside'], ['Eye-stalks', 'eye-like growths on stalks'], ['Crystal clusters', 'violet crystal clusters growing from walls'], ['Ritual altars', 'ritual altars of bone and fused shards']],
+                lighting: [['Bioluminescent', 'soft bioluminescent glow'], ['Void purple', 'deep purple void light'], ['Eclipse', 'dark eclipse light with a bright rim'], ['Aurora ripples', 'slow aurora-like ripples of light'], ['Pulsing heartbeat', 'light pulsing like a heartbeat'], ['Dark with sparks', 'near darkness with drifting glowing spores'], ['Shard prism light', 'prism-split violet light through crystals']] }
+        };
+    }
+    /** Every room has its own mood, light, signature objects and good camera angles (so the set doesn't look the same). */
+    static ROOMS() {
+        return {
+            main: { desc: 'neutral deep-space view of the faction galaxy, nebula and stars, no structures', mood: 'epic, calm', light: 'soft nebula glow', feats: 'nebula clouds, star fields, distant planets', cams: ['wide'], height: 50, lens: 18, focus: 'deep' },
+            menu: { desc: 'grand main hall, the first impression of the faction, imposing and welcoming', mood: 'proud, cinematic, calm', light: 'dramatic key light from tall windows, long shadows', feats: 'monumental central doorway, banners, a huge viewport, polished floor reflections', cams: ['corridor', 'wide', 'low'], height: 30, lens: 15, focus: 'deep' },
+            station: { desc: 'main concourse of a space station, a living crossroads', mood: 'busy, lively, open', light: 'bright mixed light from shop signs and skylights', feats: 'galleries on several levels, escalators, hanging signs, crowds of silhouettes, a big window to space', cams: ['balcony', 'high', 'wide'], height: 75, lens: 30, focus: 'center' },
+            hangar: { desc: 'enormous ship hangar bay with parked spacecraft', mood: 'industrial, echoing, tense', light: 'hard floodlights, hazard stripes, steam in the beams', feats: 'landing pads, gantry cranes, fuel hoses, a large bay door open to space, docked ships', cams: ['low', 'worm', 'wide'], height: 15, lens: 10, focus: 'deep' },
+            shop: { desc: 'cramped trading shop interior, a cosy market stall', mood: 'warm, intimate, mysterious', light: 'warm pools of light from lamps and glowing wares, dark corners', feats: 'shelves full of goods, a counter with a shopkeeper silhouette, hanging cables, price signs, crates', cams: ['detail', 'door', 'corner'], height: 45, lens: 55, focus: 'left' },
+            craft: { desc: 'crafting workshop full of tools and half-built machines', mood: 'focused, hot, creative', light: 'sparks and welding glare, orange workbench lamps', feats: 'workbenches, anvil or fabricator, tool walls, robotic arm, scattered parts, a half-built module', cams: ['corner', 'iso', 'side'], height: 60, lens: 45, focus: 'right' },
+            upgrade: { desc: 'upgrade bay where a ship is dismantled and rebuilt in a gantry', mood: 'technical, expectant, clean', light: 'cold white scanning beams from above, projected blueprints', feats: 'a ship held in a gantry, holographic schematics, lifting rails, parts racks', cams: ['towering', 'high', 'low'], height: 55, lens: 20, focus: 'center' },
+            travel: { desc: 'navigation bridge with a star map and big forward windows', mood: 'quiet, awe, vast', light: 'soft glow of star map and consoles, starlight through windows', feats: 'a holographic galaxy map, helm consoles, a huge panoramic window, a planet or nebula outside', cams: ['window', 'pano', 'fish'], height: 40, lens: 20, focus: 'deep' },
+            explorations: { desc: 'exploration briefing room with maps and mission boards', mood: 'strategic, dim, anticipating', light: 'projector light cones, a lit table in a dark room', feats: 'a big table map, mission boards with notes, planet models, a screen wall, a chair ring', cams: ['high', 'iso', 'cutaway'], height: 85, lens: 40, focus: 'low' },
+            profiles: { desc: 'crew quarters and pilot lounge', mood: 'personal, quiet, lived-in', light: 'soft lamp light, a window with a glowing planet, evening feel', feats: 'bunks, lockers, personal items, posters, a table with cups, a small viewport', cams: ['corner', 'door', 'side'], height: 40, lens: 55, focus: 'right' },
+            vista: { desc: 'open space view of a station, planet and a ship', mood: 'epic, silent, grand', light: 'rim light from a nearby sun', feats: 'station in the middle distance, giant planet, small ship', cams: ['wide', 'pano', 'low'], height: 50, lens: 30, focus: 'left' }
+        };
+    }
+    /** Extra, faction-only settings: sliders / dropdowns / one colour, each with the prompt words it adds. */
+    static EXTRAS() {
+        const amount = (v, none, few, lots) => (v < 15 ? '' : v < 50 ? few : v < 80 ? lots : 'extremely ' + lots);
+        return {
+            machine: [
+                { key: 'term', label: 'TERMINATOR FEEL', type: 'range', def: 60, fmt: (v) => (v < 20 ? 'off' : v < 50 ? 'a hint' : v < 80 ? 'strong' : 'full war machine'), words: (st) => (st.term > 80 ? 'post-apocalyptic machine war factory, Skynet-style, brushed steel and soot, red scanning lights, cold hostile atmosphere' : st.term > 50 ? 'Skynet-style machine stronghold, brushed steel, red scanner lights' : st.term > 20 ? 'hint of a hostile machine war base' : '') },
+                { key: 'endo', label: 'ENDOSKELETONS', type: 'range', def: 45, fmt: (v) => (v < 15 ? 'none' : v < 50 ? 'a few' : v < 80 ? 'many' : 'hundreds'), words: (st) => (st.endo < 15 ? '' : (st.endo > 80 ? 'hundreds of ' : st.endo > 50 ? 'many ' : 'a few ') + ({ rows: 'chrome endoskeletons standing dormant in rows', pile: 'piles of scrapped chrome endoskeletons', line: 'chrome endoskeletons hanging on an assembly line', skulls: 'chrome endoskeleton skulls', walkers: 'inactive chrome endoskeleton soldiers with plasma rifles', parts: 'loose endoskeleton limbs and heads in bins' })[st.endoMode]) },
+                { key: 'endoMode', label: 'ENDOSKELETON SETUP', type: 'select', def: 'rows', options: [['rows', 'Dormant in rows'], ['pile', 'Scrap piles'], ['line', 'On an assembly line'], ['skulls', 'Skulls only'], ['walkers', 'Inactive soldiers'], ['parts', 'Spare parts in bins']], words: () => '' },
+                { key: 'optics', label: 'RED OPTICS', type: 'range', def: 55, fmt: (v) => (v < 15 ? 'none' : v < 50 ? 'a few' : 'many'), words: (st) => (st.optics < 15 ? '' : (st.optics > 50 ? 'many ' : 'a few ') + 'glowing ' + 'COLOR(colOptic)' + ' optic sensors in the dark') },
+                { key: 'colOptic', label: 'OPTIC COLOUR', type: 'colour', def: '#ff2a1a', words: () => '' },
+                { key: 'hk', label: 'HUNTER-KILLERS', type: 'range', def: 30, fmt: (v) => (v < 15 ? 'none' : v < 50 ? 'a few' : 'swarm'), words: (st) => (st.hk < 15 ? '' : (st.hk > 50 ? 'a swarm of ' : 'a few ') + 'hunter-killer drones with searchlights hovering') },
+                { key: 'war', label: 'WAR DAMAGE', type: 'range', def: 40, fmt: (v) => v + '%', words: (st) => (st.war > 70 ? 'scorched, shot-up walls, rubble, burning fires and thick smoke' : st.war > 35 ? 'bullet scars, scorch marks and smoke' : '') },
+                { key: 'lasers', label: 'LASER GRIDS', type: 'range', def: 30, fmt: (v) => (v < 15 ? 'none' : v + '%'), words: (st) => (st.lasers > 60 ? 'dense red laser grids and scanning beams' : st.lasers > 15 ? 'red scanning laser beams' : '') }
+            ],
+            voidborn: [
+                { key: 'bloom', label: 'BLOSSOMS', type: 'range', def: 55, fmt: (v) => (v < 15 ? 'none' : v < 50 ? 'a few' : v < 80 ? 'many' : 'everywhere'), words: (st) => amount(st.bloom, '', 'a few glowing alien blossoms', 'many glowing alien blossoms') },
+                { key: 'bloomType', label: 'BLOSSOM TYPE', type: 'select', def: 'lotus', options: [['lotus', 'Luminous lotus'], ['orchid', 'Strange orchids'], ['thorn', 'Thorny dark roses'], ['cap', 'Glowing mushroom caps'], ['jelly', 'Floating jellyfish blooms'], ['lily', 'Giant lilies'], ['bell', 'Hanging bell flowers'], ['star', 'Star-shaped crystal flowers']], words: (st) => st.bloom >= 15 ? ({ lotus: 'luminous lotus-like blossoms', orchid: 'strange orchid blooms', thorn: 'thorny dark rose blooms', cap: 'glowing mushroom caps', jelly: 'floating jellyfish-like blooms', lily: 'giant lilies', bell: 'hanging bell-shaped flowers', star: 'star-shaped crystal flowers' })[st.bloomType] : '' },
+                { key: 'bloomPlace', label: 'BLOSSOMS GROW ON', type: 'select', def: 'walls', options: [['walls', 'Walls'], ['ceiling', 'Ceiling (hanging)'], ['floor', 'Floor like a meadow'], ['pillars', 'Pillars and ribs'], ['water', 'Dark water surface']], words: (st) => st.bloom >= 15 ? ({ walls: 'growing on the walls', ceiling: 'hanging from the ceiling', floor: 'carpeting the floor like a meadow', pillars: 'wrapped around pillars and ribs', water: 'floating on dark water' })[st.bloomPlace] : '' },
+                { key: 'colBloom', label: 'BLOSSOM COLOUR', type: 'colour', def: '#ff7ae0', words: (st) => st.bloom >= 15 ? 'blossoms in ' + 'COLOR(colBloom)' : '' },
+                { key: 'growth', label: 'OVERGROWTH', type: 'range', def: 45, fmt: (v) => v + '%', words: (st) => (st.growth > 70 ? 'architecture swallowed by thick vines and moss' : st.growth > 35 ? 'creeping vines and moss' : '') },
+                { key: 'veins', label: 'PULSING VEINS', type: 'range', def: 55, fmt: (v) => v + '%', words: (st) => (st.veins > 70 ? 'dense glowing veins across every surface' : st.veins > 35 ? 'glowing veins on the walls' : '') },
+                { key: 'crystals', label: 'CRYSTALS', type: 'range', def: 40, fmt: (v) => v + '%', words: (st) => (st.crystals > 70 ? 'large violet crystal clusters everywhere' : st.crystals > 35 ? 'violet crystal clusters' : '') },
+                { key: 'spores', label: 'SPORES', type: 'range', def: 45, fmt: (v) => v + '%', words: (st) => (st.spores > 70 ? 'thick clouds of drifting glowing spores' : st.spores > 35 ? 'drifting glowing spores' : '') },
+                { key: 'bone', label: 'BONE <> FLESH', type: 'range', def: 50, fmt: (v) => (v < 34 ? 'all flesh' : v < 67 ? 'mixed' : 'all bone'), words: (st) => (st.bone < 34 ? 'soft fleshy tissue, no bone' : st.bone > 66 ? 'pale bone and ribs, little flesh' : '') },
+                { key: 'cocoons', label: 'COCOONS', type: 'range', def: 35, fmt: (v) => (v < 15 ? 'none' : v < 50 ? 'a few' : v < 80 ? 'many' : 'a whole hive'), words: (st) => (st.cocoons < 15 ? '' : (st.cocoons > 80 ? 'a whole hive of ' : st.cocoons > 50 ? 'many ' : 'a few ') + 'translucent cocoons ' + ({ ceiling: 'hanging from the ceiling', walls: 'embedded in the walls like honeycomb', floor: 'in nests on the floor', pillars: 'wrapped around pillars', everywhere: 'hanging and embedded everywhere' })[st.cocoonPlace] + ', each holding ' + ({ humans: 'a captive human silhouette', pilots: 'a captive pilot in a flight suit', ships: 'a captured small ship', aliens: 'a captive alien creature', unknown: 'a vague unidentifiable shape', skeletons: 'a half-dissolved skeleton', mixed: 'different captives' })[st.cocoonHold] + ' glimpsed through the membrane') },
+                { key: 'cocoonHold', label: 'CAPTIVES', type: 'select', def: 'humans', options: [['humans', 'Human silhouettes'], ['pilots', 'Pilots in flight suits'], ['ships', 'Captured small ships'], ['aliens', 'Other alien creatures'], ['unknown', 'Unidentifiable shapes'], ['skeletons', 'Half-dissolved skeletons'], ['mixed', 'Mixed']], words: () => '' },
+                { key: 'cocoonPlace', label: 'COCOONS ARE', type: 'select', def: 'ceiling', options: [['ceiling', 'Hanging from the ceiling'], ['walls', 'Embedded in the walls'], ['floor', 'In nests on the floor'], ['pillars', 'Wrapped around pillars'], ['everywhere', 'Everywhere']], words: () => '' },
+                { key: 'colCocoon', label: 'COCOON GLOW', type: 'colour', def: '#9d7bff', words: (st) => (st.cocoons >= 15 ? 'cocoons glowing from inside in ' + 'COLOR(colCocoon)' : '') },
+                { key: 'alien', label: 'ALIENNESS', type: 'range', def: 70, fmt: (v) => (v < 30 ? 'earthlike' : v < 65 ? 'strange' : 'utterly alien'), words: (st) => (st.alien > 80 ? 'utterly alien non-euclidean architecture, impossible geometry, chitinous plates, tentacle-like columns, membranes, nothing familiar from earth' : st.alien > 55 ? 'strange alien architecture, chitin, membranes and tentacle-like columns, unfamiliar shapes' : st.alien > 30 ? 'faintly alien shapes' : '') },
+                { key: 'eyes', label: 'WATCHING EYES', type: 'range', def: 45, fmt: (v) => (v < 15 ? 'none' : v < 50 ? 'a few' : v < 80 ? 'many' : 'hundreds'), words: (st) => (st.eyes < 15 ? '' : (st.eyes > 80 ? 'hundreds of ' : st.eyes > 50 ? 'many ' : 'a few ') + ({ cluster: 'clusters of small eyes', cyclops: 'giant single eyes', stalk: 'eyes on stalks', slit: 'eyelid slits opening in the walls', compound: 'compound insect-like eyes', star: 'tiny eyes like stars', pupil: 'slit-pupil reptilian eyes', closed: 'closed sleeping eyes about to open' })[st.eyeType]) },
+                { key: 'eyeType', label: 'EYE TYPE', type: 'select', def: 'cluster', options: [['cluster', 'Clusters of small eyes'], ['cyclops', 'Giant single eyes'], ['stalk', 'Eyes on stalks'], ['slit', 'Eyelid slits in the walls'], ['compound', 'Compound insect eyes'], ['star', 'Tiny eyes like stars'], ['pupil', 'Slit-pupil eyes'], ['closed', 'Closed, about to open']], words: () => '' },
+                { key: 'eyePlace', label: 'EYES ARE', type: 'select', def: 'walls', options: [['walls', 'In the walls'], ['ceiling', 'In the ceiling'], ['floor', 'On the floor'], ['dark', 'Hidden in the dark background'], ['blossom', 'In the blossoms'], ['crystal', 'Inside crystals'], ['everywhere', 'Everywhere']], words: (st) => (st.eyes < 15 ? '' : ({ walls: 'eyes set into the walls', ceiling: 'eyes in the ceiling looking down', floor: 'eyes on the floor looking up', dark: 'eyes glowing in the dark background, watching from afar', blossom: 'an eye in the centre of each blossom', crystal: 'eyes trapped inside crystals', everywhere: 'eyes on every surface' })[st.eyePlace]) },
+                { key: 'eyeSize', label: 'EYE SIZE', type: 'range', def: 40, fmt: (v) => (v < 20 ? 'tiny' : v < 45 ? 'small' : v < 70 ? 'large' : v < 90 ? 'huge' : 'gigantic'), words: (st) => (st.eyes < 15 ? '' : st.eyeSize < 20 ? 'tiny pinprick eyes' : st.eyeSize < 45 ? '' : st.eyeSize < 70 ? 'large prominent eyes' : st.eyeSize < 90 ? 'huge eyes the size of doors' : 'gigantic eyes filling whole walls') },
+                { key: 'colEye', label: 'EYE COLOUR', type: 'colour', def: '#c8ff3c', words: (st) => (st.eyes >= 15 ? 'glowing ' + 'COLOR(colEye)' + ' eyes' : '') },
+            ]
+        };
+    }
+
+    /** The unmistakable design language of each faction (materials, shapes, culture). */
+    static IDENTITY() {
+        return {
+            terran: { id: 'clean humanist engineering, white and steel hulls with blue holographic glow, rounded rectangular panels, orderly grids, rivets and hazard markings, corporate-naval human culture', light: 'clean white and soft blue light', not: 'no spikes, no organic tissue, no rust' },
+            kronax: { id: 'brutal warrior empire, black iron and blood-red metal, massive angular slabs, spikes and chains, forge glow, jagged heavy silhouettes, trophy skulls and war banners, grim battle-scarred industrial brutalism, soot, scorched and dented metal, heavy dark realism', light: 'dim orange forge glow, deep red-black shadows, smoke and embers', not: 'no clean white panels, no soft shapes, no glass, no cartoon, no cute or toy-like shapes, no bright saturated colours, no smiling faces' },
+            pirate: { id: 'scavenger outlaw culture, patched mismatched plates, rust and tarps, graffiti, hanging cables, jury-rigged lamps, crooked improvised construction, ragged flags', light: 'warm patchy lamp light and dark corners', not: 'no clean symmetry, no polished surfaces' },
+            machine: { id: 'Borg-like collective hive crossed with a Terminator-style machine war factory, dark green-black and brushed-steel industrial interior, dense cabling and conduits, modular cube architecture, regeneration alcoves, chrome endoskeleton parts, red scanner lights and green status lights, exposed pistons and tubes, cold, claustrophobic, utterly inhuman, no organic or decorative shapes', light: 'sickly green glow from slits and status panels, near darkness', not: 'no humans, no windows, no warm colours, no wood, no plants, no decoration, no rust' },
+            voidborn: { id: 'utterly alien biomechanical horror-beauty, otherworldly non-human architecture, purple bone-like ribs, chitin plates, flowing curved tissue and membranes, tentacle-like columns, pulsing veins, crystals and alien blossoms, many watching eyes, asymmetric dreamlike geometry, Giger-like', light: 'violet bioluminescent glow in darkness', not: 'no straight metal panels, no rivets, no human furniture' }
+        };
+    }
+    static MOTIFS() {
+        return {
+            terran: 'clean riveted steel and glass, blue-white lights, orderly engineering',
+            kronax: 'brutal scorched red-black armour plating, glowing forge vents, spikes and chains, grim and menacing',
+            pirate: 'scavenged rusty plating, jury-rigged cables, warm amber lanterns, clutter',
+            machine: 'Borg-style collective: green-black machine hive, cable-choked corridors, cube modules, glowing green lines',
+            voidborn: 'purple organic growths, ribbed alien tissue, bioluminescent veins'
+        };
+    }
+    styleOf(fac) {
+        if (!this._styles) { try { this._styles = JSON.parse(localStorage.getItem('vf_bde_style_v1') || '{}') || {}; } catch (e) { this._styles = {}; } }
+        if (!this._styles[fac]) this._styles[fac] = {};
+        const st = this._styles[fac];
+        const d = BackdropEditorUI.STYLE_DEFAULTS();
+        Object.keys(d).forEach((k) => { if (st[k] == null) st[k] = d[k]; });
+        if (st.motif == null) st.motif = BackdropEditorUI.MOTIFS()[fac] || '';
+        (BackdropEditorUI.EXTRAS()[fac] || []).forEach((e) => { if (st[e.key] == null) st[e.key] = e.def; });
+        if (st._v3 !== 5) {
+            st.arch = 0; st.props = 0; st.lighting = 0; st.view = 'auto';
+            const oldMotifs = ['cold teal circuitry, geometric panels, pulsing data conduits, no organic shapes', 'brutal red-black armour plating, glowing forge vents, spikes and chains', 'clean riveted steel and glass, blue-white lights, orderly engineering', 'scavenged rusty plating, jury-rigged cables, warm amber lanterns, clutter', 'purple organic growths, ribbed alien tissue, bioluminescent veins'];
+            if (st.motif == null || oldMotifs.indexOf(st.motif) >= 0) st.motif = BackdropEditorUI.MOTIFS()[fac] || '';   // faction fitting defaults (earlier values were one-size-fits-all)
+            const D = { terran: [25, 40, 30], kronax: [65, 55, 20], pirate: [80, 85, 35], machine: [8, 15, 0], voidborn: [50, 45, 40] }[fac] || [30, 40, 30];
+            st.wear = D[0]; st.clutter = D[1]; st.variety = D[2]; st.activity = 'quiet'; st._v3 = 5;
+        }
+        return st;
+    }
+    /** Source of the colour profile: the fresh render of this background, else the file that is in the game now. */
+    profileSource(kind, fac) {
+        const rd = this._rd || {};
+        if (rd.raw && rd.rawKey === fac + '/' + kind) return rd.raw;
+        if (this.bgKind && this.bgKind !== 'vista') return 'assets/factions/' + fac + '/ui/bg-' + kind + '.png?v=' + (this._rev || 0);
+        return '';
+    }
+
+    scheduleProfile(kind, fac) {
+        clearTimeout(this._profTimer);
+        /* colours no longer recolour the render */
+    }
+
+    /** The render is used exactly as ComfyUI made it (colours only steer the prompt); nothing is recoloured afterwards. */
+    async applyProfileNow(kind, fac) {
+        const rd = this._rd;
+        if (rd.raw && rd.rawKey === fac + '/' + kind) {
+            rd.dataUrl = await this.composeCrest(rd.raw, fac); rd.dataKey = fac + '/' + kind;
+            const stage = document.querySelector('#bdControls .bde-stage');
+            if (stage) {
+                let el = stage.querySelector('.bde-bg');
+                if (!el) { el = document.createElement('div'); el.className = 'bde-bg'; stage.appendChild(el); }
+                stage.classList.add('has-bg');
+                el.style.backgroundImage = 'url("' + rd.dataUrl + '")';
+            }
+            this.setStatus('Ready · ACCEPT to save as bg-' + kind + '.png');
+        }
+    }
+
+    async _unusedRecolour(kind, fac) {
+        const src = this.profileSource(kind, fac);
+        if (!src) return;
+        const rd = this._rd;
+        const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+        const st = this.styleOf(fac);
+        const bd = this.backdrop();
+        const pal = (bd && bd.palettes[fac]) || { hull: '#3A6EA5', edge: '#1a3048', accent: '#7ec8ff' };
+        const hex = (h) => { const n = parseInt(String(h).slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+        const sh = hex(st.colShadow || pal.edge), hu = hex(st.colHull || pal.hull), ac = hex(st.colAccent || pal.accent);
+        const cv = document.createElement('canvas');
+        cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(img, 0, 0);
+        const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+        const keep = st.keep2 / 100;
+        const sat = st.sat / 100, bri = st.bri / 100, mix = st.mix / 100, hr = st.hue * Math.PI / 180;
+        const cosH = Math.cos(hr), sinH = Math.sin(hr);
+        const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        for (let i = 0; i < d.length; i += 4) {
+            let r = d[i], g = d[i + 1], b = d[i + 2];
+            const L = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            if (st.profile !== 'natural') {
+                const t = Math.min(1, Math.max(0, L));
+                let c;
+                if (st.profile === 'faction') c = t < 0.5 ? lerp(sh, hu, t * 2) : lerp(hu, ac, (t - 0.5) * 2);
+                else if (st.profile === 'tint') c = [hu[0] * t * 1.6, hu[1] * t * 1.6, hu[2] * t * 1.6];
+                else c = lerp(sh, ac, t);
+                // Keep the render's own hues: the profile only decides the tone (luminance); the original chroma is scaled to it.
+                // Grade, don't replace: the render keeps its own hue and chroma, scaled to the profile's tone; only the
+                // chroma of the profile colour is added back in proportion to (1 - KEEP ORIGINAL HUE).
+                const lm = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255, lo = Math.max(L, 0.03);
+                const k = lm / lo, w = 1 - keep;
+                const m2 = [Math.min(255, r * k + (c[0] - lm * 255) * w), Math.min(255, g * k + (c[1] - lm * 255) * w), Math.min(255, b * k + (c[2] - lm * 255) * w)];
+                r += (m2[0] - r) * mix; g += (m2[1] - g) * mix; b += (m2[2] - b) * mix;
+            }
+            // hue rotation (YIQ-style), then saturation, then brightness
+            const rr = r * (0.299 + 0.701 * cosH + 0.168 * sinH) + g * (0.587 - 0.587 * cosH + 0.330 * sinH) + b * (0.114 - 0.114 * cosH - 0.497 * sinH);
+            const gg = r * (0.299 - 0.299 * cosH - 0.328 * sinH) + g * (0.587 + 0.413 * cosH + 0.035 * sinH) + b * (0.114 - 0.114 * cosH + 0.292 * sinH);
+            const bb = r * (0.299 - 0.300 * cosH + 1.250 * sinH) + g * (0.587 - 0.588 * cosH - 1.050 * sinH) + b * (0.114 + 0.886 * cosH - 0.203 * sinH);
+            const l2 = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+            d[i] = Math.max(0, Math.min(255, (l2 + (rr - l2) * sat) * bri));
+            d[i + 1] = Math.max(0, Math.min(255, (l2 + (gg - l2) * sat) * bri));
+            d[i + 2] = Math.max(0, Math.min(255, (l2 + (bb - l2) * sat) * bri));
+        }
+        cx.putImageData(im, 0, 0);
+        rd.dataUrl = cv.toDataURL('image/png');
+        rd.dataKey = fac + '/' + kind;
+        const stage = document.querySelector('#bdControls .bde-stage');
+        if (stage) {
+            let el = stage.querySelector('.bde-bg');
+            if (!el) { el = document.createElement('div'); el.className = 'bde-bg'; stage.appendChild(el); }
+            stage.classList.add('has-bg');
+            el.style.backgroundImage = 'url("' + rd.dataUrl + '")';
+        }
+        this.setStatus('Colour profile applied · ACCEPT to save as bg-' + kind + '.png');
+    }
+
+    /** Rough colour name for a hex value (prompts work better with words than with hex codes). */
+    colorName(hex) {
+        const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return '';
+        const r = parseInt(m[1], 16) / 255, g = parseInt(m[2], 16) / 255, b = parseInt(m[3], 16) / 255;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+        const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+        let h = 0;
+        if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
+        const tone = l < 0.15 ? 'very dark ' : l < 0.35 ? 'dark ' : l > 0.8 ? 'pale ' : l > 0.62 ? 'light ' : '';
+        if (sat < 0.12) return tone + (l < 0.2 ? 'black' : l > 0.8 ? 'white' : 'grey');
+        const names = [[15, 'red'], [40, 'orange'], [65, 'yellow'], [95, 'lime green'], [165, 'green'], [195, 'teal'], [255, 'blue'], [290, 'purple'], [335, 'magenta'], [361, 'red']];
+        return tone + names.find((n) => h < n[0])[1];
+    }
+    /** Build the faction crest into a rendered background (only when the CREST toggle is on): it takes on the wall's light and texture. */
+    async composeCrest(dataUrl, fac) {
+        const st = this.styleOf(fac);
+        if (!st.crest) return dataUrl;
+        const load = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+        let crest;
+        try { crest = await load('assets/factions/' + fac + '/ui/emblem-hi.png?v=' + (this._rev || 0)); } catch (e) { crest = null; }
+        if (!crest) { try { crest = await load('assets/factions/' + fac + '/ui/emblem.png'); } catch (e) { return dataUrl; } }
+        const base = await load(dataUrl);
+        const W = base.naturalWidth, H = base.naturalHeight;
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.imageSmoothingEnabled = false;
+        cx.drawImage(base, 0, 0);
+        // size / position
+        const PS = 2;                                    // crest pixels are as coarse as the picture's pixels
+        const w = Math.max(8, Math.round(W * st.crestSize / 100 / PS) * PS);
+        const h = Math.max(8, Math.round(w * crest.naturalHeight / crest.naturalWidth / PS) * PS);
+        const m = Math.round(W * 0.04);
+        const P = { top: [(W - w) / 2, m], center: [(W - w) / 2, (H - h) / 2], left: [m, (H - h) / 2], right: [W - w - m, (H - h) / 2], tl: [m, m], tr: [W - w - m, m], bl: [m, H - h - m], br: [W - w - m, H - h - m] }[st.crestPos] || [m, m];
+        let x0 = Math.round(P[0] / PS) * PS, y0 = Math.round(P[1] / PS) * PS;
+        // crest at the picture's own pixel size
+        const small = document.createElement('canvas');
+        small.width = w / PS; small.height = h / PS;
+        const sx = small.getContext('2d', { willReadFrequently: true });
+        sx.imageSmoothingEnabled = true;
+        sx.drawImage(crest, 0, 0, small.width, small.height);
+        const cpx = sx.getImageData(0, 0, small.width, small.height);
+        // The emblem files carry their own dark backdrop square: key it out from the edges (flood fill on the background colour).
+        {
+            const sw = small.width, sh2 = small.height, d = cpx.data;
+            const c0 = [d[0], d[1], d[2]], seen = new Uint8Array(sw * sh2), stk = [];
+            const near = (i) => d[i + 3] < 40 || (Math.abs(d[i] - c0[0]) + Math.abs(d[i + 1] - c0[1]) + Math.abs(d[i + 2] - c0[2])) < 60;
+            const push = (x, y) => { if (x < 0 || y < 0 || x >= sw || y >= sh2) return; const k = y * sw + x; if (seen[k] || !near(k * 4)) return; seen[k] = 1; stk.push(k); };
+            for (let x = 0; x < sw; x++) { push(x, 0); push(x, sh2 - 1); }
+            for (let y = 0; y < sh2; y++) { push(0, y); push(sw - 1, y); }
+            while (stk.length) { const k = stk.pop(), x = k % sw, y = (k / sw) | 0; push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1); }
+            for (let k = 0; k < sw * sh2; k++) if (seen[k]) d[k * 4 + 3] = 0;
+        }
+        const up = document.createElement('canvas');
+        up.width = w; up.height = h;
+        const ux = up.getContext('2d', { willReadFrequently: true });
+        ux.imageSmoothingEnabled = false;
+        // AUTO: find a calm, flat patch of the picture (a wall) instead of a fixed spot
+        let X0 = x0, Y0 = y0;
+        if (st.crestPos === 'auto') {
+            const g = cx.getImageData(0, 0, W, H).data, step = Math.max(PS * 4, 8);
+            const lumAt = (x, y) => { const i = (y * W + x) * 4; return 0.299 * g[i] + 0.587 * g[i + 1] + 0.114 * g[i + 2]; };
+            let best = null;
+            const bw = st.crestMode === 'banner' ? Math.round(w * 1.35) : w, bh = st.crestMode === 'banner' ? Math.round(h * 2.1) : h;
+            for (let yy = Math.round(H * 0.04); yy + bh < H * 0.86; yy += step) {
+                for (let xx = Math.round(W * 0.04); xx + bw < W * 0.96; xx += step) {
+                    let sum = 0, sq = 0, k = 0;
+                    for (let py = yy; py < yy + bh; py += 4) for (let px = xx; px < xx + bw; px += 4) { const l = lumAt(px, py); sum += l; sq += l * l; k++; }
+                    const mean = sum / k, v = sq / k - mean * mean;
+                    const cxn = Math.abs((xx + bw / 2) / W - 0.5);
+                    const score = v + (mean < 45 ? 1500 : 0) + (mean > 215 ? 600 : 0) + (st.crestMode === 'banner' ? 0 : cxn * 60) + (yy / H) * 80;
+                    if (!best || score < best.s) best = { s: score, x: xx, y: yy };
+                }
+            }
+            if (best) { X0 = Math.round((best.x + (st.crestMode === 'banner' ? (bw - w) / 2 : 0)) / PS) * PS; Y0 = Math.round((best.y + (st.crestMode === 'banner' ? h * 0.35 : 0)) / PS) * PS; }
+        }
+        if (st.crestMode === 'banner') {
+            // a hanging cloth banner in the faction colour that carries the crest (a real object of the scene)
+            const palB = this.backdrop() && this.backdrop().palettes[fac] ? this.backdrop().palettes[fac].hull : '#555555';
+            const hb = [parseInt(palB.slice(1, 3), 16), parseInt(palB.slice(3, 5), 16), parseInt(palB.slice(5, 7), 16)];
+            const bw = Math.round(w * 1.35 / PS) * PS, bh = Math.round(h * 2.1 / PS) * PS;
+            const bx = Math.round((X0 + w / 2 - bw / 2) / PS) * PS, by = Math.max(0, Math.round((Y0 - h * 0.35) / PS) * PS);
+            const wallB = cx.getImageData(bx, by, bw, bh);
+            let br = 0, bg2 = 0, bb = 0, bn = 0;
+            for (let i = 0; i < wallB.data.length; i += 4) { br += wallB.data[i]; bg2 += wallB.data[i + 1]; bb += wallB.data[i + 2]; bn++; }
+            const wl = (0.299 * br + 0.587 * bg2 + 0.114 * bb) / bn / 255;
+            const lightK = Math.max(0.45, Math.min(1.25, 0.5 + wl));
+            // contact shadow on the wall
+            cx.fillStyle = 'rgba(0,0,0,0.35)'; cx.fillRect(bx + PS * 2, by + PS * 2, bw, bh);
+            const notch = Math.round(bw * 0.25 / PS) * PS;
+            for (let yy = 0; yy < bh; yy += PS) {
+                for (let xx = 0; xx < bw; xx += PS) {
+                    const fromBottom = bh - yy;
+                    if (fromBottom < notch && Math.abs(xx - bw / 2) < (notch - fromBottom) * (bw / 2 / notch)) continue;   // swallowtail
+                    const fold = 0.86 + 0.14 * Math.sin(xx / PS * 0.85 + yy / PS * 0.05);
+                    const edge = (xx < PS * 2 || xx >= bw - PS * 2 || fromBottom < PS * 2) ? 0.65 : 1;
+                    const r = hb[0] * 0.75 * fold * edge * lightK, g = hb[1] * 0.75 * fold * edge * lightK, b = hb[2] * 0.75 * fold * edge * lightK;
+                    cx.fillStyle = 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')';
+                    cx.fillRect(bx + xx, by + yy, PS, PS);
+                }
+            }
+            cx.fillStyle = 'rgb(' + Math.round(70 * lightK) + ',' + Math.round(62 * lightK) + ',' + Math.round(55 * lightK) + ')';
+            cx.fillRect(bx - PS * 2, by, bw + PS * 4, PS * 3);   // the rod it hangs from
+        }
+        x0 = X0; y0 = Y0;
+        // wall behind it: average colour and light
+        const wall = cx.getImageData(x0, y0, w, h);
+        let ar = 0, ag = 0, ab = 0, n = 0;
+        for (let i = 0; i < wall.data.length; i += 4) { ar += wall.data[i]; ag += wall.data[i + 1]; ab += wall.data[i + 2]; n++; }
+        ar /= n; ag /= n; ab /= n;
+        const aL = Math.max(20, 0.299 * ar + 0.587 * ag + 0.114 * ab);
+        const mode = st.crestMode || 'wall', op = st.crestOpacity / 100;
+        // the crest scaled up (nearest) so each pixel matches the picture's pixel grid
+        const cpUp = document.createElement('canvas'); cpUp.width = small.width; cpUp.height = small.height;
+        const cpx2 = cpUp.getContext('2d'); cpx2.putImageData(cpx, 0, 0);
+        ux.drawImage(cpUp, 0, 0, w, h);
+        const cr = ux.getImageData(0, 0, w, h);
+        const out = cx.createImageData(w, h);
+        const acc = this.backdrop() && this.backdrop().palettes[fac] ? this.backdrop().palettes[fac].accent : '#ffffff';
+        const ac = [parseInt(acc.slice(1, 3), 16), parseInt(acc.slice(3, 5), 16), parseInt(acc.slice(5, 7), 16)];
+        // plaque / shadow first
+        if (mode === 'plaque') {
+            cx.fillStyle = 'rgba(' + Math.round(ar * 0.25) + ',' + Math.round(ag * 0.25) + ',' + Math.round(ab * 0.25) + ',0.85)';
+            cx.fillRect(x0 - PS * 3, y0 - PS * 3, w + PS * 6, h + PS * 6);
+            cx.strokeStyle = 'rgba(' + Math.round(ar * 1.3) + ',' + Math.round(ag * 1.3) + ',' + Math.round(ab * 1.3) + ',0.7)';
+            cx.lineWidth = PS; cx.strokeRect(x0 - PS * 3, y0 - PS * 3, w + PS * 6, h + PS * 6);
+        }
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const i = (y * w + x) * 4, a = cr.data[i + 3] / 255;
+                if (a < 0.5) continue;                                         // hard pixel edge like the rest of the picture
+                const bl = 0.299 * wall.data[i] + 0.587 * wall.data[i + 1] + 0.114 * wall.data[i + 2];
+                const light = Math.max(0.55, Math.min(1.5, bl / aL));          // the wall's light and texture shows through
+                let r = cr.data[i], g = cr.data[i + 1], b = cr.data[i + 2];
+                if (mode === 'glow') { r = r * 0.4 + ac[0] * 0.6; g = g * 0.4 + ac[1] * 0.6; b = b * 0.4 + ac[2] * 0.6; r = Math.min(255, r * 1.3); g = Math.min(255, g * 1.3); b = Math.min(255, b * 1.3); }
+                else if (mode === 'engraved') { const L = 0.299 * r + 0.587 * g + 0.114 * b; const k = (L / 255 - 0.4) * 0.7; r = ar * (1 + k); g = ag * (1 + k); b = ab * (1 + k); }
+                else {
+                    // painted / cast onto the wall: the wall's own texture and light carry through, the crest only tints it
+                    const Lc = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                    const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const tr = gray + (r - gray) * 0.55, tg = gray + (g - gray) * 0.55, tb = gray + (b - gray) * 0.55;       // muted crest colour
+                    const edge = (x === 0 || y === 0 || x === w - 1 || y === h - 1 || cr.data[i - 4 + 3] < 128 || cr.data[i + 4 + 3] < 128 || cr.data[i - w * 4 + 3] < 128 || cr.data[i + w * 4 + 3] < 128);
+                    const wr = wall.data[i], wg = wall.data[i + 1], wb = wall.data[i + 2];
+                    const body = (0.42 + Lc * 0.85) * (edge ? 0.62 : 1);                                                      // worn, darker edges
+                    r = (wr * body) * 0.55 + tr * light * 0.45 * (edge ? 0.7 : 1);
+                    g = (wg * body) * 0.55 + tg * light * 0.45 * (edge ? 0.7 : 1);
+                    b = (wb * body) * 0.55 + tb * light * 0.45 * (edge ? 0.7 : 1);
+                    // weathering: chipped specks, more at the edges
+                    const hsh = Math.sin((x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+                    if (Math.abs(hsh) < (edge ? 0.28 : 0.07)) { r = wr; g = wg; b = wb; }
+                }                const o = mode === 'engraved' ? 0.9 : op;
+                out.data[i] = Math.max(0, Math.min(255, wall.data[i] + (r - wall.data[i]) * o));
+                out.data[i + 1] = Math.max(0, Math.min(255, wall.data[i + 1] + (g - wall.data[i + 1]) * o));
+                out.data[i + 2] = Math.max(0, Math.min(255, wall.data[i + 2] + (b - wall.data[i + 2]) * o));
+                out.data[i + 3] = 255;
+            }
+        }
+        // soft contact shadow / glow under the crest
+        const sh = document.createElement('canvas'); sh.width = w; sh.height = h;
+        const shx = sh.getContext('2d'); shx.putImageData(out, 0, 0);
+        const layer = document.createElement('canvas'); layer.width = W; layer.height = H;
+        const lx = layer.getContext('2d'); lx.imageSmoothingEnabled = false;
+        if (mode === 'glow') { cx.save(); cx.shadowColor = 'rgba(' + ac.join(',') + ',0.9)'; cx.shadowBlur = PS * 8; cx.drawImage(sh, x0, y0); cx.restore(); }
+        else if (mode !== 'engraved') { cx.save(); cx.shadowColor = 'rgba(0,0,0,0.35)'; cx.shadowBlur = PS; cx.shadowOffsetX = PS; cx.shadowOffsetY = PS; cx.drawImage(sh, x0, y0); cx.restore(); }
+        cx.drawImage(sh, x0, y0);
+        return cv.toDataURL('image/png');
+    }
+
+    /** Give the room its own good view (a camera from its list, its height / lens / focus with a little jitter). */
+    applyRoomView(kind, fac) {
+        const st = this.styleOf(fac);
+        if (st.vary) { this.rollCamera(fac); return; }
+        const room = st.roomLook ? BackdropEditorUI.ROOMS()[kind] : null;
+        if (!room) return;
+        const pick = (a) => a[Math.floor(Math.random() * a.length)];
+        const j = (v, d) => Math.max(0, Math.min(100, v + Math.round((Math.random() * 2 - 1) * d / 5) * 5));
+        st.camera = pick(room.cams);
+        st.height = j(room.height, 15);
+        st.lens = j(room.lens, 15);
+        st.focus = Math.random() < 0.7 ? room.focus : pick(['center', 'left', 'right', 'deep']);
+        st.tilt = 0;
+        this.saveStyle();
+    }
+
+    /** Faction-only controls (EXTRAS): defaults are filled in styleOf, the prompt words are added in composePrompt. */
+    extraControls(fac, st, C, sl, dd, colRow, refresh) {
+        const list = BackdropEditorUI.EXTRAS()[fac] || [];
+        return list.map((e) => {
+            if (e.type === 'range') return sl('fac', e.label, 0, 100, 5, e.key, e.fmt);
+            if (e.type === 'select') return dd('fac', e.label, e.key, e.options);
+            return colRow(e.label, e.key, e.def);
+        });
+    }
+
+    /** Roll a new perspective: camera type, height, lens, tilt and focal point. */
+    rollCamera(fac) {
+        const st = this.styleOf(fac);
+        const pick = (a) => a[Math.floor(Math.random() * a.length)];
+        st.camera = pick(['wide', 'corridor', 'pano', 'cutaway', 'low', 'worm', 'ceiling', 'towering', 'high', 'iso', 'door', 'side', 'detail', 'corner', 'fish', 'window', 'balcony']);
+        st.height = pick([5, 20, 50, 75, 95]);
+        st.lens = pick([5, 25, 50, 75, 95]);
+        st.tilt = Math.random() < 0.25 ? pick([-15, -10, 10, 15]) : 0;
+        st.focus = pick(['center', 'left', 'right', 'deep', 'low']);
+        this.saveStyle();
+    }
+    saveStyle() { try { localStorage.setItem('vf_bde_style_v1', JSON.stringify(this._styles || {})); } catch (e) { /* not kept */ } }
+    composePrompt(kind, fac) {
+        const st = this.styleOf(fac);
+        const bd = this.backdrop();
+        const pal = (bd && bd.palettes[fac]) || { hull: '#3A6EA5', edge: '#1a3048', accent: '#7ec8ff' };
+        const LOOK = { pixel: 'crisp pixel art, limited palette', painterly: 'painterly pixel art, rich shading', dither: 'retro dithered pixel art', flat: 'flat shaded pixel art, bold shapes', noir: 'dark moody pixel art, deep shadows' };
+        const CAM = { worm: "worm's-eye view from the floor looking up, ceiling converging above", ceiling: 'camera on the floor pointing straight up at the ceiling', towering: 'looking up from the ground at a towering structure', low: 'low angle looking up', high: 'high angle looking down on the room', iso: 'isometric diorama view', door: 'seen through a doorway', side: 'flat side cross-section view', detail: 'close-up of a detailed area', corner: 'corner view, two walls meeting', fish: 'fisheye lens, curved perspective', window: 'looking out of a large window from inside', balcony: 'from a balcony overlooking the hall', wide: 'wide establishing shot', corridor: 'one-point perspective down a deep corridor', pano: 'ultra-wide panorama', cutaway: 'interior cutaway view' };
+        const fo = BackdropEditorUI.FAC_OPTS()[fac];
+        const idn = BackdropEditorUI.IDENTITY()[fac];
+        const room = BackdropEditorUI.ROOMS()[kind];
+        const useRoom = st.roomLook && room;
+        const lvl = (v, lo, mid, hi) => (v < 30 ? lo : v > 70 ? hi : mid);
+        const nm = (c, dflt) => this.colorName(c || dflt);
+        const P = [];
+        if (kind === 'main') {
+            // MAIN BG: a neutral deep-space view of the faction's galaxy, no rooms, buildings or characters
+            const GAL = {
+                terran: 'calm blue-white nebula, a bright spiral galaxy core, distant blue planets and moons, clean star fields',
+                kronax: 'dark smoldering red-black nebula, drifting ash and ember clouds, scorched lava worlds, a dim dying red giant, grim and ominous, mature realistic space',
+                pirate: 'dusty amber nebula, dense asteroid fields, scattered debris clouds, distant rust-coloured planets',
+                machine: 'cold cyan-green nebula, sharp geometric dust lanes, faint grid-like star patterns, distant dark planets',
+                voidborn: 'violet and magenta nebula with luminous spores drifting in the void, glowing teal gas filaments, distant organic planets'
+            };
+            const bright2 = st.light > 70 ? 'bright, luminous' : st.light < 30 ? 'dark, moody' : '';
+            P.push((bright2 ? bright2 + ' ' : '') + (LOOK[st.look] || LOOK.pixel) + ', wide space landscape, 16:9, empty open space');
+            P.push('neutral view into the ' + fac + ' home galaxy: ' + (GAL[fac] || 'nebula and star fields'));
+            P.push('no buildings, no interiors, no rooms, no ships, no characters, no text, quiet darker centre so a game screen stays readable');
+            P.push('dominant colours: ' + [nm(st.colHull, pal.hull) + ' main clouds', nm(st.colAccent, pal.accent) + ' accents', nm(st.colShadow, pal.edge) + ' shadows', nm(st.colLight, pal.accent) + ' stars and glow'].join(', '));
+            if (st.haze > 70) P.push('thick nebula gas'); else if (st.haze < 15) P.push('clear space, crisp stars');
+            if (st.contrast > 70) P.push('high contrast'); else if (st.contrast < 25) P.push('low contrast, soft');
+            if (st.detail >= 8) P.push('highly detailed'); else if (st.detail <= 3) P.push('simple shapes');
+            if (st.extra && st.extra.trim()) P.push(st.extra.trim());
+            return P.filter(Boolean).join('. ');
+        }
+        // 1 style + frame
+        const captives = fac === 'voidborn' && st.cocoons >= 15;
+        const endo = fac === 'machine' && st.endo >= 15;
+        const bright = st.light > 70 ? 'bright, well lit' : st.light < 30 ? 'dark, moody' : '';
+        P.push((bright ? bright + ' ' : '') + (LOOK[st.look] || LOOK.pixel) + ', environment concept art, 16:9, ' + (captives ? 'no free-standing characters, only captives sealed inside cocoons' : endo ? 'no humans, only inactive machine bodies' : 'empty scene without characters') + ', no text, no UI');
+        // 2 room + faction (the two things that decide what the picture is)
+        P.push((useRoom ? room.desc : kind) + (idn && st.factionPower >= 20 ? ', built in the ' + fac + ' style: ' + idn.id : ', ' + fac + ' faction'));
+        if (st.motif && (st.factionPower < 20 || st.motif !== (BackdropEditorUI.MOTIFS()[fac] || ''))) P.push(st.motif);   // the stock motif is already part of the faction style
+        // 3 view
+        const view = [CAM[st.camera]];
+        if (st.height < 30) view.push('camera near the floor'); else if (st.height > 70) view.push('camera high above');
+        if (st.lens < 30) view.push('ultra wide-angle, strong perspective'); else if (st.lens > 70) view.push('telephoto, compressed perspective');
+        if (st.tilt) view.push('dutch angle');
+        view.push(({ center: 'centred composition', left: 'focal point on the left third', right: 'focal point on the right third', deep: 'leading lines to a far vanishing point', low: 'large foreground object with depth behind' })[st.focus]);
+        P.push(view.filter(Boolean).join(', '));
+        // 4 mood + light
+        const light = [useRoom && ('mood ' + room.mood), useRoom && (idn && st.factionPower >= 60 ? idn.light : room.light), fo && fo.lighting[st.lighting] && fo.lighting[st.lighting][1]].filter(Boolean);
+        // LIGHT: the overall brightness (this slider was not part of the prompt at all before)
+        let lightL = Array.from(new Set(light));
+        if (st.light > 70) { lightL = lightL.filter((t) => !/dark|dim|shadow/i.test(t)); lightL.unshift(st.light > 88 ? 'very brightly lit, high-key lighting, strong light fills the whole room, almost no dark areas' : 'brightly lit, high-key lighting, well illuminated room, clearly visible details'); }
+        else if (st.light < 30) lightL.unshift(st.light < 15 ? 'very dark, low-key lighting, deep black shadows, only a few small light sources' : 'dim, moody low-key lighting');
+        if (lightL.length) P.push(lightL.join(', '));
+        // 5 things in the picture
+        const ex = (BackdropEditorUI.EXTRAS()[fac] || []).map((e) => { const w = e.words && e.words(st); return w ? w.replace(/COLOR\((\w+)\)/g, (m, k) => this.colorName(st[k])) : ''; }).filter(Boolean);
+        const things = [useRoom && room.feats, ex.length && ex.join(', '), fo && fo.arch[st.arch] && fo.arch[st.arch][1], fo && fo.props[st.props] && fo.props[st.props][1]].filter(Boolean);
+        if (things.length) P.push(things.join(', '));
+        // 6 colours (defaults come from the faction palette, so they always reach the prompt)
+        const cols = [nm(st.colHull, pal.hull) + ' main surfaces', nm(st.colAccent, pal.accent) + ' accents', nm(st.colShadow, pal.edge) + ' shadows', nm(st.colLight, pal.accent) + ' lamps and glow'];
+        P.push('dominant colours: ' + cols.join(', '));
+        if (st.variety >= 20) P.push('objects and props in other colours (' + [st.colObj1 || '#d9534f', st.colObj2 || '#f0c040', st.colObj3 || '#4f9fd9'].map((c) => this.colorName(c)).join(', ') + ')' + (st.variety >= 60 ? ', every object its own colour' : ', a few colour accents'));
+        // 7 modifiers only when they say something
+        const mods = [];
+        if (st.wear < 25) mods.push('pristine, clean'); else if (st.wear > 70) mods.push('ruined, decayed, worn');
+        else if (st.wear > 45) mods.push('worn, used');
+        if (st.clutter < 25) mods.push('sparse, uncluttered'); else if (st.clutter > 70) mods.push('densely cluttered');
+        if (st.scale < 25) mods.push('cramped tight space'); else if (st.scale > 70) mods.push('vast cavernous space');
+        if (st.haze > 70) mods.push('heavy volumetric haze'); else if (st.haze < 15) mods.push('clear air');
+        if (st.contrast > 70) mods.push('high contrast'); else if (st.contrast < 25) mods.push('low contrast, soft');
+        if (st.detail >= 8) mods.push('highly detailed'); else if (st.detail <= 3) mods.push('simple shapes');
+        if (st.depth >= 4) mods.push('strong foreground, midground and background layers');
+        const act = ({ busy: 'signs of crew activity', alert: 'red alert lighting', damaged: 'battle damaged, sparks and debris' })[st.activity];
+        if (act) mods.push(act);
+        const win = ({ planet: 'a window showing a planet', stars: 'a window showing stars', nebula: 'a window showing a nebula' })[st.view];
+        if (win && (!useRoom || /window|viewport/.test(room.feats + room.desc))) mods.push(win);
+        if (st.emblem) mods.push(fac === 'machine' ? 'glowing machine glyphs and identification codes on the walls' : fac + ' banners and insignia on the walls');
+        if (mods.length) P.push(mods.join(', '));
+        if (fac === 'kronax') P.push('mature, grim, gritty and menacing, dark desaturated tones, realistic heavy materials, battle-worn, not cartoonish, not childish, no toy-like shapes');
+        if (idn && st.factionPower >= 40) P.push(idn.not);
+        if (st.extra && st.extra.trim()) P.push(st.extra.trim());
+        return P.filter(Boolean).join('. ');
+    }
+
+
+    setStatus(t) { const n = document.getElementById('bdStatus'); if (n) n.textContent = t; }
+
+    setIndicators(bridgeOk, comfyOk) {
+        const set = (id, ok, label) => { const el = document.getElementById(id); if (!el) return; el.dataset.state = ok ? 'online' : 'offline'; el.title = label + ' ' + (ok ? 'online' : 'offline'); };
+        set('bdBridgeInd', bridgeOk, 'Asset bridge');
+        set('bdComfyInd', comfyOk, 'ComfyUI');
+        const st = document.getElementById('bdComfyStart'); if (st) st.hidden = !!comfyOk;
+        const op = document.getElementById('bdComfyOpen'); if (op) op.hidden = !comfyOk;
+    }
+
+    async refreshComfyStatus() {
+        try {
+            const h = await assetGenClient.health();
+            this.setIndicators(!!(h && h.ok), !!(h && h.ok && h.comfy));
+            if (this._rd && (this._rd.busy || (this._batch && this._batch.running))) return;
+            if (!h || h.ok === false) { this.setStatus('Bridge offline · ' + ((h && h.error) || '')); return; }
+            this.setStatus(h.comfy ? 'Bridge OK · ComfyUI OK · ready' : 'Bridge OK · ComfyUI offline · press START COMFYUI');
+        } catch (e) { this.setIndicators(false, false); this.setStatus('Bridge unreachable'); }
+        if (this.isOpen() && !this._healthTimer) this._healthTimer = setInterval(() => { if (this.isOpen()) this.refreshComfyStatus(); else { clearInterval(this._healthTimer); this._healthTimer = 0; } }, 8000);
+    }
+
+    async startComfy() {
+        this.setStatus('Starting ComfyUI…');
+        try {
+            let h = await assetGenClient.health(true);
+            if (!h || h.ok === false) { await assetGenClient.startBridgeViaDevServer(); h = await assetGenClient.health(true); }
+            await assetGenClient.startComfy();
+            this.setStatus('ComfyUI starting… (can take a minute)');
+            for (let i = 0; i < 40; i++) {
+                await new Promise((r) => setTimeout(r, 2000));
+                const c = await assetGenClient.comfyStatus().catch(() => null);
+                if (c && (c.running || c.online || c.ready)) { this.setStatus('ComfyUI running.'); return; }
+            }
+            this.setStatus('ComfyUI did not answer yet.');
+        } catch (e) { this.setStatus(String(e && e.message || e)); }
+    }
+
+    async runRender(prompt, kind, fac) {
+        const rd = this._rd;
+        if (rd.busy) return;
+        rd.busy = true;
+        this.setStatus('Rendering via ComfyUI…');
+        this.applyRoomView(kind, fac);
+        if (prompt === this._lastAuto) { prompt = this.composePrompt(kind, fac); this._lastAuto = prompt; const pb = document.querySelector('#bdControls .bde-prompt-main'); if (pb) pb.value = prompt; }   // untouched: follow the new view; hand-edited: keep
+        const stopDenoise = this.startDenoise();
+        const poll = 0;
+        try {
+            const entry = { type: 'backdrop', id: 'bd-' + fac + '-' + kind, filenamePrefix: 'backdrops/vf_' + fac + '_' + kind, promptSuffix: prompt, size: 640 };
+            const sty = this.styleOf(fac);
+            const res = await assetGenClient.generate(entry, { prompt, prependStyle: false, mode: 'scene', colorMode: true, size: 640, genSize: sty.genSize, steps: sty.steps, colors: sty.colors, seed: sty.seed >= 0 ? sty.seed : undefined, outWidth: 640, outHeight: 360 });
+            rd.stagingId = res.stagingId; rd.raw = res.previewDataUrl; rd.rawKey = fac + '/' + kind;
+            await this.applyProfileNow(kind, fac);
+            if (this.styleOf(fac).autosave) { await this.acceptRender(kind, fac); return; }
+            this.setStatus('Ready · seed ' + res.seed + ' · ACCEPT to save as bg-' + kind + '.png');
+        } catch (e) { this.setStatus(String(e && e.message || e)); }
+        finally { stopDenoise(); rd.busy = false; }
+    }
+
+    /** Live denoise view in the preview stage: moving static that thins out per step, the sampler's preview frames and a step bar (same look as the Asset Generator). */
+    startDenoise(host, label) {
+        const stage = host || document.querySelector('#bdControls .bde-stage');
+        if (!stage || typeof assetGenClient === 'undefined' || !assetGenClient.progress) return () => {};
+        const box = document.createElement('div');
+        box.className = 'bde-denoise';
+        box.innerHTML = '<div class="ag-denoise"><div class="ag-denoise-frame"><img class="ag-denoise-img" alt="" hidden><canvas class="ag-denoise-noise" width="160" height="90"></canvas></div><div class="ag-denoise-bar"><i></i></div><span class="ag-denoise-txt">starting…</span></div>';
+        stage.appendChild(box);
+        const img = box.querySelector('.ag-denoise-img'), bar = box.querySelector('.ag-denoise-bar i'), txt = box.querySelector('.ag-denoise-txt'), noise = box.querySelector('canvas');
+        const nx = noise.getContext('2d'), px = nx.createImageData(noise.width, noise.height);
+        const paint = () => { const d = px.data; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = (Math.random() * 256) | 0; d[i + 3] = 255; } nx.putImageData(px, 0, 0); };
+        paint();
+        const nt = setInterval(paint, 90);
+        let alive = true, started = false, lastSeq = -1, url = null, timer = 0;
+        const tick = async () => {
+            if (!alive) return;
+            try {
+                const p = await assetGenClient.progress();
+                if (!alive) return;
+                if (!started) started = !p.max || p.value < p.max;
+                if (started && p.max) {
+                    bar.style.width = Math.round(100 * p.value / p.max) + '%';
+                    if (!img.hidden) noise.style.opacity = String(Math.max(0, 0.75 * (1 - p.value / p.max)));
+                    txt.textContent = 'denoise step ' + p.value + ' / ' + p.max;
+                    this.setStatus((label || 'Rendering') + ' · denoise step ' + p.value + ' / ' + p.max);
+                }
+                if (started && p.hasPreview && p.seq !== lastSeq) {
+                    lastSeq = p.seq;
+                    const u = await assetGenClient.progressPreviewUrl();
+                    if (u && alive) { img.src = u; img.hidden = false; if (url) URL.revokeObjectURL(url); url = u; }
+                }
+            } catch (e) { /* bridge busy */ }
+            if (alive) timer = setTimeout(tick, 250);
+        };
+        tick();
+        return () => { alive = false; clearTimeout(timer); clearInterval(nt); if (url) URL.revokeObjectURL(url); box.remove(); };
+    }
+
+    /** While a package renders: switch the big preview to another background without rebuilding the list (progress stays visible). */
+    showPreviewOnly(id, card) {
+        this.bgKind = id;
+        this._batchLook = true;
+        this.saveSel();
+        document.querySelectorAll('#bdNav .bde-bg-card').forEach((c) => c.classList.toggle('ag-on', c === card));
+        const stage = document.querySelector('#bdControls .bde-stage');
+        if (!stage) return;
+        stage.querySelectorAll('.bde-bg, .bde-denoise').forEach((n) => n.remove());
+        if (id === 'vista') { stage.classList.remove('has-bg'); return; }
+        const th = card && card.querySelector('.bde-bg-thumb');
+        const img = document.createElement('div');
+        img.className = 'bde-bg';
+        img.style.backgroundImage = (th && th.style.backgroundImage) || '';
+        stage.appendChild(img);
+        stage.classList.add('has-bg');
+    }
+
+    /** Preview: wheel = zoom at the cursor, drag = pan, double-click = fit; a few seconds after the last move it glides back to fit-all. */
+    attachZoom(stage) {
+        const S = { z: 1, x: 0, y: 0, timer: 0, drag: null };
+        const apply = () => {
+            stage.style.setProperty('--bz', String(S.z));
+            stage.style.setProperty('--bx', S.x + 'px');
+            stage.style.setProperty('--by', S.y + 'px');
+            stage.classList.toggle('is-zoomed', S.z > 1.001);
+        };
+        const clamp = () => {
+            const w = stage.clientWidth, h = stage.clientHeight;
+            S.x = Math.min(0, Math.max(w - w * S.z, S.x));
+            S.y = Math.min(0, Math.max(h - h * S.z, S.y));
+        };
+        const fit = () => {
+            stage.classList.add('is-fitting');
+            S.z = 1; S.x = 0; S.y = 0; apply();
+            setTimeout(() => stage.classList.remove('is-fitting'), 600);
+        };
+        const later = () => { clearTimeout(S.timer); if (S.z > 1.001) S.timer = setTimeout(fit, 4000); };
+        stage.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            stage.classList.remove('is-fitting');
+            const r = stage.getBoundingClientRect();
+            const mx = e.clientX - r.left, my = e.clientY - r.top;
+            const nz = Math.min(8, Math.max(1, S.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+            S.x = mx - (mx - S.x) * (nz / S.z);
+            S.y = my - (my - S.y) * (nz / S.z);
+            S.z = nz; clamp(); apply(); later();
+        }, { passive: false });
+        stage.addEventListener('pointerdown', (e) => {
+            if (S.z <= 1.001 || e.button !== 0) return;
+            stage.classList.remove('is-fitting');
+            S.drag = { x: e.clientX - S.x, y: e.clientY - S.y };
+            stage.setPointerCapture(e.pointerId);
+            stage.classList.add('is-panning');
+        });
+        stage.addEventListener('pointermove', (e) => {
+            if (!S.drag) return;
+            S.x = e.clientX - S.drag.x; S.y = e.clientY - S.drag.y;
+            clamp(); apply(); later();
+        });
+        const end = () => { S.drag = null; stage.classList.remove('is-panning'); later(); };
+        stage.addEventListener('pointerup', end);
+        stage.addEventListener('pointercancel', end);
+        stage.addEventListener('dblclick', fit);
+        apply();
+    }
+
+    batchState() {
+        return this._batch || (this._batch = { kinds: [], all: false, save: true, running: false, cancel: false });
+    }
+
+    /** Selection of the thumbnail grid and the PACKAGE card are the same list. */
+    setSelected(kinds) {
+        const bs = this.batchState();
+        bs.kinds = kinds.filter((k) => k !== 'vista');
+        document.querySelectorAll('#bdControls .bde-batch-chk input').forEach((cb) => { cb.checked = bs.kinds.indexOf(cb.parentNode.textContent.trim().toLowerCase()) >= 0; });
+        document.querySelectorAll('#bdNav .bde-bg-card').forEach((c) => {
+            const on = bs.kinds.indexOf(c.dataset.kind) >= 0;
+            c.classList.toggle('is-picked', on);
+            const cb = c.querySelector('.bde-pick'); if (cb) cb.checked = on;
+        });
+        const n = document.querySelector('#bdNav .bde-bulk-run');
+        if (n) n.textContent = 'RENDER SELECTED (' + bs.kinds.length + ')';
+    }
+
+    async runBatch() {
+        const bs = this._batch, rd = this._rd;
+        if (!bs || bs.running || (rd && rd.busy)) return;
+        const facs = bs.all ? ['terran', 'kronax', 'pirate', 'machine', 'voidborn'] : [(this.previewAs && this.previewAs !== 'base') ? this.previewAs : (document.documentElement.getAttribute('data-vf-faction') || 'terran')];
+        const jobs = [];
+        facs.forEach((fac) => bs.kinds.forEach((kind) => { if (kind !== 'vista') jobs.push([fac, kind]); }));
+        if (!jobs.length) { this.setStatus('Nothing selected for the package.'); return; }
+        bs.running = true; bs.cancel = false; this._batchLook = false;
+        let done = 0, failed = 0;
+        for (const [fac, kind] of jobs) {
+            if (bs.cancel) break;
+            const tag = (done + failed + 1) + '/' + jobs.length + ' · ' + fac.toUpperCase() + ' · ' + kind.toUpperCase();
+            this.setStatus('Package ' + tag + ' · rendering…');
+            // The thumbnail of this background shows the denoising live (the list follows the faction being rendered).
+            if (this.previewAs !== fac) { this.previewAs = fac; this.saveSel(); this.renderNav(); }
+            const card = document.querySelector('#bdNav .bde-bg-card[data-kind="' + kind + '"]');
+            const thumb = card && card.querySelector('.bde-bg-thumb');
+            if (card) { card.classList.add('is-rendering'); try { card.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } }
+            const stopThumb = thumb ? this.startDenoise(thumb, 'Package ' + tag) : () => {};
+            // The big preview shows the same denoising as long as it looks at this background.
+            const bigStage = document.querySelector('#bdControls .bde-stage');
+            const stopBig = (bigStage && (!this._batchLook || this.bgKind === kind)) ? this.startDenoise(bigStage, 'Package ' + tag) : () => {};
+            if (bigStage && !this._batchLook) { this.bgKind = kind; }
+            const stopDenoise = () => { stopThumb(); stopBig(); };
+            try {
+                const st = this.styleOf(fac);
+                this.applyRoomView(kind, fac);
+                const prompt = this.composePrompt(kind, fac);
+                const entry = { type: 'backdrop', id: 'bd-' + fac + '-' + kind, filenamePrefix: 'backdrops/vf_' + fac + '_' + kind, promptSuffix: prompt, size: 640 };
+                const res = await assetGenClient.generate(entry, { prompt, prependStyle: false, mode: 'scene', colorMode: true, size: 640, genSize: st.genSize, steps: st.steps, colors: st.colors, seed: st.seed >= 0 ? st.seed : undefined, outWidth: 640, outHeight: 360 });
+                res.previewDataUrl = await this.composeCrest(res.previewDataUrl, fac);
+                if (bs.save) {
+                    await assetGenClient.writePng('assets/factions/' + fac + '/ui/bg-' + kind + '.png', res.previewDataUrl);
+                    this._rev = Date.now();
+                    await this.refreshGameArt(fac, kind);
+                }
+                stopDenoise();
+                if (thumb) thumb.style.backgroundImage = 'url("' + res.previewDataUrl + '")';
+                if (card) { card.classList.remove('is-rendering'); card.classList.add('is-done'); }
+                const stage = document.querySelector('#bdControls .bde-stage');
+                if (stage && (this.bgKind === kind || !this._batchLook)) {
+                    let el = stage.querySelector('.bde-bg');
+                    if (!el) { el = document.createElement('div'); el.className = 'bde-bg'; stage.appendChild(el); }
+                    stage.classList.add('has-bg');
+                    el.style.backgroundImage = 'url("' + res.previewDataUrl + '")';
+                }
+                done++;
+            } catch (e) {
+                failed++;
+                if (bs.cancel) break;
+                this.setStatus('Package ' + tag + ' failed: ' + String(e && e.message || e));
+                await new Promise((r) => setTimeout(r, 1500));
+            } finally { stopDenoise(); if (card) card.classList.remove('is-rendering'); }
+        }
+        bs.running = false;
+        this.setStatus('Package ' + (bs.cancel ? 'cancelled' : 'finished') + ' · ' + done + ' rendered' + (failed ? ', ' + failed + ' failed' : '') + (bs.save ? ' and saved' : ''));
+        if (bs.save) this.renderNav();
+    }
+
+    /** The game paints these files through CSS url()s without a revision: refresh the browser cache entry and repaint what shows them. */
+    async refreshGameArt(fac, kind) {
+        const url = 'assets/factions/' + fac + '/ui/bg-' + kind + '.png';
+        try { await fetch(url, { cache: 'reload' }); } catch (e) { /* offline */ }
+        try {
+            const img = new Image();
+            await new Promise((res) => { img.onload = res; img.onerror = res; img.src = url + '?v=' + Date.now(); });
+        } catch (e) { /* ignore */ }
+        try { if (typeof window.vfRepaintBackdrops === 'function') await window.vfRepaintBackdrops(); } catch (e) { /* ignore */ }
+        try {
+            const sm = typeof startScreenManager !== 'undefined' ? startScreenManager : null;
+            if (sm && sm._stationBackdrop && sm._stationBackdrop.draw) sm._stationBackdrop.draw(sm._stationBackdrop._faction, sm._stationBackdrop._tier, sm._stationBackdrop._seed, sm._stationBackdrop._lastFrameT);
+        } catch (e) { /* ignore */ }
+    }
+
+    async acceptRender(kind, fac) {
+        const rd = this._rd;
+        if (!rd || !rd.dataUrl || rd.dataKey !== fac + '/' + kind) { this.setStatus('Nothing to save yet - press RENDER (or change the colour profile of the current background) first.'); return; }
+        const path = 'assets/factions/' + fac + '/ui/bg-' + kind + '.png';
+        this.setStatus('Saving ' + path + '…');
+        try {
+            // writePng keeps the colours; /api/accept would turn everything but portraits grayscale.
+            await assetGenClient.writePng(path, rd.dataUrl);
+            this._rev = Date.now();
+            await this.refreshGameArt(fac, kind);
+            this.setStatus('Saved ' + path + ' · the game cache is refreshed; if a screen still shows the old picture, reload the game (F5).');
+            this.bgKind = kind; this.saveSel();
+            this.renderNav();
+            const stage = document.querySelector('#bdControls .bde-stage');
+            const bg = stage && stage.querySelector('.bde-bg');
+            if (bg) bg.style.backgroundImage = 'url("' + rd.dataUrl + '")';
+        } catch (e) {
+            this.setStatus('Save failed: ' + String(e && e.message || e) + (/unreachable|fetch/i.test(String(e && e.message)) ? ' (asset bridge not running?)' : ''));
+        }
+    }
+
+    /** Left list: whose station the preview shows. */
+    renderNav() {
+        const nav = document.getElementById('bdNav');
+        if (!nav) return;
+        nav.innerHTML = '';
+        const title = document.createElement('div');
+        title.className = 'de-section-title';
+        title.textContent = 'PREVIEW AS';
+        const list = document.createElement('div');
+        list.id = 'bdList';
+        list.className = 'bde-fac-tabs';
+        const COL = { base: '#9fd6ff', terran: '#7ec8ff', kronax: '#ff7a4a', pirate: '#d4a84a', machine: '#50e0a8', voidborn: '#f09cff' };
+        [['base', 'MY PILOT'], ['terran', 'TERRAN'], ['kronax', 'KRONAX'], ['pirate', 'PIRATE'], ['machine', 'MACHINE'], ['voidborn', 'VOIDBORN']].forEach(([id, label]) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bde-fac-tab' + (this.previewAs === id ? ' ag-on' : '');
+            b.style.setProperty('--ag-faction-color', COL[id]);
+            b.title = label;
+            b.setAttribute('aria-label', label);
+            const emblem = (id !== 'base' && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml)
+                ? iconRenderer.imgHtml('faction' + id.charAt(0).toUpperCase() + id.slice(1), 24, 'ag-fac-img', COL[id], false) : '';
+            if (emblem) b.innerHTML = '<span class="ag-fac-ico">' + emblem + '</span>';
+            else b.textContent = id === 'base' ? 'ME' : label.slice(0, 3);
+            b.addEventListener('click', () => {
+                if (this._batch && this._batch.running) { this.setStatus('Package is rendering: the faction follows the render. Pick a background to switch the preview.'); return; }
+                this.previewAs = id;
+                this.saveSel();
+                const bd = this.backdrop();
+                if (bd) bd.hover(id === 'base' ? null : { id: 'bd-preview-' + id, name: label, faction: id });
+                this.renderNav();
+                this._rd && (this._rd.manual = false);
+                this.render();
+            });
+            list.appendChild(b);
+        });
+        const bgTitle = document.createElement('div');
+        bgTitle.className = 'de-section-title';
+        bgTitle.textContent = 'BACKGROUND';
+        const bgList = document.createElement('div');
+        bgList.id = 'bdBgList';
+        bgList.className = 'bde-bg-grid';
+        const thumbFac = (this.previewAs && this.previewAs !== 'base') ? this.previewAs : (document.documentElement.getAttribute('data-vf-faction') || 'terran');
+        [['vista', 'STATION VISTA (LIVE)'], ['main', 'MAIN BG (BEHIND SCREEN)'], ['menu', 'MENU'], ['station', 'STATION'], ['hangar', 'HANGAR'], ['shop', 'SHOP'], ['craft', 'CRAFT'], ['upgrade', 'UPGRADE'], ['travel', 'TRAVEL'], ['explorations', 'EXPLORATIONS'], ['profiles', 'PROFILES']].forEach(([id, label]) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bde-bg-card' + ((this.bgKind || 'vista') === id ? ' ag-on' : '') + (id !== 'vista' && this.batchState().kinds.indexOf(id) >= 0 ? ' is-picked' : '');
+            b.dataset.kind = id;
+            const th = document.createElement('span');
+            th.className = 'bde-bg-thumb';
+            if (id === 'vista') th.classList.add('is-live');
+            th.style.backgroundImage = 'url("assets/factions/' + thumbFac + '/ui/bg-' + id + '.png?v=' + (this._rev || 0) + '")' + (id === 'vista' ? ', radial-gradient(circle at 30% 70%, #4a3a9a 0 22%, transparent 23%), radial-gradient(circle at 65% 35%, #2f8f6b 0 9%, transparent 10%)' : '');
+            const lb = document.createElement('span');
+            lb.className = 'bde-bg-label';
+            lb.textContent = label;
+            b.append(th, lb);
+            if (id !== 'vista') {
+                const pick = document.createElement('input');
+                pick.type = 'checkbox'; pick.className = 'bde-pick'; pick.title = 'Include in bulk render';
+                pick.checked = this.batchState().kinds.indexOf(id) >= 0;
+                let shift = false;
+                pick.addEventListener('click', (e) => { e.stopPropagation(); shift = e.shiftKey; });
+                pick.addEventListener('change', () => {
+                    const ORDER = ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
+                    let k = this.batchState().kinds.filter((x) => x !== id);
+                    if (shift && pick.checked && this._anchor && ORDER.indexOf(this._anchor) >= 0) {
+                        const a = Math.min(ORDER.indexOf(this._anchor), ORDER.indexOf(id)), z = Math.max(ORDER.indexOf(this._anchor), ORDER.indexOf(id));
+                        k = Array.from(new Set(k.concat(ORDER.slice(a, z + 1))));
+                    } else if (pick.checked) k.push(id);
+                    this._anchor = id;
+                    this.setSelected(k);
+                });
+                b.appendChild(pick);
+            }
+            b.addEventListener('click', (e) => {
+                // Shift = range from the last clicked card, Ctrl / Cmd = add or remove one; neither switches the preview.
+                const ORDER = ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
+                if ((e.shiftKey || e.ctrlKey || e.metaKey) && id !== 'vista') {
+                    const bs = this.batchState();
+                    if (e.shiftKey) {
+                        const from = ORDER.indexOf(this._anchor), to = ORDER.indexOf(id);
+                        const a = from < 0 ? to : Math.min(from, to), z = from < 0 ? to : Math.max(from, to);
+                        const range = ORDER.slice(a, z + 1);
+                        this.setSelected(Array.from(new Set(bs.kinds.concat(range))));
+                    } else {
+                        this.setSelected(bs.kinds.indexOf(id) >= 0 ? bs.kinds.filter((x) => x !== id) : bs.kinds.concat(id));
+                        this._anchor = id;
+                    }
+                    return;
+                }
+                if (id !== 'vista') this._anchor = id;
+                if (this._batch && this._batch.running) { this.showPreviewOnly(id, b); return; }   // the package keeps rendering; only the preview switches
+                this.bgKind = id; this.saveSel(); this.applyRoomView(id, thumbFac); if (this._rd) this._rd.manual = false; this.render();
+            });
+            bgList.appendChild(b);
+        });
+        const bulk = document.createElement('div');
+        bulk.className = 'bde-bulk';
+        const ALLK = ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
+        const mk = (label, fn, cls) => { const b = this._button(label, fn, cls); return b; };
+        const runB = mk('RENDER SELECTED (' + this.batchState().kinds.length + ')', () => this.runBatch(), 'pe-primary bde-bulk-run');
+        bulk.append(mk('ALL (NO VISTA)', () => this.setSelected(ALLK)), mk('NONE', () => this.setSelected([])), runB, mk('CANCEL', () => { const bs = this.batchState(); bs.cancel = true; try { assetGenClient.interrupt(); } catch (e) { /* ignore */ } }));
+        const sticky = document.createElement('div');
+        sticky.className = 'bde-sticky';
+        sticky.append(list, bulk);
+        nav.append(sticky, bgTitle, bgList);
+        this._buildNavCards(nav);
+        nav.querySelectorAll('.de-section-title.ste-collapsed').forEach((t) => { t.nextElementSibling.style.display = 'none'; });
+    }
+
+    syncMeta() {
+        const bd = this.backdrop();
+        const meta = document.getElementById('bdMeta');
+        if (!bd || !meta) return;
+        const gp = bd._gp();
+        meta.textContent = bd.W + '×' + bd.H + (gp > 0 ? ' · gp ' + gp + 'px' : ' · full') + ' · res ' + (Number(bd.devResMult) || 1).toFixed(2) + 'x';
+        document.querySelectorAll('#bdControls [data-px]').forEach((b) => b.classList.toggle('pe-primary', gp > 0 && Number(b.dataset.px) === gp));
+    }
+
+    save() {
+        const bd = this.backdrop();
+        if (!bd) return;
+        try { localStorage.setItem('vf_backdrop_adjust_v1', JSON.stringify({ adjust: bd.adjust, res: bd.devResMult })); } catch (e) { /* not kept */ }
+    }
+
+    _el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text != null) node.textContent = text;
+        return node;
+    }
+
+    _button(label, onClick, cls) {
+        const b = this._el('button', 'pe-btn' + (cls ? ' ' + cls : ''), label);
+        b.type = 'button';
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    _slider(label, min, max, step, value, onInput, fmt) {
+        const row = this._el('div', 'de-slider-row bde-row');
+        const name = this._el('label', 'te-label', label);
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = String(min); input.max = String(max); input.step = String(step);
+        input.value = String(value);
+        const out = this._el('span', 'bde-out', fmt(Number(value)));
+        input.addEventListener('input', () => {
+            const v = Number(input.value);
+            out.textContent = fmt(v);
+            onInput(v);
+        });
+        input.addEventListener('keydown', (e) => e.stopPropagation());
+        row.append(name, input, out);
+        return row;
+    }
+}
+// Same card and column system as the soundtrack editor (loaded just before this file).
+var BDE_SHARED_METHODS = ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+    '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns'];
+for (const name of BDE_SHARED_METHODS) BackdropEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+var backdropEditorUI = new BackdropEditorUI();
 
 
 /* --- js/ui/story-purpose-editor.js --- */
@@ -31220,7 +35748,7 @@ var hudLayoutEditor = (function () {
         init();
     }
 
-    return { enterEdit, exitEdit, toggleEdit, resetLayout, isActive, isEditing, save };
+    return { enterEdit, exitEdit, toggleEdit, resetLayout, isActive, isEditing, isOpen: isEditing, save };
 })();
 
 window.hudLayoutEditor = hudLayoutEditor;
@@ -31885,26 +36413,21 @@ extendClass(EnergyViewerUI, {
 
     openGfxEditor() {
         const item = this.items[this.selectedIndex];
-        if (!item || typeof componentEditorUI === 'undefined') return;
-        let type = 'mount';
-        let id = item.mountSprite || ('mount_' + item.id);
-        if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
-            const hit = assetGenRegistry.findByKey(id) || assetGenRegistry.get('ability', item.id);
-            if (hit) {
-                type = hit.type;
-                id = hit.id;
-            }
-        }
+        if (!item) return;
+        const type = 'ability';
+        const id = item.id;
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'energy-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {

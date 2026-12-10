@@ -230,14 +230,15 @@ class AssetGenRegistry {
         return [
             { id: "portrait", label: "PORTRAITS" },
             { id: "backdrop", label: "BACKDROPS" },
-            { id: "mount", label: "MOUNTS" },
             { id: "item", label: "ITEMS" },
             { id: "icon", label: "ICONS" },
             { id: "ability", label: "ABILITIES" },
-            { id: "ship", label: "STANDARD HULLS" },
-            { id: "shipSegment", label: "HULL SEGMENTS" },
+            { id: "ship", label: "HULLS" },
+            { id: "shipSegment", label: "SEGMENTS" },
             { id: "faction", label: "FACTIONS" },
             { id: "weapon", label: "WEAPONS" },
+            { id: "shot", label: "SHOTS" },
+            { id: "galaxy", label: "GALAXIES" },
             { id: "planet", label: "PLANETS" },
             { id: "environment", label: "ENVIRONMENTS" },
             { id: "station", label: "STATIONS" },
@@ -283,8 +284,12 @@ class AssetGenRegistry {
                 return this.listFactionShips();
             case "weapon":
                 return this.listWeapons();
+            case "shot":
+                return this.listShots();
             case "item":
                 return this.listItems();
+            case "galaxy":
+                return this.listGalaxies();
             case "planet":
                 return this.listPlanets();
             case "obstacle":

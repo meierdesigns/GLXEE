@@ -269,10 +269,7 @@ extendClass(HomeStationUI, {
             });
         };
         if (kind === 'components') {
-            this.show({
-                tab: 'components',
-                onClose: stationOnClose
-            });
+            this.openAssetGenFromStation();
             return;
         }
         const run = () => {

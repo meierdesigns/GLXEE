@@ -3312,6 +3312,10 @@ var BulletManager = class BulletManager {
         b.lightIntensity = undefined;
         b.lightColor = undefined;
         b.weaponId = undefined;
+        b.hitWidth = undefined;
+        b.hitHeight = undefined;
+        b.hitX = undefined;
+        b.hitY = undefined;
         b.type = undefined;
         b.speed = undefined;
         b.reflected = undefined;
@@ -3409,6 +3413,10 @@ var BulletManager = class BulletManager {
         b._snapLastY = undefined;
         b._terrainRow = undefined;
         b.weaponId = undefined;
+        b.hitWidth = undefined;
+        b.hitHeight = undefined;
+        b.hitX = undefined;
+        b.hitY = undefined;
         b.type = undefined;
         b.speed = undefined;
         b.reflected = undefined;
@@ -4076,7 +4084,8 @@ extendClass(BulletManager, {
         ctx.imageSmoothingEnabled = false;
         Object.keys(flashes).forEach((key) => {
             const f = flashes[key];
-            const DUR = f.charged ? 260 : 140;
+            const fx = window.vfShotFx ? window.vfShotFx(f.id) : { muzzleMs: 140, muzzleSize: 100 };
+            const DUR = fx.muzzleMs * (f.charged ? 1.85 : 1);
             const age = now - f.t;
             if (age > DUR) { delete flashes[key]; return; }
             const k = 1 - age / DUR;
@@ -4106,6 +4115,7 @@ extendClass(BulletManager, {
             // Capped relative to the ship so large previews don't blow it up.
             const sMax = Math.max(3, Math.round(player.width * 0.07 * (f.charged ? 1.6 : 1)));
             let s = Math.min(sMax, Math.max(3, Math.round(w * 1.1 * (f.charged ? 1.6 : 1) * (0.6 + 0.4 * k))));
+            s = Math.max(1, Math.round(s * fx.muzzleSize / 100));
             let px = Math.max(2, Math.round(s / 3));
             if (cell) {
                 s = Math.max(cell, Math.round(s / cell) * cell);
@@ -4596,7 +4606,14 @@ extendClass(BulletManager, {
         const list = document.getElementById('weaponList');
         if (!list || typeof pickupManager === 'undefined' || !pickupManager.getWeaponStock) return;
         const items = (this.tempWeapon ? [{ id: this.currentWeapon, shots: this.tempWeapon.shotsLeft, key: this.getTempFireKey().toUpperCase(), on: true }] : [])
-            .concat(pickupManager.getWeaponStock().map((w, i) => ({ id: w.id, shots: w.shots, key: i ? '' : 'E' })));
+            .concat(pickupManager.getWeaponStock().map((w, i) => {
+                const L = this.currentShipModel && this.currentShipModel.loadout;
+                const pad = window.vfLastDevice === 'pad';
+                const own = pad ? (L && L.tempPadKeys && L.tempPadKeys[w.id]) : (L && L.tempEquipKeys && L.tempEquipKeys[w.id]);
+                const arrows = { up: '↑', down: '↓', left: '←', right: '→' };
+                const label = own ? (pad ? (arrows[own] || 'SEL+' + own.toUpperCase()) : own.toUpperCase()) : '';
+                return { id: w.id, shots: w.shots, key: label || (i ? '' : (pad ? 'SEL' : 'E')) };
+            }));
         let box = document.getElementById('weaponTempList');
         if (!box) {
             box = document.createElement('div');
@@ -4826,6 +4843,12 @@ extendClass(BulletManager, {
             for (let i = firstNew; i < this.bullets.length; i++) {
                 const b = this.bullets[i];
                 b.weaponId = slot.id;
+                // From the weapon itself: the ship's shot config does not carry the hit box.
+                const own = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager.getWeapon(slot.id) : null;
+                b.hitWidth = (own && own.hitWidth) || undefined;
+                b.hitHeight = (own && own.hitHeight) || undefined;
+                b.hitX = (own && own.hitX) || undefined;
+                b.hitY = (own && own.hitY) || undefined;
                 // Only weapons with EQUIPMENT → REFLECT purchased clash with enemy fire.
                 b.reflectiveShots = !!cfg.reflectiveShots;
                 // Spread-family CHAIN unlock: hits temporarily slow the target.
@@ -10190,28 +10213,45 @@ var ObstacleManager = class ObstacleManager {
         const danger = this.stageDanger ? this.stageDanger() : 0;
         const bias = this.environmentBias ? this.environmentBias() : { prism: 1, bulwark: 1, rate: 1 };
         if (Math.random() >= (0.12 + 0.1 * danger) * bias.rate) return null;
+        // GrafikRen → OBSTACLES can switch each built-in type off or change its values.
+        const cfg = (id) => this.obstacleGlobal(id);
         // Steerable mirror: shots are deflected at its angle and each hit turns it further.
-        if (Math.random() < 0.3) {
+        const mirrors = ['plate', 'wedge', 'gem', 'corner', 'dish', 'dome'].filter((s) => cfg('reflector_' + s).enabled !== false);
+        const others = ['prism', 'bulwark'].filter((id) => cfg(id).enabled !== false);
+        if (mirrors.length && (!others.length || Math.random() < 0.3)) {
             // Shapes differ in how they bounce shots (see applyReflectorHit):
             //   plate  flat mirror, each hit steers it       wedge  fixed skew mirror
             //   gem    reflects and fans a pair of side shots  corner retro-reflector (sends shots back)
             //   dish   focusing bowl (pulls shots to its axis) dome   convex, scatters shots
-            const shapes = ['plate', 'wedge', 'gem', 'corner', 'dish', 'dome'];
-            const shape = shapes[Math.floor(Math.random() * shapes.length)];
+            const shape = mirrors[Math.floor(Math.random() * mirrors.length)];
             const size = ({ plate: [24, 24], wedge: [22, 22], gem: [22, 22], corner: [22, 22], dish: [24, 24], dome: [20, 20] })[shape];
             // Some mirrors turn on their own (not the symmetric dome): the bounce direction sweeps.
             const canSpin = shape !== 'dome' && Math.random() < 0.4;
             const spin = canSpin ? (Math.random() < 0.5 ? -1 : 1) * (25 + Math.floor(Math.random() * 45)) : 0;
-            return { id: 'reflector', kind: 'reflector', type: 'reflector', width: size[0], height: size[1], health: 8, speed: 0.55,
+            return this.withObstacleGlobal('reflector_' + shape, { id: 'reflector', kind: 'reflector', type: 'reflector', width: size[0], height: size[1], health: 8, speed: 0.55,
                 opticalMode: 'reflector', reflectShape: shape, reflectSpin: spin,
                 reflectAngle: shape === 'wedge' ? (Math.random() < 0.5 ? -45 : 45) : ((Math.floor(Math.random() * 9) - 4) * 15 || 30),
-                collisionDamage: 10, explosionId: 'crystal_shatter' };
+                collisionDamage: 10, explosionId: 'crystal_shatter' });
         }
-        return Math.random() < bias.prism / (bias.prism + bias.bulwark)
+        if (!others.length) return null;
+        const prism = others.length > 1 ? Math.random() < bias.prism / (bias.prism + bias.bulwark) : others[0] === 'prism';
+        return this.withObstacleGlobal(prism ? 'prism' : 'bulwark', prism
             ? { id: 'prism', kind: 'prism', type: 'prism', width: 14, height: 14, health: 4, speed: 0.6,
                 opticalMode: 'prism', prismSplitCount: 3, prismAngleDeg: 18, collisionDamage: 12, explosionId: 'crystal_shatter' }
             : { id: 'bulwark', kind: 'bulwark', type: 'bulwark', width: 16, height: 16, speed: 0.5,
-                destructible: false, collisionDamage: 20, explosionId: 'small_pop' };
+                destructible: false, collisionDamage: 20, explosionId: 'small_pop' });
+    }
+
+    /** Settings of a built-in obstacle type (GrafikRen → OBSTACLES); {} = game defaults. */
+    obstacleGlobal(id) {
+        try { return (JSON.parse(localStorage.getItem('vf_obstacle_global_v1') || '{}') || {})[id] || {}; } catch (e) { return {}; }
+    }
+
+    withObstacleGlobal(id, def) {
+        const set = this.obstacleGlobal(id);
+        ['health', 'speed', 'collisionDamage', 'prismSplitCount', 'prismAngleDeg'].forEach((k) => { if (set[k] != null) def[k] = set[k]; });
+        if (set.size != null) def.width = def.height = set.size;
+        return def;
     }
 
     directionToSpeed(direction, speed) {
@@ -13006,7 +13046,7 @@ extendClass(ObstacleManager, {
     maybeBoulder(o) {
         if (o && !o.isFog && o.kind === 'asteroid' && o.isDestructible
             && !o.reflectsShots && (o.opticalMode || 'none') === 'none'
-            && Math.random() < BOULDER_CHANCE) {
+            && Math.random() < ((set) => (set.enabled === false ? 0 : (set.chance != null ? set.chance / 100 : BOULDER_CHANCE)))(this.obstacleGlobal('boulder'))) {
             this.makeBoulder(o);
         }
         return o;
@@ -13793,7 +13833,7 @@ var ABILITY_DEFS = {
 };
 var ABILITY_IDS = Object.keys(ABILITY_DEFS);
 var PERK_STOCK_MAX = 3;
-var WEAPON_STOCK_MAX = 2;
+var WEAPON_STOCK_MAX = 4;
 function pickAbilityId() {
     const bag = [];
     ABILITY_IDS.forEach((id) => {
@@ -13829,7 +13869,10 @@ extendClass(ObstacleManager, {
         this.crateTimer -= Math.max(0, Number(deltaTime) || 16.67);
         if (this.crateTimer > 0) return;
         this.crateTimer = this.nextCrateDelay();
-        this.spawnCrate(gameState, Math.random() < FAKE_CRATE_CHANCE ? { trap: pickTrap() } : null);
+        const set = this.obstacleGlobal('crate');
+        if (set.enabled === false) return;
+        const fake = set.fake != null ? set.fake / 100 : FAKE_CRATE_CHANCE;
+        this.spawnCrate(gameState, Math.random() < fake ? { trap: pickTrap() } : null);
     },
 
     /** Enemy wreck sheds a fake crate at (x, y) that drifts with the field. */
@@ -13838,7 +13881,10 @@ extendClass(ObstacleManager, {
     },
 
     nextCrateDelay() {
-        return CRATE_INTERVAL_MIN + Math.random() * (CRATE_INTERVAL_MAX - CRATE_INTERVAL_MIN);
+        const set = this.obstacleGlobal('crate');
+        const min = set.minSec != null ? set.minSec * 1000 : CRATE_INTERVAL_MIN;
+        const max = set.maxSec != null ? set.maxSec * 1000 : CRATE_INTERVAL_MAX;
+        return min + Math.random() * Math.max(0, max - min);
     },
 
     spawnCrate(gameState, opts) {
@@ -14153,7 +14199,7 @@ extendClass(PickupManager, {
         const s = (home && home.profile.shipStock && home.profile.shipStock[home.shipId]) || {};
         const copy = (list) => (Array.isArray(list) ? list.map((x) => Object.assign({}, x)) : []);
         this.storedPerks = copy(s.perks);
-        this.weaponStock = copy(s.weapons);
+        this.weaponStock = copy(s.weapons).filter((w, i, all) => all.findIndex((x) => x.id === w.id) === i);      // one gun per type
         this.abilityStock = copy(s.abilities);
         this._stockShip = home ? home.profile.id + '|' + home.shipId : null;
     },
@@ -14264,22 +14310,37 @@ extendClass(PickupManager, {
         return true;
     },
 
-    /** Temp weapon picked up: waits in the E slot until E equips it. */
+    /** Temp weapon picked up: only ONE gun per type. A second one of a type already held (in the stock or in use) refills it. */
     stockTempWeapon(weaponId, shots) {
         this.syncStock();
         if (!this.weaponStock) this.weaponStock = [];
-        this.weaponStock.push({ id: weaponId, shots: shots });
-        if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+        const n = Math.max(1, Math.round(Number(shots) || 1));
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        if (bm && bm.tempWeapon && bm.currentWeapon === weaponId) {
+            bm.tempWeapon.shotsLeft = Math.max(bm.tempWeapon.shotsLeft, n);
+        } else {
+            const have = this.weaponStock.find((w) => w.id === weaponId);
+            if (have) have.shots = Math.max(have.shots, n);
+            else {
+                this.weaponStock.push({ id: weaponId, shots: n });
+                if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+            }
+        }
         this.saveStock();
         return true;
     },
     getWeaponStock() { return this.weaponStock || []; },
-    /** E key: equips the next stocked temp weapon. */
-    activateStockedWeapon() {
+    /** E key: equips the next stocked temp weapon; a gun's own key (SHORTCUTS) equips that type (weaponId). */
+    activateStockedWeapon(weaponId) {
         this.syncStock();
         if (!this.weaponStock || !this.weaponStock.length || typeof bulletManager === 'undefined') return false;
-        const w = this.weaponStock.shift();
+        const at = weaponId ? this.weaponStock.findIndex((w) => w.id === weaponId) : 0;
+        if (at < 0) return false;
+        const w = this.weaponStock[at];
+        const prev = bulletManager.tempWeapon && bulletManager.tempWeapon.shotsLeft > 0 ? { id: bulletManager.currentWeapon, shots: bulletManager.tempWeapon.shotsLeft } : null;
         if (!bulletManager.equipTemporaryWeapon(w.id, w.shots)) return false;
+        this.weaponStock.splice(at, 1);
+        if (prev && prev.id !== w.id) this.weaponStock.push(prev);      // the gun that was in use goes back with its shots
         this.saveStock();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(String(w.id).toUpperCase() + ' · ' + w.shots + ' SHOTS');
@@ -16069,13 +16130,14 @@ extendClass(CollisionManager, {
                 const down = !!(obj.isEnemyShot || obj.isBossShot || Number(obj.vy) > 0);
                 const fullH = Number(obj.height != null ? obj.height : obj.h) || b.height || 4;
                 const fullW = Number(obj.width != null ? obj.width : obj.w) || b.width || 2;
-                const tw = Math.max(2, fullW); // as wide as drawn: beams must not clip past wings
-                const th = Math.max(3, Math.min(5, fullH));
+                // A weapon's own hit box wins; otherwise as wide as drawn (beams must not clip past wings).
+                const tw = obj.hitWidth || Math.max(2, fullW);
+                const th = obj.hitHeight || Math.max(3, Math.min(5, fullH));
                 const cx = Number(obj.x) + fullW / 2;
                 b.width = tw;
                 b.height = th;
-                b.x = cx - tw / 2;
-                b.y = down ? (Number(obj.y) + fullH - th) : Number(obj.y);
+                b.x = cx - tw / 2 + (obj.hitX || 0);
+                b.y = (down ? (Number(obj.y) + fullH - th) : Number(obj.y)) + (obj.hitY || 0);
             };
             if (shot1) tipBox(obj1, b1);
             if (shot2) tipBox(obj2, b2);
@@ -19503,6 +19565,54 @@ extendClass(RenderManager, {
 /* --- js/ui/render/draw-bullet.js?v=voxel-all-1 --- */
 "use strict";
 
+/** Rendered projectile art (assets/shots/sprites/<weapon>.png), cut to its visible pixels; null while there is none. */
+window.vfShotArt = function (id, reload) {
+    const cache = window.vfShotArtCache || (window.vfShotArtCache = {});
+    if (reload) delete cache[id];
+    if (cache[id]) return cache[id].canvas;
+    const slot = cache[id] = { canvas: null };
+    const img = new Image();
+    img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const x = c.getContext('2d');
+        x.drawImage(img, 0, 0);
+        const px = x.getImageData(0, 0, c.width, c.height).data;
+        let l = c.width, t = c.height, r = -1, b = -1;
+        for (let i = 3; i < px.length; i += 4) {
+            if (px[i] < 16) continue;
+            const cx = ((i - 3) / 4) % c.width, cy = Math.floor((i - 3) / 4 / c.width);
+            l = Math.min(l, cx); r = Math.max(r, cx); t = Math.min(t, cy); b = Math.max(b, cy);
+        }
+        if (r < l) return;
+        const cut = document.createElement('canvas');
+        cut.width = r - l + 1;
+        cut.height = b - t + 1;
+        cut.getContext('2d').drawImage(c, l, t, cut.width, cut.height, 0, 0, cut.width, cut.height);
+        slot.canvas = cut;
+    };
+    img.src = 'assets/shots/sprites/' + encodeURIComponent(id) + '.png' + (reload ? '?v=' + Date.now() : '');
+    return null;
+};
+
+// Per-weapon look of the animation (percent, muzzle time in ms), tuned in GrafikRen → SHOTS → STYLE.
+window.VF_SHOT_FX = { glow: 30, core: 100, trail: 100, trailAlpha: 100, pulse: 0, muzzleSize: 100, muzzleMs: 140, impactCount: 5, impactSpeed: 100 };
+window.vfShotFx = function (id) {
+    if (!window.vfShotFxStore) {
+        try { window.vfShotFxStore = JSON.parse(localStorage.getItem('vf-shot-fx') || '{}') || {}; } catch (e) { window.vfShotFxStore = {}; }
+    }
+    return Object.assign({}, window.VF_SHOT_FX, window.vfShotFxStore[id]);
+};
+/** Store one value; value null resets the whole weapon. */
+window.vfSetShotFx = function (id, key, value) {
+    window.vfShotFx(id);
+    const store = window.vfShotFxStore;
+    if (value == null) delete store[id];
+    else (store[id] || (store[id] = {}))[key] = value;
+    try { localStorage.setItem('vf-shot-fx', JSON.stringify(store)); } catch (e) { /* storage unavailable */ }
+};
+
 // RenderManager methods, split from render.js.
 extendClass(RenderManager, {
     // Draw bullet with weapon color and proximity lighting
@@ -19532,6 +19642,23 @@ extendClass(RenderManager, {
         const w = Math.max(1, bullet.width != null ? bullet.width : bullet.w);
         const h = Math.max(1, bullet.height != null ? bullet.height : bullet.h);
         const cell = this.getCombatVoxelCell();
+
+        // A rendered projectile replaces the drawn shape (the art points up; flipped for downward shots).
+        let art = bullet.weaponId ? window.vfShotArt(bullet.weaponId) : null;
+        // Just fired: the muzzle picture, if one was rendered.
+        if (bullet.weaponId && bullet._spawnAt && performance.now() - bullet._spawnAt < 90) {
+            art = window.vfShotArt(bullet.weaponId + '_muzzle') || art;
+        }
+        if (art) {
+            if (bullet.isEnemyShot) {
+                ctx.translate(0, 2 * y + h);
+                ctx.scale(1, -1);
+            }
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(art, x, y, w, h);
+            ctx.restore();
+            return;
+        }
 
         // Shots that know their weapon get its shape, so the type reads at a glance.
         if (bullet.weaponId) {
@@ -19585,13 +19712,20 @@ extendClass(RenderManager, {
         const dir = down ? 1 : -1;               // towards the tip
         const hot = '#ffffff';
         const cell = this.getCombatVoxelCell();
+        const fx = window.vfShotFx(bullet.weaponId);
         const rect = (rx, ry, rw, rh, c, a) => {
-            this.fillCombatRect(ctx, rx, ry, rw, rh, c, a == null ? 1 : a, true);
+            let alpha = a == null ? 1 : a;
+            if (c === hot) alpha = Math.min(1, alpha * fx.core / 100);
+            this.fillCombatRect(ctx, rx, ry, rw, rh, c, alpha, true);
         };
         // Every shape stays inside the shot's own w×h box, so the drawn
         // shot is as big as the shot (which is sized to its gun's barrel).
         // Soft halo only on wide shots in FLAT — VOXEL keeps hard blocks.
-        if (!cell && w >= 3) rect(x - 1, y - 1, w + 2, h + 2, color, 0.3);
+        if (!cell && fx.glow > 0 && (w >= 3 || fx.glow !== window.VF_SHOT_FX.glow)) rect(x - 1, y - 1, w + 2, h + 2, color, fx.glow / 100);
+        if (fx.pulse > 0) {
+            const beat = 0.5 + 0.5 * Math.sin(performance.now() / 55 + (bullet._spawnAt || 0));
+            rect(x - 2, y - 2, w + 4, h + 4, color, fx.pulse / 100 * 0.6 * beat);
+        }
         const tipY = (len) => (down ? lead - len : lead);
         // Leading tip: brighter so the nose reads clearly when shot speeds differ.
         const paintTip = (len, tw) => {
@@ -19704,14 +19838,14 @@ extendClass(RenderManager, {
             }
         }
         // Fading trail behind the shot (away from the travel direction) — reads as speed, in the weapon's colour.
-        if (!cell && id !== 'missile' && h >= 4) {
-            const tl = Math.min(14, Math.round(h * 1.1));
+        if (!cell && id !== 'missile' && h >= 4 && fx.trail > 0) {
+            const tl = Math.round(Math.min(14, h * 1.1) * fx.trail / 100);
             const tail = down ? y - tl : y + h;
             const tw = Math.max(1, Math.round(w * 0.6));
             for (let i = 0; i < 3; i++) {
                 const seg = Math.max(1, Math.round(tl / 3));
                 const ty = down ? tail + seg * (2 - i) : tail + seg * i;
-                rect(cx - tw / 2, ty, tw, seg, color, 0.28 - i * 0.08);
+                rect(cx - tw / 2, ty, tw, seg, color, Math.min(1, (0.28 - i * 0.08) * fx.trailAlpha / 100));
             }
         }
         ctx.globalAlpha = 1;

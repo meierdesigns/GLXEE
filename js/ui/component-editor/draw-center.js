@@ -193,8 +193,8 @@ extendClass(ComponentEditorUI, {
     },
 
     _fillEditFromThumb(entry, size) {
-        // Weapons: edit the raw (upright) current shot sprite, not the tilted list thumbnail.
-        if (entry && entry.type === "weapon" && typeof iconRenderer !== "undefined" && iconRenderer.drawToCanvas) {
+        // Weapons and abilities: edit the raw pixel sprite at its own size.
+        if (entry && (entry.type === "weapon" || entry.type === "ability") && typeof iconRenderer !== "undefined" && iconRenderer.drawToCanvas) {
             const raw = document.createElement("canvas");
             raw.width = size; raw.height = size;
             iconRenderer.drawToCanvas(raw, entry.spriteKey || entry.id);

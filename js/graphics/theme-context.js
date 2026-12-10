@@ -52,7 +52,9 @@ class ThemeContextManager {
             accent = style && (style.accent || style.hull);
         }
         const pk = (typeof factionPacks !== 'undefined' && factionPacks.config(fid).gui) || {};   // assets/factions/<id>/faction.json → gui
-        const hex = this.normalizeHexColor(pk.baseColor) || this.normalizeHexColor(accent) || '#808080';
+        const custom = typeof planetConfigManager !== 'undefined' && planetConfigManager.getFactionMainColor
+            ? planetConfigManager.getFactionMainColor(fid) : null;
+        const hex = this.normalizeHexColor(custom) || this.normalizeHexColor(pk.baseColor) || this.normalizeHexColor(accent) || '#808080';
         const name = fid.charAt(0).toUpperCase() + fid.slice(1);
         colorPaletteSystem.palettes[id] = colorPaletteSystem.expandPalette({
             name: name,

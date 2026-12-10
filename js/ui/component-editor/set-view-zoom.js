@@ -222,7 +222,12 @@ extendClass(ComponentEditorUI, {
             keys.forEach((k) => { ModuleSprites[k] = matrix; });
         }
         if (typeof IconSprites !== "undefined" && IconSprites) {
-            keys.forEach((k) => { if (IconSprites[k] !== undefined) IconSprites[k] = matrix; });
+            // Icons from the JSON store are read-only getters here: assigning would throw and stop the stroke.
+            keys.forEach((k) => {
+                if (IconSprites[k] === undefined) return;
+                const prop = Object.getOwnPropertyDescriptor(IconSprites, k);
+                if (!prop || prop.writable || prop.set) IconSprites[k] = matrix;
+            });
         }
         // Live ship preview: canvas is a valid drawImage source (overrides PNG until reload)
         if (typeof spriteLoader !== "undefined" && spriteLoader.sprites) {

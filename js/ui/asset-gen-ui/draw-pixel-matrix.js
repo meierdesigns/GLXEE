@@ -197,6 +197,148 @@ extendClass(AssetGenUI, {
         return cell;
     },
 
+    /** One lifecycle state of a shot, drawn by the game's own routines (muzzle flash, projectile, hit particles). */
+    paintIngameShot(x, entryId, px, muzzleAge, scale) {
+        const wm = (typeof weaponConfigManager !== "undefined") ? weaponConfigManager : null;
+        const weaponId = entryId.replace(/_(muzzle|impact)$/, "");
+        const state = entryId.slice(weaponId.length + 1);
+        const w = (wm && wm.getWeapon(weaponId)) || {};
+        x.clearRect(0, 0, px, px);
+        x.save();
+        if (state === "muzzle" && typeof BulletManager !== "undefined") {
+            const ship = { width: 40, height: 40 };
+            x.translate(px / 2, px * 0.7);
+            x.scale(px / 20, px / 20);
+            x.translate(-20, -28);
+            BulletManager.prototype.drawMuzzleFlashes.call({
+                muzzleFlashes: { thumb: { t: performance.now() - (muzzleAge || 0), id: weaponId, muzzle: { lx: 20, ly: 28, lw: 3 } } },
+                currentShipModel: { width: 40, height: 40, layout: { width: 40, height: 40 } }
+            }, x, Object.assign({ x: 0, y: 0 }, ship));
+        } else if (state === "impact" && typeof ParticleSystem !== "undefined") {
+            const particles = new ParticleSystem();
+            const color = getComputedStyle(document.documentElement).getPropertyValue("--color-text").trim() || "#ffffff";
+            x.translate(px / 2, px / 2);
+            x.scale(px / 20, px / 20);
+            particles.createHitParticles(0, 0, 3, color);
+            for (let i = 0; i < 4; i++) particles.update();
+            particles.render(x);
+        } else if (!state && typeof renderManager !== "undefined" && renderManager.drawTypedBullet) {
+            const bw = Math.max(1, Number(w.width) || 2);
+            const bh = Math.max(4, Number(w.height) || 8);
+            const total = bh + Math.min(14, Math.round(bh * 1.1));
+            const color = (wm && wm.getWeaponUiColor && wm.getWeaponUiColor(weaponId)) || "#ffffff";
+            const k = scale || Math.max(1, Math.floor(px * 0.95 / total * 2) / 2);   // half steps fill small thumbs better
+            x.translate(px / 2, px / 2);
+            x.scale(k, k);
+            renderManager.drawTypedBullet(x, { weaponId: weaponId, x: -bw / 2, y: -total / 2, width: bw, height: bh }, color, -bw / 2, -total / 2, bw, bh);
+        }
+        x.restore();
+    },
+
+    /** Running lifecycle animation on a canvas; ends by itself once the canvas leaves the page. */
+    animateShot(canvas, entryId) {
+        const x = canvas.getContext("2d");
+        const px = canvas.width;
+        const weaponId = entryId.replace(/_(muzzle|impact)$/, "");
+        const state = entryId.slice(weaponId.length + 1);
+        const start = performance.now();
+        let burst = null, burstRound = -1;
+        const frame = () => {
+            if (!canvas.isConnected) return;
+            requestAnimationFrame(frame);
+            if (!window.vfShotFx || !canvas.offsetParent) return;
+            const fx = window.vfShotFx(weaponId);
+            const age = performance.now() - start;
+            const art = window.vfShotArt(entryId);
+            const color = (typeof weaponConfigManager !== "undefined" && weaponConfigManager.getWeaponUiColor
+                && weaponConfigManager.getWeaponUiColor(weaponId)) || "#ffffff";
+            x.clearRect(0, 0, px, px);
+            x.imageSmoothingEnabled = false;
+            x.save();
+            if (state === "muzzle") {
+                const t = age % (fx.muzzleMs + 350);
+                if (art) { if (t < fx.muzzleMs) x.drawImage(art, px / 4, px / 4, px / 2, px / 2); }
+                else this.paintIngameShot(x, entryId, px, t);
+            } else if (state === "impact") {
+                const round = Math.floor(age / 700);
+                if (art) {
+                    const t = (age % 700) / 300;
+                    const side = px * (0.4 + 0.5 * t);
+                    if (t < 1) { x.globalAlpha = 1 - t; x.drawImage(art, (px - side) / 2, (px - side) / 2, side, side); }
+                } else {
+                    if (round !== burstRound) {
+                        burstRound = round;
+                        burst = new ParticleSystem();
+                        burst.createHitParticles(0, 0, fx.impactCount, { speed: 1.35 * fx.impactSpeed / 100, colors: [color, "#ffffff"] });
+                    }
+                    x.translate(px / 2, px / 2);
+                    x.scale(px / 32, px / 32);
+                    burst.update();
+                    burst.render(x);
+                }
+            } else {
+                // Flies upwards through the box, over and over.
+                const w = (typeof weaponConfigManager !== "undefined" && weaponConfigManager.getWeapon(weaponId)) || {};
+                const bw = Math.max(1, Number(w.width) || 2);
+                const bh = Math.max(4, Number(w.height) || 8);
+                const k = Math.max(1, Math.floor(px / (bh * 3)));
+                const room = px / k;
+                const y = room - (age / 14) % (room + bh * 2);
+                x.scale(k, k);
+                const left = (room - bw) / 2;
+                if (art) x.drawImage(art, left, y, bw, bh);
+                else if (typeof renderManager !== "undefined") renderManager.drawTypedBullet(x, { weaponId: weaponId, x: left, y: y, width: bw, height: bh }, color, left, y, bw, bh);
+            }
+            x.restore();
+        };
+        const run = () => requestAnimationFrame(frame);
+        if (window.ensureVfCombat) window.ensureVfCombat(run);
+        else run();
+    },
+
+    /** Double a pixel picture and round its staircases (EPX / Scale2x). */
+    smoothPixels(source) {
+        const w = source.width, h = source.height;
+        const from = new Uint32Array(source.getContext("2d").getImageData(0, 0, w, h).data.buffer);
+        const out = document.createElement("canvas");
+        out.width = w * 2; out.height = h * 2;
+        const ctx = out.getContext("2d");
+        const image = ctx.createImageData(w * 2, h * 2);
+        const to = new Uint32Array(image.data.buffer);
+        const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : from[y * w + x]);
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const p = at(x, y), a = at(x, y - 1), b = at(x + 1, y), c = at(x - 1, y), d = at(x, y + 1);
+                const i = y * 2 * w * 2 + x * 2;
+                to[i] = c === a && c !== d && a !== b ? a : p;
+                to[i + 1] = a === b && a !== c && b !== d ? b : p;
+                to[i + w * 2] = d === c && d !== b && c !== a ? c : p;
+                to[i + w * 2 + 1] = b === d && b !== a && d !== c ? d : p;
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+        return out;
+    },
+
+    /** Cut the empty space off a shot and scale it to the full icon height. */
+    fitShotIcon(target, source, px) {
+        const sw = source.width, sh = source.height;
+        const data = source.getContext("2d").getImageData(0, 0, sw, sh).data;
+        let l = sw, t = sh, r = -1, b = -1;
+        for (let i = 3; i < data.length; i += 4) {
+            if (data[i] < 12) continue;
+            const cx = ((i - 3) / 4) % sw, cy = Math.floor((i - 3) / 4 / sw);
+            l = Math.min(l, cx); r = Math.max(r, cx); t = Math.min(t, cy); b = Math.max(b, cy);
+        }
+        target.clearRect(0, 0, px, px);
+        if (r < l) return;
+        const w = r - l + 1, h = b - t + 1;
+        const f = Math.min(px / w, px / h);
+        target.imageSmoothingEnabled = true;
+        target.imageSmoothingQuality = "high";
+        target.drawImage(source, l, t, w, h, (px - w * f) / 2, (px - h * f) / 2, w * f, h * f);
+    },
+
     drawThumbInto(box, entry, size) {
         const info = entry && entry.kitId && this.styleStatesInfo(entry);
         if (info) {
@@ -215,6 +357,12 @@ extendClass(AssetGenUI, {
         const keepColor = this.keepFactionColor(entry);
         const factionTint = keepColor && entry.type !== "portrait"
             ? this.factionColor(this.entryFactionId(entry)) : null;
+
+        // Bezels show the editor's art, not the static SVG file.
+        if (entry.type === "bezel" && window.bezelEditorUI) {
+            const art = window.bezelEditorUI.artCanvas(entry.id, px);
+            if (art) { box.appendChild(art); return; }
+        }
 
         // Stations always go through their own path: a loaded PNG override would otherwise be shown grey.
         if (entry.type === "station") { this.drawFallbackThumb(box, entry, px, key); return; }
@@ -325,7 +473,7 @@ extendClass(AssetGenUI, {
                     miss.style.color = "#888";
                     box.appendChild(miss);
                 }
-                img.src = entry.targetPath + (entry.targetPath.indexOf("?") >= 0 ? "&" : "?") + "v=" + Date.now();
+                img.src = window.vfArtUrl(entry.targetPath);
             } else if (!drawProceduralFace()) {
                 const miss = document.createElement("span");
                 miss.textContent = "FACE";
@@ -341,6 +489,24 @@ extendClass(AssetGenUI, {
         if ((entry.type === "item" || entry.type === "ability" || entry.type === "weapon") && typeof physicalItem !== "undefined" && physicalItem.wrap) {
             box.appendChild(this.drawItemCell(entry, px, null));
             return;
+        }
+
+        // 0b) Icons with a vector version: show the SVG itself, as the game does. A canvas draw would fall back
+        // to the old pixel sprite while the vector is still decoding and never repaint.
+        if ((entry.type === "icon" || (entry.type === "faction" && entry.kind === "emblem"))
+            && typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl) {
+            // Emblem entries are keyed faction-terran, the drawings factionTerran.
+            const vecKey = key.replace(/^faction-(\w)/, (_, c) => "faction" + c.toUpperCase());
+            const vec = iconRenderer.vectorIconUrl(vecKey, px, entry.type === "faction" ? factionTint : null);
+            if (vec) {
+                const img = document.createElement("img");
+                img.alt = "";
+                img.src = vec.url;
+                img.width = px;
+                img.height = px;
+                box.appendChild(img);
+                return;
+            }
         }
 
         // 1) Loaded PNG override
@@ -451,6 +617,7 @@ extendClass(AssetGenUI, {
 
     /** Environment preview: the planet's parallax background layers + its obstacle sprites along the bottom. */
     drawEnvironmentInto(canvas, cfg) {
+        if (this.drawTerrainEnvironmentInto && this.drawTerrainEnvironmentInto(canvas, cfg)) return;
         const w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d");
         ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = "#05060a"; ctx.fillRect(0, 0, w, h);
@@ -481,6 +648,100 @@ extendClass(AssetGenUI, {
                 sp.forEach((row, r) => row.forEach((v, cc) => { if (!v) return; ctx.fillStyle = cols[v] || "#aaa"; ctx.fillRect(ox + cc * cell, oy + r * cell, cell, cell); }));
             });
         }
+    },
+
+    /** One state of an environment: "" = everything, "floor", "sides" or "bg<n>" (a background layer). */
+    drawEnvironmentState(canvas, cfg, state) {
+        if (!state) { this.drawEnvironmentInto(canvas, cfg); return; }
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (state === "floor" || state === "sides") { this.drawTerrainEnvironmentInto(canvas, cfg, state); return; }
+        const layer = (cfg.backgroundLayers || [])[Number(state.slice(2))];
+        if (!layer || typeof parallaxManager === "undefined" || !parallaxManager.drawLayerPattern) return;
+        let color = cfg.baseColor || "#808080";
+        try { color = planetConfigManager.resolveLayerColor(layer) || color; } catch (e) { /* base colour */ }
+        ctx.fillStyle = "#05060a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.scale(canvas.width / 400, canvas.height / 600);
+        try { parallaxManager.drawLayerPattern(ctx, Object.assign({}, layer, { y: 0, color: color, colorSource: "custom", opacity: 1, visible: true }), 0); } catch (e) { /* skip layer */ }
+        ctx.restore();
+    },
+
+    /** STATES card of an environment: whole picture, floor, side walls and each background; click = show in PREVIEW. */
+    renderEnvStatesCard(entry) {
+        const card = this.overlay && this.overlay.querySelector("#agAreaStatesCard");
+        const cfg = card && typeof planetConfigManager !== "undefined" && planetConfigManager.getConfig(entry.id);
+        if (!cfg) return;
+        card.hidden = false;
+        const box = card.querySelector("#agAreaStates");
+        const grid = document.createElement("div");
+        grid.className = "ag-env-states";
+        const states = [["", "ALL"], ["floor", "FLOOR"], ["sides", "SIDES"]]
+            .concat((cfg.backgroundLayers || []).map((l, i) => ["bg" + i, "BG " + (i + 1)]));
+        states.forEach(([id, label]) => {
+            const tile = document.createElement("button");
+            tile.type = "button";
+            tile.className = "ag-env-state" + ((this._envState || "") === id ? " is-on" : "");
+            tile.setAttribute("aria-pressed", (this._envState || "") === id ? "true" : "false");
+            const c = document.createElement("canvas");
+            c.width = 96; c.height = 96;
+            this.drawEnvironmentState(c, cfg, id);
+            const name = document.createElement("span");
+            name.textContent = label;
+            tile.append(c, name);
+            tile.addEventListener("click", () => { this._envState = id; this.drawCurrentPreview(entry); });
+            grid.appendChild(tile);
+        });
+        box.replaceChildren(grid);
+    },
+
+    /** List thumbnail (32x32): a bright mini landscape from the planet's data (colour, surface, canyon width, faction).
+     *  The real combat terrain turns into a dark blur at this size; it stays in the large preview. */
+    drawEnvironmentThumb(canvas, cfg) {
+        const pm = planetConfigManager;
+        let env = {};
+        try { env = pm.getPlanetEnvironment(cfg.id, cfg) || {}; } catch (e) { env = {}; }
+        const hex = /^#[0-9a-f]{6}$/i.test(env.base || "") ? env.base : (/^#[0-9a-f]{6}$/i.test(cfg.baseColor || "") ? cfg.baseColor : "#7a7f88");
+        const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+        // Lift dark planet colours to a readable brightness, then derive the shades from that.
+        const lift = Math.max(1, 190 / Math.max(1, ...rgb));
+        const shade = (f, white) => "rgb(" + rgb.map((v) => Math.round(Math.min(255, v * lift * f) * (1 - (white || 0)) + 255 * (white || 0))).join(",") + ")";
+        let seed = [...String(cfg.id || "")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+        const rnd = (n) => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 16) % n; };
+        const ctx = canvas.getContext("2d");
+        const box = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+
+        box(shade(0.8), 0, 0, 32, 32);
+        const surface = env.surface || "plain";
+        if (surface === "banded") {
+            for (let y = 2 + rnd(3); y < 32; y += 5 + rnd(3)) box(shade(1, 0.18), 0, y, 32, 2);
+        } else if (surface === "lava" || surface === "toxic") {
+            const hot = surface === "lava" ? ["#ff7a1a", "#ffd04a"] : ["#6fe03a", "#d8ff6a"];
+            for (let n = 0; n < 3; n++) {
+                let x = 8 + rnd(16);
+                for (let y = n * 11; y < n * 11 + 10; y++) { x += rnd(3) - 1; box(hot[0], x, y, 2, 1); if (!rnd(3)) box(hot[1], x, y, 1, 1); }
+            }
+        } else if (surface === "ice") {
+            for (let n = 0; n < 9; n++) { const x = rnd(28), y = rnd(30); box("#eaf8ff", x, y, 3 + rnd(4), 1); box("#bfe6ff", x + 1, y + 1, 2, 1); }
+        } else if (surface === "void") {
+            for (let n = 0; n < 16; n++) box(n % 3 ? shade(1, 0.5) : "#ffffff", rnd(32), rnd(32), 1, 1);
+        } else {
+            for (let n = 0; n < 5; n++) { const x = 6 + rnd(17), y = rnd(27); box(shade(0.55), x, y, 4, 3); box(shade(1, 0.3), x, y + 3, 4, 1); }
+        }
+        // Canyon walls left and right; wider canyons leave narrower walls. Bright rim towards the flight lane.
+        const base = Math.round(7 / Math.max(0.7, env.width || 1));
+        let left = base, right = base;
+        for (let y = 0; y < 32; y += 2) {
+            left = Math.max(2, Math.min(10, left + rnd(5) - 2));
+            right = Math.max(2, Math.min(10, right + rnd(5) - 2));
+            box(shade(0.38), 0, y, left, 2); box(shade(1, 0.4), left, y, 1, 2);
+            box(shade(0.38), 32 - right, y, right, 2); box(shade(1, 0.4), 31 - right, y, 1, 2);
+        }
+        // Holder of the planet: a small faction-coloured marker with a dark outline.
+        const mark = { terran: "#4fb3ff", kronax: "#ff4a3a", voidborn: "#c08cff", pirate: "#ffa02a", machine: "#4fe8c0" }[env.homeFaction];
+        if (mark) { box("#05060a", 12, 22, 8, 8); box(mark, 14, 24, 4, 4); }
     },
 
     /** Segments (crop of the parent hull), planets (pixel globe), obstacles (sprite factory) and bezels (SVG). */
@@ -524,6 +785,15 @@ extendClass(AssetGenUI, {
             }
             return false;
         }
+        if (t === "obstacle" && this.drawCombatObstacle && typeof planetConfigManager !== "undefined") {
+            // As combat draws it on the environment picked in this section.
+            this.ensureEnvRenderer();
+            const planetId = this.obstaclePlanet();
+            const cfg = planetConfigManager.getConfig(planetId) || {};
+            const def = (cfg.obstacles || []).find((o) => o.type === entry.id)
+                || { type: entry.id, kind: entry.obstacleKind, width: entry.obstacleSize || 7, height: entry.obstacleSize || 7 };
+            if (this.drawCombatObstacle(box, planetId, cfg, def, px)) return true;
+        }
         if (t === "obstacle" && typeof graphicsManager !== "undefined" && graphicsManager.spriteFactory) {
             const f = graphicsManager.spriteFactory;
             const sp = this.obstacleMatrix(entry, f);
@@ -545,14 +815,62 @@ extendClass(AssetGenUI, {
             box.appendChild(c);
             return true;
         }
+        if (t === "shot") {
+            // Exactly what the game draws; a rendered PNG replaces it, as it does in combat.
+            const c = document.createElement("canvas");
+            c.width = px; c.height = px;
+            c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            const x = c.getContext("2d");
+            let hasArt = false;
+            const listIcon = px === 48;
+            const paint = () => {
+                if (hasArt) return;
+                if (!listIcon) { this.paintIngameShot(x, entry.id, px); return; }
+                const big = document.createElement("canvas");
+                big.width = big.height = 48;   // room for glow and trail at one canvas pixel per game pixel
+                this.paintIngameShot(big.getContext("2d"), entry.id, 48, 0, 1);
+                this.fitShotIcon(x, this.smoothPixels(this.smoothPixels(this.smoothPixels(big))), px);
+            };
+            // The game's drawing code lives in the combat bundle.
+            if (window.vfCombatReady && !window.vfCombatReady()) window.ensureVfCombat(paint);
+            else paint();
+            const img = new Image();
+            img.onload = () => {
+                hasArt = true;
+                if (listIcon) {
+                    const big = document.createElement("canvas");
+                    big.width = img.width; big.height = img.height;
+                    big.getContext("2d").drawImage(img, 0, 0);
+                    this.fitShotIcon(x, big, px);
+                    return;
+                }
+                x.clearRect(0, 0, px, px);
+                x.imageSmoothingEnabled = false;
+                const f = Math.min(px / img.width, px / img.height);
+                x.drawImage(img, (px - img.width * f) / 2, (px - img.height * f) / 2, img.width * f, img.height * f);
+            };
+            img.src = entry.targetPath + "?v=" + (this._areaBust || 0);
+            box.appendChild(c);
+            return true;
+        }
+        if (t === "galaxy") {
+            // The accepted picture; empty until one was rendered.
+            const img = document.createElement("img");
+            img.src = entry.targetPath + "?v=" + (this._areaBust || 0);
+            img.alt = "";
+            img.onerror = () => img.remove();
+            img.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
+            box.appendChild(img);
+            return true;
+        }
         if (t === "environment") {
             const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
             const cfg = pm && pm.getConfig ? pm.getConfig(entry.id) : null;
             if (!cfg) return false;
             const c = document.createElement("canvas");
-            c.width = px; c.height = px;
+            c.width = 32; c.height = 32;
             c.style.cssText = "width:" + px + "px;height:" + px + "px;image-rendering:pixelated";
-            this.drawEnvironmentInto(c, cfg);
+            this.drawEnvironmentThumb(c, cfg);
             box.appendChild(c);
             return true;
         }

@@ -104,6 +104,22 @@ extendClass(HomeStationUI, {
                 `<span class="hs-keys-name">TEMP WEAPON</span></span>` +
                 keys('hsk-temp', 'data-keys-kind="temp"', list, slm.getTempFireKey(L)) + `</div>`;
         }
+        if (onlyWeaponSlot == null && slm.getTempEquipKey && typeof bulletManager !== 'undefined' && Array.isArray(bulletManager.shotTypes) && bulletManager.shotTypes.length) {
+            const pad = this._keysDevice === 'pad';
+            const wname = (id) => ((typeof iconRenderer !== 'undefined' && iconRenderer.weaponIconInfo) ? iconRenderer.weaponIconInfo(id).name : id);
+            const arrows = { up: 'D-PAD ↑', down: 'D-PAD ↓', left: 'D-PAD ←', right: 'D-PAD →' };
+            const padLabel = (k) => (arrows[k] || 'SELECT + ' + String(k).toUpperCase());
+            html += `<div class="hs-keys-row hs-keys-temp-grid"><span class="hs-keys-info"><span class="hs-keys-slot">ONE ${pad ? 'BUTTON' : 'KEY'} PER TEMP GUN · LOADS IT FROM THE STOCK (${pad ? 'SELECT' : 'E'} = NEXT) · CLICK, THEN PRESS THE ${pad ? 'BUTTON' : 'KEY'} (ESC CLEARS)</span>` +
+                `<span class="hs-keys-name">TEMP WEAPONS</span></span>` +
+                `<span class="hs-keys-dev" role="radiogroup"><button type="button" data-keys-device="key" class="${pad ? '' : 'is-on'}">KEYBOARD</button>` +
+                `<button type="button" data-keys-device="pad" class="${pad ? 'is-on' : ''}">CONTROLLER</button></span><span class="hs-keys-temp-list">` +
+                bulletManager.shotTypes.map((id) => {
+                    const cur = pad ? slm.getTempPadKey(L, id) : slm.getTempEquipKey(L, id);
+                    const txt = cur ? (pad ? padLabel(cur) : cur.toUpperCase()) : '—';
+                    return `<label class="hs-keys-temp"><span>${String(wname(id)).toUpperCase()}</span>` +
+                        `<button type="button" class="hs-keys-assign${cur ? ' is-set' : ''}" data-keys-assign="${id}">${txt}</button></label>`;
+                }).join('') + `</span></div>`;
+        }
         return html || '<div class="hs-keys-empty">NO WEAPON OR ACTIVE ABILITY EQUIPPED</div>';
     },
 
@@ -144,6 +160,54 @@ extendClass(HomeStationUI, {
             e.stopPropagation();
         }));
         const slm = shipLoadoutManager;
+        const refresh = () => { modal.querySelector('.hs-keys-list').innerHTML = this.shipKeysRowsHtml(shipId, onlyWeaponSlot); if (this.createUI && this.tab !== 'hangar') this._keysDirty = true; };
+        this._keysDevice = window.vfLastDevice === 'pad' ? 'pad' : 'key';
+        modal.querySelector('.hs-keys-list').innerHTML = this.shipKeysRowsHtml(shipId, onlyWeaponSlot);
+        let stopAssign = null;
+        const PADMAP = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb' };
+        const assign = (btn) => {
+            if (stopAssign) stopAssign();
+            const id = btn.getAttribute('data-keys-assign'), pad = this._keysDevice === 'pad';
+            btn.textContent = pad ? 'PRESS A BUTTON…' : 'PRESS A KEY…';
+            btn.classList.add('is-listening');
+            let timer = 0;
+            const finish = (value) => {
+                stopAssign = null;
+                document.removeEventListener('keydown', onKey, true);
+                if (timer) clearInterval(timer);
+                if (value !== undefined) { if (pad) slm.setTempPadKey(shipId, id, value); else slm.setTempEquipKey(shipId, id, value); }
+                refresh();
+            };
+            const onKey = (e) => {
+                if (pad) return;
+                e.preventDefault(); e.stopPropagation();
+                const k = String(e.key).toLowerCase();
+                if (k === 'escape' || k === 'backspace' || k === 'delete') return finish('');
+                if (slm.isTempEquipKey && !slm.isTempEquipKey(k)) { btn.textContent = 'KEY TAKEN BY THE GAME'; return; }
+                finish(k);
+            };
+            document.addEventListener('keydown', onKey, true);
+            if (pad) {
+                // buttons already held when assigning starts are ignored until released
+                let armed = false;
+                timer = setInterval(() => {
+                    const gp = (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).find((g) => g && g.connected);
+                    if (!gp) return;
+                    const down = Object.keys(PADMAP).filter((i) => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+                    if (!armed) { if (!down.length) armed = true; return; }
+                    if (gp.buttons[8] && gp.buttons[8].pressed && !down.length) return;
+                    if (down.length) finish(PADMAP[down[0]]);
+                    else if (gp.buttons[9] && gp.buttons[9].pressed) finish('');
+                }, 40);
+            }
+            stopAssign = () => finish();
+        };
+        modal.addEventListener('click', (e) => {
+            const dev = e.target.closest && e.target.closest('[data-keys-device]');
+            if (dev) { if (stopAssign) stopAssign(); this._keysDevice = dev.getAttribute('data-keys-device'); refresh(); return; }
+            const as = e.target.closest && e.target.closest('[data-keys-assign]');
+            if (as) assign(as);
+        });
         // Delegated: the list is re-rendered after every change (other rows' disabled keys shift).
         modal.addEventListener('change', (e) => {
             const sel = e.target;

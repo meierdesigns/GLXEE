@@ -60,6 +60,8 @@ window.VF_VECTOR_ICONS = {
     agtbackdrop: '<rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2" fill="currentColor" fill-opacity=".5"/><path d="M3 18 L9 13 L13 16 L16 13 L21 18"/>',
     agtfaction: '<path d="M5 3 V22"/><path d="M5 4 H20 L16.5 9 L20 14 H5 Z" fill="currentColor" fill-opacity=".4"/>',
     agtitem: '<path d="M12 3 L21 7.5 V16.5 L12 21 L3 16.5 V7.5 Z" fill="currentColor" fill-opacity=".35"/><path d="M3 7.5 L12 12 L21 7.5 M12 12 V21 M7.5 5.2 L16.5 9.8"/>',
+    agtshot: '<path d="M12 2 C15 5 15.5 8 15.5 11 V14 H8.5 V11 C8.5 8 9 5 12 2 Z" fill="currentColor" fill-opacity=".4"/><path d="M9 17 V21 M12 17 V23 M15 17 V21"/>',
+    agtgalaxy: '<circle cx="12" cy="12" r="2.5" fill="currentColor" fill-opacity=".6"/><path d="M12 7 C17 6 20 9 20 13 C20 18 15 21 10 20 M12 17 C7 18 4 15 4 11 C4 6 9 3 14 4"/>',
     agtweapon: '<path d="M3 9 H17 V13 H11 L9 19 H5 L6.5 13 H3 Z" fill="currentColor" fill-opacity=".4"/><path d="M17 11 H21 M13 13 V16 H11"/>',
     agtability: '<path d="M13 2 L5 13 H11 L10 22 L19 10 H13 Z" fill="currentColor" fill-opacity=".45"/>',
     agtmount: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity=".5"/><path d="M12 1.5 V6 M12 18 V22.5 M1.5 12 H6 M18 12 H22.5"/>',
@@ -138,10 +140,122 @@ window.VF_VECTOR_ICONS = {
     health: '<path d="M12 21 C5 16 3 12 3 8.5 A4.5 4.5 0 0 1 12 6.5 A4.5 4.5 0 0 1 21 8.5 C21 12 19 16 12 21 Z" fill="currentColor" fill-opacity=".45"/>'
 },
     color: { v_bell: '#f2c14e', v_lock: '#f2c14e', v_key: '#f2c14e', v_target: '#ff6a5a', v_bolt: '#f2c14e', v_atom: '#4fb3ff', v_crosshair: '#ff6a5a', v_cart: '#6fe07a', v_scroll: '#f2c14e', v_chat: '#4fb3ff', v_door: '#ff9a3c', v_power: '#ff6a5a', v_info: '#4fb3ff', v_question: '#4fb3ff', v_skull: '#ff6a5a', v_factory: '#ff9a3c', v_home: '#4fb3ff', v_gear: '#4fb3ff', v_box: '#ff9a3c', v_map: '#6fe07a', v_compass: '#6fe07a', v_planet: '#4fb3ff', v_rocket: '#ff9a3c', v_flag: '#ff6a5a', v_trophy: '#f2c14e', v_clock: '#4fb3ff', v_wrench: '#ff9a3c', v_sword: '#ff9a3c', v_navshield: '#4fb3ff', v_coin: '#f2c14e', v_chart: '#6fe07a', v_user: '#4fb3ff', v_users: '#6fe07a', v_book: '#b784ff', v_list: '#4fb3ff', v_grid: '#4fb3ff', v_layout: '#4fb3ff', v_sliders: '#f2c14e', v_eye: '#b784ff', v_navstar: '#f2c14e', v_heart: '#ff6a5a', v_station: '#4fb3ff', v_hangar: '#6fe07a', v_blueprint: '#4fb3ff', v_teleport: '#b784ff', v_keyboard: '#4fb3ff', v_load: '#6fe07a', v_assets: '#b784ff', v_audio: '#b784ff', v_music: '#b784ff', v_menuretry: '#f2c14e', credits: '#ffd24a', scrap: '#b8b0a0', ore: '#c49a4a', crystal: '#6ec8e8', voltex: '#c86ef0', health: '#ff4a6a', speed: '#7ee8a0', damage: '#ff9a3c', weapons: '#ff9a3c', defense: '#4fb3ff', tune: '#f2c14e', agref: '#4fb3ff', aglook: '#b784ff', aglight: '#ffe14a', agbg: '#52e0d0', agfaces: '#6fe07a', agtab: '#4fb3ff', agundoall: '#ff8a6a', agstop: '#ff5a4a', agstates: '#ff7a6e', agcheck: '#6fe07a', agplus: '#6fe07a', agtrash: '#ff8a6a', agbatch: '#f2c14e', agundo: '#4fb3ff', agclose: '#ff6a5a', cog: '#4fb3ff', play: '#f2c14e', star: '#f2c14e', retry: '#f2c14e', shield: '#6ec8e8', armor: '#d6b36a', energy: '#ffe14a', abilities: '#b784ff', ships: '#52e0d0', resources: '#6fe07a', upgrades: '#ff6fae' },
-    map: { menuVolker: 'v_users', menuFactions: 'v_users', resCreditsHi: 'credits', resScrapHi: 'scrap', resOreHi: 'ore', resCrystalHi: 'crystal', resVoltexHi: 'voltex', navBell: 'v_bell', navLock: 'v_lock', navKey: 'v_key', navTarget: 'v_target', navBolt: 'v_bolt', navAtom: 'v_atom', navCrosshair: 'v_crosshair', navCart: 'v_cart', hsShop: 'v_cart', navScroll: 'v_scroll', navChat: 'v_chat', navDoor: 'v_door', hsLogout: 'v_door', navPower: 'v_power', navInfo: 'v_info', navQuestion: 'v_question', navSkull: 'v_skull', menuEnemies: 'v_skull', navFactory: 'v_factory', hsCraft: 'v_factory', navHome: 'v_home', menuHome: 'v_home', navGear: 'v_gear', menuSettings: 'v_gear', menuSettingsHd: 'v_gear', navBox: 'v_box', hsCargo: 'v_box', navMap: 'v_map', hsExplore: 'v_map', navExplore32: 'v_map', navExploreHd: 'v_map', navCompass: 'v_compass', hsTravel: 'v_compass', navPlanet: 'v_planet', menuPlanets: 'v_planet', navRocket: 'v_rocket', menuStart: 'v_rocket', menuNewPilotHd: 'v_rocket', navFlag: 'v_flag', navFactions32: 'v_flag', navFactionsHd: 'v_flag', navTrophy: 'v_trophy', menuCreditsHd: 'v_trophy', navClock: 'v_clock', navWrench: 'v_wrench', hsComponents: 'v_wrench', navSword: 'v_sword', navShield: 'v_navshield', navCoin: 'v_coin', navChart: 'v_chart', navUser: 'v_user', menuProfiles: 'v_user', menuProfilesHd: 'v_user', navUsers: 'v_users', menuPeoples: 'v_users', navBook: 'v_book', navList: 'v_list', navMenu32: 'v_list', navMenuHd: 'v_list', navGrid: 'v_grid', navLayout: 'v_layout', navSliders: 'v_sliders', navEye: 'v_eye', navStar: 'v_navstar', hsStar: 'v_navstar', navHeart: 'v_heart', hsStation: 'v_station', navStation32: 'v_station', menuStationHd: 'v_station', hsHangar: 'v_hangar', navHangar32: 'v_hangar', navHangarHd: 'v_hangar', hsBlueprint: 'v_blueprint', hsTeleport: 'v_teleport', hsKeyboard: 'v_keyboard', menuLoadHd: 'v_load', menuAssets: 'v_assets', menuAudio: 'v_audio', menuMusic: 'v_music', menuRetry: 'v_menuretry', agt_portrait: 'agtportrait', agt_backdrop: 'agtbackdrop', agt_faction: 'agtfaction', agt_item: 'agtitem', agt_weapon: 'agtweapon', agt_ability: 'agtability', agt_mount: 'agtmount', agt_ship: 'agtship', agt_segment: 'agtsegment', agt_enemy: 'agtenemy', agt_planet: 'agtplanet', agt_environment: 'agtenvironment', agt_obstacle: 'agtobstacle', agt_station: 'agtstation', agt_icon: 'agticon', agt_bezel: 'agtbezel', agRender: 'tune', agComfy: 'cog', agPlay: 'play', agStar: 'star', agRetry: 'retry', agRef: 'agref', agLook: 'aglook', agLight: 'aglight', agBg: 'agbg', agFaces: 'agfaces', agTab: 'agtab', agUndoAll: 'agundoall', agStop: 'agstop', agStates: 'agstates', agCheck: 'agcheck', agPlus: 'agplus', agTrash: 'agtrash', agBatch: 'agbatch', agUndo: 'agundo', agClose: 'agclose', resCredits: 'credits', menuCredits: 'credits', resScrap: 'scrap', resOre: 'ore', resCrystal: 'crystal', resVoltex: 'voltex', statHealth: 'health', statSpeed: 'speed', statDamage: 'damage', statWeapon: 'weapons', menuWeapons: 'weapons', statArmor: 'armor', menuDefense: 'defense', statShield: 'shield', statEnergy: 'energy',
+    map: { menuVolker: 'v_users', menuFactions: 'v_users', resCreditsHi: 'credits', resScrapHi: 'scrap', resOreHi: 'ore', resCrystalHi: 'crystal', resVoltexHi: 'voltex', navBell: 'v_bell', navLock: 'v_lock', navKey: 'v_key', navTarget: 'v_target', navBolt: 'v_bolt', navAtom: 'v_atom', navCrosshair: 'v_crosshair', navCart: 'v_cart', hsShop: 'v_cart', navScroll: 'v_scroll', navChat: 'v_chat', navDoor: 'v_door', hsLogout: 'v_door', navPower: 'v_power', navInfo: 'v_info', navQuestion: 'v_question', navSkull: 'v_skull', menuEnemies: 'v_skull', navFactory: 'v_factory', hsCraft: 'v_factory', navHome: 'v_home', menuHome: 'v_home', navGear: 'v_gear', menuSettings: 'v_gear', menuSettingsHd: 'v_gear', navBox: 'v_box', hsCargo: 'v_box', navMap: 'v_map', hsExplore: 'v_map', navExplore32: 'v_map', navExploreHd: 'v_map', navCompass: 'v_compass', hsTravel: 'v_compass', navPlanet: 'v_planet', menuPlanets: 'v_planet', navRocket: 'v_rocket', menuStart: 'v_rocket', menuNewPilotHd: 'v_rocket', navFlag: 'v_flag', navFactions32: 'v_flag', navFactionsHd: 'v_flag', navTrophy: 'v_trophy', menuCreditsHd: 'v_trophy', navClock: 'v_clock', navWrench: 'v_wrench', hsComponents: 'v_wrench', navSword: 'v_sword', navShield: 'v_navshield', navCoin: 'v_coin', navChart: 'v_chart', navUser: 'v_user', menuProfiles: 'v_user', menuProfilesHd: 'v_user', navUsers: 'v_users', menuPeoples: 'v_users', navBook: 'v_book', navList: 'v_list', navMenu32: 'v_list', navMenuHd: 'v_list', navGrid: 'v_grid', navLayout: 'v_layout', navSliders: 'v_sliders', navEye: 'v_eye', navStar: 'v_navstar', hsStar: 'v_navstar', navHeart: 'v_heart', hsStation: 'v_station', navStation32: 'v_station', menuStationHd: 'v_station', hsHangar: 'v_hangar', navHangar32: 'v_hangar', navHangarHd: 'v_hangar', hsBlueprint: 'v_blueprint', hsTeleport: 'v_teleport', hsKeyboard: 'v_keyboard', menuLoadHd: 'v_load', menuAssets: 'v_assets', menuAudio: 'v_audio', menuMusic: 'v_music', menuRetry: 'v_menuretry', agt_portrait: 'agtportrait', agt_backdrop: 'agtbackdrop', agt_faction: 'agtfaction', agt_item: 'agtitem', agt_weapon: 'agtweapon', agt_shot: 'agtshot', agt_galaxy: 'agtgalaxy', agt_ability: 'agtability', agt_mount: 'agtmount', agt_ship: 'agtship', agt_segment: 'agtsegment', agt_enemy: 'agtenemy', agt_planet: 'agtplanet', agt_environment: 'agtenvironment', agt_obstacle: 'agtobstacle', agt_station: 'agtstation', agt_icon: 'agticon', agt_bezel: 'agtbezel', agRender: 'tune', agComfy: 'cog', agPlay: 'play', agStar: 'star', agRetry: 'retry', agRef: 'agref', agLook: 'aglook', agLight: 'aglight', agBg: 'agbg', agFaces: 'agfaces', agTab: 'agtab', agUndoAll: 'agundoall', agStop: 'agstop', agStates: 'agstates', agCheck: 'agcheck', agPlus: 'agplus', agTrash: 'agtrash', agBatch: 'agbatch', agUndo: 'agundo', agClose: 'agclose', resCredits: 'credits', menuCredits: 'credits', resScrap: 'scrap', resOre: 'ore', resCrystal: 'crystal', resVoltex: 'voltex', statHealth: 'health', statSpeed: 'speed', statDamage: 'damage', statWeapon: 'weapons', menuWeapons: 'weapons', statArmor: 'armor', menuDefense: 'defense', statShield: 'shield', statEnergy: 'energy',
         statAbilities: 'abilities', menuAbilities: 'abilities', hsShip: 'ships', menuShips: 'ships', hsStores: 'resources', hsUpgrade: 'upgrades',
         shotLaser: 'vf_shotLaser', shotLaserTwin: 'vf_shotLaserTwin', shotRailgun: 'vf_shotRailgun', shotSpread: 'vf_shotSpread', shotRapid: 'vf_shotRapid', shotPlasma: 'vf_shotPlasma', shotMissile: 'vf_shotMissile', shotIon: 'vf_shotIon', shotWave: 'vf_shotWave', shotBurst: 'vf_shotBurst', shotPierce: 'vf_shotPierce', shotClawBeam: 'vf_shotClawBeam', shotNova: 'vf_shotNova', ability_shield_generator: 'vf_ability_shield_generator', ability_energy_shield: 'vf_ability_energy_shield', ability_adaptive_shield: 'vf_ability_adaptive_shield', ability_shield_regen: 'vf_ability_shield_regen', ability_capacitor_shield: 'vf_ability_capacitor_shield', ability_heavy_armor: 'vf_ability_heavy_armor', ability_massive_armor: 'vf_ability_massive_armor', ability_evasion_boost: 'vf_ability_evasion_boost', ability_agile_maneuver: 'vf_ability_agile_maneuver', ability_high_speed: 'vf_ability_high_speed', ability_rapid_fire: 'vf_ability_rapid_fire', ability_powerful_cannon: 'vf_ability_powerful_cannon', ability_devastating_cannon: 'vf_ability_devastating_cannon', ability_versatile_weapons: 'vf_ability_versatile_weapons' }
 };
+
+
+// Drawings for the sprites that had no vector version yet (galaxies, emblems, further abilities).
+Object.assign(window.VF_VECTOR_ICONS.body, {
+    vx_galaxyMilkyWay: '<circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity=".4"/><path d="M12 6 C18 5 22 10 20 15 M12 18 C6 19 2 14 4 9 M9 12 C9 5 15 1 20 4 M15 12 C15 19 9 23 4 20"/>',
+    vx_galaxyAndromeda: '<ellipse cx="12" cy="12" rx="10" ry="7"/><ellipse cx="12" cy="12" rx="3.5" ry="2.5" fill="currentColor" fill-opacity=".4"/><path d="M6.5 12 C7 7.5 17 7.5 17.5 12"/>',
+    vx_galaxyDefault: '<path d="M12 2 L22 12 L12 22 L2 12 Z" fill="currentColor" fill-opacity=".4"/><path d="M12 7 L17 12 L12 17 L7 12 Z"/>',
+    vx_factionTerran: '<path d="M12 2.5 L20 6 V12 C20 17 16 20.5 12 22 C8 20.5 4 17 4 12 V6 Z" fill="currentColor" fill-opacity=".4"/><path d="M7 12 L12 7.5 L17 12 M7 17 L12 12.5 L17 17"/>',
+    vx_factionKronax: '<path d="M2 3 L12 14 L22 3 L19 14 L12 22 L5 14 Z" fill="currentColor" fill-opacity=".4"/>',
+    vx_factionVoidborn: '<circle cx="12" cy="12" r="10"/><path d="M12 6 L18 12 L12 18 L6 12 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="12" r="1.5"/>',
+    vx_factionPirate: '<path d="M6 10 C4 0 20 0 18 10 L15 13 V15 H9 V13 Z" fill="currentColor" fill-opacity=".4"/><path d="M9 8 L10.5 9.5 M15 8 L13.5 9.5 M4 15 L20 22 M20 15 L4 22"/>',
+    vx_factionMachine: '<path d="M10 2 H14 L15 5 L18 4 L20 7 L19 9 L22 10 V14 L19 15 L20 17 L18 20 L15 19 L14 22 H10 L9 19 L6 20 L4 17 L5 15 L2 14 V10 L5 9 L4 7 L6 4 L9 5 Z" fill="currentColor" fill-opacity=".4"/><rect x="9" y="9" width="6" height="6"/>',
+    vx_gmWormhole: '<circle cx="12" cy="12" r="10"/><path d="M12 5 C19 5 19 17 12 17 C7.500 17 7.500 9.500 12 9.500 C15 9.500 15 13.500 12.500 13.500"/>',
+    vx_resMissing: '<path d="M5 5 L19 19 M19 5 L5 19"/>',
+    vx_ability_balanced_combat: '<path d="M12 3 V21 M7 21 H17 M4 7 H20"/><path d="M1.500 14 L4.500 7 L7.500 14 Z M16.500 14 L19.500 7 L22.500 14 Z" fill="currentColor" fill-opacity=".4"/>',
+    vx_ability_boss_ai: '<path d="M4 8 L7 3 L12 7 L17 3 L20 8 V18 L16 21 H8 L4 18 Z" fill="currentColor" fill-opacity=".4"/><circle cx="9" cy="13" r="1.5"/><circle cx="15" cy="13" r="1.5"/><path d="M9 17.500 H15"/>',
+    vx_ability_player_control: '<circle cx="12" cy="7" r="4" fill="currentColor" fill-opacity=".4"/><path d="M12 11 V17"/><path d="M5 17 H19 L21 21 H3 Z" fill="currentColor" fill-opacity=".4"/>',
+    vx_ability_weapon_systems: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor" fill-opacity=".4"/><path d="M12 1.500 V8 M12 16 V22.500 M1.500 12 H8 M16 12 H22.500"/>',
+    vx_ability_x_charge_shot: '<circle cx="12" cy="9" r="6" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="9" r="2"/><path d="M12 15 V22 M6 17 L8 20 M18 17 L16 20"/>',
+    vx_ability_x_overcharge_core: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><path d="M13 6 L9 13 H12 L11 18 L15 11 H12 Z"/>',
+    vx_ability_x_charge_shield_sync: '<path d="M12 2.5 L20 6 V12 C20 17 16 20.5 12 22 C8 20.5 4 17 4 12 V6 Z" fill="currentColor" fill-opacity=".4"/><path d="M8 10 C10 7 15 7 16 10 M16 7 V10 H13 M16 14 C14 17 9 17 8 14 M8 17 V14 H11"/>',
+    vx_ability_x_shield_divert: '<path d="M12 2.5 L20 6 V12 C20 17 16 20.5 12 22 C8 20.5 4 17 4 12 V6 Z" fill="currentColor" fill-opacity=".4"/><path d="M8 12 H16 M13 9 L16 12 L13 15"/>',
+    vx_ability_x_charge_drive: '<path d="M9 3 H19 L16 10 H20 L10 21 L12 13 H8 Z" fill="currentColor" fill-opacity=".4"/><path d="M2 8 H6 M2 13 H5"/>',
+    vx_ability_x_drive_charge_dampen: '<path d="M13 2 L6 12 H11 L10 19 L17 9 H12 Z" fill="currentColor" fill-opacity=".4"/><path d="M4 22 H20"/>',
+    vx_ability_x_carapace_armor: '<path d="M12 2 C19 3 21 9 20 14 L12 22 L4 14 C3 9 5 3 12 2 Z" fill="currentColor" fill-opacity=".4"/><path d="M5 8 Q12 12 19 8 M4.500 13 Q12 17 19.500 13"/>',
+    vx_ability_x_reflex_shell: '<path d="M12 2.5 L20 6 V12 C20 17 16 20.5 12 22 C8 20.5 4 17 4 12 V6 Z" fill="currentColor" fill-opacity=".4"/><path d="M8 15 L15 8 M10 8 H15 V13"/>',
+    vx_ability_x_spike_drive: '<path d="M12 2 L14.500 8 L21 6 L17 12 L21 18 L14.500 16 L12 22 L9.500 16 L3 18 L7 12 L3 6 L9.500 8 Z" fill="currentColor" fill-opacity=".4"/>',
+    vx_ability_x_dodge_reflex: '<path d="M12 3 L19 19 L12 15 L5 19 Z" fill="currentColor" fill-opacity=".4"/><path d="M3 8 L6 11 M21 8 L18 11"/>',
+    vx_ability_x_dodge_sidestep: '<path d="M12 6 L17 18 L12 15 L7 18 Z" fill="currentColor" fill-opacity=".4"/><path d="M5 9 L2 12 L5 15 M19 9 L22 12 L19 15"/>',
+    vx_ability_x_dodge_gyro_roll: '<circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity=".4"/><path d="M4 12 C4 1 20 1 20 12 M17 9 L20 12 L23 9 M20 15 C17 23 7 23 4 15"/>',
+    vx_ability_x_dodge_phase_skin: '<path d="M12 2.500 L20 6 V12 C20 17 16 20.500 12 22 Z" fill="currentColor" fill-opacity=".4"/><path d="M9 4 L7 5 M5 7 V10 M5 13 L6 16 M8 18.500 L10 20.500"/>',
+    vx_ability_x_dodge_ghost_drive: '<path d="M5 21 V11 C5 0 19 0 19 11 V21 L15.500 18 L12 21 L8.500 18 Z" fill="currentColor" fill-opacity=".4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/>',
+    vx_ability_x_dodge_afterimage: '<path d="M16 4 L22 19 L16 15 L10 19 Z" fill="currentColor" fill-opacity=".4"/><path d="M9 6 L4 18 M5 9 L2 16"/>',
+    vx_ability_x_dodge_blink_jets: '<path d="M12 2 L17 13 H7 Z" fill="currentColor" fill-opacity=".4"/><path d="M8 16 V22 M12 16 V20 M16 16 V22"/>',
+    vx_ability_x_dodge_predictive: '<path d="M2 12 C7 3.500 17 3.500 22 12 C17 20.500 7 20.500 2 12 Z"/><circle cx="12" cy="12" r="3.5" fill="currentColor" fill-opacity=".4"/><path d="M12 1 V4 M12 20 V23"/>',
+    vx_ability_x_dodge_void_slip: '<ellipse cx="12" cy="12" rx="5" ry="10" fill="currentColor" fill-opacity=".4"/><path d="M2 12 H22 M18 8 L22 12 L18 16"/>',
+    vx_ability_x_dodge_mirage: '<path d="M7 5 L12 17 L7 14 L2 17 Z" fill="currentColor" fill-opacity=".4"/><path d="M17 7 L22 19 L17 16 L12 19 Z"/>',
+    vx_ability_time_freeze: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".4"/><path d="M12 6 V12 L16 14 M10 1.500 H14"/>',
+    vx_ability_phase_shift: '<rect x="3" y="3" width="12" height="12"/><path d="M9 9 H21 V21 H9 Z" fill="currentColor" fill-opacity=".4"/>',
+    vx_ability_blink: '<path d="M17 7 L19 12 L22 14 L17 16 L15 21 L13 16 L10 14 L15 12 Z" fill="currentColor" fill-opacity=".4"/><path d="M3 3 L9 9 M3 11 H7 M11 3 V7"/>',
+    vx_ability_decoy: '<path d="M8 5 L14 19 L8 16 L2 19 Z" fill="currentColor" fill-opacity=".4"/><path d="M14 8 L16 5 M17 12 L19 14 M20 16 L22 19 L18 18"/>',
+    vx_ability_mirror_burst: '<path d="M12 2 V22"/><path d="M9 6 L2 12 L9 18 Z M15 6 L22 12 L15 18 Z" fill="currentColor" fill-opacity=".4"/>',
+    vx_ability_emp_pulse: '<circle cx="12" cy="12" r="2.5" fill="currentColor" fill-opacity=".4"/><path d="M7 7 C4 10 4 14 7 17 M17 7 C20 10 20 14 17 17 M4 4 C0 9 0 15 4 20 M20 4 C24 9 24 15 20 20"/>',
+    vx_ability_x_energy_core: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="12" r="4"/>',
+    vx_ability_x_energy_core_terran_t1: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M8 17 L12 14 L16 17"/><path d="M12 4.500 V5"/>',
+    vx_ability_x_energy_core_terran_t2: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M8 17 L12 14 L16 17"/><path d="M9.500 5 V5.500 M14.500 5 V5.500"/>',
+    vx_ability_x_energy_core_kronax_t1: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M7 14 L12 18 L17 14"/><path d="M12 4.500 V5"/>',
+    vx_ability_x_energy_core_kronax_t2: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M7 14 L12 18 L17 14"/><path d="M9.500 5 V5.500 M14.500 5 V5.500"/>',
+    vx_ability_x_energy_core_voidborn_t1: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M12 14 L15 16.500 L12 19 L9 16.500 Z"/><path d="M12 4.500 V5"/>',
+    vx_ability_x_energy_core_voidborn_t2: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M12 14 L15 16.500 L12 19 L9 16.500 Z"/><path d="M9.500 5 V5.500 M14.500 5 V5.500"/>',
+    vx_ability_x_energy_core_pirate_t1: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M8 14 L16 19 M16 14 L8 19"/><path d="M12 4.500 V5"/>',
+    vx_ability_x_energy_core_pirate_t2: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M8 14 L16 19 M16 14 L8 19"/><path d="M9.500 5 V5.500 M14.500 5 V5.500"/>',
+    vx_ability_x_energy_core_machine_t1: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M9 14 H15 V18 H9 Z"/><path d="M12 4.500 V5"/>',
+    vx_ability_x_energy_core_machine_t2: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity=".4"/><path d="M9 14 H15 V18 H9 Z"/><path d="M9.500 5 V5.500 M14.500 5 V5.500"/>',
+});
+Object.assign(window.VF_VECTOR_ICONS.map, {
+    galaxyMilkyWay: 'vx_galaxyMilkyWay',
+    galaxyAndromeda: 'vx_galaxyAndromeda',
+    galaxyDefault: 'vx_galaxyDefault',
+    factionTerran: 'vx_factionTerran',
+    factionKronax: 'vx_factionKronax',
+    factionVoidborn: 'vx_factionVoidborn',
+    factionPirate: 'vx_factionPirate',
+    factionMachine: 'vx_factionMachine',
+    gmWormhole: 'vx_gmWormhole',
+    resMissing: 'vx_resMissing',
+    ability_balanced_combat: 'vx_ability_balanced_combat',
+    ability_boss_ai: 'vx_ability_boss_ai',
+    ability_player_control: 'vx_ability_player_control',
+    ability_weapon_systems: 'vx_ability_weapon_systems',
+    ability_x_charge_shot: 'vx_ability_x_charge_shot',
+    ability_x_overcharge_core: 'vx_ability_x_overcharge_core',
+    ability_x_charge_shield_sync: 'vx_ability_x_charge_shield_sync',
+    ability_x_shield_divert: 'vx_ability_x_shield_divert',
+    ability_x_charge_drive: 'vx_ability_x_charge_drive',
+    ability_x_drive_charge_dampen: 'vx_ability_x_drive_charge_dampen',
+    ability_x_carapace_armor: 'vx_ability_x_carapace_armor',
+    ability_x_reflex_shell: 'vx_ability_x_reflex_shell',
+    ability_x_spike_drive: 'vx_ability_x_spike_drive',
+    ability_x_dodge_reflex: 'vx_ability_x_dodge_reflex',
+    ability_x_dodge_sidestep: 'vx_ability_x_dodge_sidestep',
+    ability_x_dodge_gyro_roll: 'vx_ability_x_dodge_gyro_roll',
+    ability_x_dodge_phase_skin: 'vx_ability_x_dodge_phase_skin',
+    ability_x_dodge_ghost_drive: 'vx_ability_x_dodge_ghost_drive',
+    ability_x_dodge_afterimage: 'vx_ability_x_dodge_afterimage',
+    ability_x_dodge_blink_jets: 'vx_ability_x_dodge_blink_jets',
+    ability_x_dodge_predictive: 'vx_ability_x_dodge_predictive',
+    ability_x_dodge_void_slip: 'vx_ability_x_dodge_void_slip',
+    ability_x_dodge_mirage: 'vx_ability_x_dodge_mirage',
+    ability_time_freeze: 'vx_ability_time_freeze',
+    ability_phase_shift: 'vx_ability_phase_shift',
+    ability_blink: 'vx_ability_blink',
+    ability_decoy: 'vx_ability_decoy',
+    ability_mirror_burst: 'vx_ability_mirror_burst',
+    ability_emp_pulse: 'vx_ability_emp_pulse',
+    ability_x_energy_core: 'vx_ability_x_energy_core',
+    ability_x_energy_core_terran_t1: 'vx_ability_x_energy_core_terran_t1',
+    ability_x_energy_core_terran_t2: 'vx_ability_x_energy_core_terran_t2',
+    ability_x_energy_core_kronax_t1: 'vx_ability_x_energy_core_kronax_t1',
+    ability_x_energy_core_kronax_t2: 'vx_ability_x_energy_core_kronax_t2',
+    ability_x_energy_core_voidborn_t1: 'vx_ability_x_energy_core_voidborn_t1',
+    ability_x_energy_core_voidborn_t2: 'vx_ability_x_energy_core_voidborn_t2',
+    ability_x_energy_core_pirate_t1: 'vx_ability_x_energy_core_pirate_t1',
+    ability_x_energy_core_pirate_t2: 'vx_ability_x_energy_core_pirate_t2',
+    ability_x_energy_core_machine_t1: 'vx_ability_x_energy_core_machine_t1',
+    ability_x_energy_core_machine_t2: 'vx_ability_x_energy_core_machine_t2',
+    factionTerranHi: 'vx_factionTerran',
+    factionKronaxHi: 'vx_factionKronax',
+    factionVoidbornHi: 'vx_factionVoidborn',
+    factionPirateHi: 'vx_factionPirate',
+    factionMachineHi: 'vx_factionMachine',
+});
 
 
 // IconRenderer methods, split from icon-renderer.js.
@@ -255,7 +369,8 @@ extendClass(IconRenderer, {
         const base = String(key || '').replace(/@(?:[24]x|d)$/, '');
         const id = V.map[base];
         if (!id || !V.body[id]) return null;
-        const col = tint || V.color[id];
+        // Shot and ability drawings have no own colour: without a fallback they render black.
+        const col = tint || V.color[id] || this.getThemeTint();
         const ck = 'vec|' + id + '|' + col;
         if (!this._cache[ck]) {
             const body = V.body[id].replace(/currentColor/g, col);
@@ -408,7 +523,7 @@ extendClass(IconRenderer, {
         const alt = this.escapeAttr(label || '');
         // Theme-tinted icons remember how to redraw themselves (see retintThemeIcons).
         const themeAttr = themed ? ` data-ic-theme="${Math.round(size || 16)}" data-ic-tint="${resolvedTint || ''}"` : '';
-        const img = `<img${cls}${ag}${themeAttr} src="${url}" width="${px}" height="${px}" alt="${alt}" draggable="false" style="image-rendering:-moz-crisp-edges;image-rendering:pixelated;image-rendering:crisp-edges;width:${px}px;height:${px}px">`;
+        const img = `<img${cls}${ag}${themeAttr} src="${url}" width="${px}" height="${px}" alt="${alt}" draggable="false" decoding="sync" style="image-rendering:-moz-crisp-edges;image-rendering:pixelated;image-rendering:crisp-edges;width:${px}px;height:${px}px">`;
         if (!label) return img;
         return `<span class="ui-icon-tip"${tipAttr} role="img" aria-label="${alt}">${img}</span>`;
     },

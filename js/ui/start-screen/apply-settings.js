@@ -168,7 +168,7 @@ extendClass(StartScreenManager, {
         this.showSettings = false;
         this.hide();
         themeEditorUI.show({
-            paletteId: paletteId || (this.settingsItems[0] && this.settingsItems[0].value),
+            paletteId: paletteId || ((this.settingsItems.find((i) => i.type === 'palette') || {}).value),
             returnToSettings: true
         });
     },

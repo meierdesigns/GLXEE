@@ -72,10 +72,12 @@ class StartScreenManager {
 
         // Initialize from app theme (menus only)
         if (typeof themeContextManager !== 'undefined') {
-            this.settingsItems[0].value = themeContextManager.getAppTheme();
+            const themeRow = this.settingsItems.find((i) => i.type === 'palette');
+            if (themeRow) themeRow.value = themeContextManager.getAppTheme();
             themeContextManager.restoreAppTheme();
         } else if (typeof colorManager !== 'undefined') {
-            this.settingsItems[0].value = colorManager.getCurrentPalette();
+            const themeRow = this.settingsItems.find((i) => i.type === 'palette');
+            if (themeRow) themeRow.value = colorManager.getCurrentPalette();
         }
         if (typeof uiAppearanceManager !== 'undefined') {
             uiAppearanceManager.apply();

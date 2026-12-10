@@ -29,7 +29,7 @@ class IconJsonStore {
     async _load() {
         const merged = {};
         try {
-            const res = await fetch(this.path + "?v=" + Date.now());
+            const res = await fetch(this.path, { cache: "no-cache" });
             if (res.ok) {
                 const json = await res.json();
                 if (json && typeof json === "object") Object.assign(merged, json);
@@ -52,7 +52,9 @@ class IconJsonStore {
     }
 
     _persistLocal() {
-        try { localStorage.setItem(this.lsKey, JSON.stringify(this.data)); } catch (e) { /* ignore */ }
+        try { const edited = {};
+            Object.keys(this.data).forEach((k) => { if (this.data[k].edited) edited[k] = this.data[k]; });
+            localStorage.setItem(this.lsKey, JSON.stringify(edited)); } catch (e) { /* ignore */ }
     }
 
     get(key) {
@@ -88,7 +90,11 @@ class IconJsonStore {
     set(key, patch) {
         if (!key) return;
         const cur = Object.assign({ color: null, levels: null, grid: null }, this.data[key] || {});
-        Object.assign(cur, patch);
+        // An untouched entry may be older than the sprite in code: keep what is on screen now.
+        const live = typeof IconSprites !== "undefined" && IconSprites ? IconSprites[key] : null;
+        if (!patch.grid && !cur.edited && live) Object.assign(cur, { grid: this.encodeGrid(live), levels: null });
+        if (patch.grid && !patch.levels) cur.levels = null;
+        Object.assign(cur, patch, { edited: true });
         this.data[key] = cur;
         this._persistLocal();
         this.applyToIconSprites(key);
@@ -99,7 +105,10 @@ class IconJsonStore {
         const icon = this.data[key];
         if (!icon || !Array.isArray(icon.grid)) return;
         try {
-            if (typeof IconSprites !== "undefined" && IconSprites) IconSprites[key] = this.decodeGrid(icon);
+            if (typeof IconSprites !== "undefined" && IconSprites) {
+                // defineProperty: alias icons are getter-only and reject plain assignment.
+                Object.defineProperty(IconSprites, key, { value: this.decodeGrid(icon), writable: true, enumerable: true, configurable: true });
+            }
         } catch (e) { /* ignore */ }
         try {
             if (icon.color && typeof IconColors !== "undefined" && IconColors) IconColors[key] = icon.color;
@@ -108,7 +117,8 @@ class IconJsonStore {
     }
 
     applyAllToIconSprites() {
-        Object.keys(this.data).forEach((key) => this.applyToIconSprites(key));
+        // Only icons saved in the editor override the code sprites.
+        Object.keys(this.data).filter((key) => this.data[key].edited).forEach((key) => this.applyToIconSprites(key));
     }
 
     async saveToDisk() {

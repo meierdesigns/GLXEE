@@ -267,6 +267,7 @@ extendClass(ShipAssetLoader, {
         // Accent bevels soften large blocks — skip in VOXEL so cells stay flat.
         const voxel = this.isVoxelStyle && this.isVoxelStyle();
         if (!voxel && colors && colors[6] && colors[7]) sprite = this.shadeAccentBlocks(sprite);
+        ({ grid: sprite, colors } = this.reliefLightGrid(ctx, sprite, colors));
         const cols = sprite[0].length;
         const rows = sprite.length;
         // Rasterize every generated hull part into equal square 2D voxels.

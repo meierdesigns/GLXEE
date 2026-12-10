@@ -148,6 +148,7 @@ extendClass(ProfileSelectionManager, {
             this._lookContentTimer = 0;
             const tC = performance.now();
             this.applyFactionContent(id);
+            if (this._appliedLookFaction && this._appliedLookFaction !== id) this.fadeInFactionContent();
             this._appliedLookFaction = id;
             if (window.vfLog) window.vfLog('wizard', 'content for ' + id + ' rendered in ' + Math.round(performance.now() - tC) + 'ms');
         };
@@ -167,12 +168,22 @@ extendClass(ProfileSelectionManager, {
             }
         }, 650);
     },
+    /** A new faction's content fades in instead of popping (opacity only: compositor work, no layout). */
+    fadeInFactionContent() {
+        this.overlay.querySelectorAll('.profile-faction-focus, .onboarding-homeworld-label, .hero-planet-canvas').forEach((el) => {
+            if (el.animate) el.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+        });
+    },
     applyFactionContent(id) {
         // The menu / profile backdrops follow the faction being picked (CSS: html[data-pf]).
         if (this.mode === 'create' && document.documentElement.getAttribute('data-pf') !== id) {
             document.documentElement.setAttribute('data-pf', id);
-            if (typeof VFBgMouseParallax !== 'undefined' && VFBgMouseParallax.refresh) VFBgMouseParallax.refresh();
-            if (window.vfRepaintBackdrops) window.vfRepaintBackdrops();
+            // Both re-read every backdrop (forced style work): run once, after the click has painted and fast picks are over.
+            clearTimeout(this._backdropTimer);
+            this._backdropTimer = setTimeout(() => {
+                if (typeof VFBgMouseParallax !== 'undefined' && VFBgMouseParallax.refresh) VFBgMouseParallax.refresh();
+                if (window.vfRepaintBackdrops) window.vfRepaintBackdrops();
+            }, 120);
         }
         const emblem = this.overlay.querySelector('.profile-faction-preview-emblem');
         if (emblem) { this.renderEmblemAtSize(emblem, id); this._watchCrestSize(emblem); }
@@ -451,17 +462,20 @@ extendClass(ProfileSelectionManager, {
                 // The swap waits for the faction art (up to 500 ms) and any running swap; tint the bezel right away
                 // so its colour follows the click. Read the hull tones off a probe so screen-frame.css stays the source.
                 try {
-                    const probe = document.createElement('div');
-                    probe.className = 'vf-bezel';
-                    probe.setAttribute('data-faction', id);
-                    probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;pointer-events:none';
-                    bz.parentNode.appendChild(probe);
-                    const cs = getComputedStyle(probe);
-                    ['--hull', '--hull-lit', '--hull-dark'].forEach((k) => {
-                        const v = cs.getPropertyValue(k).trim();
-                        if (v) bz.style.setProperty(k, v);
-                    });
-                    probe.remove();
+                    // Measuring forces a style recalc of the whole page: read each faction's hull tones only once.
+                    const cache = this._hullTones || (this._hullTones = {});
+                    if (!cache[id]) {
+                        const probe = document.createElement('div');
+                        probe.className = 'vf-bezel';
+                        probe.setAttribute('data-faction', id);
+                        probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;pointer-events:none';
+                        bz.parentNode.appendChild(probe);
+                        const cs = getComputedStyle(probe);
+                        const tones = ['--hull', '--hull-lit', '--hull-dark'].map((k) => [k, cs.getPropertyValue(k).trim()]).filter((t) => t[1]);
+                        probe.remove();
+                        if (tones.length) cache[id] = tones;
+                    }
+                    (cache[id] || []).forEach((t) => bz.style.setProperty(t[0], t[1]));
                 } catch (e) { /* the swap recolours it */ }
                 bz.style.setProperty('--retro-ink', accent);
                 bz.style.setProperty('--color-primary', accent);

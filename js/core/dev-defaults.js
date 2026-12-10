@@ -12,8 +12,9 @@
  */
 var vfDevDefaults = (function () {
     var SEEN_KEY = 'vf_dev_defaults_seen_v1';
-    // Never shipped: player data, session state, window geometry / tab memory, dev switches.
-    var SKIP = /^(vf_profiles_v1|vf_faction_state_v1|vf_dev_mode_v1|vf_iss_session_v1|vf_start_menu_state_v1|vf_preMuteMaster|vf_settings_shots_seen_v1|vf_dev_defaults_seen_v1|vf-boot-id|vf-boot-faction|vf-build|vf-debug|vf-faction|vf-gui-faction|vf-gui-state|vf-faction-hsl|vf_daily_progress_v1)$|^vf-neb:|(-geom|-pos|-open|-scroll|-zoom|-tab|_collapsed|collapsed_v1|_last_tab|_open_section|_last|vf-ph-)/i;
+    // Never shipped: player data, session state, window geometry / tab memory, dev switches,
+    // and the performance switches (vf-perf): they belong to the machine, not to the build.
+    var SKIP = /^(vf-perf|vf_profiles_v1|vf_faction_state_v1|vf_dev_mode_v1|vf_iss_session_v1|vf_start_menu_state_v1|vf_preMuteMaster|vf_settings_shots_seen_v1|vf_dev_defaults_seen_v1|vf-boot-id|vf-boot-faction|vf-build|vf-debug|vf-faction|vf-gui-faction|vf-gui-state|vf-faction-hsl|vf_daily_progress_v1|vf_open_editor_v1|vf_soundtrack_editor_v1)$|^vf-bezel-(view|editor-size|editor-ui|side|crop-closed)-v1$|^vf-neb:|(-geom|-pos|-open|-scroll|-zoom|-tab|_collapsed|collapsed_v1|_last_tab|_open_section|_last|vf-ph-)/i;
 
     function readSeen() {
         try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -36,8 +37,14 @@ var vfDevDefaults = (function () {
                     } catch (e) { /* quota: skip this key, keep seeding the rest */ }
                 }
             });
+            // Older builds seeded the developer's performance switches (animations off). Where the player never
+            // touched them, drop them so this machine picks its own. Not on localhost: there they are the dev's own.
+            if (seen['vf-perf'] && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+                    && localStorage.getItem('vf-perf') === seen['vf-perf']) {
+                localStorage.removeItem('vf-perf');
+            }
             // Keys dropped from a newer build stay as they are, but are no longer tracked.
-            Object.keys(seen).forEach(function (key) { if (!(key in data)) { delete seen[key]; changed = true; } });
+            Object.keys(seen).forEach(function (key) { if (!(key in data) || SKIP.test(key)) { delete seen[key]; changed = true; } });
             if (changed) localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
         } catch (e) { /* storage blocked: defaults are optional */ }
     }

@@ -25,6 +25,47 @@ extendClass(ShipAssetLoader, {
         return x1 > x0 && y1 > y0 ? { x0: x0, x1: x1, y0: y0, y1: y1 } : null;
     },
 
+    /**
+     * Relief light for a part grid. The height map is derived on the fly (distance to the part's edge
+     * plus tone brightness), so nothing is stored; its slope towards the light picks a darker or
+     * brighter tone. Returns a re-indexed grid with its palette.
+     */
+    reliefLightGrid(ctx, grid, colors) {
+        if (!colors || document.documentElement.hasAttribute('data-vf-performance')) return { grid, colors };
+        const rows = grid.length;
+        const cols = grid[0].length;
+        const filled = (r, c) => r >= 0 && r < rows && c >= 0 && c < cols && !!grid[r][c];
+        // Palette 1 is the outline, 4 the recessed tone, 5 / 7 the raised ones.
+        const tone = { 4: -0.5, 5: 0.5, 6: -0.5, 7: 0.5 };
+        const height = grid.map((row, r) => row.map((v, c) => {
+            if (!v) return 0;
+            let depth = 1;
+            while (depth < 3 && filled(r - depth, c) && filled(r + depth, c)
+                && filled(r, c - depth) && filled(r, c + depth)) depth++;
+            return depth + (tone[v] || 0);
+        }));
+        const at = (r, c, own) => (filled(r, c) ? height[r][c] : own - 1);
+        // Light from the top left in screen space, also on flipped (enemy) or mirrored parts.
+        const m = ctx.getTransform ? ctx.getTransform() : null;
+        const lx = m && m.a < 0 ? 1 : -1;
+        const ly = m && m.d < 0 ? 1 : -1;
+        const palette = {};
+        const out = grid.map((row, r) => row.map((v, c) => {
+            if (!v) return 0;
+            const own = height[r][c];
+            // Positive: the surface falls off towards the light, so it faces it.
+            const slope = (own - at(r, c + lx, own)) + 1.5 * (own - at(r + ly, c, own));
+            const step = v === 1 ? 0 : Math.max(-2, Math.min(2, Math.round(slope)));
+            const key = v + ':' + step;
+            if (!(key in palette)) {
+                const base = colors[v] || '#888888';
+                palette[key] = step ? this.shadeHex(base, step * 16) : base;
+            }
+            return key;
+        }));
+        return { grid: out, colors: palette };
+    },
+
     drawRotatedVoxelGrid(ctx, grid, colors, x, y, width, height, angle, pivotX, pivotY, cellPx) {
         const rows = grid.length;
         const cols = grid[0].length;
@@ -33,6 +74,7 @@ extendClass(ShipAssetLoader, {
         const originY = this.snapToVoxelLattice(y + (height - rows * size) * 0.5, size, 'y');
         const cx = pivotX != null ? pivotX : x + width * 0.5;
         const cy = pivotY != null ? pivotY : y + height * 0.5;
+        ({ grid, colors } = this.reliefLightGrid(ctx, grid, colors));
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
         // Keep the lattice cell size — rounding up to ≥1 logical px doubled

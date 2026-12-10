@@ -7,10 +7,8 @@ const SETTINGS_GROUPS_KEY = 'vf_settings_groups_v1';
 const SETTINGS_DEFAULT_GROUPS = {
     fx: [
         { id: 'light', title: 'LIGHT', rows: ['uiFx:glow', 'uiFx:hdr', 'uiFx:vignette'] },
-        { id: 'scan', title: 'SCANLINES', rows: ['uiFx:scanlines', 'uiFx:scanSize', 'uiFx:scanSpeed', 'uiFx:scanWarp'] },
-        { id: 'tube', title: 'TUBE', rows: ['uiFx:crt', 'uiFx:chroma', 'uiFx:noise', 'uiFx:flicker'] },
-        { id: 'bloom', title: 'BLOOM', rows: ['uiFx:bloom', 'uiFx:bloomSpread', 'uiFx:bloomThreshold'] },
-        { id: 'misc', title: 'GENERAL', rows: ['uiFx:fxScale', 'uiFx:arcade', 'uiFx:fxArea'] },
+        { id: 'tube', title: 'SCREEN', rows: ['uiFx:scanlines', 'uiFx:crt', 'uiFx:chroma'] },
+        { id: 'bloom', title: 'GLOW & NOISE', rows: ['uiFx:bloom', 'uiFx:noise', 'uiFx:flicker'] },
     ],
 };
 const SETTINGS_NAV_KEY = 'vf_settings_nav_v2';
@@ -180,7 +178,7 @@ extendClass(StartScreenManager, {
                     e.preventDefault();
                     const b = before(e, blk);
                     const nx = blk.nextElementSibling;
-                    place(list, b ? blk : (nx && nx.classList.contains('settings-group') ? nx : addBtn), g.id + (b ? '<' : '>'));
+                    place(list, b ? blk : (nx && nx.classList.contains('settings-group') ? nx : null), g.id + (b ? '<' : '>'));
                 } else if (head.contains(e.target) || e.target === body || !body.children.length) {
                     e.preventDefault();
                     place(body, body.firstElementChild, g.id + ':top');
@@ -191,17 +189,7 @@ extendClass(StartScreenManager, {
             blk.appendChild(body);
             return blk;
         };
-        const addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.className = 'settings-nav-add';
-        addBtn.textContent = '+ CLUSTER';
-        addBtn.addEventListener('click', () => {
-            const blk = makeGroup({ id: 'g' + Date.now(), title: 'NEW', rows: [] });
-            list.insertBefore(blk, addBtn);
-            save();
-        });
         layout.forEach((g) => list.appendChild(makeGroup(g)));
-        list.appendChild(addBtn);
     },
 
     /** Master/detail layout: clustered section list on the left, the open section on the right. */
@@ -445,16 +433,6 @@ extendClass(StartScreenManager, {
             return blk;
         };
         layout.forEach((c) => nav.appendChild(makeCluster(c)));
-
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'settings-nav-add';
-        add.textContent = '+ CLUSTER';
-        add.addEventListener('click', () => {
-            nav.insertBefore(makeCluster({ id: 'c' + Date.now(), title: 'NEW', sections: [] }), add);
-            save();
-        });
-        nav.appendChild(add);
 
         panel.querySelectorAll('.settings-cluster').forEach((c) => c.remove());
         panel.classList.add('settings-panel-master');

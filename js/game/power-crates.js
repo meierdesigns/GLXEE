@@ -77,7 +77,7 @@ const ABILITY_DEFS = {
 };
 const ABILITY_IDS = Object.keys(ABILITY_DEFS);
 const PERK_STOCK_MAX = 3;
-const WEAPON_STOCK_MAX = 2;
+const WEAPON_STOCK_MAX = 4;
 function pickAbilityId() {
     const bag = [];
     ABILITY_IDS.forEach((id) => {
@@ -113,7 +113,10 @@ extendClass(ObstacleManager, {
         this.crateTimer -= Math.max(0, Number(deltaTime) || 16.67);
         if (this.crateTimer > 0) return;
         this.crateTimer = this.nextCrateDelay();
-        this.spawnCrate(gameState, Math.random() < FAKE_CRATE_CHANCE ? { trap: pickTrap() } : null);
+        const set = this.obstacleGlobal('crate');
+        if (set.enabled === false) return;
+        const fake = set.fake != null ? set.fake / 100 : FAKE_CRATE_CHANCE;
+        this.spawnCrate(gameState, Math.random() < fake ? { trap: pickTrap() } : null);
     },
 
     /** Enemy wreck sheds a fake crate at (x, y) that drifts with the field. */
@@ -122,7 +125,10 @@ extendClass(ObstacleManager, {
     },
 
     nextCrateDelay() {
-        return CRATE_INTERVAL_MIN + Math.random() * (CRATE_INTERVAL_MAX - CRATE_INTERVAL_MIN);
+        const set = this.obstacleGlobal('crate');
+        const min = set.minSec != null ? set.minSec * 1000 : CRATE_INTERVAL_MIN;
+        const max = set.maxSec != null ? set.maxSec * 1000 : CRATE_INTERVAL_MAX;
+        return min + Math.random() * Math.max(0, max - min);
     },
 
     spawnCrate(gameState, opts) {
@@ -437,7 +443,7 @@ extendClass(PickupManager, {
         const s = (home && home.profile.shipStock && home.profile.shipStock[home.shipId]) || {};
         const copy = (list) => (Array.isArray(list) ? list.map((x) => Object.assign({}, x)) : []);
         this.storedPerks = copy(s.perks);
-        this.weaponStock = copy(s.weapons);
+        this.weaponStock = copy(s.weapons).filter((w, i, all) => all.findIndex((x) => x.id === w.id) === i);      // one gun per type
         this.abilityStock = copy(s.abilities);
         this._stockShip = home ? home.profile.id + '|' + home.shipId : null;
     },
@@ -548,22 +554,37 @@ extendClass(PickupManager, {
         return true;
     },
 
-    /** Temp weapon picked up: waits in the E slot until E equips it. */
+    /** Temp weapon picked up: only ONE gun per type. A second one of a type already held (in the stock or in use) refills it. */
     stockTempWeapon(weaponId, shots) {
         this.syncStock();
         if (!this.weaponStock) this.weaponStock = [];
-        this.weaponStock.push({ id: weaponId, shots: shots });
-        if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+        const n = Math.max(1, Math.round(Number(shots) || 1));
+        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
+        if (bm && bm.tempWeapon && bm.currentWeapon === weaponId) {
+            bm.tempWeapon.shotsLeft = Math.max(bm.tempWeapon.shotsLeft, n);
+        } else {
+            const have = this.weaponStock.find((w) => w.id === weaponId);
+            if (have) have.shots = Math.max(have.shots, n);
+            else {
+                this.weaponStock.push({ id: weaponId, shots: n });
+                if (this.weaponStock.length > WEAPON_STOCK_MAX) this.weaponStock.shift();
+            }
+        }
         this.saveStock();
         return true;
     },
     getWeaponStock() { return this.weaponStock || []; },
-    /** E key: equips the next stocked temp weapon. */
-    activateStockedWeapon() {
+    /** E key: equips the next stocked temp weapon; a gun's own key (SHORTCUTS) equips that type (weaponId). */
+    activateStockedWeapon(weaponId) {
         this.syncStock();
         if (!this.weaponStock || !this.weaponStock.length || typeof bulletManager === 'undefined') return false;
-        const w = this.weaponStock.shift();
+        const at = weaponId ? this.weaponStock.findIndex((w) => w.id === weaponId) : 0;
+        if (at < 0) return false;
+        const w = this.weaponStock[at];
+        const prev = bulletManager.tempWeapon && bulletManager.tempWeapon.shotsLeft > 0 ? { id: bulletManager.currentWeapon, shots: bulletManager.tempWeapon.shotsLeft } : null;
         if (!bulletManager.equipTemporaryWeapon(w.id, w.shots)) return false;
+        this.weaponStock.splice(at, 1);
+        if (prev && prev.id !== w.id) this.weaponStock.push(prev);      // the gun that was in use goes back with its shots
         this.saveStock();
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(String(w.id).toUpperCase() + ' · ' + w.shots + ' SHOTS');

@@ -94,6 +94,7 @@ extendClass(SoundManager, {
         if (planet) keys.push(mode + ':' + planet);
         if (faction) keys.push(mode + ':' + faction);
         keys.push(mode);
+        const ordered = this.ownMusicFirst ? this.ownMusicFirst(keys) : keys;
         if (typeof youtubeSoundtrackManager !== 'undefined') youtubeSoundtrackManager.stop();
         if (typeof localAudioManager !== 'undefined') {
             if (localAudioManager.fadeOut) localAudioManager.fadeOut();
@@ -106,7 +107,7 @@ extendClass(SoundManager, {
         vfTrackerManager.setEnabled(true);
         // Force role swap: combat/YouTube must not keep playhead into end screens.
         const played = vfTrackerManager.playFirst
-            ? vfTrackerManager.playFirst(keys, { force: true, galaxyFaction: faction })
+            ? vfTrackerManager.playFirst(ordered, { force: true, galaxyFaction: faction })
             : null;
         if (played) this.clearPendingMusic();
     },

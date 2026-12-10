@@ -2295,7 +2295,7 @@ html body .profile-selection-name-mode:not(.is-name-step) .profile-faction-info-
 html body .profile-faction-focus .pff-bars { display: flex !important; flex-direction: column !important; flex: 1 1 auto; justify-content: space-evenly; gap: 6px; min-height: 0; max-height: 280px; }
 html body .profile-faction-focus .pff-stat { display: grid !important; grid-template-columns: 28px 6.5em minmax(0, 1fr) 2.6em !important; gap: 10px !important; align-items: center; width: 100%; opacity: 1; }
 html body .profile-faction-focus .pff-stat-ico-wrap, html body .profile-faction-focus .pff-stat.is-focus .pff-stat-ico-wrap { filter: none; }
-html body .profile-faction-focus .pff-stat-ico-wrap :is(img, canvas, svg, .ui-icon-tip, .pff-stat-ico) { width: 24px; height: 24px; }
+html body .profile-faction-focus .pff-stat-ico-wrap :is(img, canvas, svg, .ui-icon-tip, .pff-stat-ico) { width: 24px !important; height: 24px !important; }
 html body .profile-faction-focus .pff-stat .pff-stat-name { font-size: var(--font-small, 12px); letter-spacing: 1.5px; color: var(--stat); }
 html body .profile-faction-focus .pff-stat-val { font-style: normal; text-align: right; font-size: var(--font-small, 12px); color: #fff; }
 html body .profile-faction-focus .pff-stat .pff-cells i { height: 14px; border-color: color-mix(in srgb, var(--stat) 28%, transparent); background: color-mix(in srgb, var(--stat) 9%, #05060a); box-shadow: none; }

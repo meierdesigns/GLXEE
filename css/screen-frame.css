@@ -51,7 +51,6 @@
     --fr-ob: var(--fr-open-bottom);
     --fr-ot: var(--fr-open-top);
     --_art-th: var(--fr-art-th);
-    --fr-bg-crop: 1;
     --fr-vine-inset: 0;
     --fr-art: none;
     --fr-art-fallback: var(--hull-dark, #05080e);
@@ -146,7 +145,7 @@ html[data-faction="voidborn"] {
     z-index: 4;
     pointer-events: none;
     box-sizing: border-box;
-    inset: calc(var(--fr-vine-inset, 0) * var(--bz-u));
+    inset: calc(var(--fr-vine-inset, 0) * var(--bz-u) - var(--fr-out-t, 0px)) calc(var(--fr-vine-inset, 0) * var(--bz-u) - var(--fr-out-h, 0px)) calc(var(--fr-vine-inset, 0) * var(--bz-u) - var(--fr-out-b, 0px)) calc(var(--fr-vine-inset, 0) * var(--bz-u) - var(--fr-out-h, 0px));
     clip-path: var(--fr-shape);
     /* Longhand: shorthand + var(--fr-art) fails to paint in some engines. */
     border-style: solid;
@@ -184,27 +183,27 @@ html[data-faction="voidborn"] body .game-container .game-canvas-container > .gam
 }
 html[data-faction="terran"] body .game-container .game-canvas-container > .game-stage {
     border-image-source: url('../assets/ui/terran-bezel-art.svg?v=bz33');
-    border-image-slice: 32;
+    border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="kronax"] body .game-container .game-canvas-container > .game-stage {
     border-image-source: url('../assets/ui/kronax-bezel-art.svg?v=bz33');
-    border-image-slice: 32;
+    border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="pirate"] body .game-container .game-canvas-container > .game-stage {
     border-image-source: url('../assets/ui/pirate-bezel-art.svg?v=bz33');
-    border-image-slice: 32;
+    border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="machine"] body .game-container .game-canvas-container > .game-stage {
     border-image-source: url('../assets/ui/machine-bezel-art.svg?v=bz33');
-    border-image-slice: 32;
+    border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="voidborn"] body .game-container .game-canvas-container > .game-stage {
     border-image-source: url('../assets/ui/voidborn-bezel-art.svg?v=bz34');
-    border-image-slice: 32;
+    border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="voidborn"] body .game-container .game-canvas-container > .game-stage #gameCanvas {
@@ -821,3 +820,582 @@ html[data-vf-bz-pending] #vf-bezel .vf-fr::after { visibility: hidden; }
 /* Hard refresh: bezel stays hidden until the page settled (index.html), then fades in once. */
 html[data-vf-bz-boot] #vf-bezel { opacity: 0; }
 #vf-bezel { transition: opacity 0.18s ease-out; }
+
+/* Bezel editor tabs inside the GrafikRen cards: part of the page, not a floating window. */
+.vf-bezel-editor.is-embedded {
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    box-shadow: none;
+    background: none;
+    overflow: visible;
+}
+.vf-bezel-editor.is-embedded .vf-bz-ed-canvas { max-width: 420px; }
+
+/* Element atlas rows of the bezel editor */
+.vf-bezel-editor.is-embedded .vf-bz-atlas-row input[type="text"] { max-width: none; }
+.vf-bz-atlas-row { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #2a3344; }
+.vf-bz-atlas-row input[type="text"] { width: 100%; box-sizing: border-box; }
+.vf-bz-atlas-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vf-bz-atlas-line > .vf-bz-ed-title { width: 110px; margin: 0; }
+.vf-bz-atlas-line > .vf-bz-atlas-pics { min-width: 150px; }
+.vf-bz-atlas-line > .vf-bz-ed-actions { margin: 0 0 0 auto; }
+.vf-bz-atlas-row button:disabled { opacity: 0.4; cursor: default; }
+.vf-bz-atlas-pics { display: flex; align-items: center; gap: 8px; }
+.vf-bz-atlas-img { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; background-color: #3a4256; background-repeat: no-repeat; image-rendering: pixelated; font-size: 10px; }
+
+/* GrafikRen preview of a bezel: view switch and the NEW side */
+.vf-bz-views { display: flex; gap: 4px; margin-bottom: 6px; }
+.vf-bz-views button { padding: 4px 10px; cursor: pointer; background: #1c2b3c; color: #cfe0f4; border: 1px solid #2f4a66; font: inherit; }
+.vf-bz-views button.is-on { border-color: #4fb3ff; color: #fff; background: #26415e; }
+canvas.vf-bz-staged { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; background: #3a4256; }
+
+/* Compare modes of the bezel preview */
+.vf-bz-views { flex-wrap: wrap; }
+.vf-bz-views-gap { flex: 1; }
+.vf-bz-views button:disabled { opacity: 0.4; cursor: default; }
+.ag-overlay .ag-preview-pair[data-bz-mode="new"] > div:not(.ag-new) { display: none !important; }
+.ag-overlay .ag-preview-pair[data-bz-mode="slider"] { display: none !important; }
+.vf-bz-compare { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
+.vf-bz-compare-stage { position: relative; flex: 1 1 auto; min-height: 360px; }
+.vf-bz-compare-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; background: #3a4256; }
+.vf-bz-compare-stage canvas.is-new { clip-path: inset(0 0 0 var(--bz-cut, 50%)); }
+.vf-bz-compare-stage i { position: absolute; top: 0; bottom: 0; left: var(--bz-cut, 50%); width: 2px; background: #4fb3ff; }
+.vf-bz-compare-bar { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.vf-bz-compare-bar input { flex: 1; }
+
+/* Atlas rows: always one line (then the prompt); a picture grows while the pointer is on it. */
+.vf-bezel-editor .vf-bz-atlas-line { flex-wrap: nowrap; gap: 6px; }
+.vf-bezel-editor .vf-bz-atlas-line > .vf-bz-ed-title { width: auto; flex: 1 1 60px; min-width: 0; line-height: 1.3; }
+.vf-bezel-editor .vf-bz-atlas-line > .vf-bz-atlas-pics { min-width: 0; flex: 0 0 auto; gap: 4px; }
+.vf-bezel-editor .vf-bz-atlas-line .vf-bz-atlas-img { width: 44px; height: 44px; font-size: 9px; transition: transform .12s ease-out; transform-origin: 50% 50%; }
+.vf-bezel-editor .vf-bz-atlas-line .vf-bz-atlas-img:not(.is-drawn):hover { position: relative; z-index: 30; transform: scale(4); outline: 1px solid #4fb3ff; }
+.vf-bezel-editor .vf-bz-atlas-line > .vf-bz-ed-actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
+.vf-bezel-editor .vf-bz-atlas-line > .vf-bz-ed-actions button { flex: 0 0 auto; min-width: 0; padding: 5px 7px; font-size: 10px; }
+.ag-overlay .ag-card[data-section="bz-atlas"] :is(.ag-card-body, .vf-bezel-editor, .vf-bz-ed-body) { overflow: visible; }
+
+.vf-bz-atlas-set summary { cursor: pointer; font-size: 10px; letter-spacing: .1em; opacity: .8; }
+.vf-bz-atlas-set[open] summary { margin-bottom: 6px; }
+.vf-bezel-editor .vf-bz-atlas-line .vf-bz-atlas-img { --cell: 44px; }
+
+/* Backdrop editor */
+.bde-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 260px; overflow: hidden; background: #05060a; border: 1px solid #2a3344; }
+.bde-stage .start-station-backdrop { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; }
+.bde-row { display: flex; align-items: center; gap: 10px; }
+.bde-row > label { width: 64px; flex: 0 0 auto; margin: 0; }
+.bde-row > input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.bde-out { width: 56px; text-align: right; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.bde-px { display: flex; gap: 6px; }
+
+/* Bezel editor window: resizable (grips) + animated preview as a column of the window */
+.vf-bezel-editor:not(.is-embedded) { resize: none; min-width: 300px; max-width: 99vw; }
+.vf-bz-ed-head-btns button.is-on { color: #4fe0ff; background: #1b2638; }
+#vf-bz-grips { position: fixed; inset: 0; z-index: 10060; pointer-events: none; }
+#vf-bz-grips[hidden] { display: none; }
+#vf-bz-grips i { position: absolute; pointer-events: auto; touch-action: none; }
+#vf-bz-grips i[data-g="e"] { cursor: ew-resize; }
+#vf-bz-grips i[data-g="s"] { cursor: ns-resize; }
+#vf-bz-grips i[data-g="se"] { cursor: nwse-resize; background: linear-gradient(135deg, transparent 55%, #4fe0ff 55%, #4fe0ff 63%, transparent 63%, transparent 75%, #4fe0ff 75%, #4fe0ff 83%, transparent 83%); }
+#vf-bz-grips i:hover { background-color: rgba(79, 224, 255, 0.18); }
+.vf-bezel-editor.has-side:not(.is-max) { display: grid; grid-template-columns: minmax(0, 1fr) var(--bz-side-w, 340px); grid-auto-rows: auto; width: min(calc(360px + var(--bz-side-w, 340px)), 96vw); }
+.vf-bezel-editor.has-side:not(.is-max) > :not(.vf-bz-side) { grid-column: 1; }
+/* Two independent scroll columns: controls (left) and preview (right); the card itself does not scroll. */
+.vf-bezel-editor.has-side:not(.is-max) { overflow: hidden; grid-template-rows: auto minmax(0, 1fr); }
+.vf-bezel-editor.has-side:not(.is-max) > .vf-bz-main { grid-column: 1; grid-row: 2; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.vf-bezel-editor.has-side:not(.is-max):not(.is-columns) > .vf-bz-side { grid-row: 2; overflow: hidden; }
+.vf-bezel-editor.has-side:not(.is-max) .vf-bz-side-stage { flex: 1 1 0; min-height: 140px; }
+.vf-bezel-editor.has-side:not(.is-max) .vf-bz-side-crop { max-height: 34%; overflow-y: auto; flex: 0 1 auto; }
+.vf-bz-side > .vf-bz-side-head, .vf-bz-side > .vf-bz-side-info, .vf-bz-side > .vf-bz-side-modes, .vf-bz-side > .vf-bz-side-crop-title, .vf-bz-side > .vf-bz-side-note { flex: 0 0 auto; }
+.vf-bezel-editor.has-side.is-max { grid-template-columns: 300px minmax(0, 1fr) var(--bz-side-w, 340px); }
+.vf-bz-side { position: relative; grid-column: 2; grid-row: 1 / span 12; min-width: 0; contain: size; overflow: hidden; display: flex; flex-direction: column;
+    background: #0c1018; color: #d8dde8; border-left: 2px solid #3a4558; font: 11px/1.35 var(--font-mono, monospace); box-sizing: border-box; }
+.vf-bezel-editor.has-side.is-max .vf-bz-side { grid-column: 3; grid-row: 2 / 4; }
+.vf-bz-side-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #151c28; border-bottom: 1px solid #2a3344; letter-spacing: 0.08em; }
+.vf-bz-side-lb { flex: 1 1 auto; min-width: 0; opacity: 0.7; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-bz-side-btns { display: flex; gap: 4px; }
+.vf-bz-side-btns button { background: #151c28; border: 1px solid #2a3344; color: #8a96aa; padding: 2px 6px; cursor: pointer; font: inherit; font-size: 10px; }
+.vf-bz-side-btns button:hover { color: #fff; background: #2a3344; }
+.vf-bz-side-btns button.is-on { color: #4fe0ff; border-color: #4fe0ff; }
+.vf-bz-side-info { padding: 6px 8px; font-weight: 700; font-size: 11px; line-height: 1.4; border-bottom: 1px solid #2a3344; color: #c8d2e4; }
+.vf-bz-side-stage { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; background: #05060a; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.vf-bz-side-stage canvas { flex: none; image-rendering: pixelated; background: #3a4256; transform-origin: 50% 50%; }
+.vf-bz-side.is-box-hidden .vf-bz-side-stage canvas { background: transparent; }
+.vf-bz-side-note { padding: 4px 8px; font-size: 9px; opacity: 0.55; border-top: 1px solid #2a3344; }
+.vf-bz-side-split { position: absolute; top: 0; bottom: 0; left: -3px; width: 9px; cursor: col-resize; z-index: 4; touch-action: none; }
+.vf-bz-side-split:hover { background: rgba(79, 224, 255, 0.28); }
+
+/* Faction emblems scale with the width of the row (never overlap, never overflow). */
+.vf-bz-ed-factabs, #bzNavFac { container-type: inline-size; display: flex; flex-wrap: nowrap; gap: 3px; }
+.vf-bz-ed-factabs button, #bzNavFac button { flex: 1 1 0; min-width: 0; aspect-ratio: 1; max-height: 56px; padding: 3px; overflow: hidden; }
+.vf-bz-ed-factabs .vf-bz-ed-emblem, #bzNavFac .vf-bz-ed-emblem { width: 100% !important; height: 100% !important; max-width: 44px; max-height: 44px; object-fit: contain; }
+#vf-bz-grips i[data-g="w"] { cursor: ew-resize; }
+#vf-bz-grips i[data-g="n"] { cursor: ns-resize; }
+#vf-bz-grips i[data-g="sw"], #vf-bz-grips i[data-g="ne"] { cursor: nesw-resize; }
+#vf-bz-grips i[data-g="nw"] { cursor: nwse-resize; }
+.vf-bezel-editor:not(.is-embedded) { box-sizing: border-box; }
+
+.vf-bz-crop { display: grid; gap: 4px; margin-bottom: 8px; padding: 6px; border: 1px solid #2a3344; background: #0f141d; }
+.vf-bz-crop-row { display: grid; grid-template-columns: 62px repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
+.vf-bz-crop-row b { letter-spacing: 0.06em; font-size: 10px; }
+.vf-bz-crop-head span { font-size: 9px; opacity: 0.6; letter-spacing: 0.06em; }
+.vf-bz-crop-row input { width: 100%; min-width: 0; box-sizing: border-box; background: #0c1018; color: #d8dde8; border: 1px solid #2a3344; padding: 2px 4px; font: inherit; }
+.vf-bz-side-crop { padding: 4px 8px; border-bottom: 1px solid #2a3344; }
+.vf-bz-side-crop .vf-bz-crop { margin: 0; padding: 0; border: 0; background: none; }
+
+.vf-bz-head-toggle { font-size: 10px; letter-spacing: 0.08em; }
+.vf-bz-crop-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vf-bz-crop.has-sliders .vf-bz-crop-row { grid-template-columns: 56px repeat(3, minmax(0, 1fr)); }
+.vf-bz-crop-cell input[type="range"] { width: 100%; margin: 0; }
+.vf-bz-crop-toggles { gap: 8px; }
+.vf-bz-crop-toggles .vf-bz-ed-toggle { min-width: 110px; }
+
+/* CROP card: readable list instead of boxes */
+.vf-bz-crop.is-list { display: flex; flex-direction: column; gap: 10px; padding: 0; border: 0; background: none; }
+.vf-bz-crop-group { padding: 6px 8px 8px; border: 1px solid #2a3344; border-left: 3px solid var(--cc); background: #0f141d; }
+.vf-bz-crop-title { display: flex; flex-direction: column; gap: 1px; margin-bottom: 6px; }
+.vf-bz-crop-title b { color: var(--cc); letter-spacing: 0.1em; font-size: 12px; }
+.vf-bz-crop-title span { font-size: 10px; opacity: 0.65; line-height: 1.3; }
+.vf-bz-crop-line { display: flex; align-items: center; gap: 8px; height: 26px; }
+.vf-bz-crop-line label { flex: 0 0 92px; margin: 0; font-size: 10px; letter-spacing: 0.06em; opacity: 0.85; }
+.vf-bz-crop-line input[type="range"] { flex: 1 1 auto; min-width: 0; width: auto !important; height: 18px !important; margin: 0; padding: 0 !important; -webkit-appearance: auto !important; appearance: auto !important; background: none !important; border: 0 !important; accent-color: var(--cc); }
+.vf-bz-crop-line input[type="number"] { flex: 0 0 58px; width: 58px; box-sizing: border-box; background: #0c1018; color: #d8dde8; border: 1px solid #2a3344; padding: 2px 4px; font: inherit; text-align: right; }
+
+/* crop handles on the bezel (outer edge · cut rect · inner edge) */
+#vf-bz-crop-ov { position: fixed; inset: 0; z-index: 10040; pointer-events: none; }
+#vf-bz-crop-ov[hidden] { display: none; }
+.vf-bz-cr-rect { position: absolute; box-sizing: border-box; border: 2px dashed var(--cc); pointer-events: none; }
+.vf-bz-cr-h { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; box-sizing: border-box; background: var(--cc); border: 2px solid #05060a; box-shadow: 0 0 0 1px var(--cc); pointer-events: auto; touch-action: none; cursor: pointer; }
+.vf-bz-cr-h[data-s="l"], .vf-bz-cr-h[data-s="r"] { cursor: col-resize; }
+.vf-bz-cr-h[data-s="t"], .vf-bz-cr-h[data-s="b"] { cursor: row-resize; }
+.vf-bz-cr-h:hover, .vf-bz-cr-h.is-dragging { transform: scale(1.3); }
+
+/* The art band may reach past the frame edge: no clip / mask / overflow on the frame or its ::after may cut it. */
+#vf-bezel[data-bz-out], #vf-bezel[data-bz-out] .vf-fr { overflow: visible !important; contain: none !important; }
+#vf-bezel[data-bz-out] .vf-fr { clip-path: none !important; -webkit-mask: none !important; mask: none !important; }
+#vf-bezel[data-bz-out][data-faction] .vf-fr::after { clip-path: none !important; -webkit-mask: none !important; mask: none !important; }
+#vf-bezel[data-bz-out]::before { clip-path: none !important; }
+
+/* Edit mode: the outer edge of the screen (frame edge = band start 0). */
+#vf-bz-crop-ov .vf-bz-cr-screen { --cc: #ffffff; border: 2px solid #ffffff; outline: 1px solid #05060a; box-shadow: 0 0 0 1px #05060a inset; background: none; pointer-events: none; }
+
+/* Card layout (is-columns) with the preview column: editor in column 1, preview spans every row of column 2. */
+.vf-bezel-editor.has-side.is-columns { display: grid !important; grid-template-columns: minmax(0, 1fr) var(--bz-side-w, 340px); grid-template-rows: auto minmax(0, 1fr) auto; }
+.vf-bezel-editor.has-side.is-columns > :not(.vf-bz-side) { grid-column: 1; }
+.vf-bezel-editor.has-side.is-columns > .vf-bz-side { grid-column: 2; grid-row: 1 / span 3; }
+
+/* Handles in the PREVIEW (modal) look different from the ones on the bezel in the game: diamonds there, squares here. */
+
+/* Preview column: the crop table stacks (name on top, three fields below) so the fields are never cut off in a narrow column. */
+.vf-bz-side-crop .vf-bz-crop { gap: 3px; }
+.vf-bz-side-crop .vf-bz-crop-row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 1px; margin-top: 2px; }
+.vf-bz-side-crop .vf-bz-crop-row b { grid-column: 1 / -1; line-height: 1.1; }
+.vf-bz-side-crop .vf-bz-crop-head { margin-top: 0; }
+.vf-bz-side-crop .vf-bz-crop-head span:first-child { display: none; }
+.vf-bz-side-crop .vf-bz-crop-row input { min-width: 0; padding: 1px 3px; font-size: 11px; }
+.vf-bz-side-stage { overflow: hidden; }
+
+/* WHAT MOVES: one block per movement (ON/OFF, AMOUNT, SPEED). */
+.vf-bz-ed-move-group { margin: 6px 0 10px; padding: 4px 0 2px 8px; border-left: 3px solid #4fe0ff; }
+.vf-bz-ed-move-group.is-off { opacity: 0.45; border-left-color: #3a4558; }
+.vf-bz-ed-move-group .vf-bz-ed-move span { font-weight: 700; letter-spacing: 0.06em; }
+.vf-bz-ed-move-group .vf-bz-ed-row span { min-width: 64px; }
+
+/* Band start beyond the art edge, drawn around the art in the preview stage. */
+.vf-bz-side-out { position: absolute; box-sizing: border-box; border: 2px dashed #6aff9a; pointer-events: none; z-index: 2; }
+.vf-bz-side-out[hidden] { display: none; }
+
+/* Only the bezel art stays: no hull plates (dark fill between the art band and the glass opening) */
+html[data-vf-bzbg-back="off"] #vf-bezel[data-faction] .vf-fr-p { display: none !important; }
+html[data-vf-bzbg-back="off"] #vf-bezel[data-faction] .vf-bezel-back, html[data-vf-bzbg-back="off"] #vf-bezel[data-faction]::before { display: none !important; }
+html[data-vf-bzbg-fx="off"] #vf-bezel .vf-bezel-fx { display: none !important; }   /* band fill too: only the art */
+.vf-bz-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vf-bz-modes > span { flex: 0 0 auto; }
+.vf-bz-modes button { border-left: 3px solid var(--gc, #888); }
+.vf-bz-side-modes { padding: 4px 8px; }
+.vf-bz-side-modes .vf-bz-modes { margin: 0; }
+/* the preview column sits UNDER the header, which spans the full window width */
+/* header + faction row + section tabs span the whole window; the preview column starts below them */
+/* header, faction row and section tabs: the wrapper is transparent for the grid layouts (max / columns) ... */
+.vf-bz-ed-top { display: contents; }
+/* ... and in the compact window it is ONE sticky row that wraps onto further lines only when it does not fit */
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; position: sticky; top: 0; z-index: 30; background: #0c1018; padding: 2px 0 6px; grid-column: 1 / -1; grid-row: 1; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-head { flex: 1 1 auto; min-width: 0; grid-column: auto; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; width: auto; flex: 0 1 auto; grid-column: auto; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-factabs button { width: 44px; height: 38px; min-width: 0; padding: 2px; flex: 0 0 auto; }
+.vf-bezel-editor.has-side:not(.is-max):not(.is-columns) > .vf-bz-side { grid-row: 2 / span 12; }
+.vf-bezel-editor.has-side.is-columns .vf-bz-ed-top > .vf-bz-ed-head { grid-column: 1 / -1; grid-row: 1; }
+.vf-bezel-editor.has-side.is-columns > .vf-bz-side { grid-row: 2 / span 2; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-factabs { flex: 0 0 auto; width: 236px; flex-wrap: nowrap; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-tabs:not(.vf-bz-ed-factabs) { flex: 1 1 320px; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-head { flex: 1 1 100%; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-factabs { width: 270px; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-factabs button { width: 50px; height: 34px; }
+.vf-bezel-editor:not(.is-max):not(.is-columns) > .vf-bz-ed-top > .vf-bz-ed-tabs:not(.vf-bz-ed-factabs) button { padding: 4px 8px; }
+
+.vf-bz-side.is-crop-closed .vf-bz-side-crop { display: none; }
+.vf-bz-side-crop-title { padding: 4px 8px; cursor: pointer; user-select: none; font-size: 10px; letter-spacing: 0.08em; color: #8a96aa; background: #101722; border-bottom: 1px solid #2a3344; }
+.vf-bz-side-crop-title::before { content: '▾ '; }
+.vf-bz-side.is-crop-closed .vf-bz-side-crop-title::before { content: '▸ '; }
+.vf-bz-side-crop-title:hover { color: #fff; }
+.vf-bz-side-info { display: none; }
+
+/* The grabber overlay canvases (.vf-bz-marks) are absolutely positioned: the scrolling containers must be their containing block, else the grabbers stay put while the art scrolls */
+#vf-bezel-editor .vf-bz-main, #vf-bezel-editor .vf-bz-ed-body, #vf-bezel-editor .difficulty-editor-controls { position: relative; }
+
+/* ATLAS tab as a grid of cards: title on top, picture + buttons below, prompt and settings under them */
+.vf-bz-atlas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; align-items: start; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-row { padding: 8px; border: 1px solid #2a3344; background: rgba(255, 255, 255, 0.02); border-radius: 4px; min-width: 0; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-line { flex-wrap: wrap; gap: 6px 8px; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-line > .vf-bz-ed-title { flex: 1 1 100%; width: 100%; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-line > .vf-bz-ed-actions { flex: 1 1 auto; justify-content: flex-end; flex-wrap: wrap; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-line .vf-bz-atlas-img { width: 56px; height: 56px; --cell: 56px; }
+.vf-bezel-editor .vf-bz-atlas-grid input[type="text"] { width: 100%; min-width: 0; }
+
+/* selected atlas card + its detail view (preview column) */
+.vf-bz-atlas-row[data-bz-atlas-pick] { cursor: pointer; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-row.is-sel { border-color: #4fe0ff; background: rgba(79, 224, 255, 0.07); box-shadow: 0 0 0 1px #4fe0ff55; }
+.vf-bz-side-atlas { display: none; }
+/* the WHOLE bezel stays on top, the detail of the selected part sits below it */
+.vf-bz-side.is-atlas .vf-bz-side-stage { order: 1; flex: 1 1 46%; min-height: 160px; }
+.vf-bz-side.is-atlas .vf-bz-side-atlas { order: 2; display: block; flex: 1 1 54%; min-height: 0; overflow-y: auto; padding: 12px; border-top: 1px solid #2a3344; }
+.vf-bz-side.is-atlas .vf-bz-side-modes, .vf-bz-side.is-atlas .vf-bz-side-crop-title,
+.vf-bz-side.is-atlas .vf-bz-side-crop, .vf-bz-side.is-atlas .vf-bz-side-note, .vf-bz-side.is-atlas .vf-bz-side-info { display: none; }
+.vf-bz-atlas-detail { display: flex; flex-direction: column; gap: 10px; }
+.vf-bz-atlas-detail .vf-bz-ed-title { margin: 0; font-size: 13px; }
+.vf-bz-atlas-detail .vf-bz-atlas-pics { gap: 10px; }
+.vf-bz-atlas-detail .vf-bz-atlas-img.is-big { width: 160px; height: 160px; --cell: 160px; font-size: 12px; transform: none; }
+.vf-bz-atlas-detail .vf-bz-atlas-img.is-big:hover { transform: none; outline: 0; }
+.vf-bz-atlas-detail .vf-bz-ed-prompt { display: flex; flex-direction: column; gap: 4px; font-size: 10px; letter-spacing: .1em; }
+.vf-bz-atlas-detail input[type="text"] { width: 100%; box-sizing: border-box; }
+.vf-bz-atlas-detail .vf-bz-ed-actions { margin: 0; }
+
+/* ComfyUI status + power (ATLAS / FLUX tabs) */
+.vf-bz-comfy { display: flex; align-items: center; gap: 10px; padding: 7px 10px; margin: 0 0 10px; border: 1px solid #2a3344; background: rgba(255, 255, 255, 0.03); border-radius: 4px; --cs: #7d8798; }
+.vf-bz-comfy[data-st="up"] { --cs: #6aff9a; border-color: #2f6a47; }
+.vf-bz-comfy[data-st="bridge"] { --cs: #ffb23c; border-color: #6a5427; }
+.vf-bz-comfy[data-st="down"] { --cs: #ff5a5a; border-color: #6a2f2f; }
+.vf-bz-comfy[data-st="busy"] { --cs: #4fe0ff; border-color: #2f5a6a; }
+.vf-bz-comfy-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cs); box-shadow: 0 0 8px var(--cs); }
+.vf-bz-comfy[data-st="busy"] .vf-bz-comfy-dot { animation: vf-bz-comfy-pulse .8s ease-in-out infinite alternate; }
+@keyframes vf-bz-comfy-pulse { from { opacity: .35; } to { opacity: 1; } }
+.vf-bz-comfy-txt { flex: 1 1 auto; min-width: 0; font-size: 11px; letter-spacing: .1em; color: var(--cs); }
+.vf-bz-comfy-btn { flex: none; }
+
+/* prompt settings (atlas detail) */
+.vf-bz-trait-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; }
+.vf-bz-trait { display: flex; flex-direction: column; gap: 3px; font-size: 10px; letter-spacing: .1em; min-width: 0; }
+.vf-bz-trait select { width: 100%; box-sizing: border-box; min-width: 0; }
+
+.vf-bz-trait.is-slider { grid-column: 1 / -1; }
+.vf-bz-trait-row { display: flex; align-items: center; gap: 10px; }
+.vf-bz-trait-row input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.vf-bz-trait-row output { flex: none; min-width: 72px; text-align: right; color: #ffd84a; }
+
+/* atlas detail: every row has the same layout - fixed label column, control fills the rest, fixed value column - so all sliders / dropdowns are equally wide */
+.vf-bz-side-atlas { --lbl: 150px; --val: 72px; }
+.vf-bz-side-atlas .vf-bz-trait-grid { display: flex; flex-direction: column; gap: 6px; }
+.vf-bz-side-atlas .vf-bz-trait, .vf-bz-side-atlas .vf-bz-trait.is-slider { display: grid; grid-template-columns: var(--lbl) minmax(0, 1fr); align-items: center; gap: 10px; grid-column: auto; }
+.vf-bz-side-atlas .vf-bz-trait > span:first-child { letter-spacing: .1em; }
+.vf-bz-side-atlas .vf-bz-trait select { width: 100%; }
+.vf-bz-side-atlas .vf-bz-trait-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--val); gap: 10px; align-items: center; }
+.vf-bz-side-atlas .vf-bz-trait-row output { min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vf-bz-side-atlas .vf-bz-ed-row { display: grid; grid-template-columns: var(--lbl) minmax(0, 1fr) var(--val); align-items: center; gap: 10px; }
+.vf-bz-side-atlas .vf-bz-ed-row > span { min-width: 0; }
+.vf-bz-side-atlas .vf-bz-ed-row input[type="range"], .vf-bz-side-atlas .vf-bz-trait-row input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+.vf-bz-side-atlas .vf-bz-ed-row output { text-align: right; }
+.vf-bz-side-atlas .vf-bz-trait select { width: calc(100% - var(--val) - 10px); }
+
+/* ATLAS detail NEXT TO the bezel: bezel left, part detail right (stacks again when the column is too narrow for two) */
+.vf-bz-side.is-atlas { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
+.vf-bz-side.is-atlas > .vf-bz-side-head { grid-column: 1 / -1; }
+.vf-bz-side.is-atlas .vf-bz-side-stage { min-height: 0; }
+.vf-bz-side.is-atlas .vf-bz-side-atlas { border-top: 0; border-left: 1px solid #2a3344; min-height: 0; }
+
+/* ATLAS: bezel preview | part preview side by side on top, the settings below over the full width */
+.vf-bz-side.is-atlas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(170px, 42%) minmax(0, 1fr); grid-auto-rows: auto; }
+.vf-bz-side.is-atlas .vf-bz-side-atlas { display: contents; }
+.vf-bz-side.is-atlas .vf-bz-atlas-detail { display: contents; }
+.vf-bz-side.is-atlas .vf-bz-side-stage { grid-column: 1; grid-row: 2; order: 0; }
+.vf-bz-side.is-atlas .vf-bz-atlas-top { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; border-left: 1px solid #2a3344; }
+.vf-bz-side.is-atlas .vf-bz-atlas-settings { grid-column: 1 / -1; grid-row: 3; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #2a3344; }
+.vf-bz-atlas-top { display: flex; flex-direction: column; gap: 10px; }
+.vf-bz-atlas-settings { display: flex; flex-direction: column; gap: 10px; }
+.vf-bz-side.is-atlas .vf-bz-atlas-top .vf-bz-atlas-img.is-big { width: min(160px, 100%); height: auto; aspect-ratio: 1; }
+
+/* ATLAS cards: reduced tiles in a dense grid (picture + name; the buttons live in the detail view) */
+.vf-bz-atlas-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-row.is-tile { flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 8px 4px 6px; text-align: center; position: relative; }
+.vf-bz-atlas-row.is-tile .vf-bz-atlas-img { width: 52px; height: 52px; --cell: 52px; flex: none; }
+.vf-bezel-editor .vf-bz-atlas-row.is-tile .vf-bz-atlas-img:not(.is-drawn):hover { transform: none; outline: 0; }
+.vf-bz-atlas-row.is-tile .vf-bz-ed-title { margin: 0; width: 100%; font-size: 9px; letter-spacing: .06em; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vf-bz-atlas-row.is-tile.has-new::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #4fe0ff; box-shadow: 0 0 6px #4fe0ff; }
+
+/* quick functions at the right edge of an atlas tile, visible on hover (and on the selected tile) */
+.vf-bz-atlas-fn { position: absolute; top: 4px; right: 4px; bottom: 4px; display: flex; flex-direction: column; justify-content: center; gap: 4px; opacity: 0; pointer-events: none; transition: opacity .12s ease-out; z-index: 3; }
+.vf-bz-atlas-row.is-tile:hover .vf-bz-atlas-fn, .vf-bz-atlas-row.is-tile:focus-within .vf-bz-atlas-fn { opacity: 1; pointer-events: auto; }
+.vf-bz-atlas-fn button { width: 24px; height: 24px; padding: 0; line-height: 1; font-size: 13px; display: flex; align-items: center; justify-content: center; background: #1c2535; border: 1px solid #3a4a64; color: #dfe8f7; cursor: pointer; }
+.vf-bz-atlas-fn button:hover:not(:disabled) { border-color: #4fe0ff; color: #4fe0ff; }
+.vf-bz-atlas-fn button:disabled { opacity: .35; cursor: default; }
+/* quick functions: always shown (also on default / not rendered tiles - the ones that do not apply are dimmed) */
+.vf-bz-atlas-fn { opacity: 1; pointer-events: auto; }
+.vf-bezel-editor .vf-bz-atlas-grid .vf-bz-atlas-row.is-tile { padding-right: 34px; }
+
+.vf-bz-atlas-img.is-existing { background-size: contain; background-position: center; background-repeat: no-repeat; image-rendering: pixelated; }
+
+/* detail: the action buttons sit to the RIGHT of the picture (stacked), the title above both */
+.vf-bz-atlas-top, .vf-bz-side.is-atlas .vf-bz-atlas-top { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: start; gap: 8px 14px; }
+.vf-bz-atlas-top > .vf-bz-ed-title { grid-column: 1 / -1; }
+.vf-bz-atlas-top > .vf-bz-atlas-pics { grid-column: 1; grid-row: 2; }
+.vf-bz-atlas-top > .vf-bz-ed-actions { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; margin: 0; max-width: 180px; }
+.vf-bz-atlas-top > .vf-bz-ed-actions button { width: 100%; }
+.vf-bz-side.is-atlas .vf-bz-atlas-top .vf-bz-atlas-img.is-big { width: 150px; height: 150px; aspect-ratio: auto; }
+.vf-bz-atlas-top, .vf-bz-side.is-atlas .vf-bz-atlas-top { align-content: start; }
+
+/* ATLAS SETTINGS, compact: several columns, tighter rows */
+.vf-bz-side-atlas { --lbl: 84px; --val: 46px; }
+.vf-bz-side-atlas .vf-bz-trait-grid, .vf-bz-side-atlas .vf-bz-atlas-set {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 4px 18px; align-items: center;
+}
+.vf-bz-side-atlas .vf-bz-trait, .vf-bz-side-atlas .vf-bz-trait.is-slider, .vf-bz-side-atlas .vf-bz-ed-row { gap: 6px; min-height: 20px; font-size: 9px; }
+.vf-bz-side-atlas .vf-bz-trait select { padding-top: 1px; padding-bottom: 1px; font-size: 11px; }
+.vf-bz-side-atlas .vf-bz-ed-title { margin: 4px 0 2px; font-size: 10px; }
+.vf-bz-side.is-atlas .vf-bz-atlas-settings { padding: 8px 12px; gap: 6px; }
+.vf-bz-side-atlas .vf-bz-ed-note { margin: 2px 0; }
+
+/* preview divider: wide invisible hit area, clear hover */
+.vf-bz-side-split { left: -8px; width: 18px; z-index: 30; background: transparent; }
+.vf-bz-side-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 7px; width: 4px; background: transparent; transition: background .1s; }
+.vf-bz-side-split:hover::after, body.vf-bz-resizing .vf-bz-side-split::after { background: rgba(79, 224, 255, 0.55); }
+.vf-bz-side-split:hover { background: rgba(79, 224, 255, 0.1); }
+
+/* readability fixes for the compact settings (beat the generic row rules) */
+html .vf-bz-side-atlas .vf-bz-ed-row { display: grid; grid-template-columns: var(--lbl) minmax(0, 1fr) var(--val); gap: 8px; margin: 0; min-height: 22px; font-size: 10px; }
+html .vf-bz-side-atlas .vf-bz-ed-row output { min-width: 0; width: auto; padding: 0; border: 0; background: none; color: #ffd84a; font-size: 11px; text-align: right; overflow: hidden; }
+html .vf-bz-side-atlas .vf-bz-ed-row > span, html .vf-bz-side-atlas .vf-bz-trait > span:first-child { font-size: 10px; color: #c9d4e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .vf-bz-side-atlas .vf-bz-trait-row output { color: #ffd84a; font-size: 11px; }
+html .vf-bz-side-atlas .vf-bz-ed-note { font-size: 11px; opacity: .7; margin: 2px 0 4px; }
+html .vf-bz-side-atlas .vf-bz-trait select { width: calc(100% - var(--val) - 8px); min-width: 0; font-size: 11px; }
+.vf-bz-side.is-atlas .vf-bz-atlas-settings { overflow-x: hidden; }
+
+/* colour coding: cyan = form / transform, orange = material, yellow = light, violet = detail, green = faction / layout */
+html .vf-bz-side-atlas .vf-bz-trait, html .vf-bz-side-atlas .vf-bz-ed-row { border-left: 3px solid var(--c, #2a3344); padding-left: 7px; }
+html .vf-bz-side-atlas .vf-bz-trait > span:first-child, html .vf-bz-side-atlas .vf-bz-ed-row > span { color: var(--c, #c9d4e6); }
+html .vf-bz-side-atlas .vf-bz-trait input[type="range"], html .vf-bz-side-atlas .vf-bz-ed-row input[type="range"] { accent-color: var(--c, #ffd84a); }
+html .vf-bz-side-atlas .vf-bz-trait select { border-color: color-mix(in srgb, var(--c, #2a3344) 55%, #2a3344); }
+html .vf-bz-side-atlas .vf-bz-trait > span:first-child, html .vf-bz-side-atlas .vf-bz-ed-row > span { text-overflow: clip; }
+
+/* every setting: slider + dropdown side by side */
+.vf-bz-side-atlas { --val: 104px; }
+html .vf-bz-side-atlas .vf-bz-ed-row { grid-template-columns: var(--lbl) minmax(0, 1fr) var(--val); }
+html .vf-bz-side-atlas .vf-bz-trait, html .vf-bz-side-atlas .vf-bz-trait.is-slider { grid-template-columns: var(--lbl) minmax(0, 1fr); }
+html .vf-bz-side-atlas .vf-bz-trait-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--val); gap: 8px; align-items: center; }
+html .vf-bz-side-atlas .vf-bz-ed-row select, html .vf-bz-side-atlas .vf-bz-trait-row select { width: 100%; min-width: 0; box-sizing: border-box; font-size: 11px; padding: 1px 4px; text-align: left; }
+
+/* preset dropdown next to every slider of the other cards */
+.vf-bz-ed-row.has-preset > output { display: none; }
+.vf-bz-ed-row > select.vf-bz-preset { flex: none; width: 84px; min-width: 0; font-size: 11px; padding: 1px 4px; text-align: left; }
+html .vf-bz-side-atlas .vf-bz-ed-row > select.vf-bz-preset { width: 100%; }
+
+/* EXPORT DEPLOY ZIP modal */
+#vf-zip-modal { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; background: rgba(2, 4, 10, .6); }
+#vf-zip-modal .vf-zip-card { min-width: 340px; max-width: 460px; padding: 18px 20px; background: #0e1520; border: 2px solid #4aa3e8; color: #dfe8f5; font: 12px/1.6 monospace; }
+#vf-zip-modal h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .14em; color: #8fd0ff; }
+#vf-zip-modal .vf-zip-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+#vf-zip-modal button { padding: 7px 12px; background: #17283a; color: #dfe8f5; border: 1px solid #2f4a63; font: inherit; letter-spacing: .08em; cursor: pointer; }
+#vf-zip-modal button:hover { background: #1f3a54; border-color: #4aa3e8; }
+#vf-zip-modal button.is-ok { border-color: #6ee878; color: #6ee878; }
+
+/* SHORTCUTS: one key per temp gun */
+.hs-keys-temp-grid { flex-direction: column; align-items: stretch; }
+.hs-keys-temp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin-top: 6px; }
+.hs-keys-temp { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; letter-spacing: .06em; }
+.hs-keys-temp select { min-width: 52px; margin-left: 4px; background: #151c28; color: #e8eef8; border: 1px solid #2a3344; font: inherit; padding: 1px 4px; }
+.hs-keys-dev { display: flex; gap: 4px; margin: 6px 0 2px; }
+.hs-keys-dev button, .hs-keys-assign { background: #151c28; color: #e8eef8; border: 1px solid #2a3344; font: inherit; font-size: 11px; letter-spacing: .06em; padding: 2px 8px; cursor: pointer; }
+.hs-keys-dev button.is-on { border-color: #6ee878; color: #6ee878; }
+.hs-keys-assign { min-width: 104px; text-align: center; }
+.hs-keys-assign.is-set { color: #ffd84a; }
+.hs-keys-assign.is-listening { border-color: #4aa3e8; color: #8fd0ff; }
+
+/* Bright LIGHT steps on the frame colours bloom (only with heavy FX on). */
+html[data-vf-perf-heavy="on"] #vf-bezel[style*="--fr-bloom: 0.5"] { filter: drop-shadow(0 0 calc(6 * var(--u, 1px)) var(--hull-lit, #fff)); }
+html[data-vf-perf-heavy="on"] #vf-bezel[style*="--fr-bloom: 1"] { filter: drop-shadow(0 0 calc(10 * var(--u, 1px)) var(--hull-lit, #fff)) drop-shadow(0 0 calc(22 * var(--u, 1px)) var(--hull-lit, #fff)); }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   BEZEL VISIBILITY LAYER (one block; the remote's FACTIONS tab + the bezel editor's BG SETTINGS drive these <html> attributes)
+   Paint order of the stage, bottom to top:
+     1 html            page backdrop (image + faction tint)         data-vf-stagebg="off"  -> plain #05060a
+     2 body            the stage: NEVER carries its own fill        (always transparent; part-01/20/23 try #000 / the EDGE CUT rect)
+     3 #colorOverlay   10% screen-blend theme tint, GLASS OPENING only (it used to cover the frame band = the tinted strips)
+     4 screens         .vf-glass hosts (own fills), inside the opening
+     5 #vf-bezel       .vf-bezel-back (plates+fill) < .vf-fr (hull plate) < .vf-fr::after (border-image art) < tools / pilot / cables
+   Every "colour instead of transparency" came from layers 1-3 painting into the frame band, or from layer 5's fallback colours.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 2 + 3: the stage carries no fill; the tint sits over the glass opening only. (No specificity tricks: nothing else sets these any more.) */
+html:has(#vf-bezel) body { background: transparent !important; }
+html:has(#vf-bezel) #colorOverlay { clip-path: var(--vf-stage-shape, none) !important; }
+
+/* 1: STAGE BG off */
+html[data-vf-stagebg="off"], html[data-vf-stagebg="off"].vf-game-shown { background: #05060a !important; }
+
+/* 5: ART BG off / dark tones: no fallback colour where the art paints nothing */
+html[data-vf-bzbg-art="off"] #vf-bezel { --fr-art-fallback: transparent !important; --fr-band-fill: transparent !important; }
+html[data-vf-bzbg-art="off"] #vf-bezel[data-faction]::before { background-color: transparent !important; }
+
+/* SHOW BEZEL off: no frame layers, and the opening grows to the whole stage */
+html[data-vf-bezel="off"] #vf-bezel .vf-fr,
+html[data-vf-bezel="off"] #vf-bezel .vf-bezel-back,
+html[data-vf-bezel="off"] #vf-bezel .vf-bezel-deco,
+html[data-vf-bezel="off"] #vf-bezel::before,
+html[data-vf-bezel="off"] #vf-bezel::after { display: none !important; }
+html[data-vf-bezel="off"] {
+    --fr-open-side: 0px !important; --fr-open-bottom: 0px !important; --fr-open-top: 0px !important;
+    --fr-ol: 0px !important; --fr-or: 0px !important; --fr-ot: 0px !important; --fr-ob: 0px !important;
+}
+
+/* Hideable bezel parts */
+html[data-vf-bzbg-tools="off"] #vf-bezel .vf-bezel-tools { background: transparent !important; box-shadow: none !important; }
+html[data-vf-bzbg-pilot="off"] #vf-bezel .vf-pilot-screen { display: none !important; }
+html[data-vf-bzbg-cables="off"] #vf-cables, html[data-vf-bzbg-cables="off"] #vf-cables-old { display: none !important; }
+html[data-vf-bzbg-light="off"] #vf-bezel-light { display: none !important; }
+html[data-vf-bzbg-crest="off"] .vf-pilot-crest { display: none !important; }
+
+/* Bezel editor preview fills */
+html[data-vf-bzbg-edbg="off"] .vf-bz-ed-canvas, html[data-vf-bzbg-edbg="off"] .vf-bz-ed-preview,
+html[data-vf-bzbg-edbg="off"] .vf-bz-side-stage, html[data-vf-bzbg-edbg="off"] .vf-bz-side-stage canvas,
+html[data-vf-bzbg-edbg="off"] .vf-bz-compare-stage, html[data-vf-bzbg-edbg="off"] .vf-bz-compare-stage canvas { background: transparent !important; }
+
+/* While a saved custom frame is still being applied, none of the frame layers show (the plates / fill used to flash in first). */
+html[data-vf-bz-pending] #vf-bezel .vf-bezel-back,
+html[data-vf-bz-pending] #vf-bezel[data-faction]::before { opacity: 0 !important; }
+
+/* ── ART BACKING ──────────────────────────────────────────────────────────
+   The art band is drawn as a border-image, and it reaches INTO the glass opening (beyond the plates / fill).
+   Every empty cell of the art used to show whatever sits behind it there: the screen content, i.e. the background image.
+   .vf-fr::before is the same band (same box, same border widths) painted solid in the fallback colour UNDER the art,
+   so the art sits on its own backing and the backdrop stays behind it. ART BG off makes the colour transparent again. */
+html #vf-bezel.vf-bezel[data-faction] > .vf-fr::before {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    box-sizing: border-box;
+    border-style: solid;
+    border-color: var(--fr-art-fallback);
+    clip-path: var(--fr-shape);
+    border-width: calc(var(--_art-th) * var(--fr-bk-t, 3)) calc(var(--_art-th) * var(--fr-bk-h, 3)) calc(var(--_art-th) * var(--fr-bk-b, 3)) calc(var(--_art-th) * var(--fr-bk-h, 3));
+    inset: calc(-1 * var(--_art-th) * var(--fr-ok-t, 0)) calc(-1 * var(--_art-th) * var(--fr-ok-h, 0)) calc(-1 * var(--_art-th) * var(--fr-ok-b, 0)) calc(-1 * var(--_art-th) * var(--fr-ok-h, 0));
+}
+html[data-vf-bezel="off"] #vf-bezel .vf-fr::before { display: none !important; }
+html[data-vf-bz-pending] #vf-bezel .vf-fr::before { visibility: hidden; }
+
+
+/* SOLID PIXELS: the art's alpha is snapped to 0 / 1 (the filter is added by vfBezelVis in index.html). With the steady relief on, both chain. */
+html[data-vf-hard-ready][data-vf-bzbg-solid="on"] #vf-bezel[data-faction] > .vf-fr::after { filter: url(#vf-bz-hard); }
+html[data-vf-hard-ready][data-vf-bzbg-solid="on"][data-vf-relief] #vf-bezel[data-faction] > .vf-fr::after { filter: url(#vf-bz-relief) url(#vf-bz-hard); }
+
+/* ── SHAPE FILL ───────────────────────────────────────────────────────────
+   With ART BG on, the generated art carries its own opaque fill (enclosed empty cells are painted in the dark tone,
+   see interiorCells in bezel-editor.js). The rectangular fills (band plate, header seal, art backing) would paint
+   outside the silhouette again, so they step aside: transparent exactly where the art has no shape. */
+html #vf-bezel.vf-bezel[data-bz-shape] > .vf-bezel-back,
+html #vf-bezel.vf-bezel[data-bz-shape] > .vf-fr::before { display: none !important; }
+html #vf-bezel.vf-bezel[data-bz-shape][data-faction]::before { background-color: transparent !important; }
+
+/* Theme / faction switch without a cable swap: View Transition cross-fade (see vfCrossfade in faction-gui.js). */
+::view-transition-group(root) { animation-duration: 0.75s; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.75s; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); mix-blend-mode: normal; }
+::view-transition-old(root) { animation-name: vf-vt-out; }
+::view-transition-new(root) { animation-name: vf-vt-in; }
+@keyframes vf-vt-out { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes vf-vt-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Backdrop editor: same card / slider layout as the difficulty editor. */
+html #backdropEditorOverlay .ste-card-body .de-slider-row,
+html #backdropEditorOverlay .ste-card-body .bde-row { display: grid; grid-template-columns: minmax(64px, 28%) minmax(0, 1fr) 56px; gap: 10px; align-items: center; margin: 0; padding: 4px 0; }
+html #backdropEditorOverlay .ste-card-body .de-slider-row input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+html #backdropEditorOverlay .ste-card-body .bde-row > label { width: auto; }
+html #backdropEditorOverlay .ste-card-body .bde-out { width: auto; text-align: right; }
+html #backdropEditorOverlay .ste-card-body .ste-btn-row { display: flex; gap: 8px; }
+html #backdropEditorOverlay .difficulty-editor-nav .de-profile-btn { width: 100%; margin: 0 0 3px; text-align: left; }
+html #backdropEditorOverlay .difficulty-editor-controls.ste-columns > .ste-col { flex: 1 1 0; min-width: 0; }
+.bde-bg { position: absolute; inset: 0; background-size: cover; background-position: center; image-rendering: pixelated; z-index: 2; pointer-events: none; }
+.bde-status { flex: 1 1 auto; margin-right: auto; align-self: center; padding: 0 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html #backdropEditorOverlay .bde-prompt { width: 100%; box-sizing: border-box; resize: vertical; background: #0d1119; color: #c8d4e6; border: 1px solid #2a3344; font: 12px/1.4 var(--font-mono, monospace); padding: 6px; }
+.bde-fac-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.bde-fac-tab { flex: 1 1 0; min-width: 40px; height: 38px; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; font: 700 11px var(--font-mono, monospace); letter-spacing: .08em; color: var(--ag-faction-color); background: #121a26; border: 1px solid color-mix(in srgb, var(--ag-faction-color) 55%, transparent); border-bottom-width: 3px; }
+.bde-fac-tab:hover { background: color-mix(in srgb, var(--ag-faction-color) 14%, #121a26); }
+.bde-fac-tab.ag-on { background: color-mix(in srgb, var(--ag-faction-color) 26%, #121a26); border-color: var(--ag-faction-color); box-shadow: 0 0 8px color-mix(in srgb, var(--ag-faction-color) 45%, transparent); }
+.bde-fac-tab .ag-fac-ico, .bde-fac-tab img { display: block; width: 24px; height: 24px; image-rendering: pixelated; }
+html #backdropEditorOverlay .bde-select { width: 100%; min-width: 0; background: #0d1119; color: #c8d4e6; border: 1px solid #2a3344; font: 12px var(--font-mono, monospace); padding: 4px 6px; }
+html #backdropEditorOverlay .bde-row > label.te-label { font-weight: 700; letter-spacing: .08em; }
+.bde-denoise { position: absolute; inset: 0; z-index: 4; background: #05060a; }
+.bde-denoise .ag-denoise { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bde-denoise .ag-denoise-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bde-denoise .ag-denoise-bar { height: 10px; }
+.bde-denoise .ag-denoise-txt { bottom: 16px; font-size: 12px; }
+/* A rendered / chosen backdrop replaces the live vista completely (no station, ship or planet showing through). */
+.bde-bg { background-color: #05060a; background-repeat: no-repeat; }
+.bde-stage.has-bg > .start-station-backdrop { display: none !important; }
+.bde-bg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; padding: 4px 0; }
+.bde-bg-card { display: flex; flex-direction: column; gap: 4px; padding: 4px; cursor: pointer; background: #121a26; border: 1px solid #2a3344; border-bottom: 3px solid #2a3344; color: #c8d4e6; text-align: left; min-width: 0; }
+.bde-bg-card:hover { background: #18222f; border-color: #4fb3ff; }
+.bde-bg-card.ag-on { background: #1d3550; border-color: #7fb8ee; box-shadow: 0 0 8px rgba(79, 179, 255, .4); }
+.bde-bg-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; background: #05060a center / cover no-repeat; image-rendering: pixelated; border: 1px solid #0a0f18; }
+.bde-bg-thumb.is-live { background: radial-gradient(circle at 30% 70%, #4a3a9a 0 22%, transparent 23%), radial-gradient(circle at 65% 35%, #2f8f6b 0 9%, transparent 10%), #05060a; }
+.bde-bg-label { font: 700 10px var(--font-mono, monospace); letter-spacing: .08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bde-color { width: 100%; height: 26px; padding: 0; border: 1px solid #2a3344; background: #0d1119; cursor: pointer; }
+.bde-bg-card.ag-on, .bde-fac-tab.ag-on { position: relative; background: #2a5a8c !important; border-color: #9fd6ff !important; box-shadow: 0 0 0 2px #9fd6ff, 0 0 14px rgba(79, 179, 255, .7) !important; }
+.bde-bg-card.ag-on .bde-bg-label { color: #fff; }
+.bde-bg-card.ag-on::after { content: '●'; position: absolute; top: 6px; right: 8px; color: #fff; font-size: 10px; text-shadow: 0 0 4px #000; }
+.bde-bg-card:not(.ag-on) .bde-bg-thumb { opacity: .8; }
+.bde-row > .bde-out, html #backdropEditorOverlay .ste-card-body .bde-row { grid-template-columns: minmax(64px, 28%) minmax(0, 1fr) 84px; } .bde-out { white-space: nowrap; font-size: 11px; }
+.bde-head-toggle { margin-left: auto; margin-right: 40px; padding: 2px 8px; font: 700 10px var(--font-mono, monospace); letter-spacing: .08em; color: #7f8ba0; border: 1px solid #2a3344; background: #0d1119; cursor: pointer; }
+.bde-head-toggle.is-on { color: #0e1015; background: #7fd6a8; border-color: #7fd6a8; box-shadow: 0 0 8px rgba(111, 224, 168, .5); }
+.bde-batch-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 10px; margin: 0 0 8px; }
+.bde-batch-chk { font: 700 11px var(--font-mono, monospace); letter-spacing: .06em; color: #c8d4e6; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.bde-bulk { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.bde-bulk .pe-btn { flex: 1 1 auto; font-size: 11px; padding: 5px 8px; }
+.bde-bg-card { position: relative; }
+.bde-pick { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: #6fe0a8; z-index: 2; }
+.bde-bg-card.is-picked { border-color: #6fe0a8; }
+.bde-bg-card.is-picked .bde-bg-thumb { opacity: 1; outline: 2px solid #6fe0a8; outline-offset: -2px; }
+/* Faction tabs + bulk bar stay at the top of the list while the thumbnails scroll. */
+.bde-sticky { position: sticky; top: 0; z-index: 20; padding: 6px 0 4px; background: #141b27; box-shadow: 0 6px 8px -4px rgba(0, 0, 0, .6); border-bottom: 1px solid #2a3344; }
+.bde-sticky .bde-fac-tabs { margin: 0 0 6px; }
+.bde-sticky .bde-bulk { margin: 0; }
+.bde-bg-thumb { position: relative; overflow: hidden; }
+.bde-bg-thumb .bde-denoise { z-index: 3; }
+.bde-bg-thumb .ag-denoise-txt { font-size: 9px; left: 4px; bottom: 9px; }
+.bde-bg-thumb .ag-denoise-bar { height: 5px; }
+.bde-bg-card.is-rendering { border-color: #ffc857; box-shadow: 0 0 10px rgba(255, 200, 87, .6); }
+.bde-bg-card.is-done::before { content: '✔'; position: absolute; top: 6px; right: 8px; z-index: 3; color: #6fe0a8; font-size: 13px; text-shadow: 0 0 4px #000; }
+/* Preview zoom / pan (see attachZoom): every layer of the stage moves together. */
+.bde-stage > * { transform-origin: 0 0; transform: translate(var(--bx, 0px), var(--by, 0px)) scale(var(--bz, 1)); }
+.bde-stage.is-fitting > * { transition: transform .55s cubic-bezier(.4, 0, .2, 1); }
+.bde-stage.is-zoomed { cursor: grab; }
+.bde-stage.is-panning { cursor: grabbing; }
+.bde-stage { touch-action: none; }
+[data-card="bd-style"] > .ste-card-head, [data-card="bd-crest"] > .ste-card-head { flex-wrap: wrap; row-gap: 4px; height: auto; min-height: 36px; }
+[data-card="bd-style"] .bde-head-toggle, [data-card="bd-crest"] .bde-head-toggle { margin-right: 6px; white-space: nowrap; }
+/* Render bar in the footer (same parts as the Asset Generator's footer: state, service lights, ComfyUI start, actions). */
+html #backdropEditorOverlay .difficulty-editor-footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bde-bar-icon { color: #4fb3ff; font-size: 14px; }
+.bde-services { display: flex; align-items: center; gap: 8px; }
+.bde-render-bar { display: flex; gap: 8px; margin-left: auto; }
+.ag-service-state { font-size: 20px; line-height: 1; color: #777; cursor: help; }
+.ag-service-state[data-state="online"] { color: #52d273; text-shadow: 0 0 8px rgba(82, 210, 115, .55); }
+.ag-service-state[data-state="offline"] { color: #ff6558; text-shadow: 0 0 8px rgba(255, 101, 88, .35); }
+.bde-services .ag-status-action { font: 700 10px var(--font-mono, monospace); letter-spacing: .06em; padding: 4px 8px; color: #c8d4e6; background: #121a26; border: 1px solid #2a3344; cursor: pointer; text-decoration: none; }
+.bde-services .ag-status-action:hover { border-color: #4fb3ff; }
+.bde-services [hidden] { display: none; }
+
+/* Style card header: three small icon toggles in one row. */
+[data-card="bd-style"] > .ste-card-head, [data-card="bd-crest"] > .ste-card-head { flex-wrap: nowrap; height: auto; min-height: 36px; }
+[data-card="bd-style"] .bde-head-toggle, [data-card="bd-crest"] .bde-head-toggle { width: 30px; height: 28px; padding: 0; margin: 0 4px 0 0; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; letter-spacing: 0; filter: grayscale(1) opacity(.6); }
+[data-card="bd-style"] .bde-head-toggle, [data-card="bd-crest"] .bde-head-toggle.is-on { filter: none; color: #0e1015; }
+[data-card="bd-style"] .bde-head-toggle, [data-card="bd-crest"] .bde-head-toggle:first-of-type { margin-left: auto; }

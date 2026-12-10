@@ -145,6 +145,65 @@ extendClass(ComponentEditorUI, {
 </div>`;
     },
 
+    /** Rearrange the shell into LIST · PAINT · PREVIEW columns with cards (all element ids stay). */
+    _buildColumns(host) {
+        const shell = host && host.querySelector(".hs-comp-layout");
+        if (!shell || typeof SoundtrackEditorUI === "undefined") return;
+        for (const name of ["cardState", "saveCardState", "_makeSortable", "_applyCardOrder", "_buildNavCards", "_makeCard",
+            "_bindSplitter", "_navTarget", "_makeStrip", "_layoutColumns"]) {
+            ComponentEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = "ceCols";
+        this.cardsKey = "vf-ce-cards-geom";
+        this.navKey = "vf-ce-nav-geom";
+        this.optionCards = ["ce-canvas", "ce-tools"];
+        this.optLabel = "PAINT";
+        this.mainLabel = "PREVIEW";
+        const q = (s) => shell.querySelector(s);
+        const el = (tag, cls, id) => {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            if (id) node.id = id;
+            return node;
+        };
+        const body = el("div", "difficulty-editor-body");
+        const nav = el("aside", "difficulty-editor-nav");
+        const main = el("main", "difficulty-editor-controls");
+        const title = (text) => {
+            const node = el("div", "de-section-title");
+            node.textContent = text;
+            return node;
+        };
+        nav.append(title("TYPE"), q("#ceTypeChips"), title("COMPONENTS"), q("#ceList"));
+        const canvasParts = [q(".hs-comp-icon-actions"), q("#ceCanvasWrap"), q("#ceSelectedLabel")];
+        const tools = [q("#cePaintBar")];
+        const preview = [q("#ceShipPreview")];
+        const props = [q("#ceComponentProps")];
+        const gen = [q(".hs-comp-gen-row"), q("#cePrompt").previousElementSibling, q("#cePrompt"),
+            q(".hs-comp-fields"), q(".hs-comp-actions"), q("#ceStatus")];
+        body.append(nav, main);
+        const state = this.cardState();
+        [["ce-canvas", "CANVAS", canvasParts], ["ce-tools", "TOOLS", tools], ["ce-preview", "PREVIEW", preview],
+            ["ce-props", "PROPERTIES", props], ["ce-gen", "GRAPHICS · GENERATE", gen]]
+            .forEach(([key, label, nodes]) => this._makeCard(main, state, key, label, nodes));
+        shell.className = "hs-comp-layout ce-cols";
+        shell.id = "ceCols";
+        shell.replaceChildren(body);
+        this._bindSplitter(body);
+        this._buildNavCards(nav);
+        nav.addEventListener("click", (e) => {
+            const head = e.target.closest(".de-section-title");
+            if (!head) return;
+            const closed = head.classList.toggle("ste-collapsed");
+            const now = this.cardState();
+            now.closed["nav:" + head.parentElement.dataset.card] = closed;
+            this.saveCardState(now);
+        });
+        this._applyCardOrder(main, "main");
+        this._layoutColumns(main);
+    },
+
     toggleLeftSidebar(collapse) {
         if (collapse != null) this.leftCollapsed = !!collapse;
         else this.leftCollapsed = !this.leftCollapsed;
@@ -187,6 +246,7 @@ extendClass(ComponentEditorUI, {
         this.visible = true;
         this.applyOpts(opts);
         hostEl.innerHTML = this.buildShellHtml();
+        this._buildColumns(hostEl);
         this.root = hostEl;
         this.bindRoot();
         this.ensureMeta().then(() => {
@@ -208,6 +268,7 @@ extendClass(ComponentEditorUI, {
         this.root = this.overlay.querySelector("#ceOverlayBody");
         if (this.root && !this.root.querySelector(".hs-comp-layout")) {
             this.root.innerHTML = this.buildShellHtml();
+            this._buildColumns(this.root);
         }
         this.bindRoot();
         this.hideBackgroundUI();

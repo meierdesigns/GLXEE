@@ -137,7 +137,319 @@ extendClass(AssetGenUI, {
         collapsed[name] = !collapsed[name];
         this.collapsedSections = collapsed;
         this.saveCollapsedSections();
+        const cards = this.overlay ? Array.from(this.overlay.querySelectorAll('.ag-card[data-section="' + name + '"]')) : [];
+        const before = cards.map((card) => {
+            if (card._slideEnd) card._slideEnd();
+            const parts = Array.from(card.querySelectorAll(":scope > .ag-card-body, :scope > .ag-head-bar"));
+            return { height: card.getBoundingClientRect().height, parts: parts.map((el) => [el, getComputedStyle(el).display]) };
+        });
         this.applyCollapsedSections();
+        cards.forEach((card, i) => this.slideCard(card, before[i].height, before[i].parts));
+    },
+
+    /** Glide a card from its old height to the one it has now. Inline !important, because the collapse rules use it. */
+    slideCard(card, from, parts) {
+        const to = card.getBoundingClientRect().height;
+        if (!from || !to || Math.abs(to - from) < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const props = ["height", "min-height", "max-height", "flex", "overflow", "transition"];
+        const before = props.map((p) => [p, card.style.getPropertyValue(p), card.style.getPropertyPriority(p)]);
+        const set = (p, v) => card.style.setProperty(p, v, "important");
+        set("flex", "0 0 auto"); set("min-height", "0"); set("max-height", "none"); set("overflow", "hidden");
+        set("height", from + "px");
+        void card.offsetHeight;   // start value must be laid out before the transition is switched on
+        set("transition", "height .42s cubic-bezier(.22, 1, .36, 1)");
+        set("height", to + "px");
+        // Closing: keep the content on screen and fade it out while the card shrinks over it.
+        const leaving = card.classList.contains("is-collapsed") ? parts.filter(([, display]) => display !== "none") : [];
+        const fades = leaving.map(([el, display]) => {
+            el.style.setProperty("display", display, "important");
+            return el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-out", fill: "forwards" });
+        });
+        const end = () => {
+            clearTimeout(timer);
+            leaving.forEach(([el]) => el.style.removeProperty("display"));
+            fades.forEach((a) => a.cancel());
+            card._slideEnd = null;
+            before.forEach(([p, value, priority]) => { if (value) card.style.setProperty(p, value, priority); else card.style.removeProperty(p); });
+        };
+        const timer = setTimeout(end, 440);
+        card._slideEnd = end;
+    },
+
+    /** Collapsed column: the TYPE icon unfolds the types downwards in the strip itself, icons only. */
+    stripTypeList(card, host, head, redraw) {
+        const KEY = "vf_ag_strip_types_v1";
+        let open = false;
+        try { open = localStorage.getItem(KEY) === "1"; } catch (e) { open = false; }
+        head.title = (open ? "Hide" : "Show") + " the types";
+        head.setAttribute("aria-expanded", open ? "true" : "false");
+        head._agOpen = (e) => {
+            e.preventDefault(); e.stopPropagation();
+            this.closeQuickCard();
+            try { localStorage.setItem(KEY, open ? "0" : "1"); } catch (err) { /* ignore */ }
+            redraw();
+        };
+        // The listeners set up for ordinary strip icons would open the quick menu: use a fresh node.
+        const toggle = head.cloneNode(true);
+        toggle._agOpen = head._agOpen;
+        head.replaceWith(toggle);
+        const bind = (el) => {
+            ["pointerdown", "mousedown"].forEach((ev) => el.addEventListener(ev, (e) => e.stopPropagation()));
+            el.addEventListener("click", (e) => el._agOpen(e));
+            el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") el._agOpen(e); });
+        };
+        bind(toggle);
+        // Head of the TYPE card: stands out, and drags the card to another column (open list or not).
+        toggle.classList.add("ag-strip-head");
+        toggle.title += " · drag: move the TYPE card";
+        toggle.draggable = true;
+        toggle.addEventListener("dragstart", (e) => {
+            e.stopPropagation();
+            if (!this._cardDrag) return;
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = "move";
+                try { e.dataTransfer.setData("text/plain", "types"); } catch (err) { /* ignore */ }
+            }
+            this._cardDrag.start("types");
+        });
+        toggle.addEventListener("dragend", () => { if (this._cardDrag) this._cardDrag.end(); });
+        if (!open) return;
+        this.closeStripFlyout();
+        let group = null, cluster = [];
+        card.querySelectorAll(".ag-type-btn").forEach((type) => {
+            const img = type.querySelector(".ag-type-ico");
+            if (!img) return;
+            const item = document.createElement("span");
+            item.className = "ag-icon ag-strip-type" + (type.classList.contains("ag-on") ? " ag-on" : "");
+            item.setAttribute("aria-label", type.title);   // no title: the flyout shows the labels
+            item.tabIndex = 0;
+            item.setAttribute("role", "button");
+            item.style.setProperty("--agc", type.style.getPropertyValue("--tc") || "#888");
+            item.appendChild(img.cloneNode(true));
+            item._agOpen = (e) => { e.preventDefault(); e.stopPropagation(); type.click(); };
+            // One colour per type group: a new colour starts a new cluster.
+            const colour = type.style.getPropertyValue("--tc");
+            if (group !== null && colour !== group) item.classList.add("ag-strip-cluster");
+            if (group === null || colour !== group) cluster = [];
+            group = colour;
+            const own = cluster;
+            own.push({ item: item, type: type });
+            item.addEventListener("pointerenter", () => this.showStripFlyout(own, item));
+            bind(item);
+            host.appendChild(item);
+        });
+        // First and last button of every cluster close its frame.
+        const types = Array.from(host.querySelectorAll(":scope > .ag-strip-type"));
+        types.forEach((item, i) => {
+            item.classList.toggle("ag-strip-first", !i || item.classList.contains("ag-strip-cluster"));
+            item.classList.toggle("ag-strip-last", i === types.length - 1 || types[i + 1].classList.contains("ag-strip-cluster"));
+        });
+        this.stripGrip(host);
+    },
+
+    /** Hovering a type: its whole cluster folds out to the right, one labelled row beside each button. */
+    showStripFlyout(cluster, hovered) {
+        if (this._stripFly && this._stripFly._cluster === cluster) return;   // already open: CSS :hover does the rest
+        this.closeStripFlyout();
+        const box = document.createElement("div");
+        box.className = "ag-strip-fly";
+        // The rows ARE the buttons widened to the right: same left edge, icon in the button's width, then the label.
+        const edge = hovered.getBoundingClientRect().left;
+        cluster.forEach((entry) => {
+            const r = entry.item.getBoundingClientRect();
+            // Not a <button>: the game's global button:hover styles would restyle the row.
+            const row = document.createElement("div");
+            row.setAttribute("role", "button");
+            row.tabIndex = -1;
+            const face = document.createElement("span");
+            face.style.width = r.width + "px";
+            const icon = entry.item.querySelector("img");
+            if (icon) face.appendChild(icon.cloneNode(true));
+            row.append(face, document.createTextNode(entry.type.title));
+            row.className = entry.type.classList.contains("ag-on") ? "is-on" : "";
+            row.style.cssText = "left:" + edge + "px;top:" + r.top + "px;height:" + r.height + "px";
+            row.style.setProperty("--ag-from", r.width + "px");
+            row.style.setProperty("--agc", entry.type.style.getPropertyValue("--tc") || "#4fb3ff");
+            row.addEventListener("click", () => { this.closeStripFlyout(); entry.type.click(); });
+            box.appendChild(row);
+        });
+        const group = cluster[0].type.closest(".ag-type-group-body");
+        const name = group && group.previousElementSibling && group.previousElementSibling.lastElementChild;
+        if (name) {
+            const head = document.createElement("b");
+            head.textContent = name.textContent;
+            const column = cluster[0].item.getBoundingClientRect().width;
+            head.style.cssText = "width:" + (260 - column) + "px;left:" + (edge + column) + "px;top:" + (cluster[0].item.getBoundingClientRect().top - 24) + "px";
+            head.style.setProperty("--agc", cluster[0].type.style.getPropertyValue("--tc") || "#4fb3ff");
+            box.appendChild(head);
+        }
+        box._cluster = cluster;
+        document.documentElement.appendChild(box);
+        this._stripFly = box;
+        // Open / closed is decided by the pointer position alone: enter / leave events fire back and forth
+        // when rows appear under a resting pointer, which made the menu flicker.
+        const first = cluster[0].item.getBoundingClientRect(), last = cluster[cluster.length - 1].item.getBoundingClientRect();
+        const right = edge + 260;   // final width: the rows are still growing now
+        this._flyWatch = (e) => {
+            if (e.clientX < edge - 2 || e.clientX > right + 12 || e.clientY < first.top - 3 || e.clientY > last.bottom + 3) this.closeStripFlyout();
+        };
+        document.addEventListener("pointermove", this._flyWatch, true);
+    },
+
+    closeStripFlyout() {
+        if (this._flyWatch) document.removeEventListener("pointermove", this._flyWatch, true);
+        this._flyWatch = null;
+        const box = this._stripFly;
+        this._stripFly = null;
+        if (!box) return;
+        if (!box.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
+        box.classList.add("is-leaving");
+        Array.from(box.children).forEach((el) => {
+            const from = el.tagName === "B" ? {} : { clipPath: "inset(0 0 0 0)" };
+            const to = el.tagName === "B" ? {} : { clipPath: "inset(0 calc(100% - " + el.style.getPropertyValue("--ag-from") + ") 0 0)" };
+            el.animate([Object.assign({ opacity: 1 }, from), Object.assign({ opacity: 0 }, to)], { duration: 200, easing: "cubic-bezier(.4, 0, .2, 1)", fill: "forwards" });
+        });
+        setTimeout(() => box.remove(), 210);
+    },
+
+    /** Grip below the unfolded types: drag to set how long the list is, double-click for the full height. */
+    stripGrip(host) {
+        const KEY = "vf_ag_strip_len_v1";
+        const setLength = (px) => {
+            host.style.flex = px ? "0 0 " + px + "px" : "";
+        };
+        let saved = 0;
+        try { saved = Number(localStorage.getItem(KEY)) || 0; } catch (e) { saved = 0; }
+        setLength(saved);
+        const grip = document.createElement("span");
+        grip.className = "ag-strip-grip";
+        grip.title = "Drag: length of the list · double-click: full height";
+        // Neither the strip's click (fold the column) nor its width drag may see these.
+        ["click", "mousedown"].forEach((ev) => grip.addEventListener(ev, (e) => e.stopPropagation()));
+        grip.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            setLength(0);
+            try { localStorage.removeItem(KEY); } catch (err) { /* ignore */ }
+        });
+        grip.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.button !== 0) return;
+            grip.setPointerCapture(e.pointerId);
+            const y0 = e.clientY, h0 = host.getBoundingClientRect().height;
+            const max = host.parentNode.getBoundingClientRect().bottom - host.getBoundingClientRect().top - 24;
+            let h = 0;
+            const move = (m) => { h = Math.round(Math.max(200, Math.min(max, h0 + m.clientY - y0))); setLength(h); };
+            const up = () => {
+                grip.removeEventListener("pointermove", move);
+                grip.removeEventListener("lostpointercapture", up);
+                if (h) { try { localStorage.setItem(KEY, String(h)); } catch (err) { /* ignore */ } }
+            };
+            grip.addEventListener("pointermove", move);
+            grip.addEventListener("lostpointercapture", up);
+        });
+        host.appendChild(grip);
+    },
+
+    /**
+     * Card places are remembered per asset type: on the first draw after a page load every card that was
+     * there last time keeps its spot and height ("LOADING…") until the data has arrived. Only a data-hold
+     * mark is set, the cards' own hidden state stays untouched.
+     */
+    holdCards() {
+        if (this._cardsHeld || !this.overlay || !this.typeId) return;
+        this._cardsHeld = true;
+        let saved = {};
+        try { saved = (JSON.parse(localStorage.getItem("agCardPlaces") || "{}") || {})[this.typeId] || {}; } catch (e) { saved = {}; }
+        const held = [];
+        Object.keys(saved).forEach((name) => {
+            const card = this.overlay.querySelector('.ag-card[data-section="' + name + '"]');
+            if (!card || name === "actions") return;
+            card.style.setProperty("--ag-hold", saved[name] + "px");
+            card.setAttribute("data-hold", "");
+            held.push(card);
+        });
+        if (!held.length) return;
+        this._holding = true;
+        const started = performance.now();
+        const timer = setInterval(() => {
+            const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+            if (!(loader && loader.isLoaded()) && performance.now() - started < 4000) return;
+            clearInterval(timer);
+            setTimeout(() => {
+                held.forEach((card) => { card.removeAttribute("data-hold"); card.style.removeProperty("--ag-hold"); });
+                this._holding = false;
+                this.rememberCards();
+            }, 400);
+        }, 100);
+    },
+
+    rememberCards() {
+        clearTimeout(this._cardsTimer);
+        this._cardsTimer = setTimeout(() => {
+            if (this._holding || !this.visible || !this.typeId || !this.overlay) return;
+            const places = {};
+            this.overlay.querySelectorAll("#agLibraryPane .ag-card[data-section]").forEach((card) => {
+                const h = Math.round(card.getBoundingClientRect().height);
+                if (h > 0) places[card.dataset.section] = h;
+            });
+            if (!Object.keys(places).length) return;
+            try {
+                const all = JSON.parse(localStorage.getItem("agCardPlaces") || "{}") || {};
+                all[this.typeId] = places;
+                localStorage.setItem("agCardPlaces", JSON.stringify(all));
+            } catch (e) { /* optional */ }
+        }, 1500);
+    },
+
+    /** Sections that take the free height of their column (the header's expand button). */
+    filledSections() {
+        try { return JSON.parse(localStorage.getItem("vf_ag_card_fill_v1") || "[]") || []; } catch (e) { return []; }
+    },
+
+    toggleCardFill(name) {
+        let list = this.filledSections();
+        const on = !list.includes(name);
+        list = list.filter((n) => n !== name);
+        if (on) {
+            list.push(name);
+            if ((this.collapsedSections || {})[name]) this.toggleCardCollapse(name);
+        }
+        try { localStorage.setItem("vf_ag_card_fill_v1", JSON.stringify(list)); } catch (e) { /* ignore */ }
+        this.applyCardFill();
+    },
+
+    applyCardFill() {
+        const list = this.filledSections();
+        this.overlay.querySelectorAll(".ag-fill-path").forEach((el) => el.classList.remove("ag-fill-path"));
+        this.overlay.querySelectorAll(".ag-card[data-section]").forEach((card) => {
+            const name = card.dataset.section;
+            const head = card.querySelector(":scope > .ag-card-header");
+            if (!head || name === "actions") return;
+            let btn = head.querySelector(":scope > .ag-card-fill");
+            if (!btn) {
+                // A span: the header itself is a button and must not contain another one.
+                btn = document.createElement("span");
+                btn.className = "ag-card-fill";
+                btn.setAttribute("role", "button");
+                btn.tabIndex = 0;
+                btn.textContent = "\u21D5";
+                const hit = (e) => { e.preventDefault(); e.stopPropagation(); this.toggleCardFill(name); };
+                btn.addEventListener("click", hit);
+                btn.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") hit(e); });
+                btn.addEventListener("pointerdown", (e) => e.stopPropagation());   // no card drag from the button
+                head.appendChild(btn);
+            }
+            const on = list.includes(name);
+            card.classList.toggle("ag-fill", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+            btn.title = on ? "Back to normal height" : "Use the free height of this column";
+            if (!on || card.classList.contains("is-collapsed")) return;
+            // Wrappers between the card and its column have to grow with it.
+            for (let el = card.parentElement; el && !el.matches(".ag-side, .ag-list-wrap, .ag-preview-wrap, .ag-quick, .ag-settings"); el = el.parentElement) {
+                el.classList.add("ag-fill-path");
+            }
+        });
     },
 
     applyCollapsedSections() {
@@ -150,6 +462,28 @@ extendClass(AssetGenUI, {
             const header = card.querySelector(".ag-card-header");
             if (header) header.setAttribute("aria-expanded", on ? "false" : "true");
         });
+        this.dockListFilters();
+        this.applyCardFill();
+        this.holdCards();
+        this.rememberCards();
+    },
+
+    /** Collapsed LIST card: its faction filters stay usable, right under the header (the header itself is a button). */
+    dockListFilters() {
+        const card = this.overlay && this.overlay.querySelector("#agSectionFaces");
+        const tools = card && card.querySelector(".ag-list-tools");
+        const head = card && card.querySelector(":scope > .ag-card-header");
+        if (!tools || !head) return;
+        // Portraits / backdrops use the faction tabs, every other grouped list the type filter.
+        const bars = ["#agPortraitFactionTabs", "#agTypeFilter"].map((id) => this.overlay.querySelector(id)).filter(Boolean);
+        if (card.classList.contains("is-collapsed")) {
+            bars.forEach((bar) => { if (bar.parentElement !== card) head.after(bar); });
+        } else {
+            bars.forEach((bar) => {
+                if (bar.parentElement === tools) return;
+                if (bar.id === "agTypeFilter") tools.append(bar); else tools.prepend(bar);
+            });
+        }
     },
 
     renderPortraitFactionTabs() {
@@ -1152,7 +1486,8 @@ const AG_CARD_ORDER_KEY = "vf_asset_gen_card_order_v1";
 const AG_SORT_GROUPS = [
     { host: ".ag-side", sections: ["types", "faces"] },
     { host: ".ag-list-wrap", sections: ["reference", "look", "light", "backdrop"] },
-    { host: ".ag-preview-wrap", sections: ["preview", "item", "station", "areastates", "prompt", "actions", "states", "itemstyle", "render"] },
+    { host: ".ag-preview-wrap", sections: ["usage", "preview", "bz-style", "bz-anim", "bz-atlas", "bz-palette", "bz-tile", "bz-frame", "bz-crop", "bz-contract", "bz-flux", "bz-export", "paintcanvas", "painttools", "adjust", "itemstyle", "item", "station", "areastates", "shotstyle", "shotstates", "prompt", "actions", "states", "render"] },
+    { host: ".ag-settings", sections: ["comfy", "render-settings"] },
 ];
 extendClass(AssetGenUI, {
     loadCardOrder() {
@@ -1246,7 +1581,10 @@ extendClass(AssetGenUI, {
         if (!root) return;
         let drag = null;
         const clearMarks = () => root.querySelectorAll(".ag-drop-before,.ag-drop-after,.ag-dragging").forEach((el) => el.classList.remove("ag-drop-before", "ag-drop-after", "ag-dragging"));
-        const finish = () => { drag = null; clearMarks(); root.classList.remove("ag-card-moving"); };
+        const finish = () => {
+            drag = null; clearMarks(); root.classList.remove("ag-card-moving");
+            root.querySelectorAll(".ag-colbar.ag-drop-into").forEach((el) => el.classList.remove("ag-drop-into"));
+        };
         /** Put card `name` into column `host`, before / after card `ref` (no ref = at the end). */
         const move = (name, host, ref, before) => {
             const layout = this.cardLayout();
@@ -1260,6 +1598,35 @@ extendClass(AssetGenUI, {
             this.applyCardOrder();
         };
         const hostOf = (card) => AG_SORT_GROUPS.map((g) => g.host).find((h) => card.closest(h));
+        // Handles outside the card itself (the TYPE head in a collapsed strip) start the same drag.
+        this._cardDrag = {
+            start: (name) => { drag = name; setTimeout(() => { if (drag) root.classList.add("ag-card-moving"); }, 0); },
+            end: finish,
+        };
+        // A collapsed column takes cards too: drop them on its strip, they go to the end of that column.
+        // (Delegated: the strips may be built later than this.)
+        const stripTarget = (e) => {
+            const bar = drag && e.target.closest && e.target.closest(".ag-colbar.ag-on");
+            const col = bar && bar.nextElementSibling;
+            const host = col && AG_SORT_GROUPS.map((g) => g.host).find((h) => col.matches(h) || col.querySelector(h));
+            return host ? { bar: bar, host: host } : null;
+        };
+        if (!root._agStripDrop) {
+            root._agStripDrop = true;
+            root.addEventListener("dragover", (e) => {
+                const hit = stripTarget(e);
+                root.querySelectorAll(".ag-colbar.ag-drop-into").forEach((el) => { if (!hit || el !== hit.bar) el.classList.remove("ag-drop-into"); });
+                if (!hit) return;
+                e.preventDefault();
+                hit.bar.classList.add("ag-drop-into");
+            });
+            root.addEventListener("drop", (e) => {
+                const hit = stripTarget(e);
+                if (!hit) return;
+                e.preventDefault();
+                move(drag, hit.host, null, false);
+            });
+        }
         AG_SORT_GROUPS.forEach((g) => {
             const column = root.querySelector(g.host);
             if (column) {
@@ -1297,6 +1664,12 @@ extendClass(AssetGenUI, {
                     window.addEventListener("mouseup", () => { card.draggable = false; }, { once: true });
                 });
                 grip.addEventListener("click", (e) => e.stopPropagation());
+                // The whole header drags as well; a click without moving still folds the card.
+                head.addEventListener("mousedown", (e) => {
+                    if (e.button !== 0) return;
+                    card.draggable = true;
+                    window.addEventListener("mouseup", () => { card.draggable = false; }, { once: true });
+                });
                 this.bindCardResize(card, name);
                 // The coloured left edge of the card is a handle too.
                 const onEdge = (e) => { const x = e.clientX - card.getBoundingClientRect().left; return x >= 0 && x <= 12; };
@@ -1416,7 +1789,10 @@ const AG_USAGE_STATUS = {
     enemy: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
     factionShip: { ok: true, note: "assets/ships/sprites: loaded by the sprite loader" },
     faction: { ok: true, note: "assets/icons/sprites: emblem PNG override" },
+    item: { ok: true, note: "assets/icons/sprites: the icon of the weapon / ability / defense / energy part" },
     weapon: { ok: true, note: "assets/icons/sprites: the weapon's shot icon (the old assets/weapons set is no longer loaded)" },
+    shot: { ok: true, note: "assets/shots/sprites: the flying projectile in combat and in the shot editor" },
+    galaxy: { ok: true, note: "assets/galaxies/sprites: the galaxy thumbnail on the profiles screen" },
     planet: { ok: false, note: "assets/levels/sprites: NOT loaded by any loader; planets are drawn procedurally (planet SVGs)" },
     obstacle: { ok: true, note: "assets/obstacles/sprites: PNG override, loaded from its manifest.json" },
     bezel: { ok: true, note: "assets/ui/<faction>-bezel-art.svg: loaded by faction-gui" },
@@ -1434,7 +1810,7 @@ const AG_USAGE_FAMILY = {
     obstacle: /drawObstacle|obstacles?\/sprites|asteroid/g,
     bezel: /bezel/gi,
 };
-const AG_USAGE_KEYED = new Set(["mount", "icon", "ability", "weapon", "faction"]);
+const AG_USAGE_KEYED = new Set(["mount", "icon", "item", "ability", "weapon", "faction"]);
 
 extendClass(AssetGenUI, {
     usageSection(path) {
@@ -1514,7 +1890,7 @@ extendClass(AssetGenUI, {
             + u.sections.size + " sections" + (secs.length ? "\n" + secs.map((s) => s[0] + " ×" + s[1]).join("\n") : "");
     },
 
-    /** Small "×N" badge on a list row; filled as soon as the index is there. */
+    /** Usage numbers as the row tooltip, plus an "unused" badge for graphics the game never loads. */
     addUsageBadge(row, entry) {
         const b = document.createElement("span");
         b.className = "ag-use";
@@ -1525,8 +1901,7 @@ extendClass(AssetGenUI, {
             // The usage numbers are part of the row tooltip.
             row.title = entry.label + "\n" + this.usageText(entry);
             if (status && !status.ok) { b.textContent = "unused"; b.classList.add("is-zero"); }
-            else if (u.scope === "family") { b.remove(); return; }   // nothing per-graphic to show: tooltip only
-            else { b.textContent = "×" + u.hits + " · " + u.sections.size + "§"; if (!u.hits) b.classList.add("is-zero"); }
+            else { b.remove(); return; }   // the usage numbers are in the tooltip only
             b.title = this.usageText(entry);
         };
         // Paint badges in small batches per frame (the regex scan per row froze the list on first open).
@@ -1546,6 +1921,15 @@ extendClass(AssetGenUI, {
     /** Full overview of every category: where it is used, whether the game loads its files, and the per-graphic numbers. */
     async showUsageReport() {
         await this.ensureUsageIndex();
+        // The card is open by default: count in small slices so opening the library does not freeze.
+        let t0 = performance.now();
+        for (const t of assetGenRegistry.getTypes()) {
+            if (!AG_USAGE_KEYED.has(t.id)) continue;
+            for (const e of assetGenRegistry.list(t.id) || []) {
+                this.usageOf(e);
+                if (performance.now() - t0 > 8) { await new Promise((r) => setTimeout(r)); t0 = performance.now(); }
+            }
+        }
         const reg = assetGenRegistry;
         const lines = ["GRAPHICS USAGE (references in the code that the game runs · sections = feature folders)", ""];
         const types = reg.getTypes().map((t) => t.id);
@@ -1567,18 +1951,51 @@ extendClass(AssetGenUI, {
             lines.push("");
         });
         const text = lines.join("\n");
-        let box = this.overlay.querySelector("#agUsageReport");
-        if (!box) {
-            box = document.createElement("div");
-            box.id = "agUsageReport";
-            box.className = "ag-usage-report";
-            box.innerHTML = '<div class="ag-usage-bar"><b>GRAPHICS USAGE</b><button type="button" data-copy>COPY</button><button type="button" data-close>CLOSE</button></div><pre></pre>';
-            box.querySelector("[data-close]").addEventListener("click", () => { box.hidden = true; });
-            box.querySelector("[data-copy]").addEventListener("click", () => { try { navigator.clipboard.writeText(box.querySelector("pre").textContent); } catch (e) { /* ignore */ } });
-            this.overlay.appendChild(box);
+        const card = this.overlay && this.overlay.querySelector("#agUsageCard");
+        if (!card) return;
+        if (!card._bound) {
+            card._bound = true;
+            card.querySelector("[data-copy]").addEventListener("click", () => { try { navigator.clipboard.writeText(card._text || ""); } catch (e) { /* ignore */ } });
         }
-        box.querySelector("pre").textContent = text;
-        box.hidden = false;
+        card._text = text;
+        this.fillUsageReport(card.querySelector(".ag-usage-body"), types);
+    },
+
+    /** One foldable line per category (graphics, unused, state); opened: the note, sections and per-graphic numbers. */
+    fillUsageReport(body, types) {
+        const el = (tag, cls, txt) => {
+            const n = document.createElement(tag);
+            if (cls) n.className = cls;
+            if (txt != null) n.textContent = txt;
+            return n;
+        };
+        const line = (tag, cls, cells) => {
+            const n = el(tag, cls);
+            cells.forEach((c) => n.appendChild(el("span", "", c)));
+            return n;
+        };
+        body.replaceChildren(line("div", "ag-usage-line ag-usage-head", ["CATEGORY", "GRAPHICS", "NEVER BY NAME", "STATE"]));
+        types.forEach((type) => {
+            const list = assetGenRegistry.list(type) || [];
+            const st = AG_USAGE_STATUS[type];
+            const keyed = AG_USAGE_KEYED.has(type);
+            const rows = keyed ? list.map((e) => ({ e: e, u: this.usageOf(e) })).sort((a, b) => a.u.hits - b.u.hits) : [];
+            const det = el("details", st && !st.ok ? "is-off" : "");
+            det.appendChild(line("summary", "ag-usage-line", [type.toUpperCase(), String(list.length),
+                keyed ? String(rows.filter((r) => !r.u.hits).length) : "–", st ? (st.ok ? "IN USE" : "NOT USED") : "?"]));
+            if (st) det.appendChild(el("p", "", st.note));
+            const fam = AG_USAGE_FAMILY[type] ? this.usageCount([AG_USAGE_FAMILY[type]]) : null;
+            if (fam) {
+                det.appendChild(el("p", "", "Whole category: " + fam.hits + " references in " + fam.files + " files · "
+                    + [...fam.sections.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map((s) => s[0] + " ×" + s[1]).join(", ")));
+            }
+            if (rows.length) {
+                det.appendChild(line("div", "ag-usage-line ag-usage-head", ["GRAPHIC", "REFERENCES", "FILES", "SECTIONS"]));
+                rows.forEach((r) => det.appendChild(line("div", "ag-usage-line" + (r.u.hits ? "" : " is-zero"),
+                    [r.e.spriteKey || r.e.id, String(r.u.hits), String(r.u.files), String(r.u.sections.size)])));
+            }
+            body.appendChild(det);
+        });
     },
 });
 
@@ -1636,22 +2053,39 @@ extendClass(AssetGenUI, {
             bar.setAttribute("role", "button");
             bar.tabIndex = 0;
             bar.addEventListener("keydown", (e) => { if (e.target === bar && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); bar.click(); } });
-            // Collapsed strip: show the icons of the cards inside that column (in their current order).
+            // Every strip (open or collapsed) shows the icons of the cards inside that column (in their current order).
             const icons = () => {
                 if (this._quick && this._quick.bar === bar) return;   // its card is out in the quick menu: keep the strip as is
                 // Column without any content for this type (OPTIONS for items): no strip, there is nothing to open.
                 bar.hidden = c[1] === "mid" && !col.querySelector(":scope > .ag-card:not([hidden]):not(.ag-home-off), :scope > .ag-faction-chrome:not([hidden]), :scope > .ag-portrait-chrome:not([hidden])");
                 const old = bar.querySelector(".ag-colbar-icons");
+                // The column mutates all the time (thumbnails, previews): rebuild only when the strip would differ.
+                let stored = "";
+                try { stored = localStorage.getItem("vf_ag_strip_types_v1") + "|" + localStorage.getItem("vf_ag_strip_len_v1"); } catch (e) { stored = ""; }
+                const signature = [col.classList.contains("ag-col-collapsed"), stored]
+                    .concat(Array.from(col.querySelectorAll(".ag-card[data-section]")).map((card) => card.dataset.section + ":" + card.style.order + ":"
+                        + !!card.closest("[hidden]:not([data-hold])") + card.classList.contains("ag-home-off") + !!card.querySelector(":scope > .ag-card-header > .ag-icon")))
+                    .concat(Array.from(col.querySelectorAll(".ag-type-btn")).map((type) => type.dataset.type + type.classList.contains("ag-on")))
+                    .join(";");
+                if (old && old.dataset.signature === signature) return;
                 if (old) old.remove();
-                if (!col.classList.contains("ag-col-collapsed")) return;
                 const host = document.createElement("span");
                 host.className = "ag-colbar-icons";
+                host.dataset.signature = signature;
                 Array.from(col.querySelectorAll(".ag-card[data-section]"))
-                    .filter((card) => !card.closest("[hidden]") && !card.classList.contains("ag-home-off"))
+                    .filter((card) => !card.closest("[hidden]:not([data-hold])") && !card.classList.contains("ag-home-off"))
                     .sort((a, b) => (+a.style.order || 0) - (+b.style.order || 0))
                     .forEach((card) => {
-                        const img = card.querySelector(":scope > .ag-card-header > .ag-icon");
-                        if (!img) return;
+                        const head = card.querySelector(":scope > .ag-card-header");
+                        if (!head) return;
+                        let img = head.querySelector(":scope > .ag-icon");
+                        if (!img) {   // a card without its own header icon still gets a button
+                            if (typeof iconRenderer === "undefined") return;
+                            img = document.createElement("span");
+                            img.className = "ag-icon";
+                            const actions = card.dataset.section === "actions";
+                            img.innerHTML = iconRenderer.imgHtml(actions ? "agPlay" : "agRender", 24, "ag-icon-img", actions ? "#6fe07a" : "#4fb3ff");
+                        }
                         const i = img.cloneNode(true);
                         const t = card.querySelector(":scope > .ag-card-header > .ag-card-title");
                         i.title = t ? t.textContent.trim() : card.dataset.section;
@@ -1660,14 +2094,21 @@ extendClass(AssetGenUI, {
                         i.setAttribute("role", "button");
                         i.tabIndex = 0;
                         ["pointerdown", "mousedown"].forEach((ev) => i.addEventListener(ev, (e) => e.stopPropagation()));
-                        const openIt = (e) => { e.preventDefault(); e.stopPropagation(); this.toggleQuickCard(card, bar, i); };
+                        const openIt = (e) => {
+                            e.preventDefault(); e.stopPropagation();
+                            if (col.classList.contains("ag-col-collapsed")) { this.toggleQuickCard(card, bar, i); return; }
+                            // Open column: the card is already there, unfold it and bring it into view.
+                            if (card.classList.contains("is-collapsed")) head.click();
+                            card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                        };
                         i._agOpen = openIt;
                         i.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openIt(e); });
                         host.appendChild(i);
+                        if (card.dataset.section === "types" && col.classList.contains("ag-col-collapsed")) this.stripTypeList(card, host, i, icons);
                     });
                 bar.appendChild(host);
             };
-            new MutationObserver(icons).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"], childList: true });
+            new MutationObserver(() => { icons(); this.rememberCards(); }).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class", "data-hold"], childList: true });
             const apply = (collapsed) => {
                 col.classList.toggle("ag-col-collapsed", collapsed);
                 bar.classList.toggle("ag-on", collapsed);
@@ -1727,11 +2168,154 @@ extendClass(AssetGenUI, {
 });
 
 
-// ---- ENVIRONMENTS: per planet, edit the background layers and the obstacle set right in the generator ---------------------
+// ---- ENVIRONMENTS: per planet, the combat environment (terrain look), backgrounds, obstacles and events ------------------
+const AG_ENV_OPEN_KEY = "vf_ag_env_open_v1";
+const AG_ENV_TRIGGERS = { hpBelow: "HP BELOW %", shieldBelow: "SHIELD BELOW %", elapsed: "AFTER SECONDS" };
+const AG_ENV_ROLES = ["assault", "repair", "shieldBattery", "gunner", "blocker", "bomber", "jammer", "tether"];
 extendClass(AssetGenUI, {
+    /** The combat code draws the real terrain; it is loaded once, then list and preview are drawn again. */
+    ensureEnvRenderer() {
+        if (this._envRendererAsked || typeof window.ensureVfCombat !== "function") return;
+        if (typeof obstacleManager !== "undefined" && typeof renderManager !== "undefined" && renderManager.drawScrollTerrain) return;
+        this._envRendererAsked = true;
+        window.ensureVfCombat(() => {
+            if (!this.visible || (this.typeId !== "environment" && this.typeId !== "obstacle")) return;
+            this.renderList();
+            this.renderDetail();
+        });
+    },
+
+    /** Terrain of a planet as combat draws it (floor, canyon walls, growth). False while the combat code is missing. */
+    drawTerrainEnvironmentInto(canvas, cfg, part) {
+        const om = (typeof obstacleManager !== "undefined") ? obstacleManager : null;
+        const rm = (typeof renderManager !== "undefined") ? renderManager : null;
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (!om || !rm || !rm.drawScrollTerrain || !pm || !pm.getPlanetEnvironment) { this.ensureEnvRenderer(); return false; }
+        const buffer = document.createElement("canvas");
+        buffer.width = 240; buffer.height = 240;
+        const ctx = buffer.getContext("2d");
+        // setEnvironment resets the walls: keep what a paused game had and put it back.
+        const keys = ["environment", "terrainDamage", "terrainCut", "_terrainProfile", "_wallSilCache", "_terrainDamageEpoch"];
+        const saved = keys.map((k) => om[k]);
+        try {
+            om.setEnvironment(pm.getPlanetEnvironment(cfg.id, cfg));
+            // part "sides": the floor pass still runs (it prepares the walls) but is wiped again.
+            rm.drawScrollTerrain(ctx, 240, 240);
+            if (part === "sides") ctx.clearRect(0, 0, 240, 240);
+            if (part !== "floor" && rm.drawScrollTerrainWalls) rm.drawScrollTerrainWalls(ctx);
+            if (!part && rm.drawEnvironmentLife) rm.drawEnvironmentLife(ctx, 240, 240);
+        } catch (e) {
+            console.warn("Environment preview failed", e);
+            return false;
+        } finally {
+            keys.forEach((k, i) => { om[k] = saved[i]; });
+        }
+        const out = canvas.getContext("2d");
+        out.imageSmoothingEnabled = false;
+        out.drawImage(buffer, 0, 0, canvas.width, canvas.height);
+        return true;
+    },
+
+    /** An obstacle as combat draws it on this planet (the old 6x8 sprites are not what the game shows). */
+    drawCombatObstacle(host, planetId, cfg, def, px) {
+        const om = (typeof obstacleManager !== "undefined") ? obstacleManager : null;
+        const rm = (typeof renderManager !== "undefined") ? renderManager : null;
+        if (!om || !rm || !rm.bakeObstacleImage) return false;
+        const kind = def.kind || def.obstacleKind || "asteroid";
+        const type = String(def.type || def.id || "");
+        // Everything but plain rocks and shields: build a real obstacle and let combat draw it.
+        if ((kind !== "asteroid" && kind !== "shield") || type === "boulder") return this.drawBuiltObstacle(host, kind, type, def, px);
+        const saved = om.environment;
+        try {
+            // Only swap the look; setEnvironment would also reset the walls of a paused game.
+            om.environment = planetConfigManager.getPlanetEnvironment(planetId, cfg);
+            const img = rm.bakeObstacleImage({ kind: kind, width: def.width || 10, height: def.height || 10 }, kind === "shield");
+            const c = document.createElement("canvas");
+            // Same pixels per game unit as the terrain PREVIEW (240 units at RES pixels).
+            const scale = this.envPreviewRes() / 240;
+            c.width = Math.max(1, Math.round((def.width || 10) * scale));
+            c.height = Math.max(1, Math.round((def.height || 10) * scale));
+            const g = c.getContext("2d");
+            g.imageSmoothingEnabled = false;
+            g.drawImage(img, 0, 0, c.width, c.height);
+            c.style.cssText = "max-width:" + px + "px;max-height:" + px + "px;width:" + px + "px;height:" + px + "px;object-fit:contain;image-rendering:pixelated";
+            host.appendChild(c);
+            return true;
+        } catch (e) {
+            return false;
+        } finally {
+            om.environment = saved;
+        }
+    },
+
+    drawBuiltObstacle(host, kind, type, def, px) {
+        const om = obstacleManager, rm = renderManager;
+        if (!om.buildObstacleFromDef || !rm.drawObstacleSprite) return false;
+        const base = def.width || def.obstacleSize || ({ fog: 40, boulder: 34, crate: 12 })[type] || 20;
+        const w = type === "boulder" ? Math.round(base * 1.4) : base, h = def.height || base;
+        const pad = Math.round(Math.max(w, h) * 0.3);
+        const c = document.createElement("canvas");
+        const scale = 4;
+        c.width = (w + pad * 2) * scale; c.height = (h + pad * 2) * scale;
+        const g = c.getContext("2d");
+        g.imageSmoothingEnabled = false;
+        g.scale(scale, scale);
+        const size = [rm._fieldW, rm._fieldH];
+        try {
+            const o = om.buildObstacleFromDef({ kind: kind, type: type || kind, width: w, height: h,
+                reflectShape: type.indexOf("reflector_") === 0 ? type.slice(10) : null, reflectAngle: 30, reflectSpin: 0 }, { x: pad, y: pad, width: w, height: h });
+            o.width = w; o.height = h;
+            if (type === "boulder") o.isBoulder = true;
+            if (type === "crate") Object.assign(o, { isCrate: true, age: 0, color: "#c9a45a" });
+            rm._fieldW = w + pad * 2; rm._fieldH = h + pad * 2;
+            rm.drawObstacleSprite(g, o);
+        } catch (e) {
+            console.warn("Obstacle preview failed", type, e);
+            return false;
+        } finally {
+            rm._fieldW = size[0]; rm._fieldH = size[1];
+        }
+        c.style.cssText = "width:" + px + "px;height:" + px + "px;object-fit:contain;image-rendering:pixelated";
+        host.appendChild(c);
+        return true;
+    },
+
+    /** Settings fields of a built-in obstacle: [key, label, min, max, step, game default]. */
+    obstacleGlobalFields(type) {
+        const size = (n) => ["size", "SIZE", 8, 48, 1, n];
+        const mirror = { plate: 24, wedge: 22, gem: 22, corner: 22, dish: 24, dome: 20 }[type.slice(10)];
+        if (mirror) return [size(mirror), ["health", "HP", 1, 99, 1, 8], ["speed", "SPEED", 0.1, 5, 0.05, 0.55], ["collisionDamage", "RAM DAMAGE", 1, 99, 1, 10]];
+        if (type === "prism") return [size(14), ["health", "HP", 1, 99, 1, 4], ["speed", "SPEED", 0.1, 5, 0.05, 0.6], ["collisionDamage", "RAM DAMAGE", 1, 99, 1, 12], ["prismSplitCount", "SPLIT INTO", 2, 4, 1, 3], ["prismAngleDeg", "FAN ANGLE", 5, 60, 1, 18]];
+        if (type === "bulwark") return [size(16), ["speed", "SPEED", 0.1, 5, 0.05, 0.5], ["collisionDamage", "RAM DAMAGE", 1, 99, 1, 20]];
+        if (type === "boulder") return [["chance", "ROCKS THAT BECOME BOULDERS %", 0, 100, 5, 35]];
+        if (type === "crate") return [["minSec", "EVERY (MIN S)", 3, 120, 1, 18], ["maxSec", "EVERY (MAX S)", 3, 180, 1, 28], ["fake", "TRAPS %", 0, 100, 5, 25]];
+        return null;
+    },
+
+    obstacleGlobals() {
+        try { return JSON.parse(localStorage.getItem("vf_obstacle_global_v1") || "{}") || {}; } catch (e) { return {}; }
+    },
+
+    setObstacleGlobal(type, key, value) {
+        const all = this.obstacleGlobals();
+        all[type] = Object.assign({}, all[type]);
+        if (value == null) delete all[type]; else all[type][key] = value;
+        try { localStorage.setItem("vf_obstacle_global_v1", JSON.stringify(all)); } catch (e) { /* ignore */ }
+        this.setStatus("Saved obstacle " + type);
+    },
+
+    /** Environment the OBSTACLES section shows and edits (remembered). */
+    obstaclePlanet() {
+        const ids = planetConfigManager.getPlanetIds() || [];
+        const saved = this._obsPlanet || localStorage.getItem("vf_ag_obs_planet") || this._lastEnvId;
+        return ids.indexOf(saved) >= 0 ? saved : ids[0];
+    },
+
     renderEnvPanel(entry) {
         let box = this.overlay.querySelector("#agEnvPanel");
-        const on = !!(entry && entry.type === "environment" && typeof planetConfigManager !== "undefined");
+        // OBSTACLES section: the same panel, reduced to one obstacle type on a pickable environment.
+        const isObs = !!(entry && entry.type === "obstacle");
+        const on = !!(entry && (entry.type === "environment" || isObs) && typeof planetConfigManager !== "undefined");
         if (!on) { if (box) box.hidden = true; return; }
         if (!box) {
             const top = this.overlay.querySelector(".ag-preview-top");
@@ -1741,15 +2325,18 @@ extendClass(AssetGenUI, {
             top.insertBefore(box, top.firstChild);
         }
         box.hidden = false;
+        const planetId = isObs ? this.obstaclePlanet() : entry.id;
+        if (!isObs) this._lastEnvId = planetId;
+        this.ensureEnvRenderer();
         const pm = planetConfigManager;
-        const cfg = JSON.parse(JSON.stringify(pm.getConfig(entry.id) || {}));
+        const cfg = JSON.parse(JSON.stringify(pm.getConfig(planetId) || {}));
         const patterns = pm.getAllPatternIds ? pm.getAllPatternIds() : [];
         let timer = null;
         const commit = (refresh) => {
             clearTimeout(timer);
             timer = setTimeout(() => {
-                try { pm.setConfig(entry.id, cfg); if (pm.saveGalaxies) pm.saveGalaxies(); } catch (e) { this.setStatus("Save failed: " + (e && e.message || e)); return; }
-                this.setStatus("Saved environment " + entry.id);
+                try { pm.setConfig(planetId, cfg); if (pm.saveGalaxies) pm.saveGalaxies(); } catch (e) { this.setStatus("Save failed: " + (e && e.message || e)); return; }
+                this.setStatus("Saved environment " + planetId);
                 const th = this.overlay.querySelector('#agList [data-id="' + entry.id + '"] .ag-thumb');
                 if (th) this.drawThumbInto(th, entry, 56);
                 this.drawCurrentPreview(entry);
@@ -1757,74 +2344,235 @@ extendClass(AssetGenUI, {
             }, 250);
         };
         const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-        const num = (obj, key, min, max, step) => {
-            const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; i.value = obj[key] != null ? obj[key] : 0;
-            i.addEventListener("input", () => { obj[key] = Number(i.value); commit(false); });
+        const field = (label, control) => { const f = el("label", "ag-env-field"); f.append(el("span", "ag-env-lbl", label), control); return f; };
+        const num = (obj, key, min, max, step, fallback) => {
+            const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step;
+            i.value = obj[key] != null ? obj[key] : (fallback != null ? fallback : 0);
+            i.addEventListener("input", () => { if (i.value === "") return; obj[key] = Number(i.value); commit(false); });
             return i;
         };
+        const select = (options, value, onChange) => {
+            const s = el("select");
+            const list = options.map((o) => (Array.isArray(o) ? o : [o, o]));
+            if (value != null && !list.some((o) => o[0] === value)) list.unshift([value, value]);
+            list.forEach(([v, text]) => { const o = el("option", null, text); o.value = v; if (v === value) o.selected = true; s.appendChild(o); });
+            s.addEventListener("change", () => onChange(s.value));
+            return s;
+        };
+        const check = (obj, key) => {
+            const c = el("input"); c.type = "checkbox"; c.checked = obj[key] !== false;
+            c.addEventListener("change", () => { obj[key] = c.checked; commit(false); });
+            return c;
+        };
+        const button = (cls, text, title, onClick) => { const b = el("button", cls, text); b.type = "button"; b.title = title; b.addEventListener("click", onClick); return b; };
+        let open = {};
+        try { open = JSON.parse(localStorage.getItem(AG_ENV_OPEN_KEY) || "{}") || {}; } catch (e) { open = {}; }
+        const section = (key, title, color) => {
+            const d = el("details", "ag-env-sec"); d.dataset.env = key; d.style.setProperty("--tc", color);
+            d.open = open[key] !== false;
+            d.appendChild(el("summary", "ag-env-head", title));
+            d.addEventListener("toggle", () => {
+                open[key] = d.open;
+                try { localStorage.setItem(AG_ENV_OPEN_KEY, JSON.stringify(open)); } catch (e) { /* ignore */ }
+            });
+            box.appendChild(d);
+            return d;
+        };
         box.innerHTML = "";
-        box.appendChild(el("div", "ag-env-title", "ENVIRONMENT · " + String(cfg.name || entry.id).toUpperCase()));
 
-        // Backgrounds
-        const bgs = el("div", "ag-env-sec"); bgs.style.setProperty("--tc", "#4fd1b8");
-        bgs.appendChild(el("div", "ag-env-head", "BACKGROUNDS"));
-        (cfg.backgroundLayers || []).forEach((layer, i) => {
-            const row = el("div", "ag-env-row");
-            const vis = el("input"); vis.type = "checkbox"; vis.checked = layer.visible !== false;
-            vis.addEventListener("change", () => { layer.visible = vis.checked; commit(false); });
-            const sel = el("select");
-            const ids = patterns.indexOf(layer.pattern) >= 0 ? patterns : [layer.pattern].concat(patterns);
-            ids.forEach((id) => { const o = el("option", null, id); o.value = id; if (id === layer.pattern) o.selected = true; sel.appendChild(o); });
-            sel.addEventListener("change", () => { layer.pattern = sel.value; commit(false); });
-            const op = el("input"); op.type = "range"; op.min = 0; op.max = 1; op.step = 0.01; op.value = layer.opacity != null ? layer.opacity : 0.2; op.title = "opacity";
-            op.addEventListener("input", () => { layer.opacity = Number(op.value); commit(false); });
-            const del = el("button", "ag-env-x", "✕"); del.type = "button"; del.title = "Remove layer";
-            del.addEventListener("click", () => { cfg.backgroundLayers.splice(i, 1); commit(true); });
-            row.append(vis, sel, op, el("span", "ag-env-lbl", "SPD"), num(layer, "speed", 0, 5, 0.05), del);
-            bgs.appendChild(row);
+        if (isObs) {
+            const names = (pm.getPlanetIds() || []).map((id) => [id, String((pm.getConfig(id) || {}).name || id).toUpperCase()]);
+            box.appendChild(field("ENVIRONMENT", select(names, planetId, (v) => {
+                this._obsPlanet = v;
+                try { localStorage.setItem("vf_ag_obs_planet", v); } catch (e) { /* ignore */ }
+                this.renderList();
+                this.renderDetail();
+            })));
+        } else {
+        // Terrain: what combat derives from the planet, plus the settings that change it.
+        const terrain = section("terrain", "TERRAIN", "#4fd1b8");
+        const env = pm.getPlanetEnvironment ? pm.getPlanetEnvironment(planetId, cfg) : null;
+        if (env) {
+            const facts = el("div", "ag-env-chips");
+            [["STYLE", env.style], ["SURFACE", env.surface], ["LOOK", env.planetStyle], ["FLOORS", (env.floors || []).join(", ")],
+                ["MATERIALS", (env.materials || []).join(", ")], ["ZONES", Object.keys(env.zones || {}).join(", ")]]
+                .filter((f) => f[1]).forEach(([k, v]) => { const chip = el("span", "ag-env-chip"); chip.append(el("i", null, k), String(v)); facts.appendChild(chip); });
+            terrain.appendChild(facts);
+        }
+        const row = el("div", "ag-env-row");
+        const factions = (pm.availableFactions || []).map((f) => (typeof f === "string" ? f : f.id));
+        cfg.factions = cfg.factions || [];
+        [["OWNER", 0], ["SECOND", 1]].forEach(([label, i]) => {
+            row.appendChild(field(label, select([["", "—"]].concat(factions.map((f) => [f, f])), cfg.factions[i] || "", (v) => {
+                cfg.factions[i] = v;
+                cfg.factions = cfg.factions.filter((f, at, all) => f && all.indexOf(f) === at);
+                commit(true);
+            })));
         });
-        const addBg = el("button", "ag-env-add", "+ BACKGROUND"); addBg.type = "button";
-        addBg.addEventListener("click", () => {
+        row.appendChild(field("THEME", select([["", "—"], "fire", "ocean", "purple", "sunset", "retro"], cfg.theme || "", (v) => { cfg.theme = v || null; commit(true); })));
+        terrain.appendChild(row);
+
+        const bgs = section("backgrounds", "BACKGROUNDS · " + (cfg.backgroundLayers || []).length, "#5cb8ff");
+        (cfg.backgroundLayers || []).forEach((layer, i) => {
+            const line = el("div", "ag-env-row");
+            const op = el("input"); op.type = "range"; op.min = 0; op.max = 1; op.step = 0.01; op.value = layer.opacity != null ? layer.opacity : 0.2;
+            op.addEventListener("input", () => { layer.opacity = Number(op.value); commit(false); });
+            line.append(check(layer, "visible"), select(patterns, layer.pattern, (v) => { layer.pattern = v; commit(false); }),
+                field("OPACITY", op), field("SPEED", num(layer, "speed", 0, 5, 0.05)),
+                button("ag-env-x", "✕", "Remove layer", () => { cfg.backgroundLayers.splice(i, 1); commit(true); }));
+            bgs.appendChild(line);
+        });
+        bgs.appendChild(button("ag-env-add", "+ BACKGROUND", "Add a background layer", () => {
             cfg.backgroundLayers = cfg.backgroundLayers || [];
             cfg.backgroundLayers.push({ pattern: patterns[0] || "stars", speed: 0.3, opacity: 0.15, scale: 1, visible: true, colorSource: "primary", color: null, height: 300, y: 0 });
             commit(true);
-        });
-        bgs.appendChild(addBg);
-        box.appendChild(bgs);
+        }));
 
-        // Obstacles
-        const obs = el("div", "ag-env-sec"); obs.style.setProperty("--tc", "#b9a58a");
-        obs.appendChild(el("div", "ag-env-head", "OBSTACLES"));
-        const known = (this.constructor && assetGenRegistry.listObstacles) ? assetGenRegistry.listObstacles() : [];
-        (cfg.obstacles || []).forEach((o, i) => {
-            const row = el("div", "ag-env-row");
-            const th = el("span", "ag-env-th");
-            const ent = known.find((k) => k.id === o.type) || { type: "obstacle", id: o.type, obstacleSprite: o.sprite, obstacleKind: o.kind };
-            this.drawThumbInto(th, ent, 24);
-            const sel = el("select");
-            const types = known.map((k) => k.id); if (types.indexOf(o.type) < 0) types.unshift(o.type);
-            types.forEach((id) => { const op = el("option", null, id); op.value = id; if (id === o.type) op.selected = true; sel.appendChild(op); });
-            sel.addEventListener("change", () => { o.type = sel.value; const k = known.find((x) => x.id === sel.value); if (k) { o.kind = k.obstacleKind || o.kind; if (k.obstacleSprite) o.sprite = k.obstacleSprite; } commit(true); });
-            const del = el("button", "ag-env-x", "✕"); del.type = "button"; del.title = "Remove obstacle";
-            del.addEventListener("click", () => { cfg.obstacles.splice(i, 1); commit(true); });
-            row.append(th, sel, el("span", "ag-env-lbl", "WGT"), num(o, "weight", 0, 20, 1), el("span", "ag-env-lbl", "SPD"), num(o, "speed", 0, 5, 0.05), el("span", "ag-env-lbl", "HP"), num(o, "health", 1, 99, 1), del);
-            obs.appendChild(row);
+        }
+
+        const obs = section("obstacles", "OBSTACLES · " + (cfg.obstacles || []).length, "#d9a96a");
+        obs.appendChild(field("SPAWN EVERY (MS)", num(cfg, "obstacleSpawnRate", 200, 10000, 100, 2000)));
+        const known = assetGenRegistry.listObstacles ? assetGenRegistry.listObstacles() : [];
+        // Left: every obstacle type, ticked = spawns on this planet. Right: the settings of the picked one.
+        const used = cfg.obstacles = cfg.obstacles || [];
+        const rows = used.map((o, i) => ({ key: "i" + i, type: o.type, o: o, i: i }))
+            .concat(known.filter((k) => !used.some((o) => o.type === k.id)).map((k) => ({ key: "t" + k.id, type: k.id, o: null })));
+        const shown = isObs ? rows.filter((r) => r.type === entry.id) : rows;
+        const entOf = (r) => known.find((k) => k.id === r.type) || { type: "obstacle", id: r.type, obstacleSprite: r.o && r.o.sprite, obstacleKind: r.o && r.o.kind };
+        const thumb = (r, px) => {
+            const th = button("ag-env-th", "", "Edit the graphic of " + r.type, () => this.show({ type: "obstacle", id: r.type }));
+            if (!this.drawCombatObstacle(th, planetId, cfg, r.o || entOf(r), px)) this.drawThumbInto(th, entOf(r), px);
+            return th;
+        };
+        const stash = this._envObsStash || (this._envObsStash = {});
+        const toggle = (r, on) => {
+            if (!on) {
+                stash[planetId + "|" + r.type] = used.splice(r.i, 1)[0];   // ticking again restores its values
+                this._envObsSel = "t" + r.type;
+            } else {
+                const k = entOf(r);
+                const side = k.obstacleKind === "fog" ? 40 : (k.obstacleKind === "crystal" ? 14 : 7);
+                const o = stash[planetId + "|" + r.type] || { type: r.type, kind: k.obstacleKind || "asteroid", sprite: k.obstacleSprite || "obstacleSmall", weight: 1, direction: "ltr", speed: 0.8, width: side, height: side, destructible: true, health: 1, opacity: 1 };
+                o.id = "o" + (used.length + 1) + "_" + Date.now().toString(36).slice(-3);
+                used.push(o);
+                this._envObsSel = "i" + (used.length - 1);
+            }
+            commit(true);
+        };
+        const split = el("div", "ag-env-obs");
+        const listBox = el("div", "ag-env-obs-list");
+        const detail = el("div", "ag-env-obs-detail");
+        const pick = (r) => {
+            this._envObsSel = r.key;
+            listBox.querySelectorAll(".ag-env-obs-row").forEach((n) => n.classList.toggle("is-on", n.dataset.key === r.key));
+            const head = el("div", "ag-env-obs-head");
+            head.append(thumb(r, 40), el("b", null, r.type));
+            detail.replaceChildren(head);
+            const fields = this.obstacleGlobalFields(r.type);
+            if (fields) {
+                const set = this.obstacleGlobals()[r.type] || {};
+                const grid = el("div", "ag-env-obs-fields");
+                fields.forEach(([key, label, min, max, step, fallback]) => {
+                    const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; i.value = set[key] != null ? set[key] : fallback;
+                    i.addEventListener("change", () => this.setObstacleGlobal(r.type, key, Math.max(min, Math.min(max, Number(i.value) || min))));
+                    grid.appendChild(field(label, i));
+                });
+                detail.append(el("p", "ag-env-obs-hint", "Built into the game: these values apply on every planet."), grid,
+                    button("ag-env-add", "GAME DEFAULTS", "Forget the changes for this type", () => { this.setObstacleGlobal(r.type, null, null); this.renderEnvPanel(entry); }));
+                return;
+            }
+            const o = r.o;
+            if (!o) {
+                detail.appendChild(el("p", "ag-env-obs-hint", "Not on this planet. Tick it in the list to add it."));
+                return;
+            }
+            const grid = el("div", "ag-env-obs-fields");
+            grid.append(
+                field("KIND", select(pm.availableObstacleKinds || ["asteroid", "shield"], o.kind, (v) => { o.kind = v; commit(true); })),
+                field("MOVES", select(pm.availableObstacleDirections || ["ltr", "rtl"], o.direction, (v) => { o.direction = v; commit(false); })),
+                field("WEIGHT", num(o, "weight", 0, 20, 1)), field("SPEED", num(o, "speed", 0, 5, 0.05)),
+                field("HP", num(o, "health", 1, 99, 1)), field("WIDTH", num(o, "width", 1, 200, 1)), field("HEIGHT", num(o, "height", 1, 200, 1)),
+                field("DESTRUCTIBLE", check(o, "destructible")));
+            detail.append(grid, button("ag-env-add", "DUPLICATE", "A second entry of this type with its own values", () => {
+                used.push(Object.assign(JSON.parse(JSON.stringify(o)), { id: "o" + (used.length + 1) + "_" + Date.now().toString(36).slice(-3) }));
+                this._envObsSel = "i" + (used.length - 1);
+                commit(true);
+            }));
+        };
+        shown.forEach((r) => {
+            const global = !!this.obstacleGlobalFields(r.type);
+            const active = global ? (this.obstacleGlobals()[r.type] || {}).enabled !== false : !!r.o;
+            const row = el("div", "ag-env-obs-row" + (active ? "" : " is-off"));
+            row.dataset.key = r.key;
+            const box = el("input");
+            box.type = "checkbox"; box.checked = active;
+            box.setAttribute("aria-label", r.type + (global ? " in the game" : " on this planet"));
+            box.addEventListener("change", () => {
+                if (!global) { toggle(r, box.checked); return; }
+                this.setObstacleGlobal(r.type, "enabled", box.checked);
+                row.classList.toggle("is-off", !box.checked);
+            });
+            const name = button("ag-env-obs-name", r.type, "Show the settings of " + r.type, () => pick(r));
+            row.append(box, thumb(r, 20), name);
+            listBox.appendChild(row);
         });
-        const addOb = el("button", "ag-env-add", "+ OBSTACLE"); addOb.type = "button";
-        addOb.addEventListener("click", () => {
-            cfg.obstacles = cfg.obstacles || [];
-            const base = cfg.obstacles[0] ? JSON.parse(JSON.stringify(cfg.obstacles[0])) : { kind: "asteroid", type: "small_asteroid", weight: 1, direction: "ltr", speed: 0.8, width: 7, height: 7, destructible: true, health: 1, sprite: "obstacleSmall", opacity: 1 };
-            base.id = "o" + (cfg.obstacles.length + 1) + "_" + Date.now().toString(36).slice(-3);
-            cfg.obstacles.push(base); commit(true);
+        split.append(listBox, detail);
+        obs.appendChild(split);
+        const first = shown.find((r) => r.key === this._envObsSel) || shown[0];
+        if (first) pick(first);
+
+        if (isObs) return;   // events belong to the environment
+
+        // Events: reinforcements an enemy of this planet calls in.
+        const enemies = cfg.enemies || [];
+        const total = enemies.reduce((n, e) => n + (e.combatEvents || []).length, 0);
+        const events = section("events", "EVENTS · " + total, "#ff7a9c");
+        const types = pm.availableEnemyTypes || ["enemyBasic"];
+        const catalog = (typeof combatEventConfigManager !== "undefined") ? combatEventConfigManager : null;
+        enemies.forEach((enemy) => {
+            const group = el("div", "ag-env-enemy");
+            group.appendChild(el("b", null, (enemy.champion ? "★ " : "") + enemy.type + " · from " + (enemy.spawnAt || 0) + "s"));
+            (enemy.combatEvents || []).forEach((ev, i) => {
+                const line = el("div", "ag-env-row ag-env-item");
+                const share = ev.trigger !== "elapsed";
+                const when = el("input"); when.type = "number"; when.min = 0; when.max = share ? 100 : 600; when.step = share ? 5 : 1;
+                when.value = share ? Math.round((ev.threshold != null ? ev.threshold : 0.35) * 100) : (ev.elapsedSec || 0);
+                when.addEventListener("input", () => {
+                    if (when.value === "") return;
+                    if (share) ev.threshold = Number(when.value) / 100; else ev.elapsedSec = Number(when.value);
+                    commit(false);
+                });
+                const info = catalog && catalog.getConfig ? catalog.getConfig(ev.role) : null;
+                if (info) line.title = info.name + ": " + info.description;
+                line.append(
+                    field("WHEN", select(Object.entries(AG_ENV_TRIGGERS), ev.trigger, (v) => { ev.trigger = v; commit(true); })),
+                    field(share ? "PERCENT" : "SECONDS", when),
+                    field("CALLS", select(AG_ENV_ROLES, ev.role, (v) => { ev.role = v; commit(true); })),
+                    field("SHIP", select(types, ev.type, (v) => { ev.type = v; commit(false); })),
+                    field("COUNT", num(ev, "count", 1, 6, 1, 1)),
+                    field("ONCE", check(ev, "once")),
+                    button("ag-env-x", "✕", "Remove event", () => { enemy.combatEvents.splice(i, 1); commit(true); }));
+                group.appendChild(line);
+            });
+            group.appendChild(button("ag-env-add", "+ EVENT", "Add an event to this enemy", () => {
+                enemy.combatEvents = enemy.combatEvents || [];
+                enemy.combatEvents.push({ id: "evt_" + Date.now().toString(36), trigger: "hpBelow", threshold: 0.5, once: true, count: 1, role: "assault", type: "enemyBasic" });
+                commit(true);
+            }));
+            events.appendChild(group);
         });
-        obs.appendChild(addOb);
-        box.appendChild(obs);
+        if (!enemies.length) events.appendChild(el("div", "ag-env-lbl", "This planet has no enemies, so it has no events."));
     },
 });
 
 
 // ---- ITEM STYLE card: material / shape / colours / glow / wear ... for item icons (the view is always top-down) -----------
 const AG_ITEM_STYLE_KEY = "vf_ag_item_style_v1";
+/** Slider tracks are drawn by CSS; --fill says how far they are filled. */
+function agPaintRange(input) {
+    const min = Number(input.min) || 0, max = Number(input.max) || 100;
+    input.style.setProperty("--fill", (max > min ? (Number(input.value) - min) / (max - min) * 100 : 0) + "%");
+}
 const AG_ITEM_STYLE_LABELS = { shape: "SHAPE", material: "MATERIAL", palette: "COLOUR", glow: "GLOW", wear: "WEAR", detail: "DETAIL", outline: "OUTLINE", shading: "SHADING", light: "LIGHT FROM" };
 extendClass(AssetGenUI, {
     loadItemStyle() {
@@ -1840,6 +2588,13 @@ extendClass(AssetGenUI, {
         if (entry && entry.type === "item" && typeof assetGenRegistry !== "undefined" && assetGenRegistry.itemPrompt) {
             return assetGenRegistry.itemPrompt(entry.partKind || "ability", entry.itemName || entry.label || "part", this.loadItemStyle());
         }
+        if (entry && (entry.type === "weapon" || entry.type === "ability")) {
+            // Only what was actually chosen is added to the entry's own prompt.
+            const st = this.loadItemStyle();
+            const extra = Object.keys(AG_ITEM_STYLE_LABELS).filter((k) => st[k] && st[k] !== "auto")
+                .map((k) => st[k] + " " + AG_ITEM_STYLE_LABELS[k].toLowerCase());
+            return [entry.promptSuffix || ""].concat(extra).join(", ");
+        }
         if (entry && entry.type === "portrait" && this.composePortraitPrompt) return this.composePortraitPrompt(entry);
         if (entry && entry.type === "station") return this.composeStationPrompt(entry);
         if (entry && entry.kitId) return this.composeAreaPrompt(entry);
@@ -1849,9 +2604,14 @@ extendClass(AssetGenUI, {
     renderItemStyle(entry) {
         const card = this.overlay && this.overlay.querySelector("#agSectionItemStyle");
         if (!card) return;
-        const on = !!(entry && entry.type === "item");
+        const on = !!(entry && (entry.type === "item" || entry.type === "weapon" || entry.type === "ability"));
         card.hidden = !on;
+        const adjust = this.overlay.querySelector("#agSectionAdjust");
+        if (adjust) adjust.hidden = !on;
         if (!on) return;
+        if (adjust) this.renderItemLook(adjust, entry);
+        const view = card.querySelector(".ag-item-view");
+        if (view) view.hidden = entry.type !== "item";
         const grid = card.querySelector("#agItemStyleGrid");
         const opts = (typeof assetGenRegistry !== "undefined" && assetGenRegistry.ITEM_STYLE_OPTS) || {};
         const st = this.loadItemStyle();
@@ -1874,8 +2634,66 @@ extendClass(AssetGenUI, {
                 const e = this.currentEntry && this.currentEntry();
                 if (prompt && e) { prompt.value = this.composePrompt(e); this._promptEdited = false; this._promptFor = e.id; }
             });
-            f.appendChild(l); f.appendChild(sel); grid.appendChild(f);
+            // Slider over the same choices, between the name and the value.
+            const range = document.createElement("input");
+            range.type = "range";
+            range.min = 0; range.max = list.length - 1; range.step = 1;
+            range.value = Math.max(0, list.indexOf(sel.value));
+            range.setAttribute("aria-label", AG_ITEM_STYLE_LABELS[k]);
+            range.addEventListener("input", () => { sel.value = list[Number(range.value)]; sel.dispatchEvent(new Event("change")); });
+            sel.addEventListener("change", () => { range.value = list.indexOf(sel.value); agPaintRange(range); });
+            agPaintRange(range);
+            f.appendChild(l); f.appendChild(range); f.appendChild(sel); grid.appendChild(f);
         });
+    },
+
+    /** Sliders for the drawn icon of this part: preview and list follow while dragging. */
+    renderItemLook(card, entry) {
+        if (typeof physicalItem === "undefined" || !physicalItem.setLook) return;
+        const part = this.itemPartOf(entry);
+        let box = card.querySelector(".ag-item-look");
+        if (box && box.dataset.part === part.kind + ":" + part.id) return;
+        if (box) box.remove();
+        box = document.createElement("div");
+        box.className = "ag-item-look";
+        box.dataset.part = part.kind + ":" + part.id;
+        const body = card.querySelector(".ag-card-body");
+        body.appendChild(box);
+        const redraw = () => { this.renderDetail(); this.refreshThumb(entry); };
+        const look = physicalItem.lookOf(part.kind, part.id);
+        const rows = [["width", "WIDTH", 60, 140], ["length", "LENGTH", 60, 130], ["faction", "FACTION COLOUR", 0, 180],
+            ["tint", "PART COLOUR", 0, 250], ["bright", "BRIGHTNESS", 50, 160], ["outline", "OUTLINE", 0, 100]];
+        if (part.kind === "weapon") rows.push(["details", "FACTION DETAILS", 0, 1]);
+        rows.forEach(([name, label, min, max]) => {
+            const scale = name === "details" ? 1 : 100;
+            const row = document.createElement("label");
+            const text = document.createElement("span");
+            text.textContent = label;
+            const input = document.createElement("input");
+            input.type = "range";
+            input.min = min; input.max = max; input.value = Math.round(look[name] * scale);
+            const out = document.createElement("output");
+            const show = () => { out.textContent = name === "details" ? (Number(input.value) ? "ON" : "OFF") : input.value + "%"; };
+            show();
+            agPaintRange(input);
+            input.addEventListener("input", () => {
+                agPaintRange(input);
+                show();
+                physicalItem.setLook(part.kind, part.id, name, Number(input.value) / scale);
+                redraw();
+            });
+            row.append(text, input, out);
+            box.appendChild(row);
+        });
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.textContent = "RESET ICON";
+        reset.addEventListener("click", () => {
+            physicalItem.setLook(part.kind, part.id, null);
+            box.remove();
+            redraw();
+        });
+        box.appendChild(reset);
     },
 
     resetItemStyle() {
@@ -1910,13 +2728,23 @@ extendClass(AssetGenUI, {
         const z = this.overlay && this.overlay.querySelector("#agCurrent .ag-zoom");
         const pz = this._pz;
         if (!z || !pz) return;
-        // The middle of the graphic never leaves the viewport, so it cannot be dragged or zoomed out of sight.
+        // Zoomed in, every edge can be dragged to the middle; zoomed out, the middle stays inside the viewport.
         const big = z.parentNode;
         if (big && big.clientWidth && big.clientHeight) {
-            pz.x = Math.max(-big.clientWidth / 2, Math.min(big.clientWidth / 2, pz.x));
-            pz.y = Math.max(-big.clientHeight / 2, Math.min(big.clientHeight / 2, pz.y));
+            const lx = Math.max(big.clientWidth, z.offsetWidth * pz.s) / 2;
+            const ly = Math.max(big.clientHeight, z.offsetHeight * pz.s) / 2;
+            pz.x = Math.max(-lx, Math.min(lx, pz.x));
+            pz.y = Math.max(-ly, Math.min(ly, pz.y));
         }
         z.style.transform = "translate(-50%, -50%) translate(" + Math.round(pz.x) + "px," + Math.round(pz.y) + "px) scale(" + pz.s + ")";
+        // pz.base is the fitted factor (0 for a restored hand-set zoom before layout).
+        this.setStarZoom(pz.s / (pz.base || pz.fit || pz.s));
+    },
+
+    /** Space behind the preview zooms along, but much weaker than the graphic (1 = fitted view). */
+    setStarZoom(ratio) {
+        const box = this.overlay && this.overlay.querySelector("#agCurrent");
+        if (box) box.style.setProperty("--ag-star-k", Math.pow(ratio > 0 ? ratio : 1, 0.35).toFixed(3));
     },
 
     bindPreviewTools() {
@@ -1962,7 +2790,7 @@ extendClass(AssetGenUI, {
 
 
 // ---- Inventory preview: S / M / L on a normal slot grid, each toggleable and movable (test only, nothing saved in game) --
-const AG_INV = { cell: 48, cols: 6, rows: 6, key: "vf_ag_inv_sizes_v1" };
+const AG_INV = { cell: 48, cols: 6, rows: 4, key: "vf_ag_inv_sizes_v1" };
 const AG_INV_SIZES = [
     { n: "S", span: [1, 1], at: { x: 0, y: 0 } },
     { n: "M", span: [1, 2], at: { x: 2, y: 0 } },
@@ -2098,7 +2926,10 @@ extendClass(AssetGenUI, {
         if (!this._invPos) {
             try { this._invPos = JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch (e) { this._invPos = {}; }
         }
-        const all = this._invPos[entry.id] || (this._invPos[entry.id] = AG_INV_SIZES.map((z) => ({ x: z.at.x, y: z.at.y })));
+        // Stored places that lie outside the grid (saved on a taller one) fall back to the default places.
+        const inside = (p, i) => p && p.x + AG_INV_SIZES[i].span[0] <= AG_INV.cols && p.y + AG_INV_SIZES[i].span[1] <= AG_INV.rows;
+        if (!this._invPos[entry.id] || !this._invPos[entry.id].every(inside)) this._invPos[entry.id] = AG_INV_SIZES.map((z) => ({ x: z.at.x, y: z.at.y }));
+        const all = this._invPos[entry.id];
 
         // Keep the tiles in the ITEM card in step with the selection.
         this.overlay.querySelectorAll("#agItemStats .ag-item-variant").forEach((t, i) => t.classList.toggle("is-shown", shown[i] && !shown.every(Boolean)));
@@ -2156,7 +2987,6 @@ extendClass(AssetGenUI, {
             this.applyPreviewPanZoom();
             this.savePanZoom();
         });
-        bar.appendChild(focus);
         const grid = document.createElement("div");
         grid.className = "ag-inv";
         grid.style.cssText = "width:" + W + "px;height:" + H + "px;background-size:" + C + "px " + C + "px";
@@ -2252,19 +3082,9 @@ extendClass(AssetGenUI, {
 
         zoom.appendChild(grid);
         big.appendChild(zoom);
-        stage.append(bar, big);
+        stage.append(bar, big, focus);   // focus sits in the top right corner (CSS)
         box.classList.add("is-inv");
         box.appendChild(stage);
-        // Too narrow for one row: the toolbar jumps out of the field and sits underneath it; back inside when there is room.
-        const fitBar = () => {
-            if (!stage.isConnected) { if (this._invBarObs) this._invBarObs.disconnect(); return; }
-            const narrow = box.clientWidth < 320;
-            if (narrow && bar.parentNode !== box.parentNode) { bar.classList.add("is-out"); box.after(bar); }
-            else if (!narrow && bar.parentNode !== stage) { bar.classList.remove("is-out"); stage.prepend(bar); }
-        };
-        if (this._invBarObs) this._invBarObs.disconnect();
-        if (window.ResizeObserver) { this._invBarObs = new ResizeObserver(fitBar); this._invBarObs.observe(box); }
-        fitBar();
 
         if (!this._pz || this._pz.id !== entry.id) this._pz = this.newPanZoom(entry.id, 1);
         this.bindPreviewTools();
@@ -2280,6 +3100,7 @@ extendClass(AssetGenUI, {
             const fit = Math.max(0.25, Math.min((big.clientWidth - 4) / W, (big.clientHeight - 4) / H));
             if (pz.s === pz.base) pz.s = fit;
             if (pz.base > 0) pz.base = fit;
+            pz.fit = fit;
             this.applyPreviewPanZoom();
             // Size just switched: glide from the previous view onto the shown part(s).
             if (!this._invFocusPending) return;

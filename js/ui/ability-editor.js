@@ -10,10 +10,21 @@ class AbilityEditorUI {
         this.returnTo = null;
         this.selectedId = 'player_control';
         this.draft = null;
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = 'abilityEditorOverlay';
+        this.cardsKey = 'vf-ae-cards-geom';
+        this.navKey = 'vf-ae-nav-geom';
+        this.optionCards = ['ae-preview', 'ae-ident'];
+        this.optLabel = 'FÄHIGKEIT';
+        this.mainLabel = 'DETAILS';
     }
 
-    init() {
-        this.ensureOverlay();
+    /** Borrowed at first open: the soundtrack editor is loaded after this file. */
+    _borrowCardSystem() {
+        for (const name of ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+            '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns']) {
+            AbilityEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
     }
 
     ensureOverlay() {
@@ -21,26 +32,40 @@ class AbilityEditorUI {
 
         const overlay = document.createElement('div');
         overlay.id = 'abilityEditorOverlay';
-        overlay.className = 'planet-editor-overlay ability-editor-overlay hidden';
+        overlay.className = 'difficulty-editor-overlay ability-editor-overlay hidden';
         overlay.innerHTML = `
-            <div class="planet-editor-panel">
-                <div class="planet-editor-header">
+            <div class="difficulty-editor-panel">
+                <header class="difficulty-editor-header">
                     <h2>ABILITY EDITOR</h2>
-                    <div class="planet-editor-planet-select" id="aeTypeSelect"></div>
+                    <span class="ae-dirty" id="aeDirty" hidden>● UNGESPEICHERT</span>
+                    <button type="button" class="de-close" id="aeX">×</button>
+                </header>
+                <div class="difficulty-editor-body">
+                    <aside class="difficulty-editor-nav" id="aeList"></aside>
+                    <main class="difficulty-editor-controls" id="aeControls"></main>
                 </div>
-                <div class="planet-editor-body ae-body-single">
-                    <div class="planet-editor-controls" id="aeControls"></div>
-                </div>
-                <div class="planet-editor-footer">
+                <footer class="difficulty-editor-footer">
+                    <button type="button" class="pe-btn" id="aeClose">CLOSE</button>
                     <button type="button" class="pe-btn" id="aeNew">NEW</button>
                     <button type="button" class="pe-btn" id="aeReset">RESET</button>
                     <button type="button" class="pe-btn pe-primary" id="aeSave">SAVE</button>
-                    <button type="button" class="pe-btn" id="aeClose">CLOSE</button>
-                </div>
+                </footer>
             </div>
         `;
         document.body.appendChild(overlay);
 
+        this._borrowCardSystem();
+        this._bindSplitter(overlay.querySelector('.difficulty-editor-body'));
+        overlay.querySelector('#aeList').addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+            title.nextElementSibling.style.display = closed ? 'none' : '';
+        });
+        overlay.querySelector('#aeX').addEventListener('click', () => this.hide());
         overlay.querySelector('#aeSave').addEventListener('click', () => this.save());
         overlay.querySelector('#aeReset').addEventListener('click', () => this.reset());
         overlay.querySelector('#aeNew').addEventListener('click', () => this.createNew());
@@ -138,8 +163,9 @@ class AbilityEditorUI {
     }
 
     renderTypeSelect() {
-        const root = document.getElementById('aeTypeSelect');
+        const root = document.getElementById('aeList');
         if (!root) return;
+        const scroll = root.scrollTop;
         root.innerHTML = '';
         const ids = typeof abilityConfigManager !== 'undefined'
             ? abilityConfigManager.getIds()
@@ -156,13 +182,14 @@ class AbilityEditorUI {
             });
             if (!members.length) return;
             const color = COL[cl.id] || COL.other;
+            const head = document.createElement('div');
+            head.className = 'de-section-title';
+            head.textContent = cl.label + ' · ' + members.length;
             const group = document.createElement('div');
             group.className = 'ae-cluster';
+            group.id = 'aeList-' + (COL[cl.id] ? cl.id : 'other');
             group.style.setProperty('--cl', color);
-            const head = document.createElement('div');
-            head.className = 'ae-cluster-head';
-            head.textContent = cl.label + ' · ' + members.length;
-            group.appendChild(head);
+            root.append(head, group);
             members.forEach((id) => {
                 const meta = metaOf(id);
                 const btn = document.createElement('button');
@@ -180,8 +207,10 @@ class AbilityEditorUI {
                 });
                 group.appendChild(btn);
             });
-            root.appendChild(group);
         });
+        this._buildNavCards(root);
+        root.querySelectorAll('.de-section-title.ste-collapsed').forEach((t) => { t.nextElementSibling.style.display = 'none'; });
+        root.scrollTop = scroll;
     }
 
     /** Compare the draft with a freshly loaded copy of the saved config. */
@@ -229,55 +258,115 @@ class AbilityEditorUI {
         box.querySelector('[data-a="save"]').focus();
     }
 
+    /** Cards: preview · name and icon · classification · texts. */
     renderControls() {
         const root = document.getElementById('aeControls');
         if (!root || !this.draft) return;
         root.innerHTML = '';
+        root.classList.remove('ste-columns');
+        const state = this.cardState();
+        const el = (tag, cls) => {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            return node;
+        };
+        const changed = () => { this.updatePreview(); this.markDirty(); };
 
-        const preview = document.createElement('div');
-        preview.className = 'ae-preview';
-        preview.innerHTML = `<span class="ae-preview-icon">${typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.resolveIconHtml(this.draft.icon || '◆', 32, 'cv-ability-icon-img') : (this.draft.icon || '◆')}</span>` +
-            `<span class="ae-preview-name">${this.draft.name || this.draft.id}</span>`;
-        root.appendChild(preview);
+        const preview = el('div', 'ae-preview');
+        preview.append(el('span', 'ae-preview-icon'), el('span', 'ae-preview-name'));
+        this._makeCard(root, state, 'ae-preview', 'VORSCHAU', [preview, el('div', 'ae-badges'), el('p', 'ae-preview-text')]);
 
-        root.appendChild(this.makeTextInput('Name', this.draft.name || '', (v) => {
-            this.draft.name = v;
-            this.updatePreview();
-        }));
-        root.appendChild(this.makeTextInput('Icon key', this.draft.icon || '', (v) => {
-            this.draft.icon = v || '◆';
-            this.updatePreview();
-        }));
-        root.appendChild(this.makeTextInput('Description', this.draft.description || '', (v) => {
-            this.draft.description = v;
-        }));
-        root.appendChild(this.makeTextInput('UI summary', this.draft.uiDescription || '', (v) => {
-            this.draft.uiDescription = v;
-        }));
+        this._makeCard(root, state, 'ae-ident', 'NAME & ICON', [
+            this.makeTextInput('Name', this.draft.name || '', (v) => { this.draft.name = v; changed(); }),
+            this.makeTextInput('Icon key', this.draft.icon || '', (v) => { this.draft.icon = v || '◆'; changed(); })
+        ]);
 
         const clusters = (typeof abilityConfigManager !== 'undefined'
             ? abilityConfigManager.clusterOrder.map((c) => c.id)
             : ['core', 'mobility', 'offense', 'defense', 'combat', 'other']);
-        root.appendChild(this.makeSelect('Cluster', this.draft.cluster || 'other', clusters, (v) => {
-            this.draft.cluster = v;
-        }));
-        root.appendChild(this.makeSelect('Type', this.draft.type || 'passive', ['passive', 'active'], (v) => {
-            this.draft.type = v;
-        }));
-        root.appendChild(this.makeSlider('Tier', this.draft.tier || 1, 1, 5, 1, (v) => {
-            this.draft.tier = Math.round(v);
-        }));
+        this._makeCard(root, state, 'ae-class', 'EINORDNUNG', [
+            this.makeChoice('Cluster', this.draft.cluster || 'other', clusters, (v) => { this.draft.cluster = v; changed(); }),
+            this.makeChoice('Type', this.draft.type || 'passive', ['passive', 'active'], (v) => { this.draft.type = v; changed(); }),
+            this.makeSlider('Tier', this.draft.tier || 1, 1, 5, 1, (v) => { this.draft.tier = Math.round(v); changed(); })
+        ]);
+
+        this._makeCard(root, state, 'ae-text', 'TEXTE', [
+            this.makeTextArea('Description', this.draft.description || '', (v) => { this.draft.description = v; changed(); }),
+            this.makeTextArea('UI summary', this.draft.uiDescription || '', (v) => { this.draft.uiDescription = v; changed(); })
+        ]);
+
+        this._applyCardOrder(root, 'main');
+        this._layoutColumns(root);
+        this.updatePreview();
+        this.markDirty();
+    }
+
+    markDirty() {
+        const mark = document.getElementById('aeDirty');
+        if (mark) mark.hidden = !this.hasUnsavedChanges();
     }
 
     updatePreview() {
-        const icon = document.querySelector('#aeControls .ae-preview-icon');
-        const name = document.querySelector('#aeControls .ae-preview-name');
+        const root = document.getElementById('aeControls');
+        if (!root || !this.draft) return;
+        const d = this.draft;
+        const icon = root.querySelector('.ae-preview-icon');
         if (icon) {
             icon.innerHTML = typeof abilityConfigManager !== 'undefined'
-                ? abilityConfigManager.resolveIconHtml(this.draft.icon || '◆', 32, 'cv-ability-icon-img')
-                : (this.draft.icon || '◆');
+                ? abilityConfigManager.resolveIconHtml(d.icon || '◆', 32, 'cv-ability-icon-img')
+                : (d.icon || '◆');
         }
-        if (name) name.textContent = this.draft.name || this.draft.id;
+        const name = root.querySelector('.ae-preview-name');
+        if (name) name.textContent = d.name || d.id;
+        const badges = root.querySelector('.ae-badges');
+        if (badges) {
+            badges.replaceChildren(...[d.cluster || 'other', d.type || 'passive', 'tier ' + (d.tier || 1)].map((text) => {
+                const badge = document.createElement('span');
+                badge.textContent = text;
+                return badge;
+            }));
+        }
+        const summary = root.querySelector('.ae-preview-text');
+        if (summary) summary.textContent = d.uiDescription || d.description || '';
+        const card = root.querySelector('.ste-card-ae-preview');
+        if (card) card.dataset.cluster = d.cluster || 'other';
+    }
+
+    makeChoice(labelText, value, options, onChange) {
+        const row = document.createElement('div');
+        row.className = 'pe-row ae-choice';
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        const box = document.createElement('div');
+        options.forEach((opt) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'pe-btn';
+            button.dataset.value = opt;
+            button.textContent = opt;
+            button.setAttribute('aria-pressed', opt === value ? 'true' : 'false');
+            button.addEventListener('click', () => {
+                box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === button ? 'true' : 'false'));
+                onChange(opt);
+            });
+            box.appendChild(button);
+        });
+        row.append(label, box);
+        return row;
+    }
+
+    makeTextArea(labelText, value, onChange) {
+        const row = document.createElement('div');
+        row.className = 'pe-row ae-area';
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        const area = document.createElement('textarea');
+        area.rows = 3;
+        area.value = value;
+        area.addEventListener('keydown', (e) => e.stopPropagation());
+        area.addEventListener('input', () => onChange(area.value));
+        row.append(label, area);
+        return row;
     }
 
     makeSlider(labelText, value, min, max, step, onChange) {
@@ -306,25 +395,6 @@ class AbilityEditorUI {
         return row;
     }
 
-    makeSelect(labelText, value, options, onChange) {
-        const row = document.createElement('div');
-        row.className = 'pe-row';
-        const label = document.createElement('label');
-        label.textContent = labelText;
-        const select = document.createElement('select');
-        options.forEach((opt) => {
-            const o = document.createElement('option');
-            o.value = opt;
-            o.textContent = opt;
-            if (opt === value) o.selected = true;
-            select.appendChild(o);
-        });
-        select.addEventListener('change', () => onChange(select.value));
-        row.appendChild(label);
-        row.appendChild(select);
-        return row;
-    }
-
     makeTextInput(labelText, value, onChange) {
         const row = document.createElement('div');
         row.className = 'pe-row';
@@ -346,7 +416,7 @@ class AbilityEditorUI {
         this.loadDraft();
         this.renderTypeSelect();
         this.renderControls();
-        const header = document.querySelector('#abilityEditorOverlay .planet-editor-header h2');
+        const header = document.querySelector('#abilityEditorOverlay .difficulty-editor-header h2');
         if (header) {
             const prev = header.textContent;
             header.textContent = 'SAVED';
@@ -363,4 +433,3 @@ class AbilityEditorUI {
 }
 
 const abilityEditorUI = new AbilityEditorUI();
-abilityEditorUI.init();

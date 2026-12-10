@@ -522,7 +522,7 @@ const heroPortrait = (() => {
         '@keyframes hp-look{0%{transform:translateX(0)}30%{transform:translateX(-2px)}42%{transform:translateX(0)}70%{transform:translateX(2px)}78%{transform:translateX(0)}}' +
         '@keyframes hp-blink{0%{transform:scaleY(1)}93%{transform:scaleY(0.12)}96%{transform:scaleY(1)}}' +
         '@keyframes hp-lamp{0%{opacity:1}55%{opacity:0.25}}@keyframes hp-glint{0%{opacity:0}80%{opacity:0.85}90%{opacity:0}}' +
-        '@media (prefers-reduced-motion:reduce){.hero-portrait *{animation:none!important}}';
+        '@media (prefers-reduced-motion:reduce){html:not([data-vf-motion="on"]) .hero-portrait *{animation:none!important}}';
     function svgHtml(look, accent) {
         const lk = typeof look === 'string' ? heroLook(look) : (look || heroLook('terran'));
         const { buf, ids, layers } = build(lk, accent);

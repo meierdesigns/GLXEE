@@ -1,5 +1,53 @@
 "use strict";
 
+/** Rendered projectile art (assets/shots/sprites/<weapon>.png), cut to its visible pixels; null while there is none. */
+window.vfShotArt = function (id, reload) {
+    const cache = window.vfShotArtCache || (window.vfShotArtCache = {});
+    if (reload) delete cache[id];
+    if (cache[id]) return cache[id].canvas;
+    const slot = cache[id] = { canvas: null };
+    const img = new Image();
+    img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const x = c.getContext('2d');
+        x.drawImage(img, 0, 0);
+        const px = x.getImageData(0, 0, c.width, c.height).data;
+        let l = c.width, t = c.height, r = -1, b = -1;
+        for (let i = 3; i < px.length; i += 4) {
+            if (px[i] < 16) continue;
+            const cx = ((i - 3) / 4) % c.width, cy = Math.floor((i - 3) / 4 / c.width);
+            l = Math.min(l, cx); r = Math.max(r, cx); t = Math.min(t, cy); b = Math.max(b, cy);
+        }
+        if (r < l) return;
+        const cut = document.createElement('canvas');
+        cut.width = r - l + 1;
+        cut.height = b - t + 1;
+        cut.getContext('2d').drawImage(c, l, t, cut.width, cut.height, 0, 0, cut.width, cut.height);
+        slot.canvas = cut;
+    };
+    img.src = 'assets/shots/sprites/' + encodeURIComponent(id) + '.png' + (reload ? '?v=' + Date.now() : '');
+    return null;
+};
+
+// Per-weapon look of the animation (percent, muzzle time in ms), tuned in GrafikRen → SHOTS → STYLE.
+window.VF_SHOT_FX = { glow: 30, core: 100, trail: 100, trailAlpha: 100, pulse: 0, muzzleSize: 100, muzzleMs: 140, impactCount: 5, impactSpeed: 100 };
+window.vfShotFx = function (id) {
+    if (!window.vfShotFxStore) {
+        try { window.vfShotFxStore = JSON.parse(localStorage.getItem('vf-shot-fx') || '{}') || {}; } catch (e) { window.vfShotFxStore = {}; }
+    }
+    return Object.assign({}, window.VF_SHOT_FX, window.vfShotFxStore[id]);
+};
+/** Store one value; value null resets the whole weapon. */
+window.vfSetShotFx = function (id, key, value) {
+    window.vfShotFx(id);
+    const store = window.vfShotFxStore;
+    if (value == null) delete store[id];
+    else (store[id] || (store[id] = {}))[key] = value;
+    try { localStorage.setItem('vf-shot-fx', JSON.stringify(store)); } catch (e) { /* storage unavailable */ }
+};
+
 // RenderManager methods, split from render.js.
 extendClass(RenderManager, {
     // Draw bullet with weapon color and proximity lighting
@@ -29,6 +77,23 @@ extendClass(RenderManager, {
         const w = Math.max(1, bullet.width != null ? bullet.width : bullet.w);
         const h = Math.max(1, bullet.height != null ? bullet.height : bullet.h);
         const cell = this.getCombatVoxelCell();
+
+        // A rendered projectile replaces the drawn shape (the art points up; flipped for downward shots).
+        let art = bullet.weaponId ? window.vfShotArt(bullet.weaponId) : null;
+        // Just fired: the muzzle picture, if one was rendered.
+        if (bullet.weaponId && bullet._spawnAt && performance.now() - bullet._spawnAt < 90) {
+            art = window.vfShotArt(bullet.weaponId + '_muzzle') || art;
+        }
+        if (art) {
+            if (bullet.isEnemyShot) {
+                ctx.translate(0, 2 * y + h);
+                ctx.scale(1, -1);
+            }
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(art, x, y, w, h);
+            ctx.restore();
+            return;
+        }
 
         // Shots that know their weapon get its shape, so the type reads at a glance.
         if (bullet.weaponId) {
@@ -82,13 +147,20 @@ extendClass(RenderManager, {
         const dir = down ? 1 : -1;               // towards the tip
         const hot = '#ffffff';
         const cell = this.getCombatVoxelCell();
+        const fx = window.vfShotFx(bullet.weaponId);
         const rect = (rx, ry, rw, rh, c, a) => {
-            this.fillCombatRect(ctx, rx, ry, rw, rh, c, a == null ? 1 : a, true);
+            let alpha = a == null ? 1 : a;
+            if (c === hot) alpha = Math.min(1, alpha * fx.core / 100);
+            this.fillCombatRect(ctx, rx, ry, rw, rh, c, alpha, true);
         };
         // Every shape stays inside the shot's own w×h box, so the drawn
         // shot is as big as the shot (which is sized to its gun's barrel).
         // Soft halo only on wide shots in FLAT — VOXEL keeps hard blocks.
-        if (!cell && w >= 3) rect(x - 1, y - 1, w + 2, h + 2, color, 0.3);
+        if (!cell && fx.glow > 0 && (w >= 3 || fx.glow !== window.VF_SHOT_FX.glow)) rect(x - 1, y - 1, w + 2, h + 2, color, fx.glow / 100);
+        if (fx.pulse > 0) {
+            const beat = 0.5 + 0.5 * Math.sin(performance.now() / 55 + (bullet._spawnAt || 0));
+            rect(x - 2, y - 2, w + 4, h + 4, color, fx.pulse / 100 * 0.6 * beat);
+        }
         const tipY = (len) => (down ? lead - len : lead);
         // Leading tip: brighter so the nose reads clearly when shot speeds differ.
         const paintTip = (len, tw) => {
@@ -201,14 +273,14 @@ extendClass(RenderManager, {
             }
         }
         // Fading trail behind the shot (away from the travel direction) — reads as speed, in the weapon's colour.
-        if (!cell && id !== 'missile' && h >= 4) {
-            const tl = Math.min(14, Math.round(h * 1.1));
+        if (!cell && id !== 'missile' && h >= 4 && fx.trail > 0) {
+            const tl = Math.round(Math.min(14, h * 1.1) * fx.trail / 100);
             const tail = down ? y - tl : y + h;
             const tw = Math.max(1, Math.round(w * 0.6));
             for (let i = 0; i < 3; i++) {
                 const seg = Math.max(1, Math.round(tl / 3));
                 const ty = down ? tail + seg * (2 - i) : tail + seg * i;
-                rect(cx - tw / 2, ty, tw, seg, color, 0.28 - i * 0.08);
+                rect(cx - tw / 2, ty, tw, seg, color, Math.min(1, (0.28 - i * 0.08) * fx.trailAlpha / 100));
             }
         }
         ctx.globalAlpha = 1;

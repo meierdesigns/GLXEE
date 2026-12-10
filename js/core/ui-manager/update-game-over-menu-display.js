@@ -163,7 +163,7 @@ extendClass(UIManager, {
                 const model = typeof bulletManager !== 'undefined' && bulletManager.currentShipModel;
                 if (!model || !model.loadout) return;
                 const L = shipLoadoutManager.getLoadout(shipId);
-                ['weaponKeys', 'weaponKeySets', 'allFireKey', 'abilityKeys', 'tempFireKey'].forEach((k) => { model.loadout[k] = L[k]; });
+                ['weaponKeys', 'weaponKeySets', 'allFireKey', 'abilityKeys', 'tempFireKey', 'tempEquipKeys', 'tempPadKeys'].forEach((k) => { model.loadout[k] = L[k]; });
                 bulletManager._firePosCache = null;
                 bulletManager.updateWeaponKeyBadges();
             });

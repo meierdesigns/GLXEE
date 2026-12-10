@@ -64,13 +64,13 @@ extendClass(WeaponViewerUI, {
 
     openGfxEditor() {
         const wpn = this.weapons[this.selectedIndex];
-        if (!wpn || typeof componentEditorUI === 'undefined') return;
+        if (!wpn) return;
         let type = 'weapon';
         let id = wpn.id;
         const mountKey = wpn.mountSprite || null;
         if (mountKey && typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
             const mountHit = assetGenRegistry.findByKey(mountKey);
-            if (mountHit) {
+            if (mountHit && mountHit.type !== 'mount') {
                 type = mountHit.type;
                 id = mountHit.id;
             }
@@ -83,14 +83,16 @@ extendClass(WeaponViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'weapon-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {

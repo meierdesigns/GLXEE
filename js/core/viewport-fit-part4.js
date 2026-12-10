@@ -145,7 +145,9 @@
         // Guarded like applyCanvasSize's writes below: a transient scrollbar/font-reflow blip (e.g. the
         // extra 'load' event recompute) can nudge window.innerWidth by a px or two without a real resize —
         // rewriting --stage-scale for that repaints the whole bezel/stage one frame later as a visible snap.
-        if (!force && vfs.lastStageScale != null && sizesClose(real.scale, vfs.lastStageScale, 0.002)) {
+        // Compare with what is really set: stage-boot writes --stage-scale too, without knowing the docked sidebar.
+        const setScale = parseFloat(ROOT.style.getPropertyValue('--stage-scale'));
+        if (!force && Number.isFinite(setScale) && sizesClose(real.scale, setScale, 0.002)) {
             // skip: not a meaningful change
         } else {
             vfs.lastStageScale = real.scale;

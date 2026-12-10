@@ -4,7 +4,7 @@
 extendClass(EnemyViewerUI, {
     openGfxEditor() {
         const enemy = this.enemies[this.selectedIndex];
-        if (!enemy || typeof componentEditorUI === 'undefined') return;
+        if (!enemy) return;
         let type = 'enemy';
         let id = enemy.id;
         if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
@@ -17,14 +17,16 @@ extendClass(EnemyViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'enemy-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {

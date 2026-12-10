@@ -168,6 +168,11 @@
         var vv = window.visualViewport;
         var w = (vv && vv.width) || window.innerWidth || 800;
         var h = (vv && vv.height) || window.innerHeight || 600;
+        // Docked EDIT sidebar (dev): the stage only gets the room beside it.
+        var root = document.documentElement;
+        if (root.classList.contains('vf-edit-docked')) {
+            w = Math.max(200, w - (parseFloat(getComputedStyle(root).getPropertyValue('--vf-dock-w')) || 176));
+        }
         var next = Math.max(0.05, Math.min(w * FILL / LW, h * FILL / LH));
         r.setProperty('--stage-scale', String(Number(next.toFixed(5))));
         try { localStorage.setItem('vf-stage-scale', String(Number(next.toFixed(5)))); } catch (e) { /* ignore */ }

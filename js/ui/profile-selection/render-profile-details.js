@@ -43,38 +43,6 @@ extendClass(ProfileSelectionManager, {
             `<div class="pd-tile ${cls || ''}"><span class="pd-tile-icon">${iconHtml}</span>` +
             `<span class="pd-tile-text"><b class="pd-tile-value">${value}</b>${caption ? `<i class="pd-tile-cap">${caption}</i>` : ''}</span></div>`;
 
-        // Per-galaxy progress as chunky cell bars (one cell per planet).
-        const bar = (r) => {
-            let cells = '';
-            if (r.slots && r.slots.length) {
-                // Visited galaxy: one slot per planet, in the ruling faction's colour.
-                cells = r.slots.map((sl) => `<i class="${sl.state === 'cleared' ? 'on' : (sl.state === 'open' ? 'open' : 'locked')}"` +
-                    `${sl.color ? ` style="--gx:${sl.color}"` : ''} title="${String(sl.faction || '').toUpperCase()}"></i>`).join('');
-            } else {
-                const n = Math.max(0, Math.min(r.total || 0, 14));
-                for (let i = 0; i < n; i++) cells += '<i></i>';
-            }
-            return `<span class="pd-bar">${cells}</span>`;
-        };
-
-        const knownOnly = this._pdKnownOnly !== false;
-        const px = (d) => `<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><path fill-rule="evenodd" fill="currentColor" d="${d}"/></svg>`;
-        const EYE_ON = px('M5 4h6v1h2v1h2v4h-2v1h-2v1H5v-1H3v-1H1V6h2V5h2zM6 6v4h4V6zM7 7h2v2H7z');
-        const EYE_OFF = px('M5 4h6v1h2v1h2v4h-2v1h-2v1H5v-1H3v-1H1V6h2V5h2zM2 12l1 1 11-11-1-1z');
-        if (!ProfileSelectionManager._pdKnownBound) {
-            ProfileSelectionManager._pdKnownBound = true;
-            document.addEventListener('click', (e) => {
-                const b = e.target.closest && e.target.closest('[data-pd-known-toggle]');
-                if (!b) return;
-                e.preventDefault();
-                e.stopPropagation();
-                const m = window.profileSelectionManager;
-                if (!m) return;
-                m._pdKnownOnly = m._pdKnownOnly === false;
-                m.refreshDetails();
-            }, true);
-        }
-
         const btnIco = (kind) => (typeof ProfileSelectionManager !== 'undefined' && ProfileSelectionManager.btnIconHtml
             ? ProfileSelectionManager.btnIconHtml(kind) : '');
         return `
@@ -83,22 +51,9 @@ extendClass(ProfileSelectionManager, {
                     ${profile.portrait && typeof heroPortrait !== 'undefined' ? `<span class="pd-hero-portrait">${heroPortrait.html(profile.portrait, null)}</span>` : ''}
                     <span class="pd-hero-emblem">${this.getFactionEmblemHtml(profile.faction || 'pirate', 28)}</span>
                 </span>
-                <span class="pd-hero-text">
+                <div class="pd-hero-text">
                     <b class="pd-hero-name">${profile.name}</b>
                     <i class="pd-hero-faction">${this.getFactionLabel(profile.faction || 'pirate')}</i>
-                </span>
-                <span class="pd-hero-actions">
-                    <button type="button" class="pd-hero-btn" id="psRename" data-pd-act="rename" title="Rename">${btnIco('rename')}<span>RENAME</span></button>
-                    <button type="button" class="pd-hero-btn is-danger" id="psDelete" data-pd-act="delete" title="Delete">${btnIco('delete')}<span>DELETE</span></button>
-                </span>
-            </div>
-            <div class="pd-scroll">
-            <div class="pd-tiles">
-                ${tile(ico('hsStation', 32), this.galaxyName(stationGid), 'STATION', 'is-wide')}
-                ${tile(ico('menuPlanets', 32), `${clearedTotal}/${planetTotal || '?'}`, '')}
-                ${tile(ico('menuShips', 32), ships.length, '')}
-            </div>
-            <div class="pd-block-title">${resIcon('credits', 20)}RESOURCES</div>
             <div class="pd-res">
                 ${allRes.map((id) => `
                     <div class="pd-res-item hs-res-${id}" title="${id === 'credits' ? 'CREDITS' : this.resourceLabel(id)}">
@@ -107,33 +62,100 @@ extendClass(ProfileSelectionManager, {
                     </div>
                 `).join('')}
             </div>
+                </div>
+                <span class="pd-hero-actions">
+                    <button type="button" class="pd-hero-btn" id="psRename" data-pd-act="rename" title="Rename" aria-label="Rename">${btnIco('rename')}</button>
+                    <button type="button" class="pd-hero-btn is-danger" id="psDelete" data-pd-act="delete" title="Delete" aria-label="Delete">${btnIco('delete')}</button>
+                </span>
+            </div>
+            <div class="pd-scroll">
+            <div class="pd-tiles">
+                ${tile(`<img class="pd-gx-thumb" src="assets/galaxies/sprites/${stationGid}.png" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>${ico('hsStation', 32)}</span>`, this.galaxyName(stationGid), 'STATION', 'is-wide')}
+                ${this.stationGalaxyPopHtml(stationGid, progressRows)}
+                ${tile(ico('menuPlanets', 32), `${clearedTotal}/${planetTotal || '?'}`, '')}
+            </div>
             <div class="pd-block-title">${ico('menuShips', 20)}SHIPS</div>
+            ${this.currentShipCardHtml(profile, activeShip || ships[0])}
             <div class="pd-ships">
                 ${ships.length ? ships.map((id) => `
                     <span class="pd-ship ${id === activeShip ? 'is-active' : ''}">${ico('menuShips', 20)}${this.shipName(id)}</span>
                 `).join('') : '<span class="pd-ship">NONE</span>'}
             </div>
-            <div class="pd-block-title">${ico('menuPlanets', 20)}GALAXIES
-                <button type="button" class="pd-known-toggle${knownOnly ? ' is-on' : ''}" data-pd-known-toggle
-                    title="${knownOnly ? 'Showing known galaxies only — click to show all' : 'Showing all galaxies — click to show only known'}"
-                    aria-label="Toggle known galaxies only" aria-pressed="${knownOnly}">${knownOnly ? EYE_ON : EYE_OFF}</button>
-            </div>
-            <div class="pd-galaxies">
-                ${progressRows.filter((r) => !knownOnly || r.visited).map((r) => {
-                    const here = r.id === stationGid;
-                    const gm = typeof galaxyMapManager !== 'undefined' && galaxyMapManager.planetIconHtml ? galaxyMapManager : null;
-                    const planet = gm && r.currentPlanetId && r.visited ? gm.planetIconHtml(r.currentPlanetId, 40, true) : ico('menuPlanets', 32);
-                    return `
-                    <div class="pd-galaxy ${here ? 'is-station' : ''}${r.visited ? '' : ' is-unvisited'}"${r.color ? ` style="--gx:${r.color}"` : ''} title="${r.name}${here ? ' — you are here' : ''}">
-                        <span class="pd-galaxy-planet">${planet}</span>
-                        <span class="pd-galaxy-name">${r.name}</span>
-                        <span class="pd-galaxy-count">${here ? ico('hsStation', 20) : ''}${r.label}</span>
-                        ${bar(r)}
-                    </div>`;
-                }).join('')}
-            </div>
             </div>
         `;
+    },
+
+    /** The pilot's current ship: picture plus the hull's base stats. */
+    currentShipCardHtml(profile, shipId) {
+        if (!shipId || typeof shipConfigManager === 'undefined' || !shipConfigManager.getConfig) return '';
+        const cfg = shipConfigManager.getConfig(shipId) || {};
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        const stat = (label, value, key, color) => `<span class="pd-ship-stat" style="--st-c:${color}">${ir ? ir.imgHtml(key, 28, 'hs-pixel', color) : ''}` +
+            `<b>${value != null ? value : '–'}</b><small>${label}</small></span>`;
+        // The markup is inserted by the caller: paint once it is in the page.
+        requestAnimationFrame(() => this.paintCurrentShip(profile, shipId, 0));
+        return `<div class="pd-ship-card"><div class="pd-ship-view"><canvas data-pd-ship></canvas><b>${this.shipName(shipId)}</b></div>` +
+            `<div class="pd-ship-stats">${stat('SPEED', cfg.speed, 'statSpeed', '#5ad8f0')}${stat('HULL', cfg.maxHealth, 'statHealth', '#6ee878')}` +
+            `${stat('ARMOR', cfg.armor, 'statArmor', '#f0b03c')}${stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', '#f06450')}</div></div>`;
+    },
+
+    paintCurrentShip(profile, shipId, tries) {
+        const cv = this.overlay && this.overlay.querySelector('canvas[data-pd-ship]');
+        if (!cv || typeof shipConfigManager === 'undefined' || !shipConfigManager.getMergedModel) return;
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        if (!loader || (loader.isLoaded && !loader.isLoaded())) {
+            if (tries < 20) setTimeout(() => this.paintCurrentShip(profile, shipId, tries + 1), 250);
+            return;
+        }
+        const model = Object.assign({}, shipConfigManager.getMergedModel(shipId), { id: shipId, faction: profile.faction, factionPreview: true });
+        // Equipped parts are only known for the active pilot (loadouts are read from it).
+        const active = typeof profileManager !== 'undefined' && profileManager.getActiveProfile && profileManager.getActiveProfile();
+        if (active && active.id === profile.id && typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) {
+            shipLoadoutManager.applyLayoutToModel(model, shipId);
+            model.faction = profile.faction;
+        }
+        const mw = Math.max(1, model.width || 20), mh = Math.max(1, model.height || 16), pad = 6;
+        const scale = Math.max(1, Math.floor(Math.min(240 / mw, 150 / mh)));
+        cv.width = Math.round(mw * scale) + pad * 2;
+        cv.height = Math.round(mh * scale) + pad * 2;
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        loader.renderShip(ctx, model, pad, pad, scale, null, 0, { showThrusterGlow: true, allowColorMountSprites: true });
+    },
+
+    /** Hover card of the STATION tile: the galaxy's real map, planets in their ruler's colour. */
+    stationGalaxyPopHtml(galaxyId, progressRows) {
+        const pcm = typeof planetConfigManager !== 'undefined' ? planetConfigManager : null;
+        const map = pcm && pcm.getGalaxyMap ? pcm.getGalaxyMap(galaxyId) : null;
+        const nodes = (map && map.nodes) || [];
+        if (!nodes.length) return '';
+        const row = (progressRows || []).find((r) => r.id === galaxyId) || {};
+        const slots = row.slots || [];
+        const W = 420, H = 260, P = 22;
+        const xs = nodes.map((n) => Number(n.x) || 0), ys = nodes.map((n) => Number(n.y) || 0);
+        const minX = Math.min(...xs), minY = Math.min(...ys);
+        const spanX = Math.max(...xs) - minX || 1, spanY = Math.max(...ys) - minY || 1;
+        const at = {};
+        nodes.forEach((n, i) => {
+            at[String(n.planetId).toLowerCase()] = {
+                x: Math.round(P + (xs[i] - minX) / spanX * (W - P * 2)),
+                y: Math.round(P + (ys[i] - minY) / spanY * (H - P * 2))
+            };
+        });
+        const lanes = (map.edges || []).map((e) => {
+            const a = at[String(e[0]).toLowerCase()], b = at[String(e[1]).toLowerCase()];
+            return a && b ? `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` : '';
+        }).join('');
+        const planets = nodes.map((n, i) => {
+            const c = at[String(n.planetId).toLowerCase()];
+            const sl = slots[i] || {};
+            const color = sl.color || '#8a90a0';
+            const filled = sl.state === 'cleared';
+            return `<circle cx="${c.x}" cy="${c.y}" r="9" stroke="${color}" fill="${filled ? color : '#05060a'}"` +
+                `${sl.state === 'locked' ? ' opacity="0.5"' : ''}/>`;
+        }).join('');
+        return `<div class="pd-gx-pop" aria-hidden="true"><b>${this.galaxyName(galaxyId)}</b>` +
+            `<svg viewBox="0 0 ${W} ${H}"><g class="lanes">${lanes}</g>${planets}</svg></div>`;
     },
 
     refreshDetails() {
@@ -202,7 +224,15 @@ extendClass(ProfileSelectionManager, {
             const el = this.overlay.querySelector('#' + id);
             if (el) el.addEventListener('click', fn);
         };
-        bind('psSelect', () => this.activateSelected());
+        this.overlay.querySelectorAll('.profile-list-select').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = parseInt(btn.closest('.profile-list-item').dataset.index, 10);
+                if (Number.isNaN(idx)) return;
+                this.selectIndex(idx);
+                this.activateSelected();
+            });
+        });
         bind('psCreate', () => {
             this.mode = 'create';
             this.createStep = 'faction';

@@ -226,8 +226,8 @@
             return '<div class="vf-fr-color" data-fc-block="' + k[0] + '"><div class="hs-fd-color-row"><i class="hs-fd-color-chip" style="background:' + c + '"></i>' +
                 '<span class="hs-fd-color-label">' + k[1] + '</span><em>' + String(c).toUpperCase() + '</em></div><div class="vf-fr-sliders">' +
                 row('h', 'HUE', 0, 359, o.h != null ? o.h : fss.hueOf(dflt[k[0]])) +
-                row('s', 'SAT', 0, 2, near(fss.satSteps, o.s != null ? o.s : 100)) +
-                row('l', 'LIGHT', 0, 2, near(fss.lightSteps, o.l != null ? o.l : 0)) + '</div></div>';
+                row('s', 'SAT', 0, 4, near(fss.satSteps, o.s != null ? o.s : 100)) +
+                row('l', 'LIGHT', 0, 4, near(fss.lightSteps, o.l != null ? o.l : 0)) + '</div></div>';
         }).join('') + '<div class="vf-fx-row vf-fx-actions"><button type="button" class="vf-fx-reset" data-fc-cancel="' + cur + '"' + (dirty ? '' : ' disabled') +
             '>CANCEL</button><button type="button" class="vf-fx-reset" data-fc-save="' + cur + '"' + (dirty ? '' : ' disabled') + '>SAVE</button></div>';
     }
@@ -271,6 +271,40 @@
         }).join('');
         return '<div class="vf-fx-tabs vf-fx-nav" data-fx-cat-active="' + cur + '"><div class="vf-fx-cats">' + cats + '</div><div class="vf-fx-subs">' + subs + '</div></div>';
     }
+    // BEZEL block of the FACTIONS tab: every row is one switch of window.vfBezelVis (index.html head), declared as data.
+    // inv = shown as ON while the stored flag is off (the dark-tone filter).
+    const BEZEL_VIS = [
+        ['BEZEL', [['show', 'SHOW BEZEL']]],
+        ['STAGE', [['stage', 'STAGE BG']]],
+        ['BEZEL BACKGROUND', [['solid', 'SOLID PIXELS (NO HALF-ALPHA)'], ['back', 'PLATES + FILL'], ['art', 'ART BG'], ['fx', 'FACTION FX'], ['dark', 'ART DARK TONES', true]]],
+        ['BEZEL PARTS', [['tools', 'TOOL TRAY'], ['pilot', 'PILOT SCREENS'], ['cables', 'CABLES'], ['light', 'LIGHT FLASH'], ['crest', 'CREST']]]
+    ];
+    // EDGE CUT block: ragged outer silhouette + how far the rim reaches (all values live in window.vfBezelLight).
+    const EDGE_CUT = [['cut', 'EDGE CUT', 0, 100, 5, '%'], ['overhang', 'OVERHANG', 0, 40, 1, 'PX'], ['reach', 'SCREEN REACH', 0, 40, 1, 'PX'], ['lip', 'INNER LINE', 0, 4, 1, 'PX']];
+    function edgeCutHtml() {
+        const L = window.vfBezelLight;
+        if (!L) return '';
+        return '<div class="vf-fx-title">EDGE CUT</div>' + EDGE_CUT.map(function (r) {
+            return fxSlider(r[1], 'bl:' + r[0], r[2], r[3], r[4], L.get(r[0]), r[5]);
+        }).join('');
+    }
+    function bezelVisHtml() {
+        const V = window.vfBezelVis;
+        if (!V) return '';
+        let h = '';
+        BEZEL_VIS.forEach(function (grp) {
+            if (grp[0] !== 'STAGE') h += '<div class="vf-fx-title">' + grp[0] + '</div>';
+            grp[1].forEach(function (r) {
+                const on = r[2] ? !V.get(r[0]) : V.get(r[0]);
+                h += '<div class="vf-fx-row"><span>' + r[1] + '</span>' + fxSeg([[r[0] + ':OFF', 'OFF'], [r[0] + ':ON', 'ON']], r[0] + ':' + (on ? 'ON' : 'OFF'), 'bz-vis') + '</div>';
+            });
+            if (grp[0] === 'BEZEL') {
+                h += '<div class="vf-fx-row"><span>ART / PARTS</span><span class="vf-fx-seg"><button type="button" data-bz-reset="1">RESET TO NORMAL</button></span></div>' +
+                    '<div class="vf-fx-row"><span>FIND BG</span><span class="vf-fx-seg"><button type="button" data-bz-pick="1">PICK ELEMENT</button></span></div>';
+            }
+        });
+        return h + edgeCutHtml();
+    }
     function fillFxPlate() {
         const ui = getUi();
         const plate = buildFxPlate();
@@ -292,27 +326,29 @@
         h += '<div class="vf-fx-body' + (wantEditor ? ' is-audio-split' + (wantSplit ? '' : ' is-audio-stack') : '') + '">';
         if (vfs.fxTab === 'fx') {
             h += '<div class="vf-fx-row"><span>AREA</span>' + fxStepper([['SCREEN', 'INSIDE'], ['FRAME', 'OUTSIDE'], ['ALL', 'BOTH']], ui.fxArea, 'fx-area') + '</div>';
-            [['glow', 'GLOW'], ['scanlines', 'SCANLINES'], ['crt', 'CRT'], ['chroma', 'CHROMA'], ['vignette', 'VIGNETTE'], ['noise', 'NOISE'], ['flicker', 'FLICKER'], ['bloom', 'BLOOM'], ['bloomSpread', 'B. SPREAD'], ['bloomThreshold', 'B. CUTOFF'], ['hdr', 'HDR']].forEach(function (r) {
-                h += fxSlider(r[1], 'fx:' + r[0], 0, 100, r[0] === 'flicker' ? 1 : 5, ui.getFxPercent(r[0]), '%');
-            });
-            h += fxSlider('SCAN SIZE', 'fx:scanSize', 25, 400, 5, ui.getFxPercent('scanSize'), '%');
-            h += fxSlider('SCAN SPEED', 'fx:scanSpeed', 0, 300, 5, ui.getFxPercent('scanSpeed'), '%');
-            h += fxSlider('SCAN WARP', 'fx:scanWarp', 0, 100, 5, ui.getFxPercent('scanWarp'), '%');
+            if (perf.heavy === 'OFF' || document.documentElement.hasAttribute('data-vf-performance')) {
+                h += '<div class="vf-fx-row"><span>HEAVY FX (BLOOM · CHROMA · CRT · WARP)</span>' + fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.heavy, 'pf-heavy') + '</div>';
+            }
+            function fxR(list) { list.forEach(function (r) { h += fxSlider(r[1], 'fx:' + r[0], 0, 100, r[0] === 'flicker' ? 1 : 5, ui.getFxPercent(r[0]), '%'); }); }
+            h += '<div class="vf-fx-title">SCANLINES</div>';
+            fxR([['scanlines', 'LINES']]);
+            h += fxSlider('SIZE', 'fx:scanSize', 25, 400, 5, ui.getFxPercent('scanSize'), '%');
+            h += fxSlider('SPEED', 'fx:scanSpeed', 0, 300, 5, ui.getFxPercent('scanSpeed'), '%');
+            h += fxSlider('WARP', 'fx:scanWarp', 0, 100, 5, ui.getFxPercent('scanWarp'), '%');
+            h += '<div class="vf-fx-title">BLOOM</div>';
+            fxR([['bloom', 'BLOOM'], ['bloomSpread', 'B. SPREAD'], ['bloomThreshold', 'B. CUTOFF'], ['hdr', 'HDR']]);
+            h += '<div class="vf-fx-title">SCREEN</div>';
+            fxR([['glow', 'GLOW'], ['crt', 'CRT'], ['chroma', 'CHROMA'], ['vignette', 'VIGNETTE'], ['noise', 'NOISE'], ['flicker', 'FLICKER']]);
             h += fxSlider('VINE MOTION', 'fx:vineMotion', 0, 300, 10, ui.getFxPercent('vineMotion'), '%');
             h += fxSlider('FX SCALE', 'fx:fxScale', 25, 400, 5, ui.getFxPercent('fxScale'), '%');
             h += '<div class="vf-fx-row"><span>SEL. PULSE</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.arcade, 'fx-arcade') + '</div>';
-            (function () {
-                const frame = document.getElementById('vf-bezel');
-                const cur = vfs.editFaction || (frame && frame.getAttribute('data-faction')) || 'terran';
-                const st = vfs.frameStyles[cur] || {};
-                h += '<div class="vf-fx-title">FRAME · ' + cur.toUpperCase() + '</div>' +
-                    fxSlider('BEVEL', 'fr:bevel', 0, 14, 1, st.bevel != null ? st.bevel : 5, '') +
-                    fxSlider('DECO', 'fr:deco', 0, 100, 10, st.deco != null ? st.deco : 100, '%');
-                if (cur === 'voidborn') {
-                    h += fxSlider('BEZEL FILL', 'fr:bgCrop', 0, 100, 5, st.bgCrop != null ? st.bgCrop : 100, '%') +
-                        fxSlider('VINE INSET', 'fr:vineInset', 0, 8, 1, st.vineInset != null ? st.vineInset : 0, '');
-                }
-            })();
+            if (window.vfBezelLight) {
+                h += '<div class="vf-fx-title">BEZEL LIGHT</div>';
+                [['strength', 'STRENGTH', 0, 300], ['depth', 'DEPTH', 0, 400], ['relief', 'RELIEF', 0, 200], ['shadows', 'SHADOWS', 0, 300], ['lift', 'LIFT DARKS', 0, 300], ['range', 'RANGE', 25, 250], ['duration', 'DURATION', 25, 400], ['explosion', 'EXPLOSIONS', 0, 300], ['shot', 'SHOTS', 0, 300], ['hit', 'HITS', 0, 300]].forEach(function (r) {
+                    h += fxSlider(r[1], 'bl:' + r[0], r[2], r[3], 5, window.vfBezelLight.get(r[0]), '%');
+                });
+                if (fxDevModeOn()) h += '<div class="vf-fx-row"><span>NORMAL MAP</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], window.vfBezelLight.normals ? 'ON' : 'OFF', 'bl-normals') + '</div>';
+            }
         } else if (vfs.fxTab === 'look') {
             const look = (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.getGlobalLook) ? colorPaletteSystem.getGlobalLook() : { brightness: 50, contrast: 68, saturation: 100 };
             const secondBase = (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.getSecondBaseColor) ? colorPaletteSystem.getSecondBaseColor() : '#FFFFFF';
@@ -331,7 +367,7 @@
                 '<div class="vf-fx-title">GUI</div>' +
                 '<div class="vf-fx-row"><span>GUI VOXEL</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.guiVoxel, 'vx-gui') + '</div>';
             h += '<div class="vf-fx-title">GUI PARTS</div><div class="vf-fx-grid">';
-            [['gvLines', 'LINES'], ['gvCorners', 'CORNERS'], ['gvText', 'TEXT'], ['gvImages', 'IMAGES'], ['gvSvg', 'SVG']].forEach(function (p) {
+            [['gvCorners', 'CORNERS'], ['gvText', 'TEXT'], ['gvImages', 'IMAGES'], ['gvSvg', 'SVG']].forEach(function (p) {
                 const on = ui.getFxValue(p[0]) === 'ON';
                 h += '<button type="button" class="vf-fx-key' + (on ? ' on' : '') + '" data-vx-gv="' + p[0] + ':' + (on ? 'OFF' : 'ON') + '">' + p[1] + '</button>';
             });
@@ -341,9 +377,7 @@
                 fxOptSlider('PIXEL SIZE', 'pxsize', ui.getFxOptions('pixelSize'), ui.getFxValue('pixelSize')) +
                 '<div class="vf-fx-title">FRAME OUTSIDE THE SCREEN</div>' +
                 fxOptSlider('FRAME PIXEL', 'framepx', ui.getFxOptions('framePx'), ui.getFxValue('framePx')) +
-                fxOptSlider('FRAME ROUND', 'framerad', ui.getFxOptions('frameRound'), ui.getFxValue('frameRound')) +
-                '<div class="vf-fx-title">GUI CELL SIZE</div>' +
-                fxOptSlider('GUI CELL', 'gvcell', ui.getFxOptions('gvCell'), ui.getFxValue('gvCell'));
+                fxOptSlider('FRAME ROUND', 'framerad', ui.getFxOptions('frameRound'), ui.getFxValue('frameRound'));
         } else if (vfs.fxTab === 'perf') {
             const mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
             const backdropOk = !!(window.CSS && CSS.supports && CSS.supports('backdrop-filter', 'blur(1px)'));
@@ -366,13 +400,15 @@
                 '<div class="vf-fx-title">EFFECTS</div>' +
                 tog('SWAY', fxSeg([['AUTO', 'AUTO'], ['ON', 'ON'], ['OFF', 'OFF']], perf.sway, 'pf-sway')) +
                 tog('CHROMA / BLOOM / CRT', fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.heavy, 'pf-heavy')) +
+                tog('ANIMATIONS', fxSeg([['ON', 'ON'], ['AUTO', 'AUTO']], window.vfMotion ? window.vfMotion.mode : 'ON', 'pf-motion'), 'ON: always animate · AUTO: follow the OS reduce motion setting (reloads)') +
                 tog('FX ANIMATION', fxSeg([['ON', 'ON'], ['OFF', 'OFF']], perf.anim, 'pf-anim')) +
                 tog('FRAME PIXEL', fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.framePx === 'OFF' ? 'OFF' : 'ON', 'pf-framepx')) +
                 '<div class="vf-fx-title">SYSTEM</div>' +
                 '<div class="vf-perf-grid vf-perf-grid-1">' +
                 '<div class="vf-perf-stat"><span>OS REDUCE MOTION</span><output>' + (mq('(prefers-reduced-motion: reduce)') ? 'YES' : 'NO') + '</output></div>' +
                 '<div class="vf-perf-stat"><span>BACKDROP FILTER</span><output>' + (backdropOk ? 'SUPPORTED' : 'MISSING') + '</output></div></div>' +
-                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="perf">LOG / COPY PERF</button></div></div>';
+                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="perf">LOG / COPY PERF</button></div>' +
+                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="anim">ANIMATION DEBUG</button></div></div>';
             startPerfFps();
         } else if (vfs.fxTab === 'debug') {
             const storage = (() => {
@@ -431,7 +467,8 @@
                 '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="perf">LOG / COPY PERF</button></div>' +
                 '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="reload">RELOAD GAME</button></div>' +
                 '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="clear">CLEAR LOCAL SETTINGS</button></div>' +
-                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="console">LOG DEBUG INFO</button></div>';
+                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="console">LOG DEBUG INFO</button></div>' +
+                '<div class="vf-fx-row"><button type="button" class="vf-fx-reset" data-debug-action="anim">ANIMATION DEBUG</button></div>';
             startDebugFps();
         } else if (vfs.fxTab === 'frame') {
             const frame = document.getElementById('vf-bezel');
@@ -443,6 +480,7 @@
                     try { if (typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionColor) col = ' style="--faction-color:' + factionShipStyles.getFactionColor(f) + '"'; } catch (e) { /* default */ }
                     return '<button type="button" class="vf-fx-fac' + (cur === f ? ' on' : '') + '" data-faction="' + f + '" data-fx-fac="' + f + '"' + col + '>' + f.toUpperCase() + '</button>';
                 }).join('') + '</div>' +
+                bezelVisHtml() +
                 '<div class="vf-fx-title vf-fx-title-row"><span>FRAME COLORS</span><button type="button" class="vf-fx-reset" data-fr-colors-reset="' + cur + '">RESET</button></div>' +
                 (function () {
                     const defs = frameDefaults(cur);
@@ -456,7 +494,7 @@
                         };
                         return '<div class="vf-fr-color" data-frc-block="' + c[0] + '"><div class="hs-fd-color-row"><i class="hs-fd-color-chip" style="background:' + v + '"></i>' +
                             '<span class="hs-fd-color-label">' + c[1] + '</span><em>' + v.toUpperCase() + '</em></div><div class="vf-fr-sliders">' +
-                            row('h', 'HUE', 0, 359, adj.h) + row('s', 'SAT', 0, 2, near(FR_SAT, adj.s)) + row('l', 'LIGHT', 0, 2, near(FR_LIGHT, adj.l)) + '</div></div>';
+                            row('h', 'HUE', 0, 359, adj.h) + row('s', 'SAT', 0, 4, near(FR_SAT, adj.s)) + row('l', 'LIGHT', 0, 4, near(FR_LIGHT, adj.l)) + '</div></div>';
                     }).join('');
                 })() +
                 fleetColorsHtml(cur) +
@@ -607,12 +645,9 @@
                 '<div class="vf-fx-title">EDITORS</div>' +
                 '<div class="vf-fx-tools-actions">' +
                 (fxDevModeOn() ? '<button type="button" class="vf-fx-launch" data-tools-action="bezelEditor"><em>BEZEL EDITOR</em><i aria-hidden="true">›</i></button>' : '') +
-                (fxDevModeOn() ? '<button type="button" class="vf-fx-launch" data-tools-action="faceEditor"><em>GRAFIKREN · FLUX</em><i aria-hidden="true">›</i></button>' : '') +
                 (fxDevModeOn() ? '<button type="button" class="vf-fx-launch" data-tools-action="shotBehavior"><em>SHOT BEHAVIOR</em><i aria-hidden="true">›</i></button>' : '') +
                 '<button type="button" class="vf-fx-launch" data-tools-action="factionCommand"><em>FACTION COMMAND</em><i aria-hidden="true">›</i></button>' +
                 '<button type="button" class="vf-fx-launch" data-tools-action="assetGen"><em>ASSET GENERATOR</em><i aria-hidden="true">›</i></button>' +
-                '<button type="button" class="vf-fx-launch" data-tools-action="assetGenFaction"><em>FACTION EMBLEMS</em><i aria-hidden="true">›</i></button>' +
-                '<button type="button" class="vf-fx-launch" data-tools-action="assetGenFactionShips"><em>FACTION SHIPS</em><i aria-hidden="true">›</i></button>' +
                 (fxDevModeOn() ? '<button type="button" class="vf-fx-launch" data-tools-action="transmissionEditor"><em>TRANSMISSION EDITOR</em><i aria-hidden="true">›</i></button>' : '') +
                 (fxDevModeOn() ? '<button type="button" class="vf-fx-launch" data-tools-action="difficultyEditor"><em>COMBAT TUNING</em><i aria-hidden="true">›</i></button>' : '') +
                 (fxDevModeOn() ? '<button type="button" class="vf-fx-launch" data-tools-action="themeEditor"><em>COLOR APPEARANCE</em><i aria-hidden="true">›</i></button>' : '') +
@@ -625,8 +660,8 @@
                 '<button type="button" class="vf-fx-launch" data-tools-action="planetEditor"><em>PLANET EDITOR</em><i aria-hidden="true">›</i></button>' +
                 '<button type="button" class="vf-fx-launch" data-tools-action="componentEditor"><em>COMPONENT EDITOR</em><i aria-hidden="true">›</i></button>' +
                 '<button type="button" class="vf-fx-launch" data-tools-action="abilityEditor"><em>ABILITY EDITOR</em><i aria-hidden="true">›</i></button>' +
-                '<button type="button" class="vf-fx-launch" data-tools-action="hangarTestArena"><em>HANGAR TEST ARENA</em><i aria-hidden="true">›</i></button>' +
                 '<button type="button" class="vf-fx-launch" data-tools-action="hudLayoutEditor"><em>HUD LAYOUT EDITOR</em><i aria-hidden="true">›</i></button>' +
+                '<button type="button" class="vf-fx-launch" data-tools-action="deployZip"><em>GENERATE DEPLOY ZIP</em><i aria-hidden="true">›</i></button>' +
                 '<button type="button" class="vf-fx-launch" data-tools-action="saveDevDefaults" data-ui-tip="WRITE ALL DEV SETTINGS INTO THE BUILD (SHIPPED IN THE DEPLOY ZIP)"><em>SAVE DEV DEFAULTS</em><i aria-hidden="true">›</i></button>' +
                 '</div></section>' : '');
             if (fxDevModeOn()) {
@@ -712,3 +747,127 @@
         if (vfs.fxOpen && document.getElementById('vf-fx')) fillFxPlate();
     });
 })(window.vfFitScope || (window.vfFitScope = {}));
+
+// HUE / SAT / LIGHT sliders (frame + fleet colours): the SAT and LIGHT tracks show the hue that is picked (--adj-h on their row).
+(function hueTracks() {
+    function sync(root) {
+        (root || document).querySelectorAll('input.hs-fd-adj-h').forEach(function (h) {
+            const p = h.parentElement;
+            if (p && p.style.getPropertyValue('--adj-h') !== String(h.value)) p.style.setProperty('--adj-h', String(h.value));
+        });
+    }
+    document.addEventListener('input', function (e) {
+        const t = e.target;
+        if (t && t.classList && t.classList.contains('hs-fd-adj-h') && t.parentElement) t.parentElement.style.setProperty('--adj-h', String(t.value));
+    }, true);
+    let raf = 0;
+    new MutationObserver(function () {
+        if (raf) return;
+        raf = requestAnimationFrame(function () { raf = 0; sync(); });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+    sync();
+})();
+
+// FIND BG: click anywhere afterwards; every layer under that point is listed, picking a row outlines that element,
+// "BG OFF" clears its background / image (until reload), "HIDE" hides it.
+window.vfPickLayers = function () {
+    const note = document.createElement('div');
+    note.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483647;background:#000;color:#ff0;font:12px monospace;padding:6px 10px;border:1px solid #ff0;pointer-events:none';
+    note.textContent = 'Click the unwanted area...';
+    document.documentElement.appendChild(note);
+    const paintOf = function (cs) {
+        const o = [];
+        if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') o.push('bg ' + cs.backgroundColor);
+        if (cs.backgroundImage !== 'none') o.push('img ' + cs.backgroundImage.slice(0, 24));
+        if (cs.boxShadow !== 'none') o.push('shadow');
+        if (cs.borderImageSource !== 'none') o.push('border-img');
+        return o.join(', ');
+    };
+    function onClick(e) {
+        e.preventDefault(); e.stopPropagation();
+        document.removeEventListener('click', onClick, true);
+        note.remove();
+        // rows: every element under the point, and its ::before / ::after as own rows when they paint something
+        const rows = [];
+        let pkN = 0;
+        // The bezel layers are pointer-events:none, so they never showed up here: make them hit-testable just for this lookup
+        // (top of the list = painted last = in front), then restore.
+        const hitStyle = document.createElement('style');
+        hitStyle.textContent = '#vf-bezel, #vf-bezel *, #vf-bezel-light, #vf-cables, #colorOverlay, .vf-fx-overlay > * { pointer-events: auto !important; }';
+        document.head.appendChild(hitStyle);
+        const stack = document.elementsFromPoint(e.clientX, e.clientY);
+        hitStyle.remove();
+        stack.forEach(function (el) {
+            rows.push({ el: el, ps: '' });
+            ['::before', '::after'].forEach(function (ps) {
+                const cs = getComputedStyle(el, ps);
+                if (cs.content !== 'none' && cs.display !== 'none' && paintOf(cs)) rows.push({ el: el, ps: ps });
+            });
+        });
+        const hl = document.createElement('div');
+        hl.style.cssText = 'position:fixed;z-index:2147483646;pointer-events:none;outline:3px solid #f0f;outline-offset:-3px;background:rgba(255,0,255,.18);display:none';
+        document.documentElement.appendChild(hl);
+        const card = document.createElement('div');
+        card.style.cssText = 'position:fixed;left:8px;top:8px;max-width:min(760px,96vw);max-height:94vh;overflow:auto;z-index:2147483647;background:#000e;color:#9f9;font:11px/1.35 monospace;padding:8px;border:1px solid #9f9';
+        let sel = null;
+        const nm = function (n) { return n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : ''); };
+        function show(row, node) {
+            sel = row;
+            const r = row.el.getBoundingClientRect();
+            hl.style.display = 'block';
+            hl.style.left = r.left + 'px'; hl.style.top = r.top + 'px'; hl.style.width = r.width + 'px'; hl.style.height = r.height + 'px';
+            hl.style.outlineStyle = row.ps ? 'dashed' : 'solid';
+            card.querySelectorAll('[data-i]').forEach(function (n) { n.style.background = n === node ? '#306' : ''; });
+        }
+        const info = document.createElement('div');
+        info.style.cssText = 'color:#ff0;margin-bottom:4px';
+        info.textContent = 'Rows = layers under the click (dashed outline = ::before/::after). Pick one, then BG OFF / HIDE. UP selects the parent.';
+        card.appendChild(info);
+        rows.forEach(function (row, i) {
+            const el = row.el, cs = getComputedStyle(el, row.ps || null);
+            const rc = el.getBoundingClientRect();
+            const d = document.createElement('div');
+            d.dataset.i = String(i);
+            d.style.cssText = 'padding:2px 4px;cursor:pointer;white-space:pre-wrap';
+            d.textContent = nm(el) + (row.ps ? ' ' + row.ps : '') + ' [' + Math.round(rc.width) + 'x' + Math.round(rc.height) + ' z=' + getComputedStyle(el).zIndex + (el.parentElement ? ' in ' + nm(el.parentElement) : '') + ']' + (paintOf(cs) ? '  → ' + paintOf(cs) : '');
+            d.addEventListener('mouseenter', function () { show(row, d); });
+            d.addEventListener('click', function () { show(row, d); });
+            card.appendChild(d);
+        });
+        const bar = document.createElement('div');
+        bar.style.cssText = 'margin-top:6px;display:flex;gap:6px;flex-wrap:wrap';
+        const btn = function (label, fn) {
+            const b2 = document.createElement('button');
+            b2.type = 'button'; b2.textContent = label;
+            b2.style.cssText = 'font:11px monospace;padding:3px 8px;background:#123;color:#9f9;border:1px solid #9f9;cursor:pointer';
+            b2.addEventListener('click', function (ev) { ev.stopPropagation(); fn(); });
+            bar.appendChild(b2);
+        };
+        const tag = function (row) {
+            if (!row.el.hasAttribute('data-vf-pk')) row.el.setAttribute('data-vf-pk', String(++pkN + Date.now() % 100000));
+            return '[data-vf-pk="' + row.el.getAttribute('data-vf-pk') + '"]' + row.ps;
+        };
+        const addRule = function (css) { const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st); };
+        btn('BG OFF', function () {
+            if (!sel) return;
+            addRule(tag(sel) + '{background:none!important;background-color:transparent!important;box-shadow:none!important;border-image:none!important;filter:none!important}');
+        });
+        btn('HIDE', function () { if (sel) addRule(tag(sel) + '{' + (sel.ps ? 'display:none' : 'visibility:hidden') + '!important}'); });
+        btn('UP (PARENT)', function () {
+            if (!sel || !sel.el.parentElement || sel.el.parentElement === document.documentElement.parentNode) return;
+            const par = { el: sel.el.parentElement, ps: '' };
+            rows.push(par);
+            const d = document.createElement('div');
+            d.dataset.i = String(rows.length - 1);
+            d.style.cssText = 'padding:2px 4px;cursor:pointer;white-space:pre-wrap';
+            d.textContent = nm(par.el) + '  (parent)';
+            d.addEventListener('click', function () { show(par, d); });
+            card.insertBefore(d, bar);
+            show(par, d);
+        });
+        btn('CLOSE', function () { card.remove(); hl.remove(); });
+        card.appendChild(bar);
+        document.documentElement.appendChild(card);
+    }
+    setTimeout(function () { document.addEventListener('click', onClick, true); }, 50);
+};

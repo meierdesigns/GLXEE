@@ -653,7 +653,7 @@
     // Per-faction frame style overrides (bevel, plate colours, deco), kept in localStorage.
     const FACTIONS = ['terran', 'kronax', 'voidborn', 'pirate', 'machine'];
     const FRAME_KEY = 'vf-frame-style';
-    const FRAME_PROPS = ['--fr-bevel', '--fr-bevel-set', '--hull', '--hull-lit', '--hull-dark'];
+    const FRAME_PROPS = ['--fr-bevel', '--fr-bevel-set', '--hull', '--hull-lit', '--hull-dark', '--fr-bloom'];
     vfs.frameStyles = {};
     try { vfs.frameStyles = JSON.parse(localStorage.getItem(FRAME_KEY) || '{}') || {}; } catch (e) { vfs.frameStyles = {}; }
     vfs.editFaction = null;
@@ -661,12 +661,16 @@
         try { localStorage.setItem(FRAME_KEY, JSON.stringify(vfs.frameStyles)); } catch (e) { /* ignore */ }
     }
     function applyFrameStyle() {
+        applyFrameStyle0();
+        // the bezel art follows HULL / LIT / DARK of this faction
+        if (window.bezelEditorUI && window.bezelEditorUI.refreshColors) window.bezelEditorUI.refreshColors();
+    }
+    function applyFrameStyle0() {
         const frame = document.getElementById('vf-bezel');
         if (!frame) return;
         const root = document.documentElement;
         FRAME_PROPS.forEach(function (p) { frame.style.removeProperty(p); });
         frame.style.removeProperty('--fr-deco');
-        frame.style.removeProperty('--fr-bg-crop');
         frame.style.removeProperty('--fr-vine-inset');
         // Screen stays behind the bezel: no peek into the band.
         root.style.removeProperty('--fr-stage-inset');
@@ -682,8 +686,10 @@
         if (st.dark) frame.style.setProperty('--hull-dark', st.dark);
         if (st.deco != null) frame.style.setProperty('--fr-deco', String(st.deco / 100));
         // Single band-fill knob → .vf-bezel-back (stage peek / dual crop removed).
-        if (st.bgCrop != null) frame.style.setProperty('--fr-bg-crop', String(st.bgCrop / 100));
         if (st.vineInset != null) frame.style.setProperty('--fr-vine-inset', String(st.vineInset));
+        // Brightest LIGHT steps (+20 / +45) make the frame bloom: stronger glow around the bezel art.
+        const lMax = Math.max.apply(null, ['hull', 'lit', 'dark'].map(function (k) { return (st.adj && st.adj[k] && st.adj[k].l) || 0; }));
+        frame.style.setProperty('--fr-bloom', String(lMax >= 45 ? 1 : lMax >= 20 ? 0.5 : 0));
     }
     (function watchFrame() {
         const frame = document.getElementById('vf-bezel');
@@ -1023,7 +1029,7 @@
     }
     // Frame colours: HUE absolute, SAT / LIGHT relative to the faction's stylesheet default
     // (middle step = unchanged), so touching one slider never makes the others jump.
-    const FR_SAT = [35, 100, 160], FR_LIGHT = [-8, 0, 12];
+    const FR_SAT = [20, 60, 100, 130, 170], FR_LIGHT = [-12, -6, 0, 20, 45]; // top LIGHT steps push into bloom range
     function frameDefaults(f) {
         const t = document.createElement('div');
         t.className = 'vf-bezel';
@@ -1061,13 +1067,16 @@
     function setPreviewFaction(f) {
         const frame = document.getElementById('vf-bezel');
         if (!frame) return;
-        frame.setAttribute('data-fx-preview', '1');
-        frame.setAttribute('data-faction', f);
-        // Preview the whole GUI in that faction (accent + palette, cross-faded); released on end.
-        if (typeof factionShipStyles !== 'undefined' && factionShipStyles.applyDocumentFactionTheme) factionShipStyles.applyDocumentFactionTheme(f);
-        // The station overlay carries its own faction palette; preview it there too (not saved).
-        if (typeof homeStationUI !== 'undefined' && homeStationUI.applyFactionTheme) homeStationUI.applyFactionTheme(f);
-        applyFrameStyle();
+        const run = function () {
+            frame.setAttribute('data-fx-preview', '1');
+            frame.setAttribute('data-faction', f);
+            // Preview the whole GUI in that faction (accent + palette, cross-faded); released on end.
+            if (typeof factionShipStyles !== 'undefined' && factionShipStyles.applyDocumentFactionTheme) factionShipStyles.applyDocumentFactionTheme(f);
+            // The station overlay carries its own faction palette; preview it there too (not saved).
+            if (typeof homeStationUI !== 'undefined' && homeStationUI.applyFactionTheme) homeStationUI.applyFactionTheme(f);
+            applyFrameStyle();
+        };
+        if (window.vfCrossfade && frame.getAttribute('data-faction') !== f) window.vfCrossfade(run); else run();
     }
     function endPreviewFaction() {
         const frame = document.getElementById('vf-bezel');
@@ -1083,7 +1092,7 @@
     // tabs FX / VOXEL / VOXELPIXEL / FRAME / SIZES. In combat it pauses the game while open.
     const FX_TABS = [['fx', 'FX'], ['look', 'LOOK'], ['voxel', 'VOXEL'], ['voxelpixel', 'VOXELPIXEL'], ['frame', 'FACTIONS'], ['sizes', 'SIZES'], ['text', 'TEXT'], ['difficulty', 'DIFFICULTY'], ['perf', 'PERF'], ['debug', 'DEBUG'], ['audio', 'AUDIO'], ['tools', 'TOOLS']];
     // Remote key clusters: [caption, tab ids]; the plate lays them out two clusters per row.
-    const FX_CLUSTERS = [['DISPLAY', ['fx', 'look', 'voxel', 'voxelpixel', 'frame']], ['LAYOUT', ['sizes', 'text']], ['GAME', ['difficulty']], ['SYSTEM', ['perf', 'debug', 'audio', 'tools']]];
+    const FX_CLUSTERS = [['DISPLAY', ['fx', 'look', 'frame']], ['LAYOUT', ['sizes', 'text']], ['GAME', ['difficulty']], ['SYSTEM', ['perf', 'debug', 'audio', 'tools']]];
     const FX_TAB_ICONS = {
         fx: svg16('<path d="M8 1v3M8 12v3M1 8h3M12 8h3M3 3l2 2M11 11l2 2M13 3l-2 2M5 11l-2 2"/>'),
         look: svg16('<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/>'),
@@ -1107,7 +1116,7 @@
     // Default heavy OFF: SVG backdrop-filters over the whole shell were the main
     // full-app jank source when any CRT/chroma/bloom value was non-zero.
     const PERF_KEY = 'vf-perf';
-    const PERF_VER = 2;
+    const PERF_VER = 3;
     //   map   LOW / BALANCED / HIGH = galaxy-map budget (art detail, which planets spin, fine nebula)
     const perf = { v: PERF_VER, sway: 'AUTO', heavy: 'OFF', anim: 'ON', map: 'BALANCED' };
     try {
@@ -1119,18 +1128,14 @@
             if (/^(LOW|BALANCED|HIGH)$/.test(sp.map)) perf.map = sp.map;
             // v2 migration: many installs left PERF→heavy ON (bloom/chroma SVG shell
             // filters). That tanks runtime FPS even at tiny bloom values. Once.
-            if (Number(sp.v) < PERF_VER && perf.heavy === 'ON') {
+            if (Number(sp.v) < 2 && perf.heavy === 'ON') {
                 perf.heavy = 'OFF';
             }
+            // v3: older versions froze animations by themselves on small machines. Undo that once.
+            if (Number(sp.v) < 3) perf.anim = 'ON';
         } else {
-            // First boot: light path — heavy FX off; freeze decorative anim only
-            // on genuinely low-end machines. dpr>=1.5 used to trigger this too,
-            // but that matched almost every HiDPI laptop and silently froze
-            // things like galaxy-map station orbits and planet spin.
-            const cores = (navigator && navigator.hardwareConcurrency) || 4;
-            const mem = (navigator && navigator.deviceMemory) || 4;
+            // First boot: heavy FX off; animations stay on everywhere.
             perf.heavy = 'OFF';
-            perf.anim = (cores <= 4 || mem <= 4) ? 'OFF' : 'ON';
         }
     } catch (e) { /* defaults */ }
     perf.v = PERF_VER;
@@ -1156,6 +1161,7 @@
     try {
         let savedTab = localStorage.getItem(FXTAB_KEY);
         if (savedTab === 'music') savedTab = 'audio'; // dropped dedicated MUSIC tab (editor lives on AUDIO widen)
+        if (savedTab === 'voxelpixel' || savedTab === 'voxel') savedTab = 'fx'; // tabs hidden
         if (FX_TABS.some(function (t) { return t[0] === savedTab; })) vfs.fxTab = savedTab;
     } catch (e) { /* ignore */ }
     vfs.fxPausedByUs = false;

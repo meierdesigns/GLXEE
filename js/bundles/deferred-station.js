@@ -1417,60 +1417,33 @@ extendClass(HomeStationUI, {
             `</div>`;
     },
 
-    mountComponentsTab(opts) {
-        const mount = () => {
-            const host = this.overlay && this.overlay.querySelector('#hsComponentsHost');
-            if (!host || typeof componentEditorUI === 'undefined') return;
-            const o = Object.assign({}, opts || {});
-            if (!o.type && !o.id && typeof menuStateManager !== 'undefined') {
-                const s = menuStateManager.get();
-                if (s && s.componentType) o.type = s.componentType;
-                if (s && s.componentId) o.id = s.componentId;
-            }
-            componentEditorUI.mount(host, o);
-        };
-        if (typeof ensureVfEditors === 'function') ensureVfEditors(mount);
-        else mount();
+    /** The part painter lives in the asset generator now: the tab only leads there. */
+    mountComponentsTab() {
+        const host = this.overlay && this.overlay.querySelector('#hsComponentsHost');
+        if (!host) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pe-btn pe-primary';
+        btn.textContent = 'OPEN ASSET-GEN';
+        btn.addEventListener('click', () => this.openAssetGenFromStation());
+        host.replaceChildren(btn);
     },
 
-    unmountComponentsTab() {
-        if (typeof componentEditorUI !== 'undefined' && componentEditorUI.embedded) {
-            componentEditorUI.unmount();
-        }
+    unmountComponentsTab() {},
+
+    openAssetGenFromStation(type, id) {
+        const tab = this.tab;
+        const stationOnClose = this.onClose;
+        const open = () => assetGenUI.show(Object.assign({
+            returnToSettings: false,
+            onClose: () => this.show({ tab: tab, onClose: stationOnClose })
+        }, type && id ? { type: type, id: id } : {}));
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     openComponentEditorForModule(kind, modId) {
-        const run = () => {
-            let type = 'mount';
-            let id = null;
-            if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.resolveModuleShipSprite) {
-                id = shipLoadoutManager.resolveModuleShipSprite({ kind: kind, id: modId });
-            }
-            if (!id) id = 'mount_' + String(modId || '');
-            if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
-                const hit = assetGenRegistry.findByKey(id);
-                if (hit) {
-                    type = hit.type;
-                    id = hit.id;
-                }
-            }
-            if (typeof componentEditorUI === 'undefined') return;
-            const stationOnClose = this.onClose;
-            this.show({
-                tab: 'components',
-                onClose: stationOnClose
-            });
-            // Remount with selection after UI rebuild
-            requestAnimationFrame(() => {
-                if (typeof componentEditorUI !== 'undefined') {
-                    componentEditorUI.typeId = type;
-                    componentEditorUI.selectedId = id;
-                    if (componentEditorUI.root) componentEditorUI.refreshAll();
-                }
-            });
-        };
-        if (typeof ensureVfEditors === 'function') ensureVfEditors(run);
-        else run();
+        this.openAssetGenFromStation(kind === 'weapon' ? 'weapon' : 'ability', String(modId || ''));
     },
 
     closeMainMenuOverlay() {
@@ -5013,7 +4986,7 @@ var heroPortrait = (() => {
         '@keyframes hp-look{0%{transform:translateX(0)}30%{transform:translateX(-2px)}42%{transform:translateX(0)}70%{transform:translateX(2px)}78%{transform:translateX(0)}}' +
         '@keyframes hp-blink{0%{transform:scaleY(1)}93%{transform:scaleY(0.12)}96%{transform:scaleY(1)}}' +
         '@keyframes hp-lamp{0%{opacity:1}55%{opacity:0.25}}@keyframes hp-glint{0%{opacity:0}80%{opacity:0.85}90%{opacity:0}}' +
-        '@media (prefers-reduced-motion:reduce){.hero-portrait *{animation:none!important}}';
+        '@media (prefers-reduced-motion:reduce){html:not([data-vf-motion="on"]) .hero-portrait *{animation:none!important}}';
     function svgHtml(look, accent) {
         const lk = typeof look === 'string' ? heroLook(look) : (look || heroLook('terran'));
         const { buf, ids, layers } = build(lk, accent);
@@ -6841,10 +6814,7 @@ extendClass(HomeStationUI, {
             });
         };
         if (kind === 'components') {
-            this.show({
-                tab: 'components',
-                onClose: stationOnClose
-            });
+            this.openAssetGenFromStation();
             return;
         }
         const run = () => {
@@ -11266,8 +11236,8 @@ extendClass(HomeStationUI, {
                             `<div class="hs-fd-color-row"><i class="hs-fd-color-chip" style="background:${c}"></i><span class="hs-fd-color-label">${label}</span><em>${String(c).toUpperCase()}</em></div>` +
                             `<div class="hs-fd-sliders">` +
                                 sl('h', 0, 359, ov.h != null ? ov.h : Math.round(h0), 'HUE') +
-                                sl('s', 0, 2, satIdx, 'SAT') +
-                                sl('l', 0, 2, lightIdx, 'LIGHT') +
+                                sl('s', 0, 4, satIdx, 'SAT') +
+                                sl('l', 0, 4, lightIdx, 'LIGHT') +
                                 `<button type="button" class="pe-btn pe-preview-btn" ${Object.keys(ov).length ? '' : 'disabled'} data-faction-color-reset="${k}" data-faction-id="${id}" data-nav-item>RESET</button>` +
                             `</div></div>`;
                     }).join('') +
@@ -13060,6 +13030,22 @@ extendClass(HomeStationUI, {
                 `<span class="hs-keys-name">TEMP WEAPON</span></span>` +
                 keys('hsk-temp', 'data-keys-kind="temp"', list, slm.getTempFireKey(L)) + `</div>`;
         }
+        if (onlyWeaponSlot == null && slm.getTempEquipKey && typeof bulletManager !== 'undefined' && Array.isArray(bulletManager.shotTypes) && bulletManager.shotTypes.length) {
+            const pad = this._keysDevice === 'pad';
+            const wname = (id) => ((typeof iconRenderer !== 'undefined' && iconRenderer.weaponIconInfo) ? iconRenderer.weaponIconInfo(id).name : id);
+            const arrows = { up: 'D-PAD ↑', down: 'D-PAD ↓', left: 'D-PAD ←', right: 'D-PAD →' };
+            const padLabel = (k) => (arrows[k] || 'SELECT + ' + String(k).toUpperCase());
+            html += `<div class="hs-keys-row hs-keys-temp-grid"><span class="hs-keys-info"><span class="hs-keys-slot">ONE ${pad ? 'BUTTON' : 'KEY'} PER TEMP GUN · LOADS IT FROM THE STOCK (${pad ? 'SELECT' : 'E'} = NEXT) · CLICK, THEN PRESS THE ${pad ? 'BUTTON' : 'KEY'} (ESC CLEARS)</span>` +
+                `<span class="hs-keys-name">TEMP WEAPONS</span></span>` +
+                `<span class="hs-keys-dev" role="radiogroup"><button type="button" data-keys-device="key" class="${pad ? '' : 'is-on'}">KEYBOARD</button>` +
+                `<button type="button" data-keys-device="pad" class="${pad ? 'is-on' : ''}">CONTROLLER</button></span><span class="hs-keys-temp-list">` +
+                bulletManager.shotTypes.map((id) => {
+                    const cur = pad ? slm.getTempPadKey(L, id) : slm.getTempEquipKey(L, id);
+                    const txt = cur ? (pad ? padLabel(cur) : cur.toUpperCase()) : '—';
+                    return `<label class="hs-keys-temp"><span>${String(wname(id)).toUpperCase()}</span>` +
+                        `<button type="button" class="hs-keys-assign${cur ? ' is-set' : ''}" data-keys-assign="${id}">${txt}</button></label>`;
+                }).join('') + `</span></div>`;
+        }
         return html || '<div class="hs-keys-empty">NO WEAPON OR ACTIVE ABILITY EQUIPPED</div>';
     },
 
@@ -13100,6 +13086,54 @@ extendClass(HomeStationUI, {
             e.stopPropagation();
         }));
         const slm = shipLoadoutManager;
+        const refresh = () => { modal.querySelector('.hs-keys-list').innerHTML = this.shipKeysRowsHtml(shipId, onlyWeaponSlot); if (this.createUI && this.tab !== 'hangar') this._keysDirty = true; };
+        this._keysDevice = window.vfLastDevice === 'pad' ? 'pad' : 'key';
+        modal.querySelector('.hs-keys-list').innerHTML = this.shipKeysRowsHtml(shipId, onlyWeaponSlot);
+        let stopAssign = null;
+        const PADMAP = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb' };
+        const assign = (btn) => {
+            if (stopAssign) stopAssign();
+            const id = btn.getAttribute('data-keys-assign'), pad = this._keysDevice === 'pad';
+            btn.textContent = pad ? 'PRESS A BUTTON…' : 'PRESS A KEY…';
+            btn.classList.add('is-listening');
+            let timer = 0;
+            const finish = (value) => {
+                stopAssign = null;
+                document.removeEventListener('keydown', onKey, true);
+                if (timer) clearInterval(timer);
+                if (value !== undefined) { if (pad) slm.setTempPadKey(shipId, id, value); else slm.setTempEquipKey(shipId, id, value); }
+                refresh();
+            };
+            const onKey = (e) => {
+                if (pad) return;
+                e.preventDefault(); e.stopPropagation();
+                const k = String(e.key).toLowerCase();
+                if (k === 'escape' || k === 'backspace' || k === 'delete') return finish('');
+                if (slm.isTempEquipKey && !slm.isTempEquipKey(k)) { btn.textContent = 'KEY TAKEN BY THE GAME'; return; }
+                finish(k);
+            };
+            document.addEventListener('keydown', onKey, true);
+            if (pad) {
+                // buttons already held when assigning starts are ignored until released
+                let armed = false;
+                timer = setInterval(() => {
+                    const gp = (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).find((g) => g && g.connected);
+                    if (!gp) return;
+                    const down = Object.keys(PADMAP).filter((i) => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+                    if (!armed) { if (!down.length) armed = true; return; }
+                    if (gp.buttons[8] && gp.buttons[8].pressed && !down.length) return;
+                    if (down.length) finish(PADMAP[down[0]]);
+                    else if (gp.buttons[9] && gp.buttons[9].pressed) finish('');
+                }, 40);
+            }
+            stopAssign = () => finish();
+        };
+        modal.addEventListener('click', (e) => {
+            const dev = e.target.closest && e.target.closest('[data-keys-device]');
+            if (dev) { if (stopAssign) stopAssign(); this._keysDevice = dev.getAttribute('data-keys-device'); refresh(); return; }
+            const as = e.target.closest && e.target.closest('[data-keys-assign]');
+            if (as) assign(as);
+        });
         // Delegated: the list is re-rendered after every change (other rows' disabled keys shift).
         modal.addEventListener('change', (e) => {
             const sel = e.target;
@@ -23589,10 +23623,64 @@ var physicalItem = (() => {
         g.putImageData(img, 0, 0);
     }
 
+    // Per-part drawing settings of the clean icons (GrafikRen STYLE card), factors with 1 = as designed.
+    const LOOK_KEY = 'vf_item_look_v1';
+    const LOOK_DEFAULTS = { width: 1, length: 1, faction: 1, tint: 1, bright: 1, outline: 1, details: 1 };
+    let lookStore = null;
+    function lookOf(kind, id) {
+        if (!lookStore) {
+            try { lookStore = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}') || {}; } catch (e) { lookStore = {}; }
+        }
+        return Object.assign({}, LOOK_DEFAULTS, lookStore[kind + ':' + String(id || '').replace(/#\d+$/, '')]);
+    }
+    /** Store one value; name null resets the part. */
+    function setLook(kind, id, name, value) {
+        lookOf(kind, id);
+        const key = kind + ':' + String(id || '').replace(/#\d+$/, '');
+        if (name == null) delete lookStore[key];
+        else (lookStore[key] || (lookStore[key] = {}))[name] = value;
+        try { localStorage.setItem(LOOK_KEY, JSON.stringify(lookStore)); } catch (e) { /* storage unavailable */ }
+    }
+
+    /** Stretch around the mirror axis / the bottom edge and set the brightness. */
+    function reshape(g, cw, ch, axis, bottom, look) {
+        const img = g.getImageData(0, 0, cw, ch), src = new Uint8ClampedArray(img.data), a = img.data;
+        for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+            const sx = Math.floor(axis + (x + 0.5 - axis) / look.width), sy = Math.floor(bottom + (y + 0.5 - bottom) / look.length);
+            const to = (y * cw + x) * 4, from = (sy * cw + sx) * 4;
+            const inside = sx >= 0 && sy >= 0 && sx < cw && sy < ch;
+            for (let k = 0; k < 3; k++) a[to + k] = inside ? src[from + k] * look.bright : 0;
+            a[to + 3] = inside ? src[from + 3] : 0;
+        }
+        g.putImageData(img, 0, 0);
+    }
+
+    /** Mirror everything left of the axis (a pixel boundary) onto the right side. */
+    function mirrorLeftHalf(g, cw, ch, axis) {
+        const img = g.getImageData(0, 0, cw, ch), a = img.data;
+        for (let y = 0; y < ch; y++) for (let x = axis; x < cw; x++) {
+            const from = 2 * axis - 1 - x, to = (y * cw + x) * 4;
+            for (let k = 0; k < 4; k++) a[to + k] = from < 0 ? 0 : a[(y * cw + from) * 4 + k];
+        }
+        g.putImageData(img, 0, 0);
+    }
+
+    /** One dark contour around the whole silhouette (not around every single part). */
+    function outlineSilhouette(g, cw, ch, strength) {
+        const img = g.getImageData(0, 0, cw, ch), a = img.data, ring = [];
+        const solidAt = (x, y) => x >= 0 && y >= 0 && x < cw && y < ch && a[(y * cw + x) * 4 + 3] > 40;
+        for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+            if (!solidAt(x, y) && (solidAt(x - 1, y) || solidAt(x + 1, y) || solidAt(x, y - 1) || solidAt(x, y + 1))) ring.push((y * cw + x) * 4);
+        }
+        ring.forEach((p) => { a[p] = 5; a[p + 1] = 6; a[p + 2] = 10; a[p + 3] = Math.round(255 * (strength == null ? 1 : strength)); });
+        g.putImageData(img, 0, 0);
+    }
+
     function render(kind, id, w, h, color, opts) {
         const plain = !!(opts && opts.plain);
         const defId = String(id || '').replace(/#\d+$/, '').toLowerCase().replace(/[\s-]+/g, '_');
         const fid = preferredFaction(kind, defId);
+        const look = opts && opts.clean ? lookOf(kind, id) : LOOK_DEFAULTS;
         const cw = Math.max(8, Math.round(w / PX)), ch = Math.max(8, Math.round(h / PX));
         const cv = document.createElement('canvas');
         cv.width = cw; cv.height = ch;
@@ -23601,7 +23689,7 @@ var physicalItem = (() => {
         const kc = rgbOf(color), K = mix(kc, [255, 255, 255], 0.15);
         const OUT = [5, 6, 10];
         const dot = (x, y, c, a) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= cw || y >= ch) return; g.fillStyle = css(c, a); g.fillRect(x, y, 1, 1); };
-        const rect = (x, y, rw, rh, c, a) => { g.fillStyle = css(c, a); g.fillRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh)); };
+        const rect = (x, y, rw, rh, c, a) => { g.fillStyle = css(c === OUT ? seam : c, a); g.fillRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh)); };
         const q = (v, n) => Math.round(v * n) / n;
         // Material biased toward the preferred faction's metal, then the part tint.
         const factionBase = {
@@ -23609,15 +23697,17 @@ var physicalItem = (() => {
             pirate: [138, 118, 72], machine: [78, 132, 112]
         }[fid] || null;
         const kindBase = { weapon: [128, 134, 148], defense: [104, 128, 160], energy: [150, 122, 96], ability: [112, 96, 150] }[kind] || [120, 124, 140];
-        const mat = mix(mix(kindBase, factionBase || kindBase, factionBase ? 0.55 : 0), kc, 0.28 + rnd() * 0.1);
+        const mat = mix(mix(kindBase, factionBase || kindBase, factionBase ? Math.min(1, 0.55 * look.faction) : 0), kc, Math.min(1, (0.28 + rnd() * 0.1) * look.tint));
         const shade = (m, v) => (v >= 0.5 ? mix(m, [255, 255, 255], (v - 0.5) * 0.9) : mix(m, [8, 9, 16], (0.5 - v) * 1.1));
+        // Clean icons: inner edges and seams stay a darker metal; near-black ones read as gaps that break the part up.
+        const seam = opts && opts.clean ? mix(mat, OUT, 0.4) : OUT;
         const solid = (x, y, rw, rh, m, fn, cut) => {
             for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) {
                 if (cut && ((i < cut || i >= rw - cut) && (j < cut || j >= rh - cut)) && (i + j < cut || (rw - 1 - i) + j < cut || i + (rh - 1 - j) < cut || (rw - 1 - i) + (rh - 1 - j) < cut)) continue;
                 // clean: shapes built from 1px slices (funnels, claws) would be ALL edge = solid black; outline only their ends.
                 const slice = rh === 1 && !!(opts && opts.clean);
                 const edge = slice ? (rw > 2 && (i === 0 || i === rw - 1)) : (i === 0 || j === 0 || i === rw - 1 || j === rh - 1);
-                dot(x + i, y + j, edge ? OUT : shade(m, q(fn(i / (rw - 1 || 1), j / (rh - 1 || 1)), 5)));
+                dot(x + i, y + j, edge ? seam : shade(m, q(fn(i / (rw - 1 || 1), j / (rh - 1 || 1)), 5)));
             }
         };
         const cylV = (u) => 1 - Math.abs(u - 0.32) * 1.5;
@@ -23709,38 +23799,40 @@ var physicalItem = (() => {
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
                 const finW = Math.max(5, Math.round(bw * 0.55));
                 for (let r = 0; r < 3; r++) rect(cx - Math.floor(finW / 2), top + 4 + r * Math.max(3, Math.round(bh * 0.12)), finW, 1, OUT, 0.5);
-            } else if ((defId === 'spread' || defId === 'burst' || defId === 'spike_burst') && opts && opts.clean) {
-                // One connected muzzle funnel (like wave / nova), tip in the part colour.
-                const flare = Math.round(bh * 0.28), bwid = Math.max(3, Math.round(bw * 0.18));
-                solid(cx - Math.floor(bwid / 2), top + flare, bwid, brTop - top - flare, mat, (u) => cylV(u));
-                for (let r = 0; r < flare; r++) {
-                    const k = 1 - r / Math.max(1, flare - 1);
-                    const ww = Math.max(bwid, Math.round(bwid + k * (bw * 0.78 - bwid)));
-                    solid(cx - Math.floor(ww / 2), top + r, ww, 1, mix(mat, kc, 0.35), () => 0.6 + k * 0.3);
-                }
-                rect(cx - Math.floor(bw * 0.39) + 1, top, Math.round(bw * 0.78) - 2, 2, kc, 0.85);
-            } else if (defId === 'spread' || defId === 'burst' || defId === 'spike_burst') {
+            } else if (defId === 'spread' || defId === 'burst') {
+                // Three barrels side by side on one yoke: spread = outer ones shorter, burst = all level.
                 const bwid = Math.max(3, Math.round(bw * 0.18));
-                drawBarrel(cx - Math.floor(bwid / 2), bwid, top + Math.round(bh * 0.08));
-                const flare = Math.round(bh * 0.28);
-                for (let r = 0; r < flare; r++) {
-                    const k = r / Math.max(1, flare - 1);
-                    const off = Math.round(1 + k * bw * 0.32);
-                    const tw = Math.max(1, Math.round(bw * 0.12));
-                    solid(cx - off - tw, top + r, tw, 1, mat, () => 0.7);
-                    solid(cx + off, top + r, tw, 1, mat, () => 0.7);
-                    if (r < 2) { rect(cx - off - tw, top + r, tw, 1, kc, 0.8); rect(cx + off, top + r, tw, 1, kc, 0.8); }
-                }
+                const step = bwid + 2;
+                [-1, 0, 1].forEach((d) => {
+                    const drop = defId === 'spread' && d ? 3 : 0;
+                    drawBarrel(cx - Math.floor(bwid / 2) + d * step, bwid, top + drop);
+                    rect(cx - Math.floor(bwid / 2) + d * step, top + drop, bwid, 1, kc, 0.9);
+                });
+                solid(cx - step - Math.floor(bwid / 2) - 1, brTop - 3, step * 2 + bwid + 2, 3, shade(mat, 0.5), plane);
+            } else if (defId === 'spike_burst') {
+                // Three pointed spikes, the middle one longest.
+                const sw = Math.max(3, Math.round(bw * 0.18));
+                [-1, 0, 1].forEach((d) => {
+                    const x = cx - Math.floor(sw / 2) + d * (sw + 2);
+                    const y = top + (d ? 3 : 0);
+                    solid(x, y + 3, sw, brTop - y - 3, mat, (u) => cylV(u));
+                    rect(x + Math.floor(sw / 2), y, 1, 2, kc);
+                    rect(x + Math.floor(sw / 2) - 1, y + 2, 3, 1, kc, 0.85);
+                });
+                solid(cx - sw - 2 - Math.floor(sw / 2) - 1, brTop - 3, (sw + 2) * 2 + sw + 2, 3, shade(mat, 0.5), plane);
             } else if (defId === 'claw_beam') {
-                const bwid = Math.max(3, Math.round(bw * 0.16));
-                const hgt = brTop - top;
-                for (let r = 0; r < hgt; r++) {
-                    const k = r / Math.max(1, hgt - 1);
-                    const off = Math.round(bw * (0.28 - Math.sin(k * Math.PI) * 0.08 - (1 - k) * 0.1));
-                    solid(cx - off - bwid, top + r, bwid, 1, mat, () => 0.75 - k * 0.15);
-                    solid(cx + off, top + r, bwid, 1, mat, () => 0.75 - k * 0.15);
-                }
-                rect(cx - 1, top + 2, 3, brTop - top - 2, kc, 0.7);
+                // One solid barrel with two straight prongs, joined by a crossbar (no wavy free-standing claws).
+                const bwid = Math.max(5, Math.round(bw * 0.28));
+                const pw = Math.max(3, Math.round(bw * 0.14));
+                const off = Math.floor(bwid / 2) + 2;
+                const barY = brTop - 4;
+                drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
+                solid(cx - off - pw, top + 3, pw, brTop - top - 3, mat, (u) => cylV(u));
+                solid(cx + off, top + 3, pw, brTop - top - 3, mat, (u) => cylV(u));
+                solid(cx - off - pw, barY, (off + pw) * 2, 4, shade(mat, 0.5), plane);
+                rect(cx - off - pw, top + 3, pw, 2, kc, 0.9);
+                rect(cx + off, top + 3, pw, 2, kc, 0.9);
+                rect(cx - 1, top + 3, 2, barY - top - 3, kc, 0.8);
             } else if (defId === 'plasma') {
                 const bwid = Math.max(5, Math.round(bw * 0.4));
                 solid(cx - Math.floor(bwid / 2), top + Math.round(bh * 0.18), bwid, brTop - top - Math.round(bh * 0.18), mat, (u) => cylV(u));
@@ -23757,20 +23849,30 @@ var physicalItem = (() => {
                     rect(x0, top + Math.round((brTop - top) * 0.45), tw, 1, OUT, 0.5);
                     x0 += tw + 1;
                 }
-            } else if (defId === 'wave' || defId === 'nova') {
-                const flare = Math.round(bh * 0.22);
-                for (let r = 0; r < flare; r++) {
-                    const k = 1 - r / Math.max(1, flare - 1);
-                    const ww = Math.max(3, Math.round(bw * (0.2 + k * 0.7)));
-                    solid(cx - Math.floor(ww / 2), top + r, ww, 1, mix(mat, kc, 0.35), () => 0.6 + k * 0.3);
+            } else if (defId === 'wave') {
+                // Wave emitter: barrel with curved wavefronts, widest at the muzzle.
+                const bwid = Math.max(4, Math.round(bw * 0.24));
+                solid(cx - Math.floor(bwid / 2), top + 1, bwid, brTop - top - 1, mat, (u) => cylV(u));
+                const arcs = brTop - top >= 14 ? 3 : 2;
+                for (let i = 0; i < arcs; i++) {
+                    const half = Math.max(4, Math.round(bw * (0.42 - i * 0.09)));
+                    const y = top + i * 4;
+                    const tone = mix(kc, [0, 0, 0], i * 0.18);
+                    rect(cx - half + 2, y, half * 2 - 4, 2, tone);
+                    rect(cx - half, y + 1, 3, 2, tone);
+                    rect(cx + half - 3, y + 1, 3, 2, tone);
                 }
-                const bwid = Math.max(4, Math.round(bw * 0.28));
-                solid(cx - Math.floor(bwid / 2), top + flare, bwid, brTop - top - flare, mat, (u) => cylV(u));
-                if (defId === 'nova' && !plain) {
-                    const arm = Math.max(2, Math.round(bw * 0.22));
-                    rect(cx - arm, top + 2, arm * 2 + 1, 1, kc, 0.9);
-                    rect(cx, top, 1, arm + 1, kc, 0.9);
-                }
+            } else if (defId === 'nova') {
+                // Barrel carrying a charged core in an open fork.
+                const bwid = Math.max(4, Math.round(bw * 0.24));
+                const r = Math.max(2, Math.round(bw * 0.16));
+                const cyTop = top + r + 1;
+                solid(cx - Math.floor(bwid / 2), cyTop, bwid, brTop - cyTop, mat, (u) => cylV(u));
+                solid(cx - r - 3, top + 1, 3, r * 2 + 3, mat, (u) => cylV(u));
+                solid(cx + r + 1, top + 1, 3, r * 2 + 3, mat, (u) => cylV(u));
+                solid(cx - r - 3, top + r * 2 + 2, r * 2 + 7, 2, shade(mat, 0.5), plane);
+                circle(cx, cyTop, r, kc);
+                circle(cx, cyTop, Math.max(1, r - 2), mix(kc, [255, 255, 255], 0.7));
             } else if (defId === 'ion') {
                 const bwid = Math.max(3, Math.round(bw * 0.2));
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
@@ -23782,6 +23884,66 @@ var physicalItem = (() => {
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
                 const finW = Math.max(5, Math.round(bw * 0.5));
                 for (let r = 0; r < 3; r++) rect(cx - Math.floor(finW / 2), top + Math.round(bh * 0.28) + r * 3, finW, 1, OUT, 0.45);
+            }
+            // Faction dressing on the barrel, whatever its shape. Everything starts at the outermost pixel
+            // of its row, so nothing floats free.
+            const span = (y) => {
+                const row = g.getImageData(0, y, cw, 1).data;
+                let l = -1, r = -1;
+                for (let x = 0; x < cw; x++) if (row[x * 4 + 3] > 40) { if (l < 0) l = x; r = x; }
+                return l < 0 ? null : { l: l, r: r };
+            };
+            const len = brTop - top;
+            const at = (k) => top + Math.round(len * k);
+            const dress = look.details ? fid : null;
+            if (dress === 'kronax') {
+                // Hooked blades pointing forward.
+                const blade = shade([176, 70, 48], 0.55), tip = [255, 150, 90];
+                [at(0.38), at(0.72)].forEach((y) => {
+                    const e = span(y);
+                    if (!e) return;
+                    for (let i = 0; i < 3; i++) {
+                        rect(e.l - 3 + i, y - 2 + i, 3 - i, 1, i ? blade : tip);
+                        rect(e.r + 1, y - 2 + i, 3 - i, 1, i ? blade : tip);
+                    }
+                    rect(e.l - 1, y + 1, 1, 1, blade); rect(e.r + 1, y + 1, 1, 1, blade);
+                });
+            } else if (dress === 'voidborn') {
+                // Rounded organic bulbs with a glowing node.
+                const skin = mix([128, 88, 168], kc, 0.2), y0 = at(0.55), e = span(y0);
+                if (e && defId !== 'wave' && defId !== 'nova') {
+                    [1, 2, 3, 3, 2, 1].forEach((out, i) => {
+                        rect(e.l - out, y0 - 3 + i, out + 1, 1, shade(skin, 0.62 - i * 0.05));
+                        rect(e.r, y0 - 3 + i, out + 1, 1, shade(skin, 0.5 - i * 0.05));
+                    });
+                    circle(cx, y0, 2, [95, 240, 208]);
+                    dot(cx - 1, y0 - 1, [235, 255, 250]);
+                }
+            } else if (dress === 'pirate') {
+                // Strapped-on side pipes with brass bands (mirrored with the rest of the gun).
+                const e = span(at(0.7));
+                if (e) {
+                    const px0 = Math.max(mx, e.l - 3);
+                    solid(px0, at(0.3), 3, brTop - at(0.3), [138, 106, 62], (u) => cylV(u));
+                    [at(0.45), at(0.78)].forEach((y) => rect(px0, y, cx - px0, 2, [216, 176, 72]));
+                    dot(e.l, at(0.45), [90, 60, 20]); dot(e.l, at(0.78), [90, 60, 20]);
+                }
+            } else if (dress === 'machine') {
+                // Stacked square cooling blocks with status diodes.
+                [0.3, 0.55, 0.8].forEach((k) => {
+                    const y = at(k), e = span(y);
+                    if (!e) return;
+                    solid(e.l - 2, y, e.r - e.l + 5, 3, [74, 112, 104], plane);
+                    dot(e.l - 1, y + 1, [124, 255, 106]); dot(e.r + 1, y + 1, [124, 255, 106]);
+                });
+            } else if (dress === 'terran') {
+                // Clean modular collars with a blue-white service stripe.
+                [0.42, 0.74].forEach((k) => {
+                    const y = at(k), e = span(y);
+                    if (!e) return;
+                    solid(e.l - 1, y, e.r - e.l + 3, 4, [128, 150, 184], plane);
+                    rect(e.l, y + 1, e.r - e.l + 1, 1, [210, 232, 255]);
+                });
             }
             breech();
         } else if (kind === 'defense') {
@@ -23909,6 +24071,14 @@ var physicalItem = (() => {
         }
         // Friction marks and exposed fasteners vary by faction without adding
         // repeated bands: claws, rivets, a soft energy rim, or machine clamps.
+        // Clean icons get none of these: next to the bare part they read as loose pixel fragments.
+        if (opts && opts.clean) {
+            if (kind === 'weapon') mirrorLeftHalf(g, cw, ch, cx);   // guns are symmetric
+            dropCrumbs(g, cw, ch);
+            reshape(g, cw, ch, cx, my + bh, look);
+            outlineSilhouette(g, cw, ch, look.outline);
+            return cv.toDataURL('image/png');
+        }
         if (fid === 'kronax') {
             for (let yy = my + 4; yy < ch - my - 3; yy += 7) {
                 dot(mx, yy, shade(mat, 0.22)); dot(cw - mx - 1, yy + 2, shade(mat, 0.22));
@@ -23924,8 +24094,6 @@ var physicalItem = (() => {
         } else if (fid === 'voidborn' && !plain) {
             dot(mx, mid, kc, 0.8); dot(cw - mx - 1, mid, kc, 0.8);
         }
-        // opts.clean: only the part itself — no noise speckle, and loose pixel crumbs around it are removed.
-        if (opts && opts.clean) { dropCrumbs(g, cw, ch); return cv.toDataURL('image/png'); }
         const n = Math.round(cw * ch / 30);
         for (let i = 0; i < n; i++) dot(mx + 2 + Math.floor(rnd() * (bw - 4)), my + 2 + Math.floor(rnd() * (bh - 4)), rnd() < 0.5 ? [255, 255, 255] : [0, 0, 0], 0.12);
         return cv.toDataURL('image/png');
@@ -24002,6 +24170,8 @@ var physicalItem = (() => {
     }
 
     return {
+        lookOf,
+        setLook,
         partColor,
         slotColor,
         preferredFaction,
@@ -24012,7 +24182,7 @@ var physicalItem = (() => {
             if (painted) return `<span class="hs-item-body" style="background-image:url(${painted})" aria-hidden="true"></span>${innerHtml}`;
             const plain = !!(opts && opts.plain);
             const tint = partColor(kind, id, color) || color;
-            const key = kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + w + 'x' + h + ':' + tint + (plain ? ':plain' : '') + (opts && opts.clean ? ':clean' : '');
+            const key = kind + ':' + String(id || '').replace(/#\d+$/, '') + ':' + w + 'x' + h + ':' + tint + (plain ? ':plain' : '') + (opts && opts.clean ? ':clean:' + JSON.stringify(lookOf(kind, id)) : '');
             let url = cache.get(key);
             if (!url) { try { url = render(kind, id, w, h, tint, opts); } catch (e) { url = ''; } cache.set(key, url); }
             return url ? `<span class="hs-item-body" style="background-image:url(${url})" aria-hidden="true"></span>${innerHtml}` : innerHtml;

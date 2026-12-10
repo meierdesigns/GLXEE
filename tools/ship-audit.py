@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Count tracked ship files and flag upload-risk / non-runtime clutter."""
 import os
+import re
 import subprocess
 import sys
+import zipfile
+import json
+import io
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = 800
 HARD_CAP = 1000
+with open(os.path.join(ROOT, "package.json"), encoding="utf-8") as package_file:
+    DEPLOY_ZIP = os.path.join(ROOT, ".claude", "GLXEE-V%s.zip" % json.load(package_file)["version"])
 
 # Paths that must never appear in the GitHub/itch download.
 FORBIDDEN_PREFIXES = (
@@ -21,7 +27,25 @@ FORBIDDEN_PREFIXES = (
     "assets/ships/sprites/",
     "assets/weapons/sprites/",
     "assets/soundtracks/mod-templates/",
+    "assets/_originals/",
+    "assets/_generated/",
 )
+
+FORBIDDEN_FILES = {
+    "assets/factions/README.md",
+    "tools/ship-audit.py",
+    "tools/icon-json-export.mjs",
+    "tools/gen-bezel-art.py",
+    "tools/export-saves.html",
+    "tools/collect-saves.py",
+    "tools/build-deferred-bundle.py",
+    "tools/build-css-bundle.py",
+    "verify-top.js",
+    "verify-top.png",
+    "cursed-modules.html",
+    "package-lock.json",
+}
+FORBIDDEN_SUFFIXES = (".md", ".mdc", ".log", ".pyc", ".pyo", ".tmp.js")
 
 
 def tracked_files():
@@ -31,8 +55,36 @@ def tracked_files():
     return [p.decode("utf-8", "replace") for p in out.split(b"\0") if p]
 
 
+def untracked_files():
+    """New files git does not know yet (not ignored): they belong in the ZIP like the tracked ones (e.g. a freshly saved bezel atlas)."""
+    out = subprocess.check_output(["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=ROOT)
+    return [p.decode("utf-8", "replace") for p in out.split(b"\0") if p]
+
+
+def index_files():
+    """Local scripts / styles index.html loads: they ship even before git knows them."""
+    with open(os.path.join(ROOT, "index.html"), encoding="utf-8") as f:
+        refs = re.findall(r'<(?:script|link)\b[^>]*?\b(?:src|href)="([^"?#:]+\.(?:js|css))', f.read())
+    return [r for r in refs if os.path.isfile(os.path.join(ROOT, r))]
+
+
+def deploy_files():
+    files = tracked_files()
+    files += sorted(set(untracked_files()) - set(files))
+    files += sorted(set(index_files()) - set(files))
+    return [p for p in files if not p.startswith(FORBIDDEN_PREFIXES)
+            and p not in FORBIDDEN_FILES
+            and not p.endswith(FORBIDDEN_SUFFIXES)
+            and not p.startswith(("saves/", "."))
+            # State portraits are optional overlays. The renderer falls back to
+            # the base portrait plus its state filter when a variant is absent.
+            and not (p.startswith("assets/factions/") and "/portraits/" in p
+                     and p.endswith(("_wounded.png", "_dead.png", "_joy.png", "_anger.png")))]
+
+
 def main():
     files = tracked_files()
+    files = deploy_files()
     n = len(files)
     print("tracked files: %d (target ~%d, hard cap %d)" % (n, TARGET, HARD_CAP))
     if n > HARD_CAP:
@@ -42,13 +94,6 @@ def main():
         print("WARN: above soft target (%d) — trim non-runtime before next upload" % TARGET)
     else:
         print("OK: within soft target")
-
-    bad = [p for p in files if p.startswith(FORBIDDEN_PREFIXES)]
-    if bad:
-        print("FAIL: forbidden paths still tracked:")
-        for p in bad[:40]:
-            print("  ", p)
-        return 1
 
     # Heaviest tracked blobs (approximate via working tree size).
     sizes = []
@@ -77,5 +122,60 @@ def main():
     return 0
 
 
+def build_deploy_zip():
+    files = deploy_files()
+    if len(files) > HARD_CAP - 1:
+        print("FAIL: deploy ZIP would contain %d files (must be under %d)" % (len(files), HARD_CAP))
+        return 1
+    os.makedirs(os.path.dirname(DEPLOY_ZIP), exist_ok=True)
+    with zipfile.ZipFile(DEPLOY_ZIP, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for rel in files:
+            full = os.path.join(ROOT, rel)
+            if not os.path.isfile(full):
+                continue
+            if rel.startswith("assets/factions/") and rel.endswith("/manifest.json"):
+                with open(full, encoding="utf-8") as f:
+                    manifest = json.load(f)
+                manifest = [p for p in manifest if not p.endswith(("_wounded.png", "_dead.png", "_joy.png", "_anger.png"))]
+                zf.writestr(rel, json.dumps(manifest, separators=(",", ":")))
+                continue
+            zf.write(full, rel)
+    with zipfile.ZipFile(DEPLOY_ZIP) as zf:
+        names = zf.namelist()
+        count = len(names)
+    if count > HARD_CAP - 1:
+        os.remove(DEPLOY_ZIP)
+        print("FAIL: deploy ZIP contains %d files (must be under %d)" % (count, HARD_CAP))
+        return 1
+    print("deploy ZIP: %s (%d files, %.1f MB)" % (os.path.relpath(DEPLOY_ZIP, ROOT), count, os.path.getsize(DEPLOY_ZIP) / 1048576))
+    return 0
+
+
+def build_deploy_zip_bytes():
+    files = deploy_files()
+    if len(files) > HARD_CAP - 1:
+        raise ValueError("Deploy ZIP would contain %d files; the limit is 999" % len(files))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for rel in files:
+            full = os.path.join(ROOT, rel)
+            if not os.path.isfile(full):
+                continue
+            if rel.startswith("assets/factions/") and rel.endswith("/manifest.json"):
+                with open(full, encoding="utf-8") as f:
+                    manifest = json.load(f)
+                manifest = [p for p in manifest if not p.endswith(("_wounded.png", "_dead.png", "_joy.png", "_anger.png"))]
+                zf.writestr(rel, json.dumps(manifest, separators=(",", ":")))
+            else:
+                zf.write(full, rel)
+    with zipfile.ZipFile(buf) as zf:
+        count = len(zf.namelist())
+    if count > HARD_CAP - 1:
+        raise ValueError("Deploy ZIP contains %d files; the limit is 999" % count)
+    return buf.getvalue(), count
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--zip":
+        sys.exit(build_deploy_zip())
     sys.exit(main())

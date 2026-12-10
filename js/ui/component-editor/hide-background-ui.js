@@ -107,7 +107,7 @@ extendClass(ComponentEditorUI, {
         this._bound = true;
 
         const genBtn = r.querySelector("#ceGenerate");
-        if (!genBtn) return;
+        if (!genBtn) { this.bindPaint(); return; }
         genBtn.onclick = () => this.onGenerate();
         const procBtn = r.querySelector("#ceProcedural");
         if (procBtn) procBtn.onclick = () => this.onProceduralGenerate();
@@ -171,6 +171,13 @@ extendClass(ComponentEditorUI, {
         if (colRight) colRight.onclick = (e) => { e.stopPropagation(); this.toggleRightSidebar(true); };
         if (expRight) expRight.onclick = () => this.toggleRightSidebar(false);
 
+        this.bindPaint();
+    },
+
+    /** Palette, tools and canvas; also used alone by the painter inside the asset generator. */
+    bindPaint() {
+        const r = this.root;
+        if (!r) return;
         const drawBtn = r.querySelector("#ceToolDraw");
         const eraseBtn = r.querySelector("#ceToolErase");
         if (drawBtn) drawBtn.onclick = () => this.setPaintTool("draw");

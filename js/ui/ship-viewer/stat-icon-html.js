@@ -186,7 +186,7 @@ extendClass(ShipViewerUI, {
 
     openGfxEditor() {
         const ship = this.ships[this.selectedIndex];
-        if (!ship || typeof componentEditorUI === 'undefined') return;
+        if (!ship) return;
         let type = 'ship';
         let id = ship.id;
         if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
@@ -199,14 +199,16 @@ extendClass(ShipViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'ship-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {

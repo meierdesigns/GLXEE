@@ -17,9 +17,12 @@ extendClass(ComponentEditorUI, {
     renderTypeChips() {
         const box = this.root && this.root.querySelector("#ceTypeChips");
         if (!box) return;
-        box.innerHTML = this.INGAME_TYPES.map((t) =>
-            `<button type="button" class="hs-comp-chip${t.id === this.typeId ? " active" : ""}" data-ce-type="${t.id}">${t.label}</button>`
-        ).join("");
+        // Icon buttons; the name is the tooltip (text stays only where there is no icon).
+        box.innerHTML = this.INGAME_TYPES.map((t) => {
+            const vec = typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl
+                && iconRenderer.vectorIconUrl("agt_" + (t.id === "shipSegment" ? "segment" : t.id), 24, "#e0a050");
+            return `<button type="button" class="hs-comp-chip${vec ? " ce-ico-chip" : ""}${t.id === this.typeId ? " active" : ""}" data-ce-type="${t.id}" title="${t.label}" aria-label="${t.label}">${vec ? `<img src="${vec.url}" alt="">` : t.label}</button>`;
+        }).join("");
         box.querySelectorAll("[data-ce-type]").forEach((btn) => {
             btn.addEventListener("click", () => {
                 this.typeId = btn.getAttribute("data-ce-type");
@@ -171,6 +174,18 @@ extendClass(ComponentEditorUI, {
     },
 
     drawThumbInto(box, entry, size) {
+        // Weapons and abilities: the pixel sprite is what gets painted and saved, so show exactly that
+        // (the asset generator shows the inventory casing, which cannot be painted here).
+        const key = entry && (entry.spriteKey || entry.id);
+        if (entry && (entry.type === "weapon" || entry.type === "ability")
+            && typeof iconRenderer !== "undefined" && iconRenderer.getSprite(key)) {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = Math.max(16, size || 24);
+            iconRenderer.drawToCanvas(canvas, key);
+            box.innerHTML = "";
+            box.appendChild(canvas);
+            return;
+        }
         if (typeof assetGenUI !== "undefined" && assetGenUI.drawThumbInto) {
             assetGenUI.drawThumbInto(box, entry, size);
             return;

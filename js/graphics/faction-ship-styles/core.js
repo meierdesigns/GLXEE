@@ -191,8 +191,8 @@ class FactionShipStyles {
     }
 
     /** The three SAT / LIGHT steps (middle = the faction's default). */
-    get satSteps() { return [35, 100, 160]; }
-    get lightSteps() { return [-22, 0, 22]; }
+    get satSteps() { return [20, 60, 100, 130, 170]; }
+    get lightSteps() { return [-30, -14, 0, 28, 60]; }
 
     /** Unsaved slider positions per faction ({key: {h, s, l}}); they show live until saved or reset. */
     getColorDrafts(factionId) {
@@ -293,6 +293,8 @@ class FactionShipStyles {
         const base = this.styles[id] || this.styles.pirate;
         if (typeof planetConfigManager !== 'undefined' && planetConfigManager.getFactionPlanetTheme) {
             const t = planetConfigManager.getFactionPlanetTheme(id);
+            const custom = planetConfigManager.getFactionMainColor && planetConfigManager.getFactionMainColor(id);
+            if (custom) return Object.assign({}, base, { hull: custom });
             if (t && t.baseColor && t.baseColor !== base.hull && !(base.packKeys && base.packKeys.indexOf('hull') >= 0)) {   // a faction pack's own hull wins
                 return Object.assign({}, base, { hull: t.baseColor });
             }
@@ -387,7 +389,9 @@ class FactionShipStyles {
         root.dataset.faction = id;
         root.style.setProperty('--faction-hull', style.hull || '#7a8490');
         root.style.setProperty('--faction-edge', style.edge || '#2a3038');
-        root.style.setProperty('--faction-accent', style.accent || '#c8d0d8');
+        const main = typeof planetConfigManager !== 'undefined' && planetConfigManager.getFactionMainColor
+            ? planetConfigManager.getFactionMainColor(id) : null;
+        root.style.setProperty('--faction-accent', main || style.accent || '#c8d0d8');
         // Remember the GUI faction so a refresh opens in the same one (previews in the FX frame editor don't count).
         try {
             const bz = document.getElementById('vf-bezel');

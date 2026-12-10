@@ -69,6 +69,18 @@ extendClass(ProfileSelectionManager, {
             this.overlay = null;
         }
         this.host = null;
+        this.releaseFactionPreview();
+    },
+    /** Hand the GUI back from the faction preview to the active pilot's faction. */
+    releaseFactionPreview() {
+        const bz = document.getElementById('vf-bezel');
+        if (!bz || !bz.hasAttribute('data-preview')) return;
+        if (typeof factionGui !== 'undefined') factionGui.cancelPending();
+        bz.removeAttribute('data-preview');
+        delete bz.dataset.pendingFaction;
+        ['--retro-ink', '--color-primary', '--hull', '--hull-lit', '--hull-dark'].forEach((k) => bz.style.removeProperty(k));
+        if (window.vfClearGuiPreview) window.vfClearGuiPreview();
+        if (typeof factionShipStyles !== 'undefined') factionShipStyles.applyDocumentFactionTheme();
     },
     getProfiles() {
         if (typeof profileManager !== 'undefined') {
@@ -133,12 +145,17 @@ extendClass(ProfileSelectionManager, {
                         </div>
                         ${profiles.length ? profiles.map((p, i) => `
                             <div class="profile-list-item ${i === this.selectedIndex ? 'selected' : ''} ${p.id === activeId ? 'active' : ''}" data-index="${i}" data-faction="${p.faction || 'pirate'}"${this._factionFilter && (p.faction || 'pirate') !== this._factionFilter ? ' hidden' : ''}>
-                                <span class="profile-list-emblem">${this.getFactionEmblemHtml(p.faction || 'pirate', 28)}</span>
+                                <span class="profile-list-face${p.portrait && typeof heroPortrait !== 'undefined' ? ' has-portrait' : ''}">
+                                    ${p.portrait && typeof heroPortrait !== 'undefined' ? `<span class="profile-list-portrait">${heroPortrait.html(p.portrait, null)}</span>` : ''}
+                                    <span class="profile-list-emblem">${this.getFactionEmblemHtml(p.faction || 'pirate', 28)}</span>
+                                </span>
                                 <span class="profile-list-name">${p.name}</span>
                                 ${p.id === activeId ? '<span class="profile-list-badge">ACTIVE</span>' : ''}
+                                <button type="button" class="profile-list-select" tabindex="-1">${ProfileSelectionManager.btnIconHtml('next')}SELECT</button>
                             </div>
                         `).join('') : '<div class="profile-list-empty">NO PROFILES — CREATE ONE</div>'}
                         <div class="profile-list-empty profile-list-filter-empty" hidden>NO PROFILES FOR THIS FACTION</div>
+                        <button class="action-button profile-list-create" id="psCreate">${ProfileSelectionManager.btnIconHtml('create')}CREATE</button>
                     </div>
                     <div class="profile-details" id="profileDetails">
                         ${this.renderProfileDetails(selected)}
@@ -146,11 +163,9 @@ extendClass(ProfileSelectionManager, {
                 </div>
                 <div class="profile-selection-actions">
                     <button class="action-button secondary" id="psBack">${ProfileSelectionManager.btnIconHtml('back')}BACK</button>
-                    <button class="action-button" id="psCreate">${ProfileSelectionManager.btnIconHtml('create')}CREATE</button>
-                    ${profiles.length ? `<button class="action-button" id="psSelect">${ProfileSelectionManager.btnIconHtml('next')}SELECT</button>` : ''}
-                </div>
                 <div class="profile-selection-instructions">
-                    <p>↑ ↓ Profiles | ← → Actions | ENTER Select | ESC Back</p>
+                    <p>↑ ↓ Profiles | ← → Actions | ENTER / Double-click Select | ESC Back</p>
+                </div>
                 </div>
             </div>
         `);

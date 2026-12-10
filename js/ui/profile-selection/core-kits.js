@@ -616,7 +616,6 @@ extendClass(ProfileSelectionManager, {
             sc.drawImage(spr, 0, 0);
             sc.globalCompositeOperation = 'source-in';
             sc.fillStyle = RL; sc.fillRect(0, 0, sil.width, sil.height);
-            [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => tc.drawImage(sil, 2 + dx, 2 + dy));
             const body = document.createElement('canvas');
             body.width = spr.width; body.height = spr.height;
             const bc = body.getContext('2d');

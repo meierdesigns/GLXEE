@@ -4,17 +4,69 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GLXEE</title>
+    <script>/* Docked EDIT sidebar: keep its space free from the first frame, so the page does not shift after a reload. */
+try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")==="true"&&L.getItem("vf-edit-dock")==="1"){var w=L.getItem("vf-edit-dock-collapsed")==="1"?52:Math.max(120,Math.min(480,parseInt(L.getItem("vf-edit-dock-w"),10)||176)),side=L.getItem("vf-edit-dock-side")||"left";if(side==="top"||side==="bottom"){w=0;R.classList.add("vf-edit-dock-"+side)}R.style.setProperty("--vf-dock-w",w+"px");R.classList.add("vf-edit-docked");if(side==="right")R.classList.add("vf-edit-dock-right");document.write("<style>html.vf-edit-docked{padding-left:var(--vf-dock-w)}html.vf-edit-docked.vf-edit-dock-right{padding-left:0;padding-right:var(--vf-dock-w)}html.vf-edit-dock-top.vf-edit-docked{padding:52px 0 0}html.vf-edit-dock-bottom.vf-edit-docked{padding:0 0 52px}</style>")}}catch(e){}</script>
     <script>/* A saved custom bezel replaces the stock art right after boot: hide the stock art until it is in (no flash). */
-    /* Hard refresh: keep the whole bezel invisible until the page has loaded and settled (faction art, sizes, fonts), then fade it in once. */
+    /* The bezel shows with the first paint: held back only until its markup, faction and frame filter are set
+       (window.vfShowBezel, called right after them). A saved custom frame still waits on its own (data-vf-bz-pending). */
     (function () {
-        var R = document.documentElement, t0 = Date.now();
+        var R = document.documentElement;
         R.setAttribute('data-vf-bz-boot', '1');
-        function rel() { if (R.hasAttribute('data-vf-bz-pending') && Date.now() - t0 < 2500) { setTimeout(rel, 80); return; } R.removeAttribute('data-vf-bz-boot'); }
-        function go() { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(rel, 60); }); }); }
-        if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
-        setTimeout(function () { R.removeAttribute('data-vf-bz-boot'); }, 4000);
+        window.vfShowBezel = function () { R.removeAttribute('data-vf-bz-boot'); };
+        setTimeout(window.vfShowBezel, 1500);
     })();
     try { var s = localStorage.getItem('vf-bezel-saved-v1'); if (s && s !== '{}') { document.documentElement.setAttribute('data-vf-bz-pending', '1'); setTimeout(function () { document.documentElement.removeAttribute('data-vf-bz-pending'); }, 2500); } } catch (e) { /* ignore */ }</script>
+    <script>/* vfBezelVis: the ONE place for the bezel's visibility switches (remote > FACTIONS, bezel editor > BG SETTINGS).
+       Runs inline in <head> so every switch is on <html> before the first paint (a hidden layer never flashes in while the page boots).
+       Layers: back/fx/tools/pilot/cables/light/crest/edbg + art (tone fill) + dark/hide (tone filters)  -> data-vf-bzbg-<key>
+               show (whole bezel) -> data-vf-bezel,  stage (stage background) -> data-vf-stagebg. */
+    window.vfBezelVis = (function () {
+        var KEY = 'vf-bezel-bg-v1', SHOW = 'vf-bezel-visible-v1', STAGE = 'vf-stage-bg-v1', R = document.documentElement;
+        var DEF = { back: true, fx: false, art: true, tools: true, pilot: true, cables: true, light: true, crest: true, edbg: true, solid: true, dark: false, hide: [] };
+        var ATTR = ['back', 'fx', 'tools', 'pilot', 'cables', 'light', 'crest', 'art', 'edbg', 'solid'];
+        var state = {}, listeners = [], flags = { show: true, stage: true };
+        function load() {
+            var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { o = {}; }
+            Object.keys(DEF).forEach(function (k) { state[k] = k in o ? o[k] : (Array.isArray(DEF[k]) ? [] : DEF[k]); });
+            try { flags.show = localStorage.getItem(SHOW) !== '0'; flags.stage = localStorage.getItem(STAGE) !== '0'; } catch (e) { /* defaults */ }
+        }
+        function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* not kept */ } }
+        function apply() {
+            ATTR.forEach(function (k) { R.setAttribute('data-vf-bzbg-' + k, state[k] ? 'on' : 'off'); });
+            R.setAttribute('data-vf-bezel', flags.show ? 'on' : 'off');
+            R.setAttribute('data-vf-stagebg', flags.stage ? 'on' : 'off');
+        }
+        function emit(k) { listeners.forEach(function (fn) { try { fn(k); } catch (e) { /* a listener never breaks the switch */ } }); }
+        var api = {
+            state: state,
+            get: function (k) { return k === 'show' || k === 'stage' ? !!flags[k] : !!state[k]; },
+            set: function (k, v) {
+                if (k === 'show' || k === 'stage') {
+                    flags[k] = !!v; try { localStorage.setItem(k === 'show' ? SHOW : STAGE, v ? '1' : '0'); } catch (e) { /* not kept */ }
+                    apply(); if (k === 'show') setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+                } else if (k in DEF) { state[k] = k === 'hide' ? v : !!v; save(); apply(); }
+                else return;
+                emit(k);
+            },
+            reset: function () { Object.keys(DEF).forEach(function (k) { state[k] = Array.isArray(DEF[k]) ? [] : DEF[k]; }); state.fx = false; save(); apply(); emit('reset'); },
+            save: save, apply: apply,
+            onChange: function (fn) { listeners.push(fn); }
+        };
+        load(); apply();
+        // SOLID PIXELS: the frame art is snapped to fully opaque / fully transparent pixels (no half-transparent edge pixels).
+        // The filter has to exist before CSS may reference it, so the flag data-vf-hard-ready is set only once it is in the page.
+        function addHardFilter() {
+            if (document.getElementById('vf-bz-hard')) return;
+            var holder = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            holder.setAttribute('width', '0'); holder.setAttribute('height', '0'); holder.setAttribute('aria-hidden', 'true');
+            holder.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
+            holder.innerHTML = '<filter id="vf-bz-hard" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer></filter>';
+            document.body.appendChild(holder);
+            R.setAttribute('data-vf-hard-ready', '');
+        }
+        if (document.body) addHardFilter(); else document.addEventListener('DOMContentLoaded', addHardFilter);
+        return api;
+    })();</script>
     <style>/* The fight screen stays hidden until a fight is really shown (no flash of it while the page boots). */
     html:not(.vf-game-shown) .game-container { display: none !important; }</style>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
@@ -78,12 +130,12 @@
 
     </style>
     <!-- Critical first-paint: frame tokens + fonts. App CSS loads after paint (see vf-load-app-css). -->
-    <link rel="stylesheet" href="css/screen-frame.css?v=bz38">
+    <link rel="stylesheet" href="css/screen-frame.css?v=bz82">
     <link rel="stylesheet" href="css/optimized-variables.css?v=hud-2">
-    <link rel="stylesheet" href="css/pilot-hud.css?v=34">
+    <link rel="stylesheet" href="css/pilot-hud.css?v=35">
     <!-- Deferred app CSS: stamped by dev-server; media=print→all avoids render-block. -->
-    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-48" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-48"></noscript>
+    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-150" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-150"></noscript>
     <script>
     (function () {
         window.vfLoadAppCss = function () {
@@ -95,13 +147,25 @@
             var l = document.createElement('link');
             l.id = 'vf-editor-css';
             l.rel = 'stylesheet';
-            l.href = 'css/asset-gen-ui.css?v=saveall-1';
+            l.href = 'css/asset-gen-ui.css?v=env-8';
             (document.head || document.documentElement).appendChild(l);
         };
+        // DevMode: fetch the editor styles right away, so an editor is not drawn before they arrive.
+        // Preload only: the sheet is still attached later, which keeps the cascade order.
+        try {
+            if (localStorage.getItem('vf_dev_mode_v1') === 'true') {
+                var p = document.createElement('link');
+                p.rel = 'preload';
+                p.as = 'style';
+                p.href = 'css/asset-gen-ui.css?v=env-8';
+                document.head.appendChild(p);
+            }
+        } catch (e) { /* storage blocked */ }
     })();
     </script>
+    <script src="js/core/motion-mode.js?v=2"></script>
     <script src="js/core/server-save.js"></script>
-    <script src="js/core/stage-boot.js?v=boot-14"></script>
+    <script src="js/core/stage-boot.js?v=boot-15"></script>
     <script src="js/core/reload-keys.js?v=1"></script>
     <script src="js/core/boot-loader.js"></script>
     <!-- Non-critical head scripts: defer so HTML/CSS discovery is not parser-blocked. -->
@@ -153,6 +217,7 @@
       }
     }catch(e){}})();
     </script>
+    <script>window.vfShowBezel();</script>
     <!-- Loading screen: visible from first paint; core.js reuses the veil then dismisses it -->
     <div id="vf-boot-veil" class="vf-boot-veil vf-boot-veil-loading" style="width:100%;height:100%" role="progressbar" aria-busy="true" aria-label="Loading GLXEE">
         <div id="vf-boot-loader" data-phase="open">

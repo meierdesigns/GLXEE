@@ -341,7 +341,7 @@ extendClass(ObstacleManager, {
     maybeBoulder(o) {
         if (o && !o.isFog && o.kind === 'asteroid' && o.isDestructible
             && !o.reflectsShots && (o.opticalMode || 'none') === 'none'
-            && Math.random() < BOULDER_CHANCE) {
+            && Math.random() < ((set) => (set.enabled === false ? 0 : (set.chance != null ? set.chance / 100 : BOULDER_CHANCE)))(this.obstacleGlobal('boulder'))) {
             this.makeBoulder(o);
         }
         return o;

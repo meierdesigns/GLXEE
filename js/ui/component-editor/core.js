@@ -7,7 +7,6 @@
 class ComponentEditorUI {
     constructor() {
         this.INGAME_TYPES = [
-            { id: "mount", label: "MOUNTS" },
             { id: "weapon", label: "WEAPONS" },
             { id: "ship", label: "SHIPS" },
             { id: "shipSegment", label: "SHIP SEGMENTS" },
@@ -24,7 +23,7 @@ class ComponentEditorUI {
         this.hostEl = null;
         this.overlay = null;
         this.root = null;
-        this.typeId = "mount";
+        this.typeId = "weapon";
         this.selectedId = null;
         this.stagingId = null;
         this.previewDataUrl = null;
@@ -116,7 +115,7 @@ class ComponentEditorUI {
         }
         try {
             localStorage.setItem(this._selStorageKey, JSON.stringify({
-                typeId: this.typeId || "mount",
+                typeId: this.typeId || "weapon",
                 selectedId: this.selectedId || null,
                 selectedByType: this._selByType || {}
             }));

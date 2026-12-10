@@ -360,8 +360,8 @@ extendClass(HomeStationUI, {
                             `<div class="hs-fd-color-row"><i class="hs-fd-color-chip" style="background:${c}"></i><span class="hs-fd-color-label">${label}</span><em>${String(c).toUpperCase()}</em></div>` +
                             `<div class="hs-fd-sliders">` +
                                 sl('h', 0, 359, ov.h != null ? ov.h : Math.round(h0), 'HUE') +
-                                sl('s', 0, 2, satIdx, 'SAT') +
-                                sl('l', 0, 2, lightIdx, 'LIGHT') +
+                                sl('s', 0, 4, satIdx, 'SAT') +
+                                sl('l', 0, 4, lightIdx, 'LIGHT') +
                                 `<button type="button" class="pe-btn pe-preview-btn" ${Object.keys(ov).length ? '' : 'disabled'} data-faction-color-reset="${k}" data-faction-id="${id}" data-nav-item>RESET</button>` +
                             `</div></div>`;
                     }).join('') +

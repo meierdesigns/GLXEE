@@ -223,8 +223,16 @@ class StartupSoundEditorUI {
         });
     }
 
+    /** Render the controls into a foreign host (soundtrack editor); onRendered runs after every rebuild. */
+    mount(host, onRendered) {
+        this.params = startupSound.load();
+        this._host = host;
+        this._onRendered = onRendered || null;
+        this.render();
+    }
+
     syncParamsFromCode(play) {
-        const ta = document.getElementById('ssCode');
+        const ta = this._ta;
         if (!ta) return false;
         try {
             this.params = startupSound.applyCode(ta.value, !!play);
@@ -239,6 +247,8 @@ class StartupSoundEditorUI {
     show() {
         this.ensureOverlay();
         this.params = startupSound.load();
+        this._host = null;
+        this._onRendered = null;
         this._returnToSettings = !!(typeof startScreenManager !== 'undefined' && startScreenManager
             && (startScreenManager.showSettings || startScreenManager.overlayMode || startScreenManager.embeddedMode));
         if (typeof startScreenManager !== 'undefined' && startScreenManager) {
@@ -290,14 +300,14 @@ class StartupSoundEditorUI {
     }
 
     refreshCodeBox() {
-        const ta = document.getElementById('ssCode');
+        const ta = this._ta;
         if (!ta || document.activeElement === ta) return;
         ta.value = startupSound.toCode(this.params);
         ta.classList.remove('is-invalid');
     }
 
     render() {
-        const host = document.getElementById('ssControls');
+        const host = this._host || document.getElementById('ssControls');
         host.innerHTML = '';
         const p = this.params;
         const title = (t) => {
@@ -312,7 +322,7 @@ class StartupSoundEditorUI {
         hint.textContent = 'Paste JSON / object literal — APPLY CODE plays it.';
         host.appendChild(hint);
         const ta = document.createElement('textarea');
-        ta.id = 'ssCode';
+        this._ta = ta;
         ta.className = 'ss-code-input';
         ta.spellcheck = false;
         ta.autocomplete = 'off';
@@ -355,6 +365,7 @@ class StartupSoundEditorUI {
             this.slider(host, 'START s', 0, 2, 0.01, n.at, (v) => { n.at = v; });
             this.slider(host, 'LENGTH s', 0.02, 2, 0.01, n.len, (v) => { n.len = v; });
         });
+        if (this._onRendered) this._onRendered(host);
     }
 }
 

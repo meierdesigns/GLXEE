@@ -9,8 +9,69 @@
     const fillFxPlate = (...args) => NS.fillFxPlate(...args); // defined in viewport-fit-plate.js
     Object.assign(NS, { setFxOpen, restoreFxScroll, buildFxPlate, startDebugFps, applyFxGeom, startPerfFps, collectPerfSnapshot, syncFxAudioMusicSplit, runToolsAction }); // functions (hoisted)
 
+    // EXPORT DEPLOY ZIP: always written into the same folder (.claude/ of the project); the modal asks: rebuild the current version or count up.
+    function deployZipDialog() {
+        const old = document.getElementById('vf-zip-modal');
+        if (old) old.remove();
+        const box = document.createElement('div');
+        box.id = 'vf-zip-modal';
+        box.innerHTML = '<div class="vf-zip-card" role="dialog" aria-label="Export deploy ZIP"><h3>EXPORT DEPLOY ZIP</h3><p class="vf-zip-msg">Checking versions…</p><div class="vf-zip-btns"></div></div>';
+        document.body.appendChild(box);
+        const msg = box.querySelector('.vf-zip-msg'), btns = box.querySelector('.vf-zip-btns');
+        const close = function () { box.remove(); };
+        const btn = function (label, cls, fn) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = cls || ''; b.textContent = label; b.addEventListener('click', fn);
+            btns.appendChild(b); return b;
+        };
+        box.addEventListener('click', function (e) { if (e.target === box) close(); });
+        const run = function (mode) {
+            btns.innerHTML = '';
+            msg.textContent = 'Building the ZIP…';
+            fetch('/__deploy-zip?save=1&mode=' + mode, { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+                if (!d.ok) throw new Error(d.error || 'Deploy ZIP could not be generated.');
+                msg.innerHTML = 'Done: <b>' + d.file + '</b> (' + d.files + ' files)' + (d.bumped ? '<br>Version counted up to ' + d.version + '.' : '<br>Same version ' + d.version + ' rebuilt.');
+                btn('CLOSE', 'is-ok', close);
+            }).catch(function (err) {
+                msg.textContent = err.message || 'Deploy ZIP could not be generated.';
+                btn('CLOSE', '', close);
+            });
+        };
+        fetch('/__deploy-info', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+            if (!d.ok) throw new Error(d.error || 'No info');
+            msg.innerHTML = 'Saved into <b>' + d.folder + '/</b> of the project.<br>Current version: <b>' + d.current + '</b>' + (d.exists ? ' (ZIP exists)' : '') + '.<br>Same version overwrites it, count up creates <b>' + d.next + '</b>.';
+            btn('CANCEL', '', close);
+            btn('SAME VERSION ' + d.current, '', function () { run('same'); });
+            btn('COUNT UP → ' + d.next, 'is-ok', function () { run('bump'); });
+        }).catch(function (err) { msg.textContent = 'Needs the local dev server (' + (err.message || err) + ').'; btn('CLOSE', '', close); });
+    }
     function runToolsAction(action) {
         if (!action) return;
+        if (action === 'devSettings') { window.vfDevRemote.toggle(runToolsAction); return; }
+        if (action === 'deployZipDialog') { deployZipDialog(); return; }
+        if (action === 'deployZip') {
+            fetch('/__deploy-zip', { method: 'POST' }).then(async function (response) {
+                if (!response.ok) {
+                    let message = 'Deploy ZIP could not be generated.';
+                    try { const data = await response.json(); if (data.error) message = data.error; } catch (e) { /* use fallback */ }
+                    throw new Error(message);
+                }
+                const blob = await response.blob();
+                const version = response.headers.get('X-Deploy-Version') || 'deploy';
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'GLXEE-V' + version + '.zip';
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                const count = response.headers.get('X-Deploy-File-Count');
+                window.alert('Deploy ZIP generated' + (count ? ' (' + count + ' files)' : '') + '.');
+            }).catch(function (err) { window.alert(err.message || 'Deploy ZIP could not be generated.'); });
+            return;
+        }
+        // A slow editors chunk must not open an editor the user has already switched away from.
+        const seq = NS._toolsSeq = (NS._toolsSeq || 0) + 1;
+        const later = function (cb) { ensureVfEditors(function () { if (seq === NS._toolsSeq) cb(); }); };
         if (NS.closeOpenEditors) NS.closeOpenEditors(action);
         const editDock = document.getElementById('vf-edit-dock');
         if (editDock) {
@@ -28,30 +89,27 @@
         // Open an editor whose chunk may not be loaded yet: wait for it instead of silently doing nothing.
         const lazyOpen = function (isReady, open) {
             if (isReady()) open();
-            else if (typeof ensureVfEditors === 'function') ensureVfEditors(function () { if (isReady()) open(); else console.error('[editors] ' + action + ' is not available after loading the editors chunk'); });
+            else if (typeof ensureVfEditors === 'function') later(function () { if (isReady()) open(); else console.error('[editors] ' + action + ' is not available after loading the editors chunk'); });
             else console.error('[editors] ' + action + ' is not available');
         };
         if (action === 'startupSound') lazyOpen(function () { return typeof startupSoundEditorUI !== 'undefined'; }, function () { startupSoundEditorUI.show(); });
         else if (action === 'soundtrackEditor') lazyOpen(function () { return typeof soundtrackEditorUI !== 'undefined'; }, function () { soundtrackEditorUI.show(); });
-        else if (action === 'musicEditor') lazyOpen(function () { return typeof musicEditorUI !== 'undefined' && !!musicEditorUI.show; }, function () { musicEditorUI.show(); });
+        else if (action === 'backdropEditor') lazyOpen(function () { return typeof backdropEditorUI !== 'undefined'; }, function () { backdropEditorUI.show(); });
         else if (action === 'cardLayoutEditor') lazyOpen(function () { return typeof cardLayoutEditor !== 'undefined'; }, function () { cardLayoutEditor.togglePanel(); });
         else if (action === 'shotBehavior') {
             const openShot = function () {
                 if (typeof shotBehaviorEditorUI !== 'undefined') shotBehaviorEditorUI.show('laser');
             };
-            if (typeof ensureVfEditors === 'function') ensureVfEditors(openShot);
+            if (typeof ensureVfEditors === 'function') later(openShot);
             else openShot();
         }
         else if (action === 'factionCommand') lazyOpen(function () { return typeof factionCommandUI !== 'undefined' && !!factionCommandUI.show; }, function () { factionCommandUI.show(); });
         else if (action === 'bezelEditor') {
             if (typeof bezelEditorUI !== 'undefined') {
-                if (bezelEditorUI.isOpen && bezelEditorUI.isOpen()) bezelEditorUI.hide();
+                // In the sidebar a click always selects; only the dropdown toggles the editor closed.
+                if (!editDock && bezelEditorUI.isOpen && bezelEditorUI.isOpen()) bezelEditorUI.hide();
                 else if (bezelEditorUI.show) bezelEditorUI.show();
             }
-        }
-        else if (action === 'bezelFrame') {
-            if (typeof bezelEditorUI !== 'undefined' && bezelEditorUI.showTab) bezelEditorUI.showTab('frame');
-            else if (typeof bezelEditorUI !== 'undefined' && bezelEditorUI.show) bezelEditorUI.show();
         }
         else if (action === 'faceEditor' && typeof startScreenManager !== 'undefined') {
             if (startScreenManager.openFaceEditor) startScreenManager.openFaceEditor();
@@ -62,7 +120,7 @@
         else if (action === 'assetGenFactionShips' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator({ typeId: 'factionShip' });
         else if (action === 'transmissionEditor') {
             const openTx = function () { if (typeof transmissionEditorUI !== 'undefined') transmissionEditorUI.show(); };
-            if (typeof transmissionEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openTx);
+            if (typeof transmissionEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(openTx);
             else openTx();
         }
         else if (action === 'devLibraryEditor') {
@@ -93,47 +151,42 @@
         }
         else if (action === 'storyPurposeEditor') {
             const openSp = function () { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); };
-            if (typeof storyPurposeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openSp);
+            if (typeof storyPurposeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(openSp);
             else openSp();
         }
         else if (action === 'difficultyEditor') {
             const openDiff = function () { if (typeof difficultyEditorUI !== 'undefined') difficultyEditorUI.show(); };
-            if (typeof difficultyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(openDiff);
+            if (typeof difficultyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(openDiff);
             else openDiff();
         }
         else if (action === 'themeEditor') {
             const open = function () { if (typeof themeEditorUI !== 'undefined') themeEditorUI.show(); };
-            if (typeof themeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
+            if (typeof themeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
             else open();
         }
         else if (action === 'shipEditor') {
             const open = function () { if (typeof shipEditorUI !== 'undefined') shipEditorUI.show(); };
-            if (typeof shipEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
+            if (typeof shipEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
             else open();
         }
         else if (action === 'enemyEditor') {
             const open = function () { if (typeof enemyEditorUI !== 'undefined') enemyEditorUI.show(); };
-            if (typeof enemyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
+            if (typeof enemyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
             else open();
         }
         else if (action === 'planetEditor') {
             const open = function () { if (typeof planetEditorUI !== 'undefined') planetEditorUI.show(); };
-            if (typeof planetEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
+            if (typeof planetEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
             else open();
         }
         else if (action === 'componentEditor') {
             const open = function () { if (typeof componentEditorUI !== 'undefined') componentEditorUI.open({}); };
-            if (typeof componentEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
+            if (typeof componentEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
             else open();
         }
         else if (action === 'abilityEditor') {
             const open = function () { if (typeof abilityEditorUI !== 'undefined') abilityEditorUI.show(); };
-            if (typeof abilityEditorUI === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
-            else open();
-        }
-        else if (action === 'hangarTestArena') {
-            const open = function () { if (typeof hangarTestArena !== 'undefined') hangarTestArena.show({}); };
-            if (typeof hangarTestArena === 'undefined' && typeof ensureVfEditors === 'function') ensureVfEditors(open);
+            if (typeof abilityEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
             else open();
         }
         else if (action === 'hudLayoutEditor' && typeof hudLayoutEditor !== 'undefined') hudLayoutEditor.toggleEdit();
@@ -457,6 +510,7 @@
         }
         if (d.fxArea) ui.setFxArea(d.fxArea);
         else if (d.fxArcade) ui.setFx('arcade', d.fxArcade);
+        else if (d.blNormals) { if (window.vfBezelLight) window.vfBezelLight.showNormals(d.blNormals === 'ON'); }
         else if (d.tx) {
             const t = d.tx.split(':');
             if (t[0] === 'main') ui.setFont(t[1]);
@@ -514,8 +568,16 @@
         else if (d.dfPreset) { if (typeof difficultyConfigManager !== 'undefined') difficultyConfigManager.setDifficulty(d.dfPreset); }
         else if (d.dfReset) { if (typeof difficultyConfigManager !== 'undefined') difficultyConfigManager.resetProfile(difficultyConfigManager.current); }
         else if (d.pfSway) setPerf('sway', d.pfSway);
+        else if (d.bzVis) {
+            // one handler for every bezel switch: "key:ON|OFF" (the dark-tone filter is shown inverted)
+            const q = d.bzVis.split(':'), V = window.vfBezelVis;
+            if (V) V.set(q[0], q[0] === 'dark' ? q[1] !== 'ON' : q[1] === 'ON');
+        }
+        else if (d.bzReset) { if (window.vfBezelVis) window.vfBezelVis.reset(); }
+        else if (d.bzPick) { if (window.vfPickLayers) window.vfPickLayers(); }
         else if (d.pfHeavy) setPerf('heavy', d.pfHeavy);
         else if (d.pfAnim) setPerf('anim', d.pfAnim);
+        else if (d.pfMotion) { if (window.vfMotion) window.vfMotion.set(d.pfMotion); }
         else if (d.pfMap) setPerf('map', d.pfMap)
         else if (d.pfFramepx) ui.setFx('framePx', d.pfFramepx === 'ON' ? '5' : 'OFF');
         else if (d.pfPreset) {
@@ -542,6 +604,7 @@
                 volumeControlsManager.wakeAudioFromUserGesture();
             }
         }
+        else if (d.debugAction === 'anim') { if (window.vfAnimDebug) window.vfAnimDebug(); }
         else if (d.debugAction === 'reload') window.location.reload();
         else if (d.debugAction === 'clear') {
             try { localStorage.clear(); sessionStorage.clear(); } catch (err) { /* optional */ }
@@ -824,9 +887,10 @@
                 && inp.closest('.vf-fx-voice-row').querySelector('output'))
                 || (inp.nextElementSibling && inp.nextElementSibling.tagName === 'OUTPUT'
                     ? inp.nextElementSibling : null);
-            if (out) out.textContent = (parts[0] === 'fx' && v === 0) ? 'OFF' : v + inp.dataset.unit;
+            if (out) out.textContent = ((parts[0] === 'fx' || parts[0] === 'bl') && v === 0) ? 'OFF' : v + inp.dataset.unit;
         }
         if (parts[0] === 'fx') { if (ui) ui.setFx(parts[1], v + '%'); }
+        else if (parts[0] === 'bl') { if (window.vfBezelLight) window.vfBezelLight.set(parts[1], v); }
         else if (parts[0] === 'sz') {
             if (!ui) return;
             ui.setSizePx(parts[1], parts[2], v);

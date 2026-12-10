@@ -85,28 +85,45 @@ class ObstacleManager {
         const danger = this.stageDanger ? this.stageDanger() : 0;
         const bias = this.environmentBias ? this.environmentBias() : { prism: 1, bulwark: 1, rate: 1 };
         if (Math.random() >= (0.12 + 0.1 * danger) * bias.rate) return null;
+        // GrafikRen → OBSTACLES can switch each built-in type off or change its values.
+        const cfg = (id) => this.obstacleGlobal(id);
         // Steerable mirror: shots are deflected at its angle and each hit turns it further.
-        if (Math.random() < 0.3) {
+        const mirrors = ['plate', 'wedge', 'gem', 'corner', 'dish', 'dome'].filter((s) => cfg('reflector_' + s).enabled !== false);
+        const others = ['prism', 'bulwark'].filter((id) => cfg(id).enabled !== false);
+        if (mirrors.length && (!others.length || Math.random() < 0.3)) {
             // Shapes differ in how they bounce shots (see applyReflectorHit):
             //   plate  flat mirror, each hit steers it       wedge  fixed skew mirror
             //   gem    reflects and fans a pair of side shots  corner retro-reflector (sends shots back)
             //   dish   focusing bowl (pulls shots to its axis) dome   convex, scatters shots
-            const shapes = ['plate', 'wedge', 'gem', 'corner', 'dish', 'dome'];
-            const shape = shapes[Math.floor(Math.random() * shapes.length)];
+            const shape = mirrors[Math.floor(Math.random() * mirrors.length)];
             const size = ({ plate: [24, 24], wedge: [22, 22], gem: [22, 22], corner: [22, 22], dish: [24, 24], dome: [20, 20] })[shape];
             // Some mirrors turn on their own (not the symmetric dome): the bounce direction sweeps.
             const canSpin = shape !== 'dome' && Math.random() < 0.4;
             const spin = canSpin ? (Math.random() < 0.5 ? -1 : 1) * (25 + Math.floor(Math.random() * 45)) : 0;
-            return { id: 'reflector', kind: 'reflector', type: 'reflector', width: size[0], height: size[1], health: 8, speed: 0.55,
+            return this.withObstacleGlobal('reflector_' + shape, { id: 'reflector', kind: 'reflector', type: 'reflector', width: size[0], height: size[1], health: 8, speed: 0.55,
                 opticalMode: 'reflector', reflectShape: shape, reflectSpin: spin,
                 reflectAngle: shape === 'wedge' ? (Math.random() < 0.5 ? -45 : 45) : ((Math.floor(Math.random() * 9) - 4) * 15 || 30),
-                collisionDamage: 10, explosionId: 'crystal_shatter' };
+                collisionDamage: 10, explosionId: 'crystal_shatter' });
         }
-        return Math.random() < bias.prism / (bias.prism + bias.bulwark)
+        if (!others.length) return null;
+        const prism = others.length > 1 ? Math.random() < bias.prism / (bias.prism + bias.bulwark) : others[0] === 'prism';
+        return this.withObstacleGlobal(prism ? 'prism' : 'bulwark', prism
             ? { id: 'prism', kind: 'prism', type: 'prism', width: 14, height: 14, health: 4, speed: 0.6,
                 opticalMode: 'prism', prismSplitCount: 3, prismAngleDeg: 18, collisionDamage: 12, explosionId: 'crystal_shatter' }
             : { id: 'bulwark', kind: 'bulwark', type: 'bulwark', width: 16, height: 16, speed: 0.5,
-                destructible: false, collisionDamage: 20, explosionId: 'small_pop' };
+                destructible: false, collisionDamage: 20, explosionId: 'small_pop' });
+    }
+
+    /** Settings of a built-in obstacle type (GrafikRen → OBSTACLES); {} = game defaults. */
+    obstacleGlobal(id) {
+        try { return (JSON.parse(localStorage.getItem('vf_obstacle_global_v1') || '{}') || {})[id] || {}; } catch (e) { return {}; }
+    }
+
+    withObstacleGlobal(id, def) {
+        const set = this.obstacleGlobal(id);
+        ['health', 'speed', 'collisionDamage', 'prismSplitCount', 'prismAngleDeg'].forEach((k) => { if (set[k] != null) def[k] = set[k]; });
+        if (set.size != null) def.width = def.height = set.size;
+        return def;
     }
 
     directionToSpeed(direction, speed) {

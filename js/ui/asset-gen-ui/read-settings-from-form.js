@@ -83,9 +83,9 @@ extendClass(AssetGenUI, {
             opts.prependStyle = false;
             opts.glyph = true;
         }
-        // Hull areas: rendered on the same coarse pixel grid as the areas the game draws.
+        // Hull areas: the SIZE slider sets the picture's resolution; always gray.
         if (entry && entry.kitId) {
-            opts.size = AG_AREA_GRID;
+            opts.size = s.outSize;
             opts.colorMode = false;       // black and white, like all hull areas
             opts.colors = AG_AREA_GRAYS;
             // The picked style tile goes along as the shape to start from.

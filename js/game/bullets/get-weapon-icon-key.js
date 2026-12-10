@@ -44,7 +44,8 @@ extendClass(BulletManager, {
         ctx.imageSmoothingEnabled = false;
         Object.keys(flashes).forEach((key) => {
             const f = flashes[key];
-            const DUR = f.charged ? 260 : 140;
+            const fx = window.vfShotFx ? window.vfShotFx(f.id) : { muzzleMs: 140, muzzleSize: 100 };
+            const DUR = fx.muzzleMs * (f.charged ? 1.85 : 1);
             const age = now - f.t;
             if (age > DUR) { delete flashes[key]; return; }
             const k = 1 - age / DUR;
@@ -74,6 +75,7 @@ extendClass(BulletManager, {
             // Capped relative to the ship so large previews don't blow it up.
             const sMax = Math.max(3, Math.round(player.width * 0.07 * (f.charged ? 1.6 : 1)));
             let s = Math.min(sMax, Math.max(3, Math.round(w * 1.1 * (f.charged ? 1.6 : 1) * (0.6 + 0.4 * k))));
+            s = Math.max(1, Math.round(s * fx.muzzleSize / 100));
             let px = Math.max(2, Math.round(s / 3));
             if (cell) {
                 s = Math.max(cell, Math.round(s / cell) * cell);
@@ -564,7 +566,14 @@ extendClass(BulletManager, {
         const list = document.getElementById('weaponList');
         if (!list || typeof pickupManager === 'undefined' || !pickupManager.getWeaponStock) return;
         const items = (this.tempWeapon ? [{ id: this.currentWeapon, shots: this.tempWeapon.shotsLeft, key: this.getTempFireKey().toUpperCase(), on: true }] : [])
-            .concat(pickupManager.getWeaponStock().map((w, i) => ({ id: w.id, shots: w.shots, key: i ? '' : 'E' })));
+            .concat(pickupManager.getWeaponStock().map((w, i) => {
+                const L = this.currentShipModel && this.currentShipModel.loadout;
+                const pad = window.vfLastDevice === 'pad';
+                const own = pad ? (L && L.tempPadKeys && L.tempPadKeys[w.id]) : (L && L.tempEquipKeys && L.tempEquipKeys[w.id]);
+                const arrows = { up: '↑', down: '↓', left: '←', right: '→' };
+                const label = own ? (pad ? (arrows[own] || 'SEL+' + own.toUpperCase()) : own.toUpperCase()) : '';
+                return { id: w.id, shots: w.shots, key: label || (i ? '' : (pad ? 'SEL' : 'E')) };
+            }));
         let box = document.getElementById('weaponTempList');
         if (!box) {
             box = document.createElement('div');

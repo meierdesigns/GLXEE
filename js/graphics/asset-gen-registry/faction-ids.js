@@ -266,6 +266,12 @@ extendClass(AssetGenRegistry, {
         }
         const ids = Object.keys(found);
         if (!ids.length) ["small_asteroid", "medium_asteroid", "large_asteroid", "small_shield"].forEach((t) => { found[t] = { type: t, kind: /shield/.test(t) ? "shield" : "asteroid", sprite: null, planets: 0, size: 8 }; });
+        // Kinds a planet can use, even if none does yet.
+        ["crystal", "fog"].forEach((k) => { if (!Object.keys(found).some((t) => found[t].kind === k)) found[k] = { type: k, kind: k, sprite: k, planets: 0, size: k === "fog" ? 40 : 14 }; });
+        // Built into the game: they appear on every planet and have one global setting.
+        [["reflector_plate", "reflector", 24], ["reflector_wedge", "reflector", 22], ["reflector_gem", "reflector", 22], ["reflector_corner", "reflector", 22],
+            ["reflector_dish", "reflector", 24], ["reflector_dome", "reflector", 20], ["prism", "prism", 14], ["bulwark", "bulwark", 16], ["boulder", "asteroid", 34], ["crate", "crate", 12]]
+            .forEach(([t, kind, size]) => { found[t] = { type: t, kind: kind, sprite: null, planets: 0, size: size, builtin: true }; });
         return Object.keys(found).map((t) => {
             const f = found[t];
             const e = this.entry("obstacle", t, {
@@ -273,6 +279,8 @@ extendClass(AssetGenRegistry, {
                 label: this.formatLabel(t) + (f.planets ? " · " + f.planets + " use" : "")
             });
             e.obstacleSprite = f.sprite || null; e.obstacleKind = f.kind;
+            e.builtin = !!f.builtin; e.obstacleSize = f.size;
+            e.shotGroup = f.builtin ? "everywhere" : "planet";   // list group
             return e;
         });
     },
@@ -318,6 +326,74 @@ extendClass(AssetGenRegistry, {
         return out;
     },
 
+    /** Looks a projectile can be rendered in (STYLE card). */
+    shotStyles() {
+        return [
+            { key: "beam", label: "BEAM", text: "a clean energy beam bolt with a hard white core" },
+            { key: "plasma", label: "PLASMA", text: "a glowing plasma ball with a soft turbulent halo" },
+            { key: "slug", label: "SLUG", text: "a solid metal slug with a short tracer" },
+            { key: "rocket", label: "ROCKET", text: "a small rocket with fins and an exhaust flame" },
+            { key: "arc", label: "ARC", text: "a jagged crackling electric arc" }
+        ];
+    },
+
+    shotStyleOf(id) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf-shot-style") || "{}") || {}; } catch (e) { all = {}; }
+        return this.shotStyles().find((st) => st.key === all[id]) || this.shotStyles()[0];
+    },
+
+    setShotStyle(id, key) {
+        let all = {};
+        try { all = JSON.parse(localStorage.getItem("vf-shot-style") || "{}") || {}; } catch (e) { all = {}; }
+        all[id] = key;
+        try { localStorage.setItem("vf-shot-style", JSON.stringify(all)); } catch (e) { /* storage unavailable */ }
+    },
+
+    /** Lifecycle of every weapon's projectile: muzzle → flight → impact, one picture each. */
+    listShots() {
+        const wm = (typeof weaponConfigManager !== "undefined") ? weaponConfigManager : null;
+        if (!wm || !wm.getIds) return [];
+        const states = [
+            { suffix: "_muzzle", label: "MUZZLE", text: "muzzle flash at the moment of firing, short burst opening upwards, flat bottom" },
+            { suffix: "", label: "FLIGHT", text: "a single projectile flying straight up, tip at the top" },
+            { suffix: "_impact", label: "IMPACT", text: "impact explosion where the shot hits, radial sparks and debris" }
+        ];
+        const out = [];
+        wm.getIds().forEach((id) => {
+            const w = wm.getWeapon(id) || {};
+            const name = String(w.name || this.formatLabel(id));
+            const style = this.shotStyleOf(id);
+            const type = wm.getWeaponTypeInfo ? wm.getWeaponTypeInfo(id).id : "";
+            const group = ["missile", "spread", "burst", "pierce"].indexOf(type) >= 0 ? "physical" : "energy";
+            states.forEach((st) => {
+                out.push(Object.assign(this.entry("shot", id + st.suffix, {
+                    folder: "shots", fileId: id + st.suffix, size: 64, filenamePrefix: "shots/vf_shot", spriteKey: "shotart_" + id + st.suffix,
+                    label: name.toUpperCase() + (st.suffix ? " · " + st.label : ""),
+                    promptSuffix: "pixel art of the " + name.toLowerCase() + " weapon, " + st.text + ", styled as " + style.text
+                        + ", coloured glow, centered, no ship, no text, plain flat magenta #FF00FF background"
+                }), { shotGroup: group }));
+            });
+        });
+        return out;
+    },
+
+    /** One thumbnail per galaxy (profiles screen). */
+    listGalaxies() {
+        const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
+        if (!pm || !pm.getGalaxyIds) return [];
+        return pm.getGalaxyIds().map((id) => {
+            const g = pm.getGalaxy(id) || {};
+            const name = String(g.name || id).replace(/_/g, " ");
+            return this.entry("galaxy", id, {
+                folder: "galaxies", fileId: id, size: 128, filenamePrefix: "galaxies/vf_galaxy", spriteKey: "galaxy_" + id,
+                label: name.toUpperCase(),
+                promptSuffix: "pixel art thumbnail of the spiral galaxy " + name.toLowerCase() + ", seen at an angle, bright core, "
+                    + "swirling star arms and coloured nebula clouds, single centered object, no text, no planet, plain flat magenta #FF00FF background"
+            });
+        });
+    },
+
     /** One environment per planet: its background layers + obstacle set, editable in the detail view. */
     listEnvironments() {
         const pm = (typeof planetConfigManager !== "undefined") ? planetConfigManager : null;
@@ -326,8 +402,9 @@ extendClass(AssetGenRegistry, {
             const c = pm.getConfig(id) || {};
             const e = this.entry("environment", id, {
                 folder: "levels", fileId: id, size: 128, filenamePrefix: "environments/vf_env", spriteKey: id,
-                label: String(c.name || id).toUpperCase() + (c.galaxyId ? " · " + String(c.galaxyId).replace(/_/g, " ").toUpperCase() : "")
+                label: String(c.name || id).toUpperCase()
             });
+            e.galaxy = c.galaxyId ? String(c.galaxyId).replace(/_/g, " ") : "other";   // list group
             e.baseColor = c.baseColor || null;
             return e;
         });

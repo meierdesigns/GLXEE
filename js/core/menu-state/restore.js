@@ -189,7 +189,7 @@ extendClass(MenuStateManager, {
                         }
                     }
                     assetGenUI.show({
-                        typeId: s.typeId === 'factionShip' ? 'faction' : (s.typeId || 'mount'),
+                        typeId: s.typeId === 'factionShip' ? 'faction' : (s.typeId && s.typeId !== 'mount' ? s.typeId : 'weapon'),
                         selectedId: s.selectedId || null,
                         mainTab: s.mainTab || 'library',
                         returnToSettings: s.returnToSettings !== false,
@@ -343,3 +343,41 @@ extendClass(MenuStateManager, {
         return false;
     },
 });
+
+// Reload: reopen the editor that was open (DevMode only), as soon as the game can open it.
+(() => {
+    let action = null;
+    try { action = localStorage.getItem('vf_open_editor_v1'); } catch (e) { action = null; }
+    if (action === 'musicEditor') action = 'soundtrackEditor'; // removed editor, now part of the soundtrack editor
+    if (!action) return;
+    let userActed = false, note = null;
+    ['pointerdown', 'keydown'].forEach((type) => window.addEventListener(type, () => { userActed = true; }, { capture: true, once: true }));
+    const drop = () => { if (note) note.remove(); note = null; };
+    const isOpen = (scope) => {
+        const open = scope.openEditorActions ? scope.openEditorActions() : [];
+        return open.indexOf(action) >= 0 || (action === 'assetGen' && open.some((a) => a === 'faceEditor' || /^assetGen/.test(a)));
+    };
+    const started = Date.now();
+    let asked = 0;
+    const tick = () => {
+        // Give up after 20 s, and never fight the user.
+        if (userActed || Date.now() - started > 20000) { drop(); return; }
+        const scope = window.vfFitScope;
+        const dev = typeof startScreenManager !== 'undefined' && startScreenManager.devMode;
+        if (!note && dev && document.body) {
+            // Something to see right away instead of an unexplained wait.
+            note = document.createElement('div');
+            note.textContent = 'OPENING EDITOR …';
+            note.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483000;padding:8px 16px;'
+                + 'font:700 13px monospace;letter-spacing:.1em;color:#ffd28a;background:#101a26;border:1px solid #ffb23c;pointer-events:none';
+            document.body.appendChild(note);
+        }
+        if (dev && scope && scope.runToolsAction && typeof window.ensureVfEditors === 'function') {
+            if (isOpen(scope)) drop();
+            // Retry now and then: the regular screen restore can still close it during boot.
+            else if (Date.now() - asked > 1500) { asked = Date.now(); scope.runToolsAction(action); }
+        }
+        if (Date.now() - started < 8000 || note) setTimeout(tick, 100);
+    };
+    tick();
+})();

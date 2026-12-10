@@ -77,7 +77,7 @@ function loadStationImage(path, done) {
         };
         img.onload = () => finish(true);
         img.onerror = () => finish(false);
-        img.src = path + '?v=' + Date.now();
+        img.src = window.vfArtUrl(path);
     }
     if (hit.ready) done(hit.img); else hit.waiting.push(done);
 }

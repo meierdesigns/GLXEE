@@ -272,6 +272,13 @@ extendClass(AssetGenUI, {
         if (!box) return;
         box.innerHTML = "";
         box.classList.remove("is-inv");
+        const res = this.overlay.querySelector("#agEnvRes");
+        if (res) res.hidden = !(entry && entry.type === "environment");
+
+        // Ships and ship parts always fly through space (.is-space in asset-gen-ui.css).
+        this.overlay.classList.toggle("is-space", !!(entry
+            && (["ship", "enemy", "factionShip", "shipSegment"].includes(entry.type) || entry.kitId)));
+        if (entry && entry.type === "environment") this.renderEnvStatesCard(entry);
         if (this.bindFaceView) this.bindFaceView(box, !!(entry && (entry.type === "portrait" || entry.kind === "portrait")), entry);
         if (box.parentNode) box.parentNode.querySelectorAll(":scope > .ag-inv-bar").forEach((b) => b.remove());
         if (!entry) return;
@@ -300,8 +307,11 @@ extendClass(AssetGenUI, {
             const t0 = performance.now();
             clearInterval(this._backdropTimer);
             const paint = () => {
-                if (!box.isConnected || this.currentEntry() !== entry) { clearInterval(this._backdropTimer); return; }
+                const now = this.currentEntry();   // a fresh object on every call: compare by id
+                if (!box.isConnected || !now || now.type !== entry.type || now.id !== entry.id) { clearInterval(this._backdropTimer); return; }
                 this.drawBackdropInto(box, entry, 256, (performance.now() - t0) / 1000);
+                const cv = box.querySelector("canvas.ag-backdrop-cv");
+                if (cv) cv.style.objectFit = "contain";   // the box stretches the canvas: keep its proportions
             };
             paint();
             this._backdropTimer = setInterval(paint, 110);
@@ -329,6 +339,17 @@ extendClass(AssetGenUI, {
         const render = () => {
             if (useState) return this.drawItemCell(entry, BASE, sel.lv);
             const host = document.createElement("div");
+            // Environments: the real combat terrain here, the painted thumbnail is for the list only.
+            const cfg = entry.type === "environment" && typeof planetConfigManager !== "undefined" ? planetConfigManager.getConfig(entry.id) : null;
+            if (cfg) {
+                const c = document.createElement("canvas");
+                c.width = this.envPreviewRes(); c.height = c.width;
+                c.style.cssText = "width:" + BASE + "px;height:" + BASE + "px;image-rendering:pixelated";
+                const known = !/^bg/.test(this._envState || "") || (cfg.backgroundLayers || [])[Number(this._envState.slice(2))];
+                this.drawEnvironmentState(c, cfg, known ? this._envState || "" : "");
+                host.appendChild(c);
+                return host;
+            }
             this.drawThumbInto(host, entry, BASE);
             return host;
         };
@@ -351,11 +372,19 @@ extendClass(AssetGenUI, {
             const fit = Math.max(1, Math.floor(Math.min(big.clientWidth - 8, big.clientHeight - 8) / BASE));
             if (pz.s === pz.base) pz.s = fit;   // not zoomed by hand
             if (pz.base > 0) pz.base = fit;
+            pz.fit = fit;
             this.applyPreviewPanZoom();
         });
+        if (entry.type === "environment") return;   // a scenery has no 1:1 size to compare
         const small = this.addOriginalInset(box, BASE);
         small.appendChild(render());
         small.nextElementSibling.textContent = (useState ? ["S", "M", "L"][sel.lv] + " · " : "") + "1:1";
+    },
+
+    /** Pixel resolution of the environment preview (the terrain is drawn at 240). */
+    envPreviewRes() {
+        const n = parseInt(localStorage.getItem("vf_ag_env_res"), 10);
+        return Number.isFinite(n) ? Math.max(48, Math.min(240, n)) : 240;
     },
 
     /**
@@ -859,6 +888,139 @@ extendClass(AssetGenUI, {
         return group;
     },
 
+    /** SHOTS only: STYLE card (look of this weapon's projectile) and STATES card (muzzle → flight → impact). */
+    /** CANVAS and TOOLS cards: the component editor's pixel painter on the selected pixel sprite. */
+    renderPaintCards(entry) {
+        const canvasCard = this.overlay.querySelector("#agPaintCanvasCard");
+        const toolsCard = this.overlay.querySelector("#agPaintToolsCard");
+        if (!canvasCard || !toolsCard) return;
+        // An item paints the pixel sprite of its weapon / ability icon.
+        if (entry && entry.type === "item") entry = Object.assign({}, entry, { type: entry.partKind === "weapon" ? "weapon" : "ability" });
+        const types = ["weapon", "ability", "ship", "enemy", "factionShip", "faction", "obstacle", "icon"];
+        const on = !!(entry && !entry.kitId && !entry.builtin && types.indexOf(entry.type) >= 0 && typeof ComponentEditorUI !== "undefined");
+        canvasCard.hidden = toolsCard.hidden = !on;
+        if (!on) return;
+        let painter = this._painter;
+        if (!painter) {
+            painter = this._painter = new ComponentEditorUI();
+            // It paints what the generator has selected and leaves the component editor's own selection alone.
+            painter.currentEntry = () => this._paintEntry;
+            painter.persistSelection = () => {};
+        }
+        this._paintEntry = entry;
+        painter.typeId = entry.type;
+        painter.selectedId = entry.id;
+        painter.root = this.overlay;
+        painter.visible = true;
+        if (!canvasCard.querySelector("#ceCanvas")) {
+            const shell = document.createElement("div");
+            shell.innerHTML = painter.buildShellHtml();
+            canvasCard.querySelector(".ag-card-body").append(shell.querySelector("#ceCanvasWrap"), shell.querySelector("#ceSelectedLabel"));
+            const status = document.createElement("div");
+            status.id = "ceStatus";
+            status.className = "hs-comp-status";
+            toolsCard.querySelector(".ag-card-body").append(shell.querySelector("#cePaintBar"), status);
+        }
+        painter.ensureMeta().then(() => {
+            if (this._paintEntry !== entry) return;
+            painter.loadEntryFields();
+            painter.bindPaint();
+            painter.drawCenter();
+        });
+    },
+
+    renderShotCards(entry) {
+        const isShot = !!entry && entry.type === "shot";
+        const card = (id) => {
+            const el = this.overlay.querySelector(id);
+            if (!el) return null;
+            el.hidden = !isShot;
+            const row = el.querySelector(".ag-shot-row");
+            row.replaceChildren();
+            return row;
+        };
+        const styles = card("#agShotStyleCard");
+        const states = card("#agShotStatesCard");
+        if (!isShot || !styles || !states) return;
+        const weapon = entry.id.replace(/_(muzzle|impact)$/, "");
+        const current = assetGenRegistry.shotStyleOf(weapon).key;
+        assetGenRegistry.shotStyles().forEach((st) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = st.key === current ? "on" : "";
+            btn.textContent = st.label;
+            btn.addEventListener("click", () => {
+                assetGenRegistry.setShotStyle(weapon, st.key);
+                this._promptFor = null;
+                this.renderDetail();
+            });
+            styles.appendChild(btn);
+        });
+        this.renderShotSliders(styles, weapon);
+        ["_muzzle", "", "_impact"].forEach((suffix, i) => {
+            const state = assetGenRegistry.get("shot", weapon + suffix);
+            if (!state) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ag-shot-state" + (state.id === entry.id ? " on" : "");
+            const view = document.createElement("span");
+            const name = document.createElement("b");
+            name.textContent = (i + 1) + " " + ["MUZZLE", "FLIGHT", "IMPACT"][i];
+            btn.append(view, name);
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 96;
+            view.appendChild(canvas);
+            this.animateShot(canvas, state.id);
+            btn.addEventListener("click", () => { this.selectLibraryEntry(state); });
+            states.appendChild(btn);
+        });
+    },
+
+    /** STYLE card sliders: change the running animation and, except IMPACT, combat as well. */
+    renderShotSliders(host, weapon) {
+        const box = document.createElement("div");
+        box.className = "ag-shot-fx";
+        host.appendChild(box);
+        const build = () => {
+            if (!box.isConnected || !window.vfShotFx) return;
+            box.replaceChildren();
+            const values = window.vfShotFx(weapon);
+            [
+                ["FLIGHT", [["glow", "GLOW", 0, 100], ["core", "CORE", 0, 150], ["trail", "TRAIL LENGTH", 0, 300], ["trailAlpha", "TRAIL STRENGTH", 0, 300], ["pulse", "PULSE", 0, 100]]],
+                ["MUZZLE", [["muzzleSize", "SIZE", 40, 300], ["muzzleMs", "TIME (ms)", 40, 400]]],
+                ["IMPACT · PREVIEW ONLY", [["impactCount", "SPARKS", 1, 24], ["impactSpeed", "SPREAD", 30, 300]]]
+            ].forEach(([title, rows]) => {
+                const head = document.createElement("h5");
+                head.textContent = title;
+                box.appendChild(head);
+                rows.forEach(([key, label, min, max]) => {
+                    const row = document.createElement("label");
+                    const name = document.createElement("span");
+                    name.textContent = label;
+                    const input = document.createElement("input");
+                    input.type = "range";
+                    input.min = min; input.max = max; input.value = values[key];
+                    const out = document.createElement("output");
+                    out.textContent = values[key];
+                    input.addEventListener("input", () => {
+                        out.textContent = input.value;
+                        window.vfSetShotFx(weapon, key, Number(input.value));
+                    });
+                    row.append(name, input, out);
+                    box.appendChild(row);
+                });
+            });
+            const reset = document.createElement("button");
+            reset.type = "button";
+            reset.textContent = "RESET";
+            reset.addEventListener("click", () => { window.vfSetShotFx(weapon, null, null); build(); });
+            box.appendChild(reset);
+        };
+        // The values live with the game's drawing code (combat bundle).
+        if (window.ensureVfCombat) window.ensureVfCombat(() => build());
+        else build();
+    },
+
     /** Card with the settings of the selected faction's station (all its stages). */
     renderStationPanel(entry) {
         const card = this.overlay.querySelector("#agStationCard");
@@ -944,6 +1106,7 @@ extendClass(AssetGenUI, {
         const cols = Array.from(this.overlay.querySelectorAll(".ag-list-wrap,.ag-preview-wrap,.ag-list"));
         const tops = cols.map((c) => c.scrollTop);
         try { this.renderDetailInner(); } finally {
+            if (this.updateBreadcrumb) this.updateBreadcrumb();
             cols.forEach((c, i) => { if (c.scrollTop !== tops[i]) c.scrollTop = tops[i]; });
             requestAnimationFrame(() => cols.forEach((c, i) => { if (Math.abs(c.scrollTop - tops[i]) > 1) c.scrollTop = tops[i]; }));
         }
@@ -1057,6 +1220,8 @@ extendClass(AssetGenUI, {
         this.drawCurrentPreview(entry);
         this.renderItemStats(entry);
         this.renderStationPanel(entry);
+        this.renderShotCards(entry);
+        this.renderPaintCards(entry);
         if (this.renderEnvPanel) this.renderEnvPanel(entry);
         const gen = this.overlay.querySelector("#agGenerated");
         if (!gen) return;

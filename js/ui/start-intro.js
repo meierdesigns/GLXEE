@@ -14,7 +14,7 @@ const VFStartIntro = {
         const style = document.createElement('style');
         style.id = 'vf-start-intro-style';
         style.textContent = `
-.vf-start-intro { position: fixed; overflow: hidden; left: var(--fr-open-side); right: var(--fr-open-side); top: var(--fr-open-top); bottom: var(--fr-open-bottom); z-index: 100000; background: #05060a; cursor: pointer;
+.vf-start-intro { position: fixed; overflow: hidden; left: var(--fr-open-side); right: var(--fr-open-side); top: var(--fr-open-top); bottom: var(--fr-open-bottom); z-index: 9990; background: #05060a; cursor: pointer;
     display: flex; align-items: center; justify-content: center; transition: opacity 600ms ease-out; }
 .vf-start-intro.is-leaving { opacity: 0; pointer-events: none; }
 .vf-start-intro canvas { width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }

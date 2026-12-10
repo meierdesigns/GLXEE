@@ -706,7 +706,7 @@ const hudLayoutEditor = (function () {
         init();
     }
 
-    return { enterEdit, exitEdit, toggleEdit, resetLayout, isActive, isEditing, save };
+    return { enterEdit, exitEdit, toggleEdit, resetLayout, isActive, isEditing, isOpen: isEditing, save };
 })();
 
 window.hudLayoutEditor = hudLayoutEditor;

@@ -96,7 +96,7 @@ html[data-vf-faction="terran"][data-vf-faction] body :is(.home-station-overlay, 
 html[data-vf-faction="terran"] {
     background-color: #0a1424;
     background-image:
-        radial-gradient(circle at -4% 50%, #9fd0ff 0 22%, #3A6EA5 23% 36%, color-mix(in srgb, #3A6EA5 55%, #0a1424) 37% 48%, transparent 49%),
+        url('../../../assets/factions/terran/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #9fd0ff 0 22%, #3A6EA5 23% 36%, color-mix(in srgb, #3A6EA5 55%, #0a1424) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #9fd0ff 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #3A6EA5 70%, transparent) 0 16%, color-mix(in srgb, #3A6EA5 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #0a1424 28%, transparent), color-mix(in srgb, #0a1424 28%, transparent)),
@@ -115,14 +115,14 @@ html[data-vf-faction="terran"] {
 
 html[data-vf-faction="terran"] {
     background-image:
-        repeating-linear-gradient(0deg, transparent 0 46px, color-mix(in srgb, #9fd0ff 13%, transparent) 46px 47px),
+        url('../../../assets/factions/terran/ui/bg-main.png'), repeating-linear-gradient(0deg, transparent 0 46px, color-mix(in srgb, #9fd0ff 13%, transparent) 46px 47px),
         repeating-linear-gradient(90deg, transparent 0 46px, color-mix(in srgb, #9fd0ff 13%, transparent) 46px 47px),
         radial-gradient(circle at -6% 50%, color-mix(in srgb, #9fd0ff 70%, transparent) 0 14%, #3A6EA5 15% 18%, color-mix(in srgb, #3A6EA5 40%, transparent) 19% 30%, transparent 44%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #3A6EA5 55%, transparent) 0 10%, transparent 34%),
         linear-gradient(color-mix(in srgb, #0a1424 52%, transparent), color-mix(in srgb, #0a1424 52%, transparent)),
         url('../../../assets/ui/hs-bg-ingame.png');
-    background-size: auto, auto, auto, auto, auto, cover;
-    background-position: 0 0, 0 0, center, center, center, center center;
+    background-size: cover, auto, auto, auto, auto, auto, cover;
+    background-position: center center, 0 0, 0 0, center, center, center, center center;
 }
 
 /* Faction detail view follows the viewed faction's GUI shape, not the pilot's. */

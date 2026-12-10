@@ -50,7 +50,6 @@ extendClass(ProfileSelectionManager, {
         const showSwatches = create && (pickFaction || (typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode));
         const swatchesHtml = showSwatches ? `
             <div class="profile-faction-picker${pickFaction ? '' : ' is-compact'}">
-                ${pickFaction ? '<div class="profile-faction-picker-label">← FACTION →</div>' : ''}
                 <div class="profile-faction-swatches">
                     ${this.getFactionIds().map((id) => `
                         <button type="button" class="profile-faction-swatch${id === this.pendingFaction ? ' selected' : ''}"

@@ -68,7 +68,30 @@ extendClass(AssetGenUI, {
             const all = this.libraryEntriesForType();
             return cat === "all" ? all : all.filter((e) => e.faction === cat);
         }
+        if (this.typeId === "shot") {
+            // One row per shot; muzzle and impact are reached through the STATES card.
+            return this.libraryEntriesForType().filter((e) => !/_(muzzle|impact)$/.test(e.id));
+        }
+        if (this.typeId === "icon") return this.mergeAliasIcons(this.libraryEntriesForType());
         return this.libraryEntriesForType();
+    },
+
+    /** One row per drawing: keys sharing a vector icon are counted on that row ("+2"). The keys stay in the registry. */
+    mergeAliasIcons(entries) {
+        const map = window.VF_VECTOR_ICONS && window.VF_VECTOR_ICONS.map;
+        if (!map) return entries;
+        const groups = new Map();
+        entries.forEach((entry) => {
+            const id = map[entry.id] || "key:" + entry.id;
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(entry);
+        });
+        return Array.from(groups.values(), (group) => {
+            // An alias opened from the game (hover) stands for its group, so the selection stays visible.
+            const shown = group.find((e) => e.id === this.selectedId) || group[0];
+            if (group.length < 2) return shown;
+            return Object.assign({}, shown, { label: (shown.label || shown.id) + " +" + (group.length - 1) });
+        });
     },
 
     syncFactionChrome() {
@@ -279,7 +302,7 @@ extendClass(AssetGenUI, {
     loadGridZoom() {
         try {
             const n = parseInt(localStorage.getItem("vf_asset_gen_grid_zoom_v1"), 10);
-            if (Number.isFinite(n)) return Math.min(160, Math.max(48, n));
+            if (Number.isFinite(n)) return Math.min(160, Math.max(24, n));
         } catch (e) { /* ignore */ }
         return 72;
     },
@@ -291,7 +314,7 @@ extendClass(AssetGenUI, {
     },
 
     setGridZoom(px) {
-        this.gridZoom = Math.min(160, Math.max(48, Math.round(px) || 72));
+        this.gridZoom = Math.min(160, Math.max(24, Math.round(px) || 72));
         this.saveGridZoom();
         this.applyGridZoom();
     },
@@ -358,7 +381,7 @@ extendClass(AssetGenUI, {
         const face = entry.type === "portrait" || entry.kind === "portrait";
         row.innerHTML = "";
         row.dataset.lazyDone = "1";
-        this.drawThumbInto(row, entry, face ? 72 : 56);
+        this.drawThumbInto(row, entry, face ? 72 : entry.type === "shot" ? 48 : 56);
     },
 
     /** Keep the selected row visible by scrolling ONLY the list itself (scrollIntoView would also scroll the whole column). */
@@ -370,6 +393,8 @@ extendClass(AssetGenUI, {
     },
 
     renderList() {
+        this.syncUsageCard();
+        this.syncBezelCard();
         if (!this.overlay) return;
         const list = this.overlay.querySelector("#agList");
         this._teardownThumbObserver();
@@ -407,7 +432,8 @@ extendClass(AssetGenUI, {
 
         entries.forEach((entry) => {
             const row = document.createElement("div");
-            row.className = "ag-list-item" + (entry.id === this.selectedId ? " ag-on" : "");
+            const picked = entry.type === "shot" ? String(this.selectedId || "").replace(/_(muzzle|impact)$/, "") : this.selectedId;
+            row.className = "ag-list-item" + (entry.id === picked ? " ag-on" : "");
             row.dataset.id = entry.id;
 
             const cb = document.createElement("input");
@@ -426,10 +452,11 @@ extendClass(AssetGenUI, {
             thumb.className = "ag-thumb" + (face ? " ag-thumb-face" : "");
             // Defer expensive VXP/getImageData thumbs until the row is near the list viewport.
             if (entry.kitId) { thumb.className = "ag-area-icon"; thumb.innerHTML = agSegmentIcon(entry.segment); }
-            else this._observeLazyThumb(thumb, entry, face ? 72 : 56);
+            else this._observeLazyThumb(thumb, entry, face ? 72 : entry.type === "shot" ? 48 : 56);
+            if (entry.type === "shot") { row.classList.add("ag-row-shot"); thumb.classList.add("ag-thumb-shot"); }
             if (!entry.kitId) thumb.addEventListener("mouseenter", () => {
                 if (thumb.dataset.lazyDone !== "1") {
-                    this.drawThumbInto(thumb, entry, face ? 72 : 56);
+                    this.drawThumbInto(thumb, entry, face ? 72 : entry.type === "shot" ? 48 : 56);
                     thumb.dataset.lazyDone = "1";
                 }
                 this.showHoverZoom(thumb, entry);
@@ -463,6 +490,7 @@ extendClass(AssetGenUI, {
 
         this.applyListClusters(list, entries);
         this.applyListInventory(list, entries);
+        this.applyTypeFilter(list, entries);
         this.updateSelectAllState();
         this.applyListView();
         const on = list.querySelector(".ag-list-item.ag-on");
@@ -593,8 +621,15 @@ function agSegmentIcon(segment) {
 // ---- LIST clusters: group the rows by part kind (else faction), foldable, each softly tinted -----------------------------
 const AG_CLUSTER_KEY = "vf_ag_list_cluster_v1";
 const AG_CLUSTER_COLORS = {
-    weapon: "#ff6a4a", defense: "#4fb3ff", energy: "#ffd84a", ability: "#b784ff",
-    terran: "#4fb3ff", kronax: "#ff6a5a", voidborn: "#b784ff", pirate: "#ffa04a", machine: "#6fe0c0"
+    weapon: "#ff6a4a", defense: "#4fb3ff", energy: "#ffd84a", physical: "#ff9a4a", ability: "#b784ff",
+    terran: "#4fb3ff", kronax: "#ff6a5a", voidborn: "#b784ff", pirate: "#ffa04a", machine: "#6fe0c0",
+    nav: "#4fb3ff", menu: "#f2c14e", station: "#6fe07a", stats: "#ff6a5a", resources: "#ff9a3c", shots: "#52e0d0", emblems: "#b784ff"
+};
+// ICONS list groups by key prefix; the filter bar and the group heads use the same keys and icons.
+const AG_ICON_GROUPS = [["menu", /^menu/], ["station", /^hs/], ["stats", /^stat/], ["resources", /^res/], ["shots", /^shot/], ["emblems", /^(faction|galaxy)/]];
+const AG_GROUP_ICONS = {
+    weapon: "agt_weapon", defense: "menuDefense", energy: "agt_ability", physical: "agt_weapon", ability: "menuAbilities",
+    nav: "navCompass", menu: "navList", station: "hsStation", stats: "navChart", resources: "resOre", shots: "agt_shot", emblems: "agt_faction"
 };
 extendClass(AssetGenUI, {
     clusterState() {
@@ -610,6 +645,154 @@ extendClass(AssetGenUI, {
         try { localStorage.setItem(AG_CLUSTER_KEY, JSON.stringify(this._cluster)); } catch (e) { /* ignore */ }
     },
 
+    /** Group of a list entry: shot group, faction (hull segments, hulls, …) or part type. */
+    groupKeyOf(e) {
+        if (e.type === "icon") return (AG_ICON_GROUPS.find((g) => g[1].test(e.id)) || ["nav"])[0];
+        return e.galaxy || e.shotGroup || (e.kitId ? e.faction : e.partKind || (e.type === "weapon" || e.type === "ability" ? e.type : e.faction)) || "";
+    },
+
+    /** Picked filter per list type (remembered). */
+    listFilterState() {
+        if (!this._listFilter) {
+            let v = null;
+            try { v = JSON.parse(localStorage.getItem("vf_ag_list_filter_v2") || "null"); } catch (e) { v = null; }
+            this._listFilter = v || {};
+        }
+        return this._listFilter;
+    },
+
+    /** True when the filter above the list hides this entry. */
+    isTypeFiltered(entry) {
+        const only = this.listFilterState()[this.typeId];
+        return !!(only && entry && this.groupKeyOf(entry) !== only);
+    },
+
+    /** Filter buttons (ALL + one per group in the list): show only that group, click again for all. */
+    applyTypeFilter(list, entries) {
+        const bar = this.overlay && this.overlay.querySelector("#agTypeFilter");
+        if (!bar) return;
+        const counts = new Map();
+        entries.forEach((e) => { const k = this.groupKeyOf(e); counts.set(k, (counts.get(k) || 0) + 1); });
+        // Portraits, backdrops and factions already have their faction tabs above the list.
+        bar.hidden = counts.size < 2 || counts.has("") || ["portrait", "backdrop", "faction"].indexOf(this.typeId) >= 0;
+        if (bar.hidden) { bar.replaceChildren(); this.syncCountToggle(bar); return; }
+        const state = this.listFilterState();
+        const only = counts.has(state[this.typeId]) ? state[this.typeId] : null;
+        state[this.typeId] = only;
+        const button = (kind, label, count, color) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.dataset.kind = kind || "all";
+            b.style.setProperty("--cl", color);
+            const on = (kind || null) === only;
+            b.className = on ? "is-on" : "";
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+            b.title = label + " · " + count;
+            b.setAttribute("aria-label", b.title);
+            const key = kind && (AG_GROUP_ICONS[kind] || "faction" + kind.charAt(0).toUpperCase() + kind.slice(1));
+            const icon = key && typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(key, 18, "ag-filter-ico", color, false) : "";
+            b.innerHTML = (icon || "<em>" + (kind ? label.slice(0, 3) : "ALL") + "</em>") + "<b>" + count + "</b>";
+            b.addEventListener("click", () => {
+                const picked = kind && kind !== only ? kind : null;
+                state[this.typeId] = picked;
+                try { localStorage.setItem("vf_ag_list_filter_v2", JSON.stringify(state)); } catch (e) { /* ignore */ }
+                if (picked) { this.clusterState().closed[picked] = false; this.saveClusterState(); }   // a picked group opens
+                this.renderList();
+            });
+            return b;
+        };
+        bar.replaceChildren(button(null, "ALL", entries.length, "#cfe0f0"),
+            ...[...counts].map(([kind, n]) => button(kind, kind.toUpperCase(), n, AG_CLUSTER_COLORS[kind] || "#8aa0c0")));
+        this.syncCountToggle(bar);
+        this.balanceTypeFilter(bar);
+        // Rows and group heads of the other groups disappear.
+        const keyById = new Map(entries.map((e) => [e.id, this.groupKeyOf(e)]));
+        list.querySelectorAll(".ag-list-item").forEach((r) => r.classList.toggle("ag-type-out", !!only && keyById.get(r.dataset.id) !== only));
+        list.querySelectorAll(".ag-cluster-head").forEach((h) => h.classList.toggle("ag-type-out", !!only && h.dataset.kind !== only));
+        list.querySelectorAll(".ag-slots").forEach((box) => box.classList.toggle("ag-type-out", !box.querySelector(".ag-list-item:not(.ag-type-out)")));
+        this.updateSelectAllState();
+    },
+
+    /** Toolbar switch beside the view buttons: hide / show the filter counts (remembered; tooltips keep the numbers). */
+    syncCountToggle(bar) {
+        const toggle = this.overlay.querySelector("#agViewToggle");
+        let btn = this.overlay.querySelector("#agCountBtn");
+        const paint = (show) => {
+            bar.classList.toggle("ag-no-counts", !show);
+            btn.classList.toggle("ag-on", show);
+            btn.setAttribute("aria-pressed", show ? "true" : "false");
+            btn.title = show ? "Hide counts" : "Show counts";
+            btn.setAttribute("aria-label", btn.title);
+        };
+        if (!btn && toggle) {
+            btn = document.createElement("button");
+            btn.type = "button"; btn.id = "agCountBtn"; btn.className = "ag-view-btn"; btn.textContent = "#";
+            btn.addEventListener("click", () => {
+                const show = bar.classList.contains("ag-no-counts");
+                try { localStorage.setItem("vf_ag_filter_counts", show ? "1" : "0"); } catch (e) { /* ignore */ }
+                paint(show);
+                this.balanceTypeFilter(bar);
+            });
+            toggle.after(btn);
+        }
+        if (!btn) return;
+        btn.hidden = bar.hidden;
+        paint(localStorage.getItem("vf_ag_filter_counts") !== "0");
+    },
+
+    /** Equal columns, rows filled evenly (8 buttons: 8, 4+4 …), never one stretched leftover. */
+    balanceTypeFilter(bar) {
+        const apply = () => {
+            const n = bar.children.length;
+            if (!n || !bar.clientWidth) return;
+            // Compact buttons so one row fits; narrow buttons put the count under the icon.
+            const fit = Math.max(1, Math.floor((bar.clientWidth + 2) / (26 + 2)));
+            const cols = Math.ceil(n / Math.ceil(n / fit));
+            const max = bar.classList.contains("ag-no-counts") ? 44 : 64;
+            bar.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, " + max + "px))";
+            const width = Math.min(max, (bar.clientWidth - (cols - 1) * 2) / cols);
+            bar.classList.toggle("ag-stacked", !bar.classList.contains("ag-no-counts") && width < 54);
+        };
+        if (!bar._balance && window.ResizeObserver) {
+            bar._balance = new ResizeObserver(() => bar._apply());
+            bar._balance.observe(bar);
+        }
+        bar._apply = apply;
+        apply();
+    },
+
+    /** The bezel editor cards belong to the BEZELS section and follow the selected entry. */
+    syncBezelCard() {
+        if (!this.overlay) return;
+        const on = this.typeId === "bezel";
+        this.overlay.querySelectorAll(".ag-card-bz").forEach((card) => { card.hidden = !on; });
+        if (!on) { if (window.bezelEditorUI) window.bezelEditorUI.unmount(); return; }
+        // After the list has settled on its selection.
+        setTimeout(() => {
+            if (window.bezelEditorUI && this.overlay && this.typeId === "bezel") window.bezelEditorUI.mount(this.overlay, this.selectedId);
+        }, 0);
+    },
+
+    /** USAGE belongs to the ICONS section; counted on the first visit only. */
+    syncUsageCard() {
+        const card = this.overlay && this.overlay.querySelector("#agUsageCard");
+        if (!card) return;
+        card.hidden = this.typeId !== "icon";
+        if (!card.hidden && !card._filled) { card._filled = true; this.showUsageReport(); }
+    },
+
+    /** Group heads stick right below the list's own sticky header and toolbar, whose height varies. */
+    bindClusterStickyTop(list) {
+        const wrap = list.closest(".ag-list-wrap");
+        const tools = wrap && wrap.querySelector(".ag-list-tools");
+        if (!tools || !window.ResizeObserver) return;
+        const apply = () => wrap.style.setProperty("--ag-stick-top", ((parseFloat(getComputedStyle(tools).top) || 0) + tools.offsetHeight) + "px");
+        if (this._stickObs) this._stickObs.disconnect();
+        this._stickObs = new ResizeObserver(apply);
+        this._stickObs.observe(tools);
+        apply();
+    },
+
     applyListClusters(list, entries) {
         const state = this.clusterState();
         // The switch is remembered per category: ungrouping one list leaves the others grouped.
@@ -617,7 +800,7 @@ extendClass(AssetGenUI, {
         const type = this.typeId;
         const on = !state.off[type];
         // Hull segments: faction, then start profile.
-        const keyOf = (e) => (e.kitId ? e.faction : e.partKind || (e.type === "weapon" || e.type === "ability" ? e.type : e.faction)) || "";
+        const keyOf = (e) => this.groupKeyOf(e);
         const subOf = (e) => e.kitId || "";
         const kitById = new Map(entries.filter((e) => e.kitId).map((e) => [e.id, e]));
         const groups = new Map();
@@ -636,22 +819,30 @@ extendClass(AssetGenUI, {
             btn = document.createElement("button");
             btn.type = "button"; btn.id = "agClusterBtn"; btn.className = "ag-view-btn"; btn.textContent = "CLUSTER";
             btn.title = "Group the list";
+            btn.setAttribute("aria-label", "Group the list");
             btn.addEventListener("click", () => { state.off[this.typeId] = !state.off[this.typeId]; this.saveClusterState(); this.renderList(); });
             toggle.after(btn);
         }
         if (btn) { btn.hidden = !useful; btn.classList.toggle("ag-on", on); btn.setAttribute("aria-pressed", on ? "true" : "false"); }
         if (!useful || !on) return;
+        this.bindClusterStickyTop(list);
 
         const rows = new Map();
         list.querySelectorAll(":scope > .ag-list-item").forEach((r) => rows.set(r.dataset.id, r));
+        // Parts: the group head already names the type, so the rows show the name only.
+        entries.forEach((e) => {
+            const label = e.partKind && e.itemName && rows.get(e.id) && rows.get(e.id).querySelector(".ag-list-label");
+            if (label) label.textContent = String(e.itemName).toUpperCase();
+        });
         groups.forEach((ids, k) => {
             const color = AG_CLUSTER_COLORS[k] || "#8aa0c0";
             const head = document.createElement("button");
             head.type = "button";
             head.className = "ag-cluster-head";
+            head.dataset.kind = k;
             head.style.setProperty("--cl", color);
             const members = ids.map((id) => rows.get(id)).filter(Boolean);
-            const iconKey = { weapon: "agt_weapon", defense: "menuDefense", energy: "agt_ability", ability: "menuAbilities" }[k] || "agt_faction";
+            const iconKey = AG_GROUP_ICONS[k] || "agt_faction";
             const icon = typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(iconKey, 16, "ag-cluster-ico", color, false) : "";
             const text = document.createElement("span");
             head.innerHTML = icon;
@@ -723,6 +914,7 @@ extendClass(AssetGenUI, {
                     const el = document.createElement("button");
                     el.type = "button";
                     el.className = "ag-cluster-head ag-cluster-sub";
+                    el.dataset.kind = k;
                     el.style.setProperty("--cl", color);
                     const kit = kitById.get(subRows[0].dataset.id);
                     const kitIco = kit && typeof iconRenderer !== "undefined" && iconRenderer.imgHtml ? iconRenderer.imgHtml(kit.kitIcon, 28, "ag-class-ico", color, false) : "";
@@ -836,6 +1028,9 @@ extendClass(AssetGenUI, {
         const mine = this.libraryEntriesForType().filter((e) => e.kitId === entry.kitId && e.faction === entry.faction);
         const byArea = {};
         mine.forEach((e) => { byArea[e.area] = e; });
+        // A part covers AG_AREA_GRID ship voxels; a finer render needs a larger canvas to keep its pixels.
+        const detail = render ? Math.min(8, Math.max(1, Math.ceil(render.width / (AG_AREA_GRID * 2)))) : 1;
+        size *= detail;
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext("2d");
@@ -848,10 +1043,10 @@ extendClass(AssetGenUI, {
             const part = byArea[area];
             const st = part && this.styleStatesInfo(part);
             if (!st || (solo && (area !== entry.area || side === "wingLeft"))) return;
-            // A new render replaces the area: never resized, one render pixel = one voxel of the ship.
+            // A new render replaces the area in the same footprint, whatever its resolution.
             if (render && area === entry.area) {
                 const voxel = Math.max(1, Math.round(2 * u));
-                const rw = render.width * voxel, rh = render.height * voxel;
+                const rw = AG_AREA_GRID * voxel, rh = AG_AREA_GRID * voxel;
                 ctx.save();
                 ctx.imageSmoothingEnabled = false;
                 const rx = Math.round((x + w / 2) * u - rw / 2), ry = Math.round((y + h / 2) * u - rh / 2);
@@ -973,12 +1168,40 @@ extendClass(AssetGenUI, {
 
 // ---- Hull areas: STYLE card (same look as the station settings) -----------------------------------------------------------
 const AG_AREA_TRAITS_KEY = "vf_ag_area_traits_v1";
-const AG_AREA_TRAITS = [
-    { k: "plating", label: "PLATING", opts: ["smooth", "paneled", "riveted", "layered"], text: ["completely smooth seamless surface, no seams at all", "surface split into big square panels with deep dark seams", "big round bright rivets in rows all over the surface", "thick stacked armor slabs stepping over each other like scales"] },
-    { k: "armor", label: "ARMOR", opts: ["light", "medium", "heavy"], text: ["very thin skeletal frame with big open gaps", "solid compact body with a thick outer rim", "extremely bulky massive block, very wide and fat, huge armor plates"] },
-    { k: "detail", label: "DETAIL", opts: ["clean", "vents", "pipes", "antennas"], text: ["plain empty surface without any details", "several large black vent slits side by side", "thick bright pipes running along the whole part", "long thin antennas sticking far out of the outline"] },
-    { k: "wear", label: "WEAR", opts: ["new", "used", "battered"], text: ["pristine bright clean metal", "many long dark scratches and stains", "heavily wrecked, big bite-shaped holes in the outline, mismatched patches"] }
-];
+// Per faction: same keys, own names and wording. Unknown factions use the terran set.
+const AG_AREA_TRAITS = {
+    terran: [
+        { k: "plating", label: "HULL PLATING", opts: ["smooth", "paneled", "riveted", "modular"], text: ["smooth seamless navy hull", "big square panels with deep dark seams", "rows of big bright rivets", "bolted rectangular modules with clear gaps"] },
+        { k: "armor", label: "ARMOR", opts: ["light", "medium", "heavy"], text: ["thin open girder frame", "solid compact body with a thick rim", "very bulky block with huge flat armor slabs at right angles"] },
+        { k: "detail", label: "EQUIPMENT", opts: ["clean", "vents", "dishes", "antennas"], text: ["plain empty surface", "several large black vent slits", "round radar dishes on top", "long straight antennas sticking out"] },
+        { k: "wear", label: "SERVICE", opts: ["parade", "veteran", "damaged"], text: ["pristine bright clean metal", "long dark scratches and stains", "scorched, big holes in the outline, replacement plates"] }
+    ],
+    kronax: [
+        { k: "plating", label: "WAR PLATING", opts: ["forged", "scaled", "layered", "spiked"], text: ["smooth heavy forged metal", "overlapping armor scales", "thick stacked slabs stepping over each other", "plates studded with big spikes"] },
+        { k: "armor", label: "BULK", opts: ["raider", "warrior", "warlord"], text: ["lean sharp frame with pointed edges", "solid angular body with a thick rim", "extremely massive triangular bulk, very wide"] },
+        { k: "detail", label: "TROPHIES", opts: ["bare", "horns", "claws", "chains"], text: ["plain surface", "large curved horns sticking out", "pincer claws and fangs at the edges", "thick hanging chains"] },
+        { k: "wear", label: "SCARS", opts: ["fresh", "scarred", "wrecked"], text: ["clean dark polished metal", "deep claw-like gashes", "heavily broken, bite-shaped holes in the outline"] }
+    ],
+    voidborn: [
+        { k: "plating", label: "SKIN", opts: ["smooth", "chitin", "veined", "scaled"], text: ["smooth soft glossy flesh", "curved chitin shell segments", "thick bulging veins all over", "soft rounded organic scales"] },
+        { k: "armor", label: "CARAPACE", opts: ["membrane", "shell", "colossus"], text: ["thin translucent membrane with open gaps", "firm rounded shell", "extremely swollen massive bulbous body"] },
+        { k: "detail", label: "GROWTHS", opts: ["none", "tentacles", "thorns", "eyes", "sacs"], text: ["plain organic surface", "long curling tentacles sticking out", "long curved thorns along the outline", "several big glowing eyes", "swollen round sacs"] },
+        { k: "wear", label: "VITALITY", opts: ["hatchling", "mature", "decaying"], text: ["pristine glossy young tissue", "old ridged tissue with scars", "rotting, torn tissue with holes in the outline"] }
+    ],
+    pirate: [
+        { k: "plating", label: "SCRAP PLATING", opts: ["welded", "patched", "riveted", "caged"], text: ["crude plates with thick weld seams", "mismatched patches of different shades", "big crooked rivets", "metal bars bolted over the surface"] },
+        { k: "armor", label: "BUILD", opts: ["stripped", "rigged", "junkheap"], text: ["skeletal frame with big open gaps", "lopsided solid body", "massive lopsided pile of wreck parts"] },
+        { k: "detail", label: "LOOT", opts: ["bare", "pipes", "chains", "antennas"], text: ["plain surface", "crooked exposed pipes", "hanging chains and hooks", "bent antennas sticking out"] },
+        { k: "wear", label: "CONDITION", opts: ["patched-up", "rusty", "falling apart"], text: ["repaired dull metal", "heavy rust stains and long scratches", "big holes in the outline, loose dangling plates"] }
+    ],
+    machine: [
+        { k: "plating", label: "SURFACE", opts: ["seamless", "hex", "cubic", "circuit"], text: ["perfectly smooth seamless surface", "surface tiled with large hexagons", "grid of identical cubes", "deep straight circuit grooves"] },
+        { k: "armor", label: "DENSITY", opts: ["lattice", "solid", "monolith"], text: ["thin geometric lattice with open gaps", "solid precise geometric body", "extremely massive plain block"] },
+        { k: "detail", label: "MODULES", opts: ["none", "lenses", "nodes", "needles"], text: ["plain empty surface", "one large round lens", "repeating identical square nodes", "thin straight needle antennas"] },
+        { k: "wear", label: "INTEGRITY", opts: ["pristine", "degraded", "corrupted"], text: ["flawless clean surface", "dull surface with straight cracks", "missing square blocks in the outline"] }
+    ]
+};
+const agAreaTraits = (faction) => AG_AREA_TRAITS[String(faction || "").toLowerCase()] || AG_AREA_TRAITS.terran;
 /** What the shape names look like, for the render model. */
 const AG_SHAPE_WORDS = {
     POINTED: "triangular pointed tip", BLUNT: "flat blunt rounded end", FORKED: "forked into two long prongs", NEEDLE: "very thin long needle spike",
@@ -1008,7 +1231,7 @@ extendClass(AssetGenUI, {
     composeAreaPrompt(entry) {
         const info = this.styleStatesInfo(entry);
         const chosen = this.loadAreaTraits()[entry.id] || {};
-        const extra = AG_AREA_TRAITS.filter((d) => chosen[d.k]).map((d) => d.text[d.opts.indexOf(chosen[d.k])]);
+        const extra = agAreaTraits(entry.faction).filter((d) => d.opts.includes(chosen[d.k])).map((d) => d.text[d.opts.indexOf(chosen[d.k])]);
         const part = { front: "nose", center: "core fuselage", back: "aft engine section", wing: "wing" }[entry.area];
         const name = info ? info.labels[info.shown] : "";
         const shape = (entry.area !== "wing" && AG_SHAPE_WORDS[name]) || (name.toLowerCase() + " wing planform");
@@ -1044,6 +1267,9 @@ extendClass(AssetGenUI, {
 
     renderAreaStylePanel(entry, box) {
         box.innerHTML = "";
+        // Ship data still loading: renderAreaStatesCard draws the detail again once it is there.
+        const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+        if (!(loader && loader.isLoaded())) { box.textContent = "LOADING\u2026"; return; }
         const info = this.styleStatesInfo(entry);
         if (!info) return;
         const head = document.createElement("div");
@@ -1073,7 +1299,7 @@ extendClass(AssetGenUI, {
             this.saveAreaSelection();
         }));
         const chosen = Object.assign({}, this.loadAreaTraits()[entry.id]);
-        AG_AREA_TRAITS.forEach((d) => {
+        agAreaTraits(entry.faction).forEach((d) => {
             group.appendChild(this.areaStyleField(d.label, ["auto"].concat(d.opts), d.opts.indexOf(chosen[d.k]) + 1, (n) => {
                 if (n) chosen[d.k] = d.opts[n - 1]; else delete chosen[d.k];
                 this.saveAreaTraits(entry, chosen);
@@ -1107,10 +1333,10 @@ extendClass(AssetGenUI, {
         full.getContext("2d").drawImage(img, 0, 0);
         agDropKey(full);
         const low = document.createElement("canvas");
-        low.width = low.height = AG_AREA_GRID;
+        low.width = low.height = full.width;   // the picture keeps the resolution it was rendered at
         const g = low.getContext("2d");
         g.imageSmoothingEnabled = false;
-        g.drawImage(full, 0, 0, AG_AREA_GRID, AG_AREA_GRID);   // a new render already has this size
+        g.drawImage(full, 0, 0, low.width, low.height);
         agAreaGrays(low);
         agFactionTint(low, factionId);
         if (mirror) agMirrorHalf(low);
@@ -1168,6 +1394,7 @@ extendClass(AssetGenUI, {
                 agCanvasSize(c, SIZE * z);
                 c.style.transform = "translate(-50%, -50%) translate(" + Math.round(v.x) + "px," + Math.round(v.y) + "px)";
             });
+            this.setStarZoom(z / fit);
             return z;
         };
         const show = (layer, canvas) => {
@@ -1191,7 +1418,7 @@ extendClass(AssetGenUI, {
             if (!v.builtin) show(before, this.drawShipWithArea(entry, 96, this.areaSprite(savedImg, entry.faction, entry.area !== "wing"), !v.ship));
         };
         const shownStyle = this.areaStyleIndex(entry);
-        if (this.hasSavedStyle(entry, shownStyle)) savedImg.src = this.areaPath(entry, shownStyle) + "?v=" + Date.now();
+        if (this.hasSavedStyle(entry, shownStyle)) savedImg.src = window.vfArtUrl(this.areaPath(entry, shownStyle));
         let line = null;
         const split = () => {
             if (!line) return;
@@ -1282,7 +1509,7 @@ extendClass(AssetGenUI, {
             out.width = out.height = 48;
             const g = out.getContext("2d");
             g.imageSmoothingEnabled = false;
-            g.drawImage(sprite, 24 - sprite.width, 24 - sprite.height, sprite.width * 2, sprite.height * 2);
+            g.drawImage(sprite, 24 - AG_AREA_GRID, 24 - AG_AREA_GRID, AG_AREA_GRID * 2, AG_AREA_GRID * 2);
             live.result = out;
         };
         img.src = url;
@@ -1393,7 +1620,7 @@ extendClass(AssetGenUI, {
             const ctx = canvas.getContext("2d");
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.imageSmoothingEnabled = false;
-            const px = sprite.width * z;
+            const px = Math.min(canvas.width, sprite.width * z);
             ctx.drawImage(sprite, (canvas.width - px) / 2, (canvas.height - px) / 2, px, px);
         };
         img.src = pending ? pending.dataUrl : this.areaPath(entry, index) + "?v=" + (this._areaBust || (this._areaBust = Date.now()));
@@ -1427,6 +1654,23 @@ extendClass(AssetGenUI, {
     renderAreaStatesCard(entry) {
         const card = this.overlay && this.overlay.querySelector("#agAreaStatesCard");
         if (!card) return;
+        // Environments fill this card with their own states (floor, sides, backgrounds).
+        const current = !entry && this.currentEntry && this.currentEntry();
+        if (current && current.type === "environment") { this.renderEnvStatesCard(current); return; }
+        // The ship data loads after boot: the card takes its place at once and fills when the data is there.
+        const loader = typeof graphicsManager !== "undefined" && graphicsManager.shipAssetLoader;
+        if (entry && !(loader && loader.isLoaded())) {
+            card.hidden = false;
+            card.querySelector("#agAreaStates").textContent = "LOADING\u2026";
+            if (!this._awaitingShips) {
+                this._awaitingShips = true;
+                window.addEventListener("vf-ships-loaded", () => {
+                    this._awaitingShips = false;
+                    if (this.visible) this.renderDetail();
+                }, { once: true });
+            }
+            return;
+        }
         const info = entry && this.styleStatesInfo(entry);
         card.hidden = !info;
         if (!info) return;
@@ -1455,7 +1699,7 @@ extendClass(AssetGenUI, {
         const unsaved = Object.keys(this.areaPending()).length;
         const saveAll = button("SAVE ALL CHANGES" + (unsaved ? " · " + unsaved : ""), unsaved ? "is-on" : "", () => this.saveAllAreaChanges());
         saveAll.disabled = !unsaved;
-        box.appendChild(bar);
+        this.dockHeadBar(card, bar);
         info.labels.forEach((label, index) => {
             const tile = document.createElement("div");
             tile.className = "ag-area-state" + (index === info.shown ? " is-selected" : "") + (index === info.active ? " is-default" : "");

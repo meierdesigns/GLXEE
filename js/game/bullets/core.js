@@ -64,6 +64,10 @@ class BulletManager {
         b.lightIntensity = undefined;
         b.lightColor = undefined;
         b.weaponId = undefined;
+        b.hitWidth = undefined;
+        b.hitHeight = undefined;
+        b.hitX = undefined;
+        b.hitY = undefined;
         b.type = undefined;
         b.speed = undefined;
         b.reflected = undefined;
@@ -161,6 +165,10 @@ class BulletManager {
         b._snapLastY = undefined;
         b._terrainRow = undefined;
         b.weaponId = undefined;
+        b.hitWidth = undefined;
+        b.hitHeight = undefined;
+        b.hitX = undefined;
+        b.hitY = undefined;
         b.type = undefined;
         b.speed = undefined;
         b.reflected = undefined;

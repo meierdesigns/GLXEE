@@ -61,22 +61,6 @@ extendClass(StartScreenManager, {
                 fxKey: 'frameRound'
             },
             {
-                name: 'GUI Cell',
-                value: (typeof uiAppearanceManager !== 'undefined')
-                    ? uiAppearanceManager.getFxValue('gvCell') : 'AUTO',
-                options: ['AUTO', '1', '2', '3', '4', '5', '6', '7', '8'],
-                type: 'uiFx',
-                fxKey: 'gvCell'
-            },
-            {
-                name: 'GUI Lines',
-                value: (typeof uiAppearanceManager !== 'undefined')
-                    ? uiAppearanceManager.getFxValue('gvLines') : 'ON',
-                options: ['OFF', 'ON'],
-                type: 'uiFx',
-                fxKey: 'gvLines'
-            },
-            {
                 name: 'GUI Corners',
                 value: (typeof uiAppearanceManager !== 'undefined')
                     ? uiAppearanceManager.getFxValue('gvCorners') : 'ON',

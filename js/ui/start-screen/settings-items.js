@@ -4,7 +4,6 @@
 extendClass(StartScreenManager, {
     settingsItemsPart1() {
         return [
-            { name: 'App Theme', value: 'grayscale', type: 'palette' },
             {
                 name: '2nd Base',
                 value: (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.getSecondBaseColor)
@@ -373,7 +372,13 @@ extendClass(StartScreenManager, {
         ];
     },
 
+    // Player settings keep the effects a player actually reaches for; the fine tuning (scan size / speed / warp, bloom spread / threshold,
+    // FX scale, arcade pulse, FX area) lives on the dev remote (DISPLAY → FX) only.
+    REMOTE_ONLY_FX: ['scanSize', 'scanSpeed', 'scanWarp', 'bloomSpread', 'bloomThreshold', 'fxScale', 'arcade', 'fxArea'],
+
     buildSettingsItems() {
-        return [].concat(this.settingsItemsPart1(), this.settingsItemsPart2());
+        const remoteOnly = this.REMOTE_ONLY_FX;
+        return [].concat(this.settingsItemsPart1(), this.settingsItemsPart2())
+            .filter((item) => !(item.type === 'uiFx' && remoteOnly.indexOf(item.fxKey) !== -1));
     },
 });

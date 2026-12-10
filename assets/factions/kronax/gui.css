@@ -80,8 +80,7 @@ html[data-faction="kronax"] .pause-overlay h2 { letter-spacing: 0.22em; font-wei
         linear-gradient(135deg, var(--fp-accent) 0 18px, transparent 18px) calc(100% - 0px) calc(100% - 0px) / 36px 36px no-repeat;
 }
 
-.profile-selection-content[data-faction="kronax"] .action-button,
-.profile-selection-content[data-faction="kronax"] .profile-faction-swatch {
+.profile-selection-content[data-faction="kronax"] .action-button {
     border-width: var(--ui-border-width, 2px);
     clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
     padding-left: 22px;
@@ -103,7 +102,7 @@ html[data-vf-faction="kronax"][data-vf-faction] body :is(.home-station-overlay, 
 html[data-vf-faction="kronax"] {
     background-color: #240a06;
     background-image:
-        radial-gradient(circle at -4% 50%, #ffb070 0 22%, #b8431f 23% 36%, color-mix(in srgb, #b8431f 55%, #240a06) 37% 48%, transparent 49%),
+        url('../../../assets/factions/kronax/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #ffb070 0 22%, #b8431f 23% 36%, color-mix(in srgb, #b8431f 55%, #240a06) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #ffb070 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #b8431f 70%, transparent) 0 16%, color-mix(in srgb, #b8431f 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #240a06 28%, transparent), color-mix(in srgb, #240a06 28%, transparent)),
@@ -117,14 +116,14 @@ html[data-vf-faction="kronax"] {
 
 html[data-vf-faction="kronax"] {
     background-image:
-        repeating-linear-gradient(112deg, transparent 0 58px, color-mix(in srgb, #ff7a2a 22%, transparent) 58px 61px, transparent 61px 130px),
+        url('../../../assets/factions/kronax/ui/bg-main.png'), repeating-linear-gradient(112deg, transparent 0 58px, color-mix(in srgb, #ff7a2a 22%, transparent) 58px 61px, transparent 61px 130px),
         radial-gradient(ellipse 60% 38% at 50% 112%, color-mix(in srgb, #ff7a2a 75%, transparent) 0 18%, color-mix(in srgb, #b8431f 45%, transparent) 19% 46%, transparent 72%),
         radial-gradient(circle at -6% 36%, color-mix(in srgb, #ffb070 45%, transparent) 0 8%, color-mix(in srgb, #b8431f 40%, transparent) 9% 22%, transparent 38%),
         radial-gradient(circle at 104% 22%, color-mix(in srgb, #b8431f 50%, transparent) 0 6%, transparent 28%),
         linear-gradient(color-mix(in srgb, #240a06 58%, transparent), color-mix(in srgb, #240a06 58%, transparent)),
         url('../../../assets/ui/hs-bg-ingame.png');
-    background-size: auto, auto, auto, auto, auto, cover;
-    background-position: 0 0, center, center, center, center, center center;
+    background-size: cover, auto, auto, auto, auto, auto, cover;
+    background-position: center center, 0 0, center, center, center, center, center center;
 }
 
 html[data-vf-faction][data-vf-faction] body .home-station-overlay .hs-fd[data-faction="kronax"] :is(.hs-tab, .hs-subnav-tab, .action-button, .hs-panel) {

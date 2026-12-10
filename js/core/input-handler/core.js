@@ -350,6 +350,16 @@ class InputHandler {
             pickupManager.useAbility();
         }
 
+        // Own keys for temporary guns (SHORTCUTS): the key loads that gun from the stock.
+        if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !this.isCombatEnded()
+            && typeof pickupManager !== 'undefined' && pickupManager.activateStockedWeapon
+            && typeof bulletManager !== 'undefined' && bulletManager.currentShipModel && bulletManager.currentShipModel.loadout) {
+            const tk = bulletManager.currentShipModel.loadout.tempEquipKeys;
+            const pressed = String(event.key).toLowerCase();
+            const wid = tk && Object.keys(tk).find((id) => tk[id] === pressed);
+            if (wid && pickupManager.activateStockedWeapon(wid)) event.preventDefault();
+        }
+
         // Q: stored positive perk, otherwise previous weapon.
         // E: stocked temporary gun, otherwise next weapon (DevMode: cycle all weapons into every slot).
         if (event.key === 'q' || event.key === 'Q' || event.key === 'e' || event.key === 'E') {

@@ -93,7 +93,7 @@ html[data-vf-faction="pirate"][data-vf-faction] body :is(.home-station-overlay, 
 html[data-vf-faction="pirate"] {
     background-color: #1f1405;
     background-image:
-        radial-gradient(circle at -4% 50%, #ffe08a 0 22%, #b8862a 23% 36%, color-mix(in srgb, #b8862a 55%, #1f1405) 37% 48%, transparent 49%),
+        url('../../../assets/factions/pirate/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #ffe08a 0 22%, #b8862a 23% 36%, color-mix(in srgb, #b8862a 55%, #1f1405) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #ffe08a 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #b8862a 70%, transparent) 0 16%, color-mix(in srgb, #b8862a 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #1f1405 28%, transparent), color-mix(in srgb, #1f1405 28%, transparent)),
@@ -107,14 +107,14 @@ html[data-vf-faction="pirate"] {
 
 html[data-vf-faction="pirate"] {
     background-image:
-        repeating-linear-gradient(33deg, transparent 0 74px, color-mix(in srgb, #b8862a 30%, transparent) 74px 92px, transparent 92px 100px, color-mix(in srgb, #4a3f2a 55%, transparent) 100px 112px, transparent 112px 190px),
+        url('../../../assets/factions/pirate/ui/bg-main.png'), repeating-linear-gradient(33deg, transparent 0 74px, color-mix(in srgb, #b8862a 30%, transparent) 74px 92px, transparent 92px 100px, color-mix(in srgb, #4a3f2a 55%, transparent) 100px 112px, transparent 112px 190px),
         repeating-linear-gradient(-58deg, transparent 0 120px, color-mix(in srgb, #1f1405 70%, transparent) 120px 134px, transparent 134px 260px),
         radial-gradient(circle at -4% 62%, color-mix(in srgb, #ffe08a 55%, transparent) 0 7%, color-mix(in srgb, #b8862a 38%, transparent) 8% 24%, transparent 40%),
         radial-gradient(circle at 103% 30%, color-mix(in srgb, #ffe08a 36%, transparent) 0 3%, color-mix(in srgb, #b8862a 26%, transparent) 4% 14%, transparent 30%),
         linear-gradient(color-mix(in srgb, #1f1405 56%, transparent), color-mix(in srgb, #1f1405 56%, transparent)),
         url('../../../assets/ui/hs-bg-ingame.png');
-    background-size: auto, auto, auto, auto, auto, cover;
-    background-position: 0 0, 0 0, center, center, center, center center;
+    background-size: cover, auto, auto, auto, auto, auto, cover;
+    background-position: center center, 0 0, 0 0, center, center, center, center center;
 }
 
 html[data-vf-faction][data-vf-faction] body .home-station-overlay .hs-fd[data-faction="pirate"] :is(.hs-tab, .hs-subnav-tab, .action-button, .hs-panel) {

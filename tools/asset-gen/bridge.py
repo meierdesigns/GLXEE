@@ -1144,6 +1144,22 @@ def process_image(raw: bytes, out_size: int = 64, colors: int = 15, bg_hex: str 
     return buf.getvalue()
 
 
+def process_scene(raw: bytes, out_w: int = 640, out_h: int = 360, colors: int = 24) -> bytes:
+    """Full-frame colour scene (screen backgrounds): no keying, no cropping, no grayscale; just resize + palette."""
+    ensure_pil()
+    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    out_w = max(16, int(out_w or 640))
+    out_h = max(16, int(out_h or 360))
+    if img.size[0] > out_w * 2:
+        img = img.resize((out_w * 2, out_h * 2), Image.Resampling.BOX)
+    img = img.resize((out_w, out_h), Image.Resampling.BOX)
+    n = max(4, min(256, int(colors or 24)))
+    img = img.quantize(colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGBA")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def clean_portrait_alpha(img, key):
     """Make a keyed portrait usable as an overlay on the animated backdrop: hard alpha (no semi-transparent
     fragments), key-colour fringe/spill stripped from the silhouette edge, loose specks removed."""
@@ -2009,7 +2025,7 @@ class Handler(BaseHTTPRequestHandler):
         dest.parent.mkdir(parents=True, exist_ok=True)
         ensure_pil()
         img = Image.open(io.BytesIO(raw))
-        is_portrait = "/portraits/" in rel or rel.endswith("/portraits.png")
+        is_portrait = "/portraits/" in rel or rel.endswith("/portraits.png") or "/ui/bg-" in rel or "/backdrops/" in rel   # these keep their colours
         if not is_portrait:
             img = force_grayscale(img)
         img = img.convert("RGBA")
@@ -2203,6 +2219,17 @@ class Handler(BaseHTTPRequestHandler):
                             fx, fy = 0.5, 0.36
                         png = composite_face_zone(png, base_png, max(0.05, min(0.6, fz)), fx, fy)
                 gw, gh = gen_w, gen_h
+            elif mode == "scene":
+                gen_w = max(512, gen_size)
+                gen_h = max(256, (gen_w * 9 // 16) // 16 * 16)
+                text = (prompt_text or "").strip()
+                prompt = build_prompt(text, filename_prefix, gen_w, gen_h,
+                                      int(seed) if seed not in (None, "") else None, steps, colors, bg_hex, True)
+                prompt["74"]["inputs"]["text"] = text or "pixel art environment background, 16:9"
+                used_seed = prompt["73"]["inputs"]["noise_seed"]
+                entry = queue_and_wait(prompt)
+                png = process_scene(fetch_image_bytes(entry), int(data.get("outWidth") or 640), int(data.get("outHeight") or 360), int(colors or 24))
+                gw, gh = gen_w, gen_h
             elif mode == "station-sheet":
                 gen_w = min(2304, max(256, gen_size) * 3) // 48 * 48
                 gen_h = max(256, gen_w // 3)
@@ -2341,7 +2368,7 @@ class Handler(BaseHTTPRequestHandler):
         img = Image.open(io.BytesIO(src.read_bytes()))
         rel = dest.relative_to(REPO_ROOT).as_posix()
         backup_original(dest)
-        is_portrait = "/portraits/" in rel or rel.endswith("/portraits.png")
+        is_portrait = "/portraits/" in rel or rel.endswith("/portraits.png") or "/ui/bg-" in rel or "/backdrops/" in rel   # these keep their colours
         if not is_portrait:
             img = force_grayscale(img)
         img = img.convert("RGBA")

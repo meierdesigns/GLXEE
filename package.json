@@ -1,6 +1,6 @@
 {
   "name": "glxee",
-  "version": "1.16.4",
+  "version": "1.16.8",
   "description": "GLXEE — Game Boy–shell space shooter. Five doctrines. Living galaxies. Next jump.",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -11,6 +11,7 @@
     "desktop:win": "electron-builder --win nsis portable --x64",
     "build:bundle": "python3 tools/build-deferred-bundle.py --update-index",
     "ship:audit": "python3 tools/ship-audit.py",
+    "deploy:zip": "python3 tools/ship-audit.py --zip",
     "comfy": "bash tools/comfyui/start.sh",
     "comfy:stop": "bash tools/comfyui/stop.sh",
     "asset-gen": "bash tools/asset-gen/start.sh",

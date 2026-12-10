@@ -129,60 +129,33 @@ extendClass(HomeStationUI, {
             `</div>`;
     },
 
-    mountComponentsTab(opts) {
-        const mount = () => {
-            const host = this.overlay && this.overlay.querySelector('#hsComponentsHost');
-            if (!host || typeof componentEditorUI === 'undefined') return;
-            const o = Object.assign({}, opts || {});
-            if (!o.type && !o.id && typeof menuStateManager !== 'undefined') {
-                const s = menuStateManager.get();
-                if (s && s.componentType) o.type = s.componentType;
-                if (s && s.componentId) o.id = s.componentId;
-            }
-            componentEditorUI.mount(host, o);
-        };
-        if (typeof ensureVfEditors === 'function') ensureVfEditors(mount);
-        else mount();
+    /** The part painter lives in the asset generator now: the tab only leads there. */
+    mountComponentsTab() {
+        const host = this.overlay && this.overlay.querySelector('#hsComponentsHost');
+        if (!host) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pe-btn pe-primary';
+        btn.textContent = 'OPEN ASSET-GEN';
+        btn.addEventListener('click', () => this.openAssetGenFromStation());
+        host.replaceChildren(btn);
     },
 
-    unmountComponentsTab() {
-        if (typeof componentEditorUI !== 'undefined' && componentEditorUI.embedded) {
-            componentEditorUI.unmount();
-        }
+    unmountComponentsTab() {},
+
+    openAssetGenFromStation(type, id) {
+        const tab = this.tab;
+        const stationOnClose = this.onClose;
+        const open = () => assetGenUI.show(Object.assign({
+            returnToSettings: false,
+            onClose: () => this.show({ tab: tab, onClose: stationOnClose })
+        }, type && id ? { type: type, id: id } : {}));
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     openComponentEditorForModule(kind, modId) {
-        const run = () => {
-            let type = 'mount';
-            let id = null;
-            if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.resolveModuleShipSprite) {
-                id = shipLoadoutManager.resolveModuleShipSprite({ kind: kind, id: modId });
-            }
-            if (!id) id = 'mount_' + String(modId || '');
-            if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
-                const hit = assetGenRegistry.findByKey(id);
-                if (hit) {
-                    type = hit.type;
-                    id = hit.id;
-                }
-            }
-            if (typeof componentEditorUI === 'undefined') return;
-            const stationOnClose = this.onClose;
-            this.show({
-                tab: 'components',
-                onClose: stationOnClose
-            });
-            // Remount with selection after UI rebuild
-            requestAnimationFrame(() => {
-                if (typeof componentEditorUI !== 'undefined') {
-                    componentEditorUI.typeId = type;
-                    componentEditorUI.selectedId = id;
-                    if (componentEditorUI.root) componentEditorUI.refreshAll();
-                }
-            });
-        };
-        if (typeof ensureVfEditors === 'function') ensureVfEditors(run);
-        else run();
+        this.openAssetGenFromStation(kind === 'weapon' ? 'weapon' : 'ability', String(modId || ''));
     },
 
     closeMainMenuOverlay() {

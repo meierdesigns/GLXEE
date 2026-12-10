@@ -1736,9 +1736,7 @@ html body .onboarding-homeworld-site .profile-faction-swatch-label {
     background: var(--gray-900, #202828);
     border: var(--ui-border-width) solid var(--current-primary, #00ffcc);
 }
-#soundtrackEditorOverlay .de-section-title { cursor: pointer; user-select: none; }
-#soundtrackEditorOverlay .de-section-title::before { content: '▾ '; }
-#soundtrackEditorOverlay .de-section-title.ste-collapsed::before { content: '▸ '; }
+#soundtrackEditorOverlay .de-section-title, #backdropEditorOverlay .de-section-title { cursor: pointer; user-select: none; }
 .de-slider-row.ste-btn-row {
     display: flex;
     flex-wrap: wrap;

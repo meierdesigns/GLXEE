@@ -82,26 +82,21 @@ extendClass(EnergyViewerUI, {
 
     openGfxEditor() {
         const item = this.items[this.selectedIndex];
-        if (!item || typeof componentEditorUI === 'undefined') return;
-        let type = 'mount';
-        let id = item.mountSprite || ('mount_' + item.id);
-        if (typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
-            const hit = assetGenRegistry.findByKey(id) || assetGenRegistry.get('ability', item.id);
-            if (hit) {
-                type = hit.type;
-                id = hit.id;
-            }
-        }
+        if (!item) return;
+        const type = 'ability';
+        const id = item.id;
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'energy-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {

@@ -57,6 +57,12 @@ extendClass(SoundManager, {
         return !!(target && vfTrackerManager.isPlaying(target));
     },
 
+    /** Pieces saved in the soundtrack editor win over built-in ones of the same situation. */
+    ownMusicFirst(keys) {
+        return typeof vfTrackerManager !== 'undefined' && vfTrackerManager.preferOwn
+            ? vfTrackerManager.preferOwn(keys) : keys;
+    },
+
     introTrackKeys(planetId, factionId) {
         const id = (typeof VFTrackerDefaults !== 'undefined' && VFTrackerDefaults.normalizePlanetKey)
             ? VFTrackerDefaults.normalizePlanetKey(planetId || this._currentPlanetId || 'mars')
@@ -67,7 +73,7 @@ extendClass(SoundManager, {
         keys.push('intro:' + id);
         if (faction) keys.push('intro:' + faction);
         keys.push('intro');
-        return keys;
+        return this.ownMusicFirst(keys);
     },
 
     /**
@@ -132,9 +138,14 @@ extendClass(SoundManager, {
             }
         }
         if (this._currentStageId) {
-            const track = soundtrackConfigManager.getStageTrack(this._currentStageId);
+            // The editor stores `mars-1` / `mars-boss`; the game context has planet and stage apart.
+            const planet = typeof planetIdOfLevelId === 'function'
+                ? planetIdOfLevelId(this._currentPlanetId)
+                : String(this._currentPlanetId || '').toLowerCase();
+            const id = planet + '-' + this._currentStageId;
+            const track = soundtrackConfigManager.getStageTrack(id);
             if (soundtrackConfigManager.hasTrack(track)) {
-                return { track, key: 'stage:' + this._currentStageId };
+                return { track, key: 'stage:' + id };
             }
         }
         return null;
@@ -161,8 +172,7 @@ extendClass(SoundManager, {
         // Do NOT fall back to bare faction:theme — that made every planet share
         // one loop whenever the planet slug wasn't mars..pluto.
         if (boss) {
-            if (faction) keys.push(id + '-boss:' + faction);
-            keys.push(id + '-boss');
+            keys.push(...this.ownMusicFirst((faction ? [id + '-boss:' + faction] : []).concat(id + '-boss')));
             if (!preferOnly) {
                 // Last-resort only — never used for "already playing" keep.
                 if (faction) keys.push(id + ':' + faction);
@@ -179,9 +189,7 @@ extendClass(SoundManager, {
             }
             return keys;
         }
-        if (faction) keys.push(id + ':' + faction);
-        keys.push(id);
-        return keys;
+        return this.ownMusicFirst((faction ? [id + ':' + faction] : []).concat(id));
     },
 
     _musicActuallyPlaying() {

@@ -1,6 +1,16 @@
 "use strict";
 
 /**
+ * URL of a file Asset-Gen can rewrite. The same URL until something is saved, so the browser cache works
+ * (the old "?v=" + Date.now() downloaded every picture again on every draw).
+ */
+window.vfArtUrl = function (path) {
+    let rev = "";
+    try { rev = localStorage.getItem("artRev") || ""; } catch (e) { rev = ""; }
+    return rev ? path + (path.indexOf("?") >= 0 ? "&" : "?") + "v=" + rev : path;
+};
+
+/**
  * Per-sprite displayScale, lengthScale, symmetric + outSize for component editor / hull mounts.
  * Sources: assets/meta/sprite-meta.json, assets/modules/meta.json, localStorage.
  */
@@ -24,7 +34,7 @@ class SpriteMetaStore {
         const merged = {};
         this._mergeLocal(merged);
         try {
-            const res = await fetch(this.path + "?v=" + Date.now());
+            const res = await fetch(this.path, { cache: "no-cache" });
             if (res.ok) {
                 const json = await res.json();
                 if (json && typeof json === "object") Object.assign(merged, json);
@@ -33,7 +43,7 @@ class SpriteMetaStore {
             /* ignore */
         }
         try {
-            const res2 = await fetch("assets/modules/meta.json?v=" + Date.now());
+            const res2 = await fetch("assets/modules/meta.json", { cache: "no-cache" });
             if (res2.ok) {
                 const json2 = await res2.json();
                 if (json2 && typeof json2 === "object") Object.assign(merged, json2);

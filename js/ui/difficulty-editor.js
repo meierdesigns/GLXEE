@@ -5,7 +5,23 @@ class DifficultyEditorUI {
         this.visible = false;
         this.profileId = (typeof difficultyConfigManager !== 'undefined')
             ? difficultyConfigManager.current : 'normal';
-        this.ensureOverlay();
+        this.faction = null;
+        this.tier = '1';
+        // Settings of the shared card / column system (see the soundtrack editor).
+        this.overlayId = 'difficultyEditorOverlay';
+        this.cardsKey = 'vf-de-cards-geom';
+        this.navKey = 'vf-de-nav-geom';
+        this.optionCards = ['de-global', 'de-ai'];
+        this.optLabel = 'ALLGEMEIN';
+        this.mainLabel = 'GEGNERTYPEN';
+    }
+
+    /** Borrowed at first open: the soundtrack editor is loaded after this file. */
+    _borrowCardSystem() {
+        for (const name of ['cardState', 'saveCardState', '_makeSortable', '_applyCardOrder', '_buildNavCards', '_makeCard',
+            '_bindSplitter', '_navTarget', '_makeStrip', '_layoutColumns']) {
+            DifficultyEditorUI.prototype[name] = SoundtrackEditorUI.prototype[name];
+        }
     }
 
     ensureOverlay() {
@@ -24,33 +40,33 @@ class DifficultyEditorUI {
                         <div class="de-section-title">PRESET</div>
                         <div id="deProfiles"></div>
                         <div class="de-section-title">ENEMY AI</div>
-                        <label class="de-select-label">FACTION
-                            <select id="deFaction"></select>
-                        </label>
-                        <label class="de-select-label">SHIP TIER
-                            <select id="deTier">
-                                <option value="1">TIER 1</option>
-                                <option value="2">TIER 2</option>
-                                <option value="3">TIER 3</option>
-                                <option value="4">TIER 4</option>
-                            </select>
-                        </label>
+                        <div id="deAiPick"></div>
                     </aside>
                     <main class="difficulty-editor-controls" id="deControls"></main>
                 </div>
                 <footer class="difficulty-editor-footer">
+                    <button type="button" class="pe-btn" id="deBack">BACK</button>
                     <button type="button" class="pe-btn" id="deReset">RESET PRESET</button>
                     <button type="button" class="pe-btn pe-primary" id="deSave">SAVE</button>
-                    <button type="button" class="pe-btn" id="deBack">BACK</button>
                 </footer>
             </div>`;
         document.body.appendChild(overlay);
+        this._borrowCardSystem();
+        const nav = overlay.querySelector('.difficulty-editor-nav');
+        this._bindSplitter(overlay.querySelector('.difficulty-editor-body'));
+        this._buildNavCards(nav);
+        nav.addEventListener('click', (e) => {
+            const title = e.target.closest('.de-section-title');
+            if (!title) return;
+            const closed = title.classList.toggle('ste-collapsed');
+            const state = this.cardState();
+            state.closed['nav:' + title.parentElement.dataset.card] = closed;
+            this.saveCardState(state);
+        });
         overlay.querySelector('#deClose').addEventListener('click', () => this.hide());
         overlay.querySelector('#deBack').addEventListener('click', () => this.hide());
         overlay.querySelector('#deSave').addEventListener('click', () => this.save());
         overlay.querySelector('#deReset').addEventListener('click', () => this.reset());
-        overlay.querySelector('#deFaction').addEventListener('change', () => this.renderAI());
-        overlay.querySelector('#deTier').addEventListener('change', () => this.renderAI());
     }
 
     show() {
@@ -112,50 +128,76 @@ class DifficultyEditorUI {
             output.textContent = Number(input.value).toFixed(step < 1 ? 2 : 0);
             onInput(Number(input.value));
         });
+        // Multipliers that differ from the neutral 1.00 stand out.
+        const mark = () => row.classList.toggle('is-changed', step < 1 && Math.abs(Number(input.value) - 1) > 0.001);
+        input.addEventListener('input', mark);
+        mark();
         row.append(title, input, output);
         return row;
     }
 
-    appendSection(root, title, fields, profile) {
-        const h = document.createElement('h3');
-        h.textContent = title;
-        root.appendChild(h);
-        fields.forEach(([label, key, min, max, step]) => {
-            const val = profile[key] != null ? profile[key] : 1;
-            root.appendChild(this.makeSlider(label, key, min, max, step, val, (value) => {
-                profile[key] = value;
-            }));
+    appendSection(root, state, key, title, fields, profile) {
+        const rows = fields.map(([label, field, min, max, step]) => {
+            const val = profile[field] != null ? profile[field] : 1;
+            return this.makeSlider(label, field, min, max, step, val, (value) => {
+                profile[field] = value;
+            });
         });
+        this._makeCard(root, state, key, title, rows);
+    }
+
+    _choices(box, values, current, onPick) {
+        box.replaceChildren(...values.map(([id, label]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'de-profile-btn' + (id === current ? ' active' : '');
+            button.dataset.id = id;
+            button.setAttribute('aria-pressed', id === current ? 'true' : 'false');
+            button.textContent = label;
+            button.addEventListener('click', () => onPick(id));
+            return button;
+        }));
     }
 
     render() {
         const manager = window.difficultyConfigManager;
         if (!manager) return;
-        const profiles = document.getElementById('deProfiles');
-        profiles.innerHTML = '';
-        Object.keys(manager.profiles).forEach((id) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'de-profile-btn' + (id === this.profileId ? ' active' : '');
-            button.textContent = id.toUpperCase();
-            button.addEventListener('click', () => {
-                this.profileId = id;
-                this.render();
-            });
-            profiles.appendChild(button);
-        });
-        const faction = document.getElementById('deFaction');
-        faction.innerHTML = Object.keys(manager.factionProfiles)
-            .map((id) => `<option value="${id}">${id.toUpperCase()}</option>`).join('');
+        const factions = Object.keys(manager.factionProfiles);
+        if (factions.indexOf(this.faction) < 0) this.faction = factions[0];
+        this._choices(document.getElementById('deProfiles'),
+            Object.keys(manager.profiles).map((id) => [id, id.toUpperCase()]), this.profileId,
+            (id) => { this.profileId = id; this.render(); });
+        this.renderAiPick();
         this.renderProfile();
-        this.renderAI();
+    }
+
+    /** Faction and ship tier of the AI card; picking one leaves the unsaved preset values alone. */
+    renderAiPick() {
+        const manager = window.difficultyConfigManager;
+        const host = document.getElementById('deAiPick');
+        const group = (title, values, current, onPick) => {
+            const box = document.createElement('div');
+            box.className = 'de-pick';
+            const head = document.createElement('b');
+            head.textContent = title;
+            const list = document.createElement('div');
+            this._choices(list, values, current, (id) => { onPick(id); this.renderAiPick(); this.renderAI(); });
+            box.append(head, list);
+            return box;
+        };
+        host.replaceChildren(
+            group('FRAKTION', Object.keys(manager.factionProfiles).map((id) => [id, id.toUpperCase()]), this.faction, (id) => { this.faction = id; }),
+            group('SCHIFFS-TIER', ['1', '2', '3', '4'].map((id) => [id, 'TIER ' + id]), this.tier, (id) => { this.tier = id; }));
     }
 
     renderProfile() {
         const root = document.getElementById('deControls');
         const profile = window.difficultyConfigManager.getProfile(this.profileId);
+        const scroll = Array.from(root.querySelectorAll('.ste-col')).map((c) => c.scrollTop);
         root.innerHTML = '';
-        this.appendSection(root, 'GLOBAL COMBAT VALUES', [
+        root.classList.remove('ste-columns');
+        const state = this.cardState();
+        this.appendSection(root, state, 'de-global', 'GLOBAL · ' + this.profileId.toUpperCase(), [
             ['Enemy damage', 'enemyDamageMul', 0, 3, 0.05],
             ['Player damage', 'playerDamageMul', 0, 3, 0.05],
             ['Enemy health', 'enemyHealthMul', 0.25, 4, 0.05],
@@ -164,42 +206,47 @@ class DifficultyEditorUI {
             ['Max active enemies', 'enemyMaxActive', 1, 10, 1],
             ['Obstacle frequency', 'obstacleSpawnMul', 0.25, 3, 0.05]
         ], profile);
-        this.appendSection(root, 'CHAMPION', [
+        const ai = document.createElement('div');
+        ai.id = 'deAiBody';
+        this._makeCard(root, state, 'de-ai', 'ENEMY AI', [ai]);
+        this.appendSection(root, state, 'de-champion', 'CHAMPION', [
             ['Damage', 'championDamageMul', 0.25, 3, 0.05],
             ['Health', 'championHealthMul', 0.25, 4, 0.05],
             ['Speed', 'championSpeedMul', 0.25, 3, 0.05],
             ['Evasion', 'championEvasionMul', 0.25, 3, 0.05]
         ], profile);
-        this.appendSection(root, 'SIDE ENEMIES', [
+        this.appendSection(root, state, 'de-side', 'SIDE ENEMIES', [
             ['Damage', 'sideDamageMul', 0.25, 3, 0.05],
             ['Health', 'sideHealthMul', 0.25, 4, 0.05],
             ['Speed', 'sideSpeedMul', 0.25, 3, 0.05],
             ['Count', 'sideCountMul', 0.25, 3, 0.05]
         ], profile);
-        this.appendSection(root, 'BOSS', [
+        this.appendSection(root, state, 'de-boss', 'BOSS', [
             ['Damage', 'bossDamageMul', 0.25, 3, 0.05],
             ['Health', 'bossHealthMul', 0.25, 4, 0.05],
             ['Speed', 'bossSpeedMul', 0.25, 3, 0.05],
             ['Attack rate', 'bossAttackRateMul', 0.25, 3, 0.05]
         ], profile);
+        this._applyCardOrder(root, 'main');
+        this._layoutColumns(root);
+        root.querySelectorAll('.ste-col').forEach((c, i) => { c.scrollTop = scroll[i] || 0; });
         root.dataset.profile = this.profileId;
         root._profileDraft = profile;
+        this.renderAI();
     }
 
     renderAI() {
         const manager = window.difficultyConfigManager;
-        const faction = document.getElementById('deFaction').value;
-        const tier = document.getElementById('deTier').value;
+        const faction = this.faction;
+        const tier = this.tier;
         const cfg = manager.factionProfiles[faction];
         const tierCfg = manager.tierProfiles[tier];
-        const root = document.getElementById('deControls');
-        const old = root.querySelector('.de-ai-controls');
-        if (old) old.remove();
-        const aiRoot = document.createElement('section');
-        aiRoot.className = 'de-ai-controls';
-        const heading = document.createElement('h3');
-        heading.textContent = `${faction.toUpperCase()} — TIER ${tier} AI`;
-        aiRoot.appendChild(heading);
+        const aiRoot = document.getElementById('deAiBody');
+        if (!aiRoot || !cfg || !tierCfg) return;
+        aiRoot.replaceChildren();
+        const card = aiRoot.closest('.ste-card');
+        card.dataset.faction = faction;
+        card.querySelector('.ste-card-head').textContent = `ENEMY AI · ${faction.toUpperCase()} · TIER ${tier}`;
         [['Evasion', 'evasion'], ['Prediction', 'prediction'], ['Damage', 'damage']]
             .forEach(([label, key]) => {
                 aiRoot.appendChild(this.makeSlider(label, key, 0, 3, 0.05, (cfg[key] || 1) * (tierCfg[key] || 1), (value) => {
@@ -210,14 +257,19 @@ class DifficultyEditorUI {
         const kit = manager.getBossWeaponKit ? manager.getBossWeaponKit(faction) : null;
         const beh = manager.getBossBehaviorKit ? manager.getBossBehaviorKit(faction) : null;
         if (kit) {
-            const note = document.createElement('p');
-            note.className = 'de-kit-note';
+            const note = document.createElement('dl');
+            note.className = 'de-kit';
             const seq = beh && beh.patterns ? beh.patterns.join(' → ') : 'fan → aimed → sweep';
-            const style = beh && beh.style ? beh.style : '?';
-            note.textContent = `Boss kit — ${style} · fan: ${kit.fan} · aimed: ${kit.aimed} · sweep: ${kit.sweep} · ${seq}`;
+            [['BOSS-STIL', beh && beh.style ? beh.style : '?'], ['FAN', kit.fan], ['AIMED', kit.aimed],
+                ['SWEEP', kit.sweep], ['ABFOLGE', seq]].forEach(([name, value]) => {
+                const term = document.createElement('dt');
+                term.textContent = name;
+                const text = document.createElement('dd');
+                text.textContent = value;
+                note.append(term, text);
+            });
             aiRoot.appendChild(note);
         }
-        root.appendChild(aiRoot);
     }
 
     save() {

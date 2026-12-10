@@ -26,6 +26,43 @@ def _is_local_client(handler):
     return host in ("127.0.0.1", "::1", "localhost")
 
 
+def _package_version():
+    with open(os.path.join(os.getcwd(), "package.json"), encoding="utf-8") as f:
+        return json.load(f)["version"]
+
+
+def _ver_tuple(v):
+    try:
+        return tuple(int(x) for x in v.split("."))
+    except ValueError:
+        return (0, 0, 0)
+
+
+def _deploy_versions():
+    """Current package version, the version a bump would use (above every ZIP already in .claude/), and whether the current ZIP exists."""
+    cur = _package_version()
+    best = _ver_tuple(cur)
+    folder = os.path.join(os.getcwd(), ".claude")
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):
+            if name.startswith("GLXEE-V") and name.endswith(".zip"):
+                best = max(best, _ver_tuple(name[7:-4]))
+    nxt = "%d.%d.%d" % (best[0], best[1], best[2] + 1)
+    return {"current": cur, "next": nxt, "exists": os.path.isfile(os.path.join(folder, "GLXEE-V%s.zip" % cur)), "folder": ".claude"}
+
+
+def _set_package_version(version):
+    for name, count in (("package.json", 1), ("package-lock.json", 2)):
+        path = os.path.join(os.getcwd(), name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        text = re.sub(r'("version":\s*")[^"]+(")', lambda m: m.group(1) + version + m.group(2), text, count=count)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+
 # Savegame shared by all ports: saves/universe.json, previous versions in saves/backups/.
 SAVE_LOCK = threading.Lock()
 SAVE_BACKUPS = 100
@@ -288,6 +325,58 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/__deploy-info":
+            if not _is_local_client(self):
+                self.send_json(403, {"ok": False, "error": "local only"})
+                return
+            self.send_json(200, dict(ok=True, **_deploy_versions()))
+            return
+        if path == "/__deploy-zip" and "save=1" in self.path:
+            # Always into the same folder (.claude/): mode=same rebuilds the current version, mode=bump raises the patch number first.
+            if not _is_local_client(self):
+                self.send_json(403, {"ok": False, "error": "local only"})
+                return
+            try:
+                info = _deploy_versions()
+                if "mode=bump" in self.path:
+                    _set_package_version(info["next"])
+                result = subprocess.run(
+                    [sys.executable, os.path.join(os.getcwd(), "tools", "ship-audit.py"), "--zip"],
+                    cwd=os.getcwd(), capture_output=True, text=True, timeout=180,
+                )
+                if result.returncode:
+                    raise RuntimeError((result.stdout + result.stderr).strip() or "Deploy ZIP build failed")
+                ver = _package_version()
+                self.send_json(200, {"ok": True, "version": ver, "file": ".claude/GLXEE-V%s.zip" % ver, "bumped": "mode=bump" in self.path,
+                                     "files": result.stdout.rsplit("(", 1)[-1].split(" files", 1)[0]})
+            except Exception as e:  # noqa: BLE001
+                self.send_json(500, {"ok": False, "error": str(e)})
+            return
+        if path == "/__deploy-zip":
+            if not _is_local_client(self):
+                self.send_json(403, {"ok": False, "error": "local only"})
+                return
+            try:
+                result = subprocess.run(
+                    [sys.executable, os.path.join(os.getcwd(), "tools", "ship-audit.py"), "--zip"],
+                    cwd=os.getcwd(), capture_output=True, text=True, timeout=180,
+                )
+                if result.returncode:
+                    raise RuntimeError((result.stdout + result.stderr).strip() or "Deploy ZIP build failed")
+                with open(os.path.join(os.getcwd(), ".claude", "GLXEE-V%s.zip" % _package_version()), "rb") as f:
+                    body = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="GLXEE-V%s.zip"' % _package_version())
+                self.send_header("X-Deploy-Version", _package_version())
+                self.send_header("X-Deploy-File-Count", result.stdout.rsplit("(", 1)[-1].split(" files", 1)[0])
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as e:  # noqa: BLE001
+                self.send_json(500, {"ok": False, "error": str(e)})
+            return
         if path == "/__save":
             # JSON content type only: other websites cannot send it without a preflight we never answer.
             if not _is_local_client(self) or not (self.headers.get("Content-Type") or "").startswith("application/json"):

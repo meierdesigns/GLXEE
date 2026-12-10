@@ -3,11 +3,14 @@
 // Type menu clusters (order = menu order).
 const AG_TYPE_GROUPS = [
     { id: "people", label: "PEOPLE", color: "#5cb8ff", types: ["portrait", "backdrop", "faction"] },
-    { id: "parts", label: "PARTS", color: "#e0a050", types: ["item", "weapon", "ability", "mount"] },
+    { id: "parts", label: "PARTS", color: "#e0a050", types: ["item", "shot"] },
     { id: "ships", label: "SHIPS", color: "#6fe08a", types: ["ship", "shipSegment"] },
-    { id: "world", label: "WORLD", color: "#b784ff", types: ["planet", "environment", "station", "obstacle"] },
+    { id: "world", label: "WORLD", color: "#b784ff", types: ["galaxy", "planet", "environment", "obstacle", "station"] },
     { id: "ui", label: "UI", color: "#ffd86a", types: ["icon", "bezel"] }
 ];
+
+// Registry types without a menu entry of their own: their parts are listed under ITEMS.
+const AG_MERGED_TYPES = new Set(["weapon", "ability"]);
 
 // Asset-type buttons: [icon key, colour] per type.
 const AG_TYPE_STYLE = {
@@ -15,22 +18,40 @@ const AG_TYPE_STYLE = {
     item: ["hsCargo", "#e0a050"], icon: ["hsStar", "#ffd86a"], ability: ["menuAbilities", "#c07cff"], ship: ["hsShip", "#6fe08a"],
     shipSegment: ["hsBlueprint", "#4fbf9a"], enemy: ["menuEnemies", "#ff6a5c"], faction: ["factionTerran", "#ff9a4f"],
     weapon: ["menuWeapons", "#ff7a7a"], planet: ["menuPlanets", "#7aa6f0"], obstacle: ["resOre", "#b9a58a"], environment: ["hsExplore", "#4fd1b8"],
-    bezel: ["agTab", "#9fb4d0"], station: ["hsBlueprint", "#8fe0ff"]
+    shot: ["menuWeapons", "#ffb23c"], galaxy: ["menuPlanets", "#c08cff"], bezel: ["agTab", "#9fb4d0"], station: ["hsBlueprint", "#8fe0ff"]
 };
 
 // AssetGenUI methods, split from asset-gen-ui.js.
 extendClass(AssetGenUI, {
+    /** A card's button bar lives in its header area: right under the title row (not inside it, that is a button). */
+    dockHeadBar(card, bar) {
+        const head = card && card.querySelector(":scope > .ag-card-header");
+        if (!head) return;
+        card.querySelectorAll(":scope > .ag-head-bar").forEach((old) => { if (old !== bar) old.remove(); });
+        bar.classList.add("ag-head-bar");
+        bar.removeAttribute("style");
+        head.after(bar);
+    },
+
     hide() {
         if (!this.visible) return;
         this.visible = false;
         this.hideHoverZoom();
+        if (this.closeStripFlyout) this.closeStripFlyout();
         if (typeof this._unbindPointerTracking === "function") this._unbindPointerTracking();
         if (typeof this._teardownThumbObserver === "function") this._teardownThumbObserver();
         document.removeEventListener("keydown", this._keyHandler, true);
+        if (window.bezelEditorUI) window.bezelEditorUI.unmount();
         if (this.overlay && this.overlay.parentNode) {
             this.overlay.parentNode.removeChild(this.overlay);
         }
         this.overlay = null;
+        if (this._onClose) {
+            const back = this._onClose;
+            this._onClose = null;
+            back();
+            return;
+        }
         if (this.returnToSettings && typeof startScreenManager !== "undefined") {
             this.returnToSettings = false;
             startScreenManager.showSettings = true;
@@ -133,6 +154,7 @@ extendClass(AssetGenUI, {
     },
 
     build() {
+        if (window.bezelEditorUI) window.bezelEditorUI.unmount();
         if (this.overlay) {
             this.overlay.parentNode && this.overlay.parentNode.removeChild(this.overlay);
         }
@@ -146,7 +168,10 @@ extendClass(AssetGenUI, {
       <button type="button" data-tab="library">LIBRARY</button>
       <button type="button" data-tab="settings">SETTINGS</button>
     </div>
-    <p class="ag-hint">Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :8787 · ComfyUI :6767</p>
+    <div class="ag-head">
+      <div class="ag-head-row"><nav class="ag-crumb" aria-label="Breadcrumb"></nav><div class="ag-head-ports"></div></div>
+      <div class="ag-head-row"><div class="ag-head-info"></div><p class="ag-hint"></p></div>
+    </div>
   </div>
   <div class="ag-body">
     <div class="ag-library" id="agLibraryPane">
@@ -179,8 +204,7 @@ extendClass(AssetGenUI, {
               <input type="checkbox" id="agSelectAll">
               <span>SELECT ALL</span>
             </label>
-            <button type="button" id="agClearChecks">CLEAR</button>
-            <button type="button" id="agUsageBtn" title="Where is each graphic category used in the game, and how often (references, files, sections)">USAGE</button>
+            <button type="button" id="agClearChecks" title="Clear the selection" aria-label="Clear the selection">CLEAR</button>
             <span class="ag-label" id="agCheckCount">0 selected</span>
             <label class="ag-names-toggle" id="agNamesToggle" title="Show names under the thumbnails" hidden>
               <input type="checkbox" id="agShowNames" checked>
@@ -188,9 +212,10 @@ extendClass(AssetGenUI, {
             </label>
             <div class="ag-zoom-control" id="agZoomControl" hidden>
               <label for="agGridZoom" title="Thumbnail size">ZOOM</label>
-              <input type="range" id="agGridZoom" min="48" max="160" step="4" value="72" aria-label="Thumbnail size">
+              <input type="range" id="agGridZoom" min="24" max="160" step="4" value="72" aria-label="Thumbnail size">
             </div>
           </div>
+          <div class="ag-type-filter" id="agTypeFilter" role="group" aria-label="Filter by type" hidden></div>
             </div>
           <div class="ag-list" id="agList"></div>
             </div>
@@ -280,15 +305,31 @@ extendClass(AssetGenUI, {
           </div>
         </div>
         <div class="ag-preview-wrap">
+          <div class="ag-card ag-card-usage" data-section="usage" id="agUsageCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="usage" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">USAGE</span>
+            </button>
+            <div class="ag-card-body">
+              <div class="ag-usage-bar"><button type="button" data-copy title="Copy the full report as text">COPY</button></div>
+              <div class="ag-usage-body">Scanning…</div>
+            </div>
+          </div>
           <div class="ag-card ag-card-preview" data-section="preview">
             <button type="button" class="ag-card-header" data-collapse="preview" aria-expanded="true">
               <span class="ag-card-chevron" aria-hidden="true">▾</span>
               <span class="ag-card-title">PREVIEW</span>
             </button>
+              <label class="ag-env-res" id="agEnvRes" title="Resolution of the terrain preview (240 = full)" hidden>RES
+                <input type="range" min="48" max="240" step="24" aria-label="Preview resolution"><b></b>
+              </label>
             <div class="ag-card-body">
           <div class="ag-preview-pair">
             <div>
               <div class="ag-preview" id="agCurrent"></div>
+              <button type="button" class="ag-focus-all" id="agFocusAll" title="Focus all: fit the whole picture into the view" aria-label="Focus all">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </button>
             </div>
             <div class="ag-new">
               <div class="ag-preview" id="agGenerated"></div>
@@ -298,6 +339,76 @@ extendClass(AssetGenUI, {
             </div>
           </div>
             </div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-style" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-style" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STYLE</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="organic"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-anim" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-anim" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ANIMATION</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="live"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-atlas" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-atlas" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ELEMENT ATLAS</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="atlas"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-palette" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-palette" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">PALETTE</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="palette"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-tile" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-tile" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">TILE PAINT</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="tile"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-frame" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-frame" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">FRAME</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="frame"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-crop" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-crop" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">CROP · RANGE</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="crop"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-contract" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-contract" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">CONTRACT</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="contract"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-flux" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-flux" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">FLUX PARTS</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="flux"></div></div>
+          </div>
+          <div class="ag-card ag-card-bz" data-section="bz-export" hidden>
+            <button type="button" class="ag-card-header" data-collapse="bz-export" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">SAVE / EXPORT</span>
+            </button>
+            <div class="ag-card-body"><div class="vf-bezel-editor is-embedded" data-bz-card="export"></div></div>
           </div>
           <div class="ag-preview-top">
             <div class="ag-card ag-card-item" data-section="item" id="agItemCard" hidden>
@@ -320,6 +431,34 @@ extendClass(AssetGenUI, {
               <span class="ag-card-title">STATES</span>
             </button>
               <div class="ag-card-body"><div id="agAreaStates"></div></div>
+            </div>
+            <div class="ag-card ag-card-paint" data-section="paintcanvas" id="agPaintCanvasCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="paintcanvas" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">CANVAS</span>
+            </button>
+              <div class="ag-card-body"></div>
+            </div>
+            <div class="ag-card ag-card-paint" data-section="painttools" id="agPaintToolsCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="painttools" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">TOOLS</span>
+            </button>
+              <div class="ag-card-body"></div>
+            </div>
+            <div class="ag-card ag-card-shot" data-section="shotstyle" id="agShotStyleCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="shotstyle" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STYLE</span>
+            </button>
+              <div class="ag-card-body"><div class="ag-shot-row"></div></div>
+            </div>
+            <div class="ag-card ag-card-shot" data-section="shotstates" id="agShotStatesCard" hidden>
+            <button type="button" class="ag-card-header" data-collapse="shotstates" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">STATES · LIFECYCLE</span>
+            </button>
+              <div class="ag-card-body"><div class="ag-shot-row"></div></div>
             </div>
             <div class="ag-prompt-col" style="flex:1;min-width:220px">
             <div class="ag-card ag-card-prompt" data-section="prompt">
@@ -388,10 +527,17 @@ extendClass(AssetGenUI, {
               <p class="ag-states-help" id="agStatesBoxHelp"></p>
             </div>
           </div>
+          <div class="ag-card" id="agSectionAdjust" data-section="adjust" hidden>
+            <button type="button" class="ag-card-header" data-collapse="adjust" aria-expanded="true">
+              <span class="ag-card-chevron" aria-hidden="true">▾</span>
+              <span class="ag-card-title">ADJUSTMENTS</span>
+            </button>
+            <div class="ag-card-body"></div>
+          </div>
           <div class="ag-item-style ag-card" id="agSectionItemStyle" data-section="itemstyle" hidden>
             <button type="button" class="ag-card-header" data-collapse="itemstyle" aria-expanded="true">
               <span class="ag-card-chevron" aria-hidden="true">▾</span>
-              <span class="ag-card-title">ITEM STYLE (changes the prompt)</span>
+              <span class="ag-card-title">STYLE</span>
             </button>
             <div class="ag-card-body">
               <div class="ag-item-view" title="Fixed: every part is drawn straight from above, like in the game">VIEW <b>TOP-DOWN</b> <i>locked</i></div>
@@ -458,12 +604,17 @@ extendClass(AssetGenUI, {
 </div>`;
         document.body.appendChild(root);
         this.overlay = root;
+        ["#agComfyActions", "#agSettingsSave"].forEach((sel) => {
+            const hit = root.querySelector(sel);
+            const bar = hit && hit.closest(".ag-actions");
+            if (bar) this.dockHeadBar(bar.closest(".ag-card"), bar);
+        });
         // Pixel icons on section headers and the main action buttons.
         if (typeof iconRenderer !== "undefined") {
             const ico = (key, tint) => iconRenderer.imgHtml(key, 24, "ag-icon-img", tint || undefined);
-            const cardIcons = { reference: "agRef", states: "agLook", look: "agLook", light: "agLight", backdrop: "agBg", faces: "agFaces", types: "navGrid", comfy: "agComfy", render: "agRender", preview: "agBg", item: "agt_item", prompt: "agRef", itemstyle: "agLook", "render-settings": "agRender" };
+            const cardIcons = { paintcanvas: "agStates", painttools: "agLook", adjust: "agLook", shotstyle: "agLook", shotstates: "agStates", reference: "agRef", states: "agLook", look: "agLook", light: "agLight", backdrop: "agBg", faces: "agFaces", types: "navGrid", comfy: "agComfy", render: "agRender", preview: "agBg", station: "agRender", item: "agt_item", prompt: "agRef", itemstyle: "agLook", "render-settings": "agRender", usage: "navChart", areastates: "agStates", "bz-atlas": "agRender", "bz-style": "agLook", "bz-anim": "agStates", "bz-palette": "agBg", "bz-tile": "navGrid", "bz-frame": "agTab", "bz-crop": "agTab", "bz-contract": "agRef", "bz-flux": "agRender", "bz-export": "agStar" };
             const cardColors = { reference: "#4fb3ff", states: "#ff7a6e", look: "#b784ff", light: "#ffe14a", backdrop: "#52e0d0", faces: "#6fe07a", types: "#4fb3ff",
-                comfy: "#4fb3ff", render: "#f2c14e", preview: "#4fb3ff", item: "#e0a050", prompt: "#4fb3ff", itemstyle: "#ffb347", station: "#8fe0ff", "render-settings": "#f2c14e" };
+                comfy: "#4fb3ff", render: "#f2c14e", preview: "#4fb3ff", item: "#e0a050", prompt: "#4fb3ff", itemstyle: "#ffb347", adjust: "#ffb347", station: "#4fb3ff", "render-settings": "#f2c14e", usage: "#ffd86a", areastates: "#ff7a6e", "bz-atlas": "#f2c14e", "bz-style": "#ffb347", "bz-anim": "#ff7a6e", "bz-palette": "#52e0d0", "bz-tile": "#6fe07a", "bz-frame": "#9fb4d0", "bz-crop": "#6aff9a", "bz-contract": "#b784ff", "bz-flux": "#f2c14e", "bz-export": "#4fb3ff" };
             const groupColors = { "ag-act-run": "#4fb3ff", "ag-act-save": "#5fd070", "ag-act-undo": "#ff7a5a", "ag-act-view": "#8a94a8" };
             root.querySelectorAll(".ag-card-header").forEach((h) => {
                 const key = cardIcons[h.dataset.collapse];
@@ -526,6 +677,9 @@ extendClass(AssetGenUI, {
             btn.addEventListener("click", () => {
                 if (this.renderSettingsPrefix()) this.readSettingsFromForm();
                 this.mainTab = btn.dataset.tab || "library";
+                // Both render forms show the current values, else the stale one overwrites them.
+                this.fillRenderSettingsGrid(this.overlay.querySelector("#agSettingsGrid"), "agSet");
+                this.fillRenderSettingsGrid(this.overlay.querySelector("#agLibraryRenderGrid"), "agLib");
                 this.renderMainTabs();
                 this.syncPanelVisibility();
                 this.persistMenuState();
@@ -534,7 +688,7 @@ extendClass(AssetGenUI, {
 
         const typeSelect = root.querySelector("#agTypeSelect");
         if (typeSelect) {
-            (assetGenRegistry.getTypes() || []).forEach((t) => {
+            (assetGenRegistry.getTypes() || []).filter((t) => !AG_MERGED_TYPES.has(t.id)).forEach((t) => {
                 const opt = document.createElement("option");
                 opt.value = t.id;
                 opt.textContent = t.label;
@@ -544,7 +698,7 @@ extendClass(AssetGenUI, {
             const tl = root.querySelector("#agTypeList");
             if (tl) {
                 // Clustered by category: a heading per group (click to fold), types in group order.
-                const allTypes = (assetGenRegistry.getTypes() || []).slice();
+                const allTypes = (assetGenRegistry.getTypes() || []).filter((t) => !AG_MERGED_TYPES.has(t.id));
                 const grpOf = (id) => AG_TYPE_GROUPS.findIndex((g) => g.types.indexOf(id) >= 0);
                 const rank = (id) => { const gi = grpOf(id); return gi < 0 ? 999 : gi * 100 + AG_TYPE_GROUPS[gi].types.indexOf(id); };
                 allTypes.sort((x, y) => rank(x.id) - rank(y.id));
@@ -583,7 +737,7 @@ extendClass(AssetGenUI, {
                     b.style.setProperty("--tc", tm[1]);
                     // Vector icon as <img> (a canvas drawn before the SVG is loaded kept showing the old pixel sprite).
                     const ic = document.createElement("img");
-                    ic.className = "ag-type-ico"; ic.alt = "";
+                    ic.className = "ag-type-ico"; ic.alt = ""; ic.decoding = "sync";
                     const vec = typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl
                         && iconRenderer.vectorIconUrl("agt_" + (t.id === "shipSegment" ? "segment" : t.id), 24, tm[1]);
                     if (vec) ic.src = vec.url;
@@ -600,7 +754,7 @@ extendClass(AssetGenUI, {
             }
             typeSelect.addEventListener("change", () => {
                 this.typeId = this.normalizeTypeId(typeSelect.value);
-                this.selectedId = null;
+                this.selectedId = (this.typeId === "environment" && this._lastEnvId) || null;
                 this.checkedIds = new Set();
                 this.clearStaging();
                 this.renderTypes();
@@ -615,9 +769,24 @@ extendClass(AssetGenUI, {
 
         root.querySelector("#agSelectAll").addEventListener("change", (e) => {
             const on = !!e.target.checked;
-            const entries = this.visibleLibraryEntries();
+            const entries = this.visibleLibraryEntries().filter((x) => !this.isTypeFiltered(x));
             this.checkedIds = new Set(on ? entries.map((x) => x.id) : []);
             this.renderList();
+        });
+        const res = root.querySelector("#agEnvRes input");
+        res.value = String(this.envPreviewRes());
+        root.querySelector("#agEnvRes b").textContent = res.value;
+        res.addEventListener("input", () => {
+            root.querySelector("#agEnvRes b").textContent = res.value;
+            try { localStorage.setItem("vf_ag_env_res", res.value); } catch (e) { /* ignore */ }
+            const entry = this.currentEntry();
+            if (entry) this.drawCurrentPreview(entry);
+            if (entry && entry.type === "environment") this.renderEnvPanel(entry);   // obstacles follow the resolution
+        });
+        // FOCUS ALL = the views' own double-click reset (fit and centre).
+        root.querySelector("#agFocusAll").addEventListener("click", () => {
+            const view = root.querySelector("#agCurrent .ag-big, #agCurrent .ag-st-view");
+            if (view) view.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
         });
         root.querySelector("#agClearChecks").addEventListener("click", () => {
             this.checkedIds = new Set();
@@ -718,7 +887,6 @@ extendClass(AssetGenUI, {
             });
         }
         root.querySelector("#agPrompt").addEventListener("input", () => { this._promptEdited = true; });
-        root.querySelector("#agUsageBtn").addEventListener("click", () => this.showUsageReport());
         root.querySelector("#agRestoreChecked").addEventListener("click", async () => {
             const list = this.checkedEntries().filter((e) => e.targetPath);
             if (!list.length || this.busy) { this.setStatus("Select (check) some items first."); return; }
@@ -803,6 +971,7 @@ extendClass(AssetGenUI, {
 
     syncPanelVisibility() {
         if (!this.overlay) return;
+        if (this.updateBreadcrumb) this.updateBreadcrumb();
         const lib = this.overlay.querySelector("#agLibraryPane");
         const set = this.overlay.querySelector("#agSettingsPane");
         if (lib) lib.hidden = this.mainTab !== "library";
@@ -828,7 +997,7 @@ extendClass(AssetGenUI, {
         if (!this.overlay) return;
         const master = this.overlay.querySelector("#agSelectAll");
         const countEl = this.overlay.querySelector("#agCheckCount");
-        const entries = this.visibleLibraryEntries();
+        const entries = this.visibleLibraryEntries().filter((e) => !this.isTypeFiltered(e));
         const total = entries.length;
         const n = entries.filter((e) => this.checkedIds.has(e.id)).length;
         if (countEl) countEl.textContent = this.checkedIds.size + " selected";
@@ -857,7 +1026,7 @@ extendClass(AssetGenUI, {
     openInNewTab() {
         try {
             const url = new URL(location.href);
-            url.searchParams.set("assetGen", this.typeId || "mount");
+            url.searchParams.set("assetGen", this.typeId || "weapon");
             url.searchParams.set("assetGenTab", this.mainTab || "library");
             if (this.selectedId) url.searchParams.set("assetGenId", this.selectedId);
             else url.searchParams.delete("assetGenId");

@@ -117,6 +117,12 @@ extendClass(BulletManager, {
             for (let i = firstNew; i < this.bullets.length; i++) {
                 const b = this.bullets[i];
                 b.weaponId = slot.id;
+                // From the weapon itself: the ship's shot config does not carry the hit box.
+                const own = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager.getWeapon(slot.id) : null;
+                b.hitWidth = (own && own.hitWidth) || undefined;
+                b.hitHeight = (own && own.hitHeight) || undefined;
+                b.hitX = (own && own.hitX) || undefined;
+                b.hitY = (own && own.hitY) || undefined;
                 // Only weapons with EQUIPMENT → REFLECT purchased clash with enemy fire.
                 b.reflectiveShots = !!cfg.reflectiveShots;
                 // Spread-family CHAIN unlock: hits temporarily slow the target.

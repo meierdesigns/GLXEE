@@ -216,6 +216,26 @@ class PlanetConfigManager {
                 iconStyle: 'faceted'
             }
         };
-        return themes[id] || themes.pirate;
+        const theme = themes[id] || themes.pirate;
+        const custom = this.getFactionMainColor(themes[id] ? id : 'pirate');
+        if (custom) theme.baseColor = custom;
+        return theme;
+    }
+
+    /** Main colour picked in the faction colour editor, or null for the default. */
+    getFactionMainColor(factionId) {
+        if (!this._factionMain) {
+            try { this._factionMain = JSON.parse(localStorage.getItem('vf-faction-main') || '{}') || {}; } catch (e) { this._factionMain = {}; }
+        }
+        const v = this._factionMain[factionId];
+        return /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
+    }
+
+    /** hex = null restores the default. */
+    setFactionMainColor(factionId, hex) {
+        this.getFactionMainColor(factionId);
+        if (hex) this._factionMain[factionId] = hex;
+        else delete this._factionMain[factionId];
+        try { localStorage.setItem('vf-faction-main', JSON.stringify(this._factionMain)); } catch (e) { /* storage unavailable */ }
     }
 }

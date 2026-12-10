@@ -233,7 +233,7 @@ class AssetGenClient {
         if (opts.clipName) body.clipName = String(opts.clipName);
         if (opts.vaeName) body.vaeName = String(opts.vaeName);
         if (opts.colors != null) {
-            const maxC = mode === "portrait" ? 48 : 15;
+            const maxC = mode === "portrait" ? 48 : (mode === "scene" ? 256 : 15);
             body.colors = Math.max(2, Math.min(maxC, Number(opts.colors) || (mode === "portrait" ? 24 : 15)));
         }
         if (opts.colorMode != null) body.colorMode = !!opts.colorMode;
@@ -359,6 +359,16 @@ class AssetGenClient {
         }
         return body;
     }
+}
+
+// Anything that rewrites files gives their URLs a new revision (see vfArtUrl).
+for (const name of ["accept", "restoreOriginal", "restoreAll", "writeJson", "writePng", "normalMap"]) {
+    const run = AssetGenClient.prototype[name];
+    AssetGenClient.prototype[name] = async function (...args) {
+        const result = await run.apply(this, args);
+        try { localStorage.setItem("artRev", String(Date.now())); } catch (e) { /* ignore */ }
+        return result;
+    };
 }
 
 const assetGenClient = new AssetGenClient();

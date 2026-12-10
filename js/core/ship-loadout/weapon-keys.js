@@ -63,10 +63,45 @@
         return this.getAbilityKey(L, abilityId);
     };
 
+    // Temporary guns: tempEquipKeys[weaponId] = keyboard key that loads THAT gun from the stock (E still loads the next one); tempPadKeys[weaponId] =
+    // controller button (d-pad 'up' 'right' 'down' 'left', or SELECT held + 'a' 'b' 'x' 'y' 'lb' 'rb'). A key / button belongs to one gun.
+    const TEMP_RESERVED = ['a', 'd', 's', 'q', 'e', 'f', 'r', 'z', 'x', 'c', 'k', 'p', 'm', ' '];
+    const validTempKey = (k) => /^[a-z0-9]$/.test(k) && TEMP_RESERVED.indexOf(k) === -1;
+    const TEMP_PAD_KEYS = ['up', 'right', 'down', 'left', 'a', 'b', 'x', 'y', 'lb', 'rb'];
+    proto.TEMP_PAD_KEYS = TEMP_PAD_KEYS;
+    proto.isTempEquipKey = validTempKey;
+    const normalizeUnique = (raw, ok) => {
+        const out = {}, used = {};
+        if (!raw || typeof raw !== 'object') return out;
+        Object.keys(raw).forEach((id) => {
+            const v = String(raw[id] || '').toLowerCase();
+            if (ok(v) && !used[v]) { out[id] = v; used[v] = 1; }
+        });
+        return out;
+    };
+    proto.normalizeTempEquipKeys = function (raw) { return normalizeUnique(raw, validTempKey); };
+    proto.normalizeTempPadKeys = function (raw) { return normalizeUnique(raw, (v) => TEMP_PAD_KEYS.indexOf(v) !== -1); };
+    const getter = (field) => function (L, weaponId) { return (L && L[field] && L[field][weaponId]) || ''; };
+    const setter = (field, norm, ok) => function (shipId, weaponId, key) {
+        const L = this.getLoadout(shipId);
+        const k = String(key || '').toLowerCase();
+        L[field] = this[norm](L[field]);
+        Object.keys(L[field]).forEach((id) => { if (k && L[field][id] === k) delete L[field][id]; });
+        if (ok(k)) L[field][weaponId] = k; else delete L[field][weaponId];
+        this.setLoadout(shipId, L);
+        return L[field][weaponId] || '';
+    };
+    proto.getTempEquipKey = getter('tempEquipKeys');
+    proto.getTempPadKey = getter('tempPadKeys');
+    proto.setTempEquipKey = setter('tempEquipKeys', 'normalizeTempEquipKeys', validTempKey);
+    proto.setTempPadKey = setter('tempPadKeys', 'normalizeTempPadKeys', (v) => TEMP_PAD_KEYS.indexOf(v) !== -1);
+
     const baseNormalize = proto.normalizeLoadout;
     proto.normalizeLoadout = function (src) {
         const L = baseNormalize.call(this, src);
         L.abilityKeys = this.normalizeAbilityKeys(src && src.abilityKeys);
+        L.tempEquipKeys = this.normalizeTempEquipKeys(src && src.tempEquipKeys);
+        L.tempPadKeys = this.normalizeTempPadKeys(src && src.tempPadKeys);
         L.weaponKeys = this.normalizeWeaponKeys(src && src.weaponKeys);
         L.weaponKeySets = this.normalizeWeaponKeySets(src && src.weaponKeySets);
         const all = String((src && src.allFireKey) || 'space').toLowerCase();

@@ -439,13 +439,14 @@ extendClass(CollisionManager, {
                 const down = !!(obj.isEnemyShot || obj.isBossShot || Number(obj.vy) > 0);
                 const fullH = Number(obj.height != null ? obj.height : obj.h) || b.height || 4;
                 const fullW = Number(obj.width != null ? obj.width : obj.w) || b.width || 2;
-                const tw = Math.max(2, fullW); // as wide as drawn: beams must not clip past wings
-                const th = Math.max(3, Math.min(5, fullH));
+                // A weapon's own hit box wins; otherwise as wide as drawn (beams must not clip past wings).
+                const tw = obj.hitWidth || Math.max(2, fullW);
+                const th = obj.hitHeight || Math.max(3, Math.min(5, fullH));
                 const cx = Number(obj.x) + fullW / 2;
                 b.width = tw;
                 b.height = th;
-                b.x = cx - tw / 2;
-                b.y = down ? (Number(obj.y) + fullH - th) : Number(obj.y);
+                b.x = cx - tw / 2 + (obj.hitX || 0);
+                b.y = (down ? (Number(obj.y) + fullH - th) : Number(obj.y)) + (obj.hitY || 0);
             };
             if (shot1) tipBox(obj1, b1);
             if (shot2) tipBox(obj2, b2);

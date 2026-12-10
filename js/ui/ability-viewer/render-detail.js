@@ -129,13 +129,13 @@ extendClass(AbilityViewerUI, {
 
     openGfxEditor() {
         const ability = this.abilities[this.selectedIndex];
-        if (!ability || typeof componentEditorUI === 'undefined') return;
+        if (!ability) return;
         let type = 'ability';
         let id = ability.id;
         const mountKey = ability.mountSprite || null;
         if (mountKey && typeof assetGenRegistry !== 'undefined' && assetGenRegistry.findByKey) {
             const mountHit = assetGenRegistry.findByKey(mountKey);
-            if (mountHit) {
+            if (mountHit && mountHit.type !== 'mount') {
                 type = mountHit.type;
                 id = mountHit.id;
             }
@@ -148,14 +148,16 @@ extendClass(AbilityViewerUI, {
         }
         const returnCb = this.onClose;
         this.hide();
-        componentEditorUI.open({
+        const open = () => assetGenUI.show({
             type: type,
             id: id,
-            returnTo: 'ability-viewer',
+            returnToSettings: false,
             onClose: () => {
                 this.show({ onClose: returnCb });
             }
         });
+        if (window.ensureVfEditors) window.ensureVfEditors(open);
+        else open();
     },
 
     close() {

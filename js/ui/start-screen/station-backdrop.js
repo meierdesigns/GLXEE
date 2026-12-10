@@ -73,6 +73,14 @@ class StartStationBackdrop {
         this.adjust = StartStationBackdrop.cloneDefaults();
         this._hit = {};
         this.devResMult = StartStationBackdrop.DEFAULT_RES;
+        // Values saved by the Backdrop Editor.
+        try {
+            const saved = JSON.parse(localStorage.getItem('vf_backdrop_adjust_v1') || 'null');
+            if (saved && saved.adjust) {
+                ['station', 'ship', 'planet'].forEach((k) => { if (saved.adjust[k]) Object.assign(this.adjust[k], saved.adjust[k]); });
+                if (Number(saved.res) > 0) this.devResMult = Number(saved.res);
+            }
+        } catch (e) { /* defaults */ }
         this._dragKey = null;
         this._dragLast = null;
         this._initDevControls();
@@ -258,7 +266,8 @@ class StartStationBackdrop {
         this.devPanel.className = 'start-station-dev-panel';
         this.devPanel.hidden = true;
         this.devPanel.innerHTML =
-            '<div class="start-station-dev-row">' +
+            '<div class="start-station-dev-head">BACKDROP</div>' +
+            '<div class="start-station-dev-row ssd-res">' +
             '<label>RES <input type="range" id="ssdRes" min="0.25" max="3" step="0.05" value="' +
             StartStationBackdrop.DEFAULT_RES + '"><span id="ssdResOut">' +
             StartStationBackdrop.DEFAULT_RES.toFixed(2) + 'x</span></label>' +
@@ -275,7 +284,66 @@ class StartStationBackdrop {
             '<button type="button" id="ssdReset">RESET</button>' +
             '<button type="button" id="ssdCopy">COPY VALUES</button>' +
             '</div>';
-        this.el.appendChild(this.devPanel);
+        // On <html>, outside the scaled and clipped stage, so it can be moved anywhere in the window.
+        // Movable by its free area; the position is remembered.
+        document.querySelectorAll('html > .start-station-dev-panel').forEach((old) => old.remove());
+        document.documentElement.appendChild(this.devPanel);
+        const panel = this.devPanel;
+        const POS_KEY = 'vf-ssd-panel-pos';
+        const place = (x, y) => {
+            // While hidden the size is 0: the spot is then only kept inside the window.
+            const r = panel.getBoundingClientRect();
+            // The EDIT sidebar (left or right) is off limits.
+            const dock = document.getElementById('vf-edit-dock');
+            const d = dock ? dock.getBoundingClientRect() : null;
+            const right = dock && dock.classList.contains('is-right');
+            const minX = d && !right ? d.right : 0;
+            const maxX = d && right ? d.left : window.innerWidth;
+            x = Math.max(minX, Math.min(maxX - r.width, x));
+            y = Math.max(0, Math.min(window.innerHeight - r.height, y));
+            Object.assign(panel.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+        };
+        Object.assign(panel.style, { position: 'fixed', zIndex: '3000', transformOrigin: '0 0', transform: 'scale(var(--stage-scale, 1))' });
+        // It no longer lives inside the backdrop: follow the backdrop's visibility.
+        clearInterval(this._devPanelWatch);
+        this._devPanelWatch = setInterval(() => {
+            // The floating panel is replaced by the Backdrop Editor (EDIT dock → BACKDROP).
+            const shown = false && !!this.devMode && this.el.isConnected && this.el.getClientRects().length > 0
+                && getComputedStyle(this.el).visibility !== 'hidden';
+            panel.style.display = shown ? '' : 'none';
+            if (!shown) return;
+            // Never moved: start on the backdrop's top-left corner. Moved: re-check, the sidebar may have grown.
+            if (!localStorage.getItem(POS_KEY)) {
+                const r = this.el.getBoundingClientRect();
+                place(r.left + 10, r.top + 10);
+            } else {
+                place(panel.offsetLeft, panel.offsetTop);
+            }
+        }, 300);
+        panel.style.cursor = 'move';
+        panel.style.touchAction = 'none';
+        panel.style.userSelect = 'none';
+        try {
+            const saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+            if (saved) place(saved.x, saved.y);
+        } catch (e) { /* default position */ }
+        panel.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || e.target.closest('input, button, label')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const startX = panel.offsetLeft, startY = panel.offsetTop, px = e.clientX, py = e.clientY;
+            panel.setPointerCapture(e.pointerId);
+            const move = (m) => place(startX + m.clientX - px, startY + m.clientY - py);
+            const up = () => {
+                panel.removeEventListener('pointermove', move);
+                panel.removeEventListener('pointerup', up);
+                panel.removeEventListener('pointercancel', up);
+                try { localStorage.setItem(POS_KEY, JSON.stringify({ x: panel.offsetLeft, y: panel.offsetTop })); } catch (err) { /* optional */ }
+            };
+            panel.addEventListener('pointermove', move);
+            panel.addEventListener('pointerup', up);
+            panel.addEventListener('pointercancel', up);
+        });
         const resInput = this.devPanel.querySelector('#ssdRes');
         const resOut = this.devPanel.querySelector('#ssdResOut');
         resInput.addEventListener('input', () => {
@@ -332,12 +400,12 @@ class StartStationBackdrop {
         });
         const vals = this.devPanel.querySelector('#ssdVals');
         if (vals) {
-            vals.innerHTML = Object.keys(this.adjust).map((k) => {
+            const head = '<div class="ssd-line ssd-cols"><b></b><i>DX</i><i>DY</i><i>SCALE</i></div>';
+            vals.innerHTML = head + Object.keys(this.adjust).map((k) => {
                 const a = this.adjust[k];
                 const sel = k === this.selectedKey;
-                return `<div class="start-station-dev-val${sel ? ' is-selected' : ''}">` +
-                    `${sel ? '▶ ' : '&nbsp;&nbsp;'}${k.toUpperCase()}: dx ${a.dx.toFixed(0)} dy ${a.dy.toFixed(0)} scale ${a.scale.toFixed(2)}` +
-                    `</div>`;
+                return `<div class="ssd-line start-station-dev-val${sel ? ' is-selected' : ''}" data-ssd-key="${k}">` +
+                    `<b>${k.toUpperCase()}</b><i>${a.dx.toFixed(0)}</i><i>${a.dy.toFixed(0)}</i><i>${a.scale.toFixed(2)}</i></div>`;
             }).join('');
         }
     }
@@ -584,14 +652,39 @@ class StartStationBackdrop {
             if (previewFaction && !(cfg && cfg.custom)) {
                 model.faction = previewFaction;
             }
-            const inner = document.createElement('canvas');
-            inner.width = 44; inner.height = 60;
-            shipRenderer.renderShipPreview(inner, model, 1);
-            const img = new Image();
-            img.onload = () => { if (this._shipImgKey === cacheKey) this._shipImg = img; };
-            img.src = inner.toDataURL();
+            // Rasterised in draw(), at the size it is shown (_rasterShip).
+            this._shipModel = model;
+            this._shipImg = null;
             this._shipImgKey = cacheKey;
         } catch (err) { this._shipImgKey = null; }
+    }
+
+    /**
+     * The ship at exactly w×h buffer pixels, so it is never rescaled afterwards
+     * (uneven block widths). Cached until the size or the ship changes.
+     */
+    _rasterShip(w, h) {
+        const img = this._shipImg;
+        if (img && img.width === w && img.height === h) return img;
+        const out = document.createElement('canvas');
+        out.width = w;
+        out.height = h;
+        // Same voxel detail as in combat, else the blocks come out twice as big.
+        const loader = (typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader) || null;
+        const prevDetail = loader ? loader.voxelDetail : null;
+        if (loader) {
+            loader.voxelDetail = (typeof renderManager !== 'undefined' && renderManager.getCombatVoxelDetail)
+                ? renderManager.getCombatVoxelDetail() : 0.5;
+        }
+        try {
+            shipRenderer.renderShipPreview(out, this._shipModel, 1);
+        } catch (err) {
+            return null;
+        } finally {
+            if (loader) loader.voxelDetail = prevDetail;
+        }
+        this._shipImg = out;
+        return out;
     }
 
     /**
@@ -1180,7 +1273,7 @@ class StartStationBackdrop {
         // preview sprite at near full-screen size, exposing it as a blown-up, wrong-looking
         // blob instead of a small ship. It also floats independently, on its own gentle
         // bob, rather than being pinned rigidly to the station's own float phase.
-        if (this._shipImg && this._shipImgKey) {
+        if (this._shipModel && this._shipImgKey) {
             // The 2.2 cap this used right after decoupling from the station's zoom made it
             // readable at small/default sizes but left it a tiny dot once the station itself
             // got much bigger (fit up to 7.5) — the cap didn't grow with it. Use a higher cap
@@ -1198,16 +1291,23 @@ class StartStationBackdrop {
             const shipBob = devEditing ? 0 : (gpOn ? Math.round(Math.sin(tt * 1.3 + 0.6) * 4) : Math.sin(tt * 1.3 + 0.6) * 4);
             let sh = Math.min(400, 28 * baseFit * shAdj.scale);
             if (gpOn) sh = Math.max(zoom, Math.round(sh / zoom) * zoom);
-            const sw = sh * (this._shipImg.width / this._shipImg.height || 0.73);
+            const sw = sh * (44 / 60);
             const sy = Math.round(cy + bob + (34 * baseFit) + shipBob + shAdj.dy);
             const sx = Math.round(Math.max(sw / 2 + 4, cx - (28 + tier * 2) * baseFit) + shAdj.dx);
             this._hit.ship = { x: sx, y: sy, r: Math.max(sw, sh) / 2 };
-            c.save();
-            // Dark outline, then a glow in the faction colour, so the ship stands out against station and planet.
-            c.filter = 'drop-shadow(1px 0 0 #05060a) drop-shadow(-1px 0 0 #05060a) drop-shadow(0 1px 0 #05060a) '
-                + `drop-shadow(0 -1px 0 #05060a) drop-shadow(0 0 6px ${pal.accent})`;
-            this._drawLatticeImage(c, this._shipImg, sx - sw / 2, sy - sh / 2, sw, sh, gpOn ? zoom : 1);
-            c.restore();
+            // Buffer pixels per drawn unit: the lattice step with Global Pixel Size, else the HiDPI transform.
+            const k = gpOn ? Math.max(1, Math.round(zoom) || 1) : 1;
+            const px = k > 1 ? 1 / k : c.getTransform().a;
+            const artW = Math.max(1, Math.round(sw * px));
+            const artH = Math.max(1, Math.round(sh * px));
+            const ship = this._rasterShip(artW, artH);
+            if (ship) {
+                // 1:1 blit, origin on a whole buffer pixel.
+                const dx = Math.round((sx - sw / 2) * px) / px;
+                const dy = Math.round((sy - sh / 2) * px) / px;
+                c.imageSmoothingEnabled = false;
+                c.drawImage(ship, dx, dy, artW / px, artH / px);
+            }
         } else {
             this._hit.ship = null;
         }

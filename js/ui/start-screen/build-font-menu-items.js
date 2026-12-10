@@ -103,6 +103,12 @@ extendClass(StartScreenManager, {
 
         this.devMode = !this.devMode;
         this.saveDevMode();
+        // Leaving DevMode closes every editor (and drops editor chunks still on their way in).
+        const scope = window.vfFitScope;
+        if (!this.devMode && scope) {
+            scope._toolsSeq = (scope._toolsSeq || 0) + 1;
+            if (scope.closeOpenEditors) scope.closeOpenEditors();
+        }
         // Open settings remote: dev-only categories / tabs appear or vanish immediately.
         try {
             const fit = window.vfFitScope;
@@ -161,11 +167,13 @@ extendClass(StartScreenManager, {
                 bulletManager.clearDevWeaponFill();
             }
         };
-        // Editors (layout / component / asset-gen) live in the lazy bundle.
+        // Switch the chrome at once; editors (layout / component / asset-gen) live in the lazy bundle
+        // and only need a second tool sync when they arrive.
+        finishToggle();
         if (this.devMode && typeof ensureVfEditors === 'function') {
-            ensureVfEditors(() => finishToggle());
-        } else {
-            finishToggle();
+            ensureVfEditors(() => {
+                if (this.devMode) window.dispatchEvent(new CustomEvent('vf-bezel-tools-sync', { detail: { devToggle: true } }));
+            });
         }
         return this.devMode;
     },

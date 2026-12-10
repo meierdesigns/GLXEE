@@ -28,6 +28,12 @@ extendClass(WeaponConfigManager, {
             bulletSpacing: data.bulletSpacing != null ? Number(data.bulletSpacing) : 4,
             waveAmp: data.waveAmp != null ? Number(data.waveAmp) : 0,
             pierce: !!data.pierce,
+            // Own hit box, independent of the drawn shot. null = the shot's tip (see hitSizeOf in the editor).
+            hitWidth: Number(data.hitWidth) > 0 ? Math.min(20, Number(data.hitWidth)) : null,
+            hitHeight: Number(data.hitHeight) > 0 ? Math.min(24, Number(data.hitHeight)) : null,
+            // Hit box shift: x to the right, y from the tip backwards.
+            hitX: Math.max(-12, Math.min(12, Number(data.hitX) || 0)),
+            hitY: Math.max(-12, Math.min(12, Number(data.hitY) || 0)),
             // Upgrade traits: shots split into several, or follow heat (homing). Each can be expanded per part
             // up to traitMaxLevel levels (0 = cannot be upgraded).
             split: !!data.split,

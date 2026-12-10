@@ -126,6 +126,8 @@ class VFTrackerManager {
         const k = String(key || '');
         if (!k) return null;
         if (this.library[k]) return this.library[k];
+        // One own deep-space piece covers every galaxy that has none of its own.
+        if (k.indexOf('map-void:') === 0 && this.library['map-void']) return this.library['map-void'];
 
         if (k === 'menu' || k === 'station' || k === 'hub') {
             return VFTrackerDefaults.menu();
@@ -998,6 +1000,11 @@ class VFTrackerManager {
     }
 
     /** First library/default key that would actually play from `keys`. */
+    /** Same keys, those with an own piece in the library first (order kept otherwise). */
+    preferOwn(keys) {
+        return keys.filter((k) => this.library[k]).concat(keys.filter((k) => !this.library[k]));
+    }
+
     firstPlayableKey(keys) {
         const list = Array.isArray(keys) ? keys : [keys];
         for (let i = 0; i < list.length; i++) {

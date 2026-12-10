@@ -321,6 +321,7 @@ class GamepadManager {
         // Connected pad + visible tab ⇒ inhibit system display sleep (Linux
         // idle ignores Gamepad API; Wake Lock + silent video cover Chromium/DE).
         this._setWakeWanted(true);
+        if (gamepad.buttons.some((b) => b && (b.pressed || b.value > 0.5))) window.vfLastDevice = 'pad';
         // "FIRE TO START" lives inside the combat surface (isCombatMode()
         // is already true there) but wants a discrete confirm press like a
         // menu, not held-key combat state, so it's special-cased here.
@@ -367,6 +368,11 @@ class GamepadManager {
         this._combatState = {};
     }
 }
+
+// Which device the player uses right now ('key' | 'pad'): the SHORTCUTS dialog shows the matching bindings.
+window.vfLastDevice = window.vfLastDevice || 'key';
+document.addEventListener('keydown', () => { window.vfLastDevice = 'key'; }, true);
+document.addEventListener('mousedown', () => { window.vfLastDevice = 'key'; }, true);
 
 const gamepadManager = new GamepadManager();
 if (typeof window !== 'undefined') {

@@ -47,6 +47,7 @@ EDITOR_PREFIXES = (
     "js/ui/hud-layout-editor",
     "js/ui/soundtrack-editor.js",
     "js/ui/transmission-editor.js",
+    "js/ui/backdrop-editor.js",
     "js/ui/story-purpose-editor.js",
     "js/ui/dev-library-editor.js",
 )

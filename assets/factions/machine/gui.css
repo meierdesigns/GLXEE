@@ -100,7 +100,7 @@ html[data-vf-faction="machine"][data-vf-faction] body :is(.home-station-overlay,
 html[data-vf-faction="machine"] {
     background-color: #04161a;
     background-image:
-        radial-gradient(circle at -4% 50%, #9ffff0 0 22%, #1fa88f 23% 36%, color-mix(in srgb, #1fa88f 55%, #04161a) 37% 48%, transparent 49%),
+        url('../../../assets/factions/machine/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #9ffff0 0 22%, #1fa88f 23% 36%, color-mix(in srgb, #1fa88f 55%, #04161a) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #9ffff0 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #1fa88f 70%, transparent) 0 16%, color-mix(in srgb, #1fa88f 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #04161a 28%, transparent), color-mix(in srgb, #04161a 28%, transparent)),
@@ -114,14 +114,14 @@ html[data-vf-faction="machine"] {
 
 html[data-vf-faction="machine"] {
     background-image:
-        repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, #9ffff0 8%, transparent) 5px 6px),
+        url('../../../assets/factions/machine/ui/bg-main.png'), repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, #9ffff0 8%, transparent) 5px 6px),
         repeating-radial-gradient(circle at 0% 50%, transparent 0 62px, color-mix(in srgb, #9ffff0 34%, transparent) 62px 64px),
         repeating-linear-gradient(90deg, transparent 0 140px, color-mix(in srgb, #1fa88f 26%, transparent) 140px 142px),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #1fa88f 50%, transparent) 0 10%, transparent 36%),
         linear-gradient(color-mix(in srgb, #04161a 58%, transparent), color-mix(in srgb, #04161a 58%, transparent)),
         url('../../../assets/ui/hs-bg-ingame.png');
-    background-size: auto, auto, auto, auto, auto, cover;
-    background-position: 0 0, center, 0 0, center, center, center center;
+    background-size: cover, auto, auto, auto, auto, auto, cover;
+    background-position: center center, 0 0, center, 0 0, center, center, center center;
 }
 
 html[data-vf-faction="machine"][data-vf-faction] body .home-station-overlay .home-station-content .hs-tabs .hs-tab.hs-area-btn:not(.active)::before {

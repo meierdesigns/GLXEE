@@ -8,8 +8,11 @@ class AssetGenUI {
     constructor() {
         this.visible = false;
         this.overlay = null;
-        this.typeId = "mount";
-        this.selectedId = null;
+        // Reopen the section used last, also after a reload with the library closed.
+        let last = null;
+        try { last = JSON.parse(localStorage.getItem("vf_asset_gen_last_v1") || "null"); } catch (e) { last = null; }
+        this.typeId = (last && last.typeId) || "item";
+        this.selectedId = (last && last.selectedId) || null;
         this.checkedIds = new Set();
         this.stagingId = null;
         this.previewDataUrl = null;
@@ -59,9 +62,11 @@ class AssetGenUI {
     }
 
     persistMenuState() {
-        if (typeof menuStateManager === "undefined" || !this.visible) return;
+        if (!this.visible) return;
+        try { localStorage.setItem("vf_asset_gen_last_v1", JSON.stringify({ typeId: this.typeId, selectedId: this.selectedId })); } catch (e) { /* ignore */ }
+        if (typeof menuStateManager === "undefined") return;
         menuStateManager.setScreen("asset-gen", {
-            typeId: this.typeId || "mount",
+            typeId: this.typeId || "item",
             mainTab: this.mainTab || "library",
             selectedId: this.selectedId || null,
             returnToSettings: !!this.returnToSettings,
@@ -84,9 +89,22 @@ class AssetGenUI {
     }
 
     normalizeTypeId(typeId) {
+        if (typeId === "weapon" || typeId === "ability" || typeId === "mount") return "item";   // all parts are listed under ITEMS
         if (typeId === "factionShip") return "faction";
         if (typeId === "enemy") return "ship";   // player and enemy hulls are one list (same standard hulls)
         return typeId;
+    }
+
+    /** ITEMS id ("weapon-laser", "energy-…") for a weapon / ability id coming from elsewhere. */
+    itemIdOf(typeId, id) {
+        if (!id || (typeId !== "weapon" && typeId !== "ability")) return id;
+        const slm = (typeof shipLoadoutManager !== "undefined") ? shipLoadoutManager : null;
+        let kind = typeId;
+        if (kind === "ability" && slm) {
+            if (slm.isEnergyId && slm.isEnergyId(id)) kind = "energy";
+            else if (slm.isDefenseId && slm.isDefenseId(id)) kind = "defense";
+        }
+        return kind + "-" + id;
     }
 
     defaultRenderSettings() {
@@ -171,11 +189,74 @@ class AssetGenUI {
         } catch (e) { /* keep */ }
         const comfyPort = this.renderSettings.comfyPort || 6767;
         const face = this.isPortraitLibrary && this.isPortraitLibrary();
-        hint.textContent = face
-            ? "GrafikRen · LOAD EXAMPLE → GENERATE / GENERATE ALL · Esc close · Bridge :" +
-                bridgePort + " · ComfyUI :" + comfyPort
-            : "Menu → ASSETS · Settings → ASSETS · # toggle · multi-select + GENERATE · Esc close · Bridge :" +
-                bridgePort + " · ComfyUI :" + comfyPort;
+        const keys = face ? [["LOAD EXAMPLE", "then GENERATE"], ["ESC", "close"]]
+            : [["#", "toggle"], ["MULTI-SELECT", "+ GENERATE"], ["ESC", "close"]];
+        const pair = (key, text, tag) => {
+            const item = document.createElement("span");
+            const k = document.createElement(tag);
+            k.textContent = key;
+            item.append(k, " " + text);
+            if (tag === "b") item.className = "ag-ico ag-ico-" + key.toLowerCase();
+            return item;
+        };
+        hint.replaceChildren(...keys.map((k) => pair(k[0], k[1], "kbd")));
+        const ports = this.overlay.querySelector(".ag-head-ports");
+        if (ports) ports.replaceChildren(pair("BRIDGE", ":" + bridgePort, "b"), pair("COMFYUI", ":" + comfyPort, "b"));
+        this.updateBreadcrumb();
+    }
+
+    /** Header: ASSETS › group › category › entry, and below it what the opened entry is. */
+    updateBreadcrumb() {
+        const crumb = this.overlay && this.overlay.querySelector(".ag-crumb");
+        const info = this.overlay && this.overlay.querySelector(".ag-head-info");
+        if (!crumb || !info || typeof assetGenRegistry === "undefined") return;
+        const settings = this.mainTab === "settings";
+        const type = this.normalizeTypeId(this.typeId);
+        const group = AG_TYPE_GROUPS.find((g) => g.types.indexOf(type) >= 0);
+        const typeDef = assetGenRegistry.getTypes().find((t) => t.id === type);
+        const entry = (!settings && this.currentEntry && this.currentEntry()) || null;
+        const path = settings ? ["ASSETS", "SETTINGS"]
+            : ["ASSETS", group && group.label, typeDef && typeDef.label, entry && String(entry.label || entry.id).toUpperCase()].filter(Boolean);
+        crumb.style.setProperty("--tc", (!settings && group && group.color) || "#8aa0c0");
+        crumb.replaceChildren(...path.map((text, i) => {
+            const part = document.createElement("span");
+            part.textContent = text;
+            // Icons: ASSETS itself, the category, and the opened entry's category in the group colour.
+            const icon = i === 0 ? "ag-ico-assets" : (settings ? "ag-ico-settings" : "");
+            if (icon) part.className = "ag-ico " + icon;
+            else if (i === 2 && typeof iconRenderer !== "undefined" && iconRenderer.vectorIconUrl) {
+                const vec = iconRenderer.vectorIconUrl("agt_" + (type === "shipSegment" ? "segment" : type), 24, (group && group.color) || "#8aa0c0");
+                if (vec) {
+                    const img = document.createElement("img");
+                    img.alt = "";
+                    img.src = vec.url;
+                    part.prepend(img);
+                }
+            } else if (i === 1) part.className = "ag-crumb-group";
+            return part;
+        }));
+        const facts = [];
+        if (settings) facts.push(["", "Bridge, ComfyUI and render settings"]);
+        else if (!entry) facts.push(["", "Nothing selected"]);
+        else {
+            if (entry.targetPath) facts.push(["FILE", entry.targetPath, "file"]);
+            if (entry.size) facts.push(["SIZE", entry.size + "×" + entry.size + " px"]);
+            if (entry.faction) facts.push(["FACTION", String(entry.faction).toUpperCase()]);
+            const status = (typeof AG_USAGE_STATUS !== "undefined") && AG_USAGE_STATUS[entry.type];
+            if (status) facts.push(["", status.ok ? "USED BY THE GAME" : "NOT USED BY THE GAME", status.ok ? "ok" : "off"]);
+        }
+        info.replaceChildren(...facts.map(([name, value, kind]) => {
+            const chip = document.createElement("span");
+            chip.className = "ag-fact ag-ico" + (kind ? " is-" + kind : "") + " ag-ico-" + (kind || (name || "info").toLowerCase());
+            if (name) {
+                const label = document.createElement("i");
+                label.textContent = name;
+                chip.appendChild(label);
+            }
+            chip.append(value);
+            chip.title = (name ? name + " " : "") + value;
+            return chip;
+        }));
     }
 
     applyClientConfig() {
@@ -217,6 +298,9 @@ class AssetGenUI {
             window.ensureVfStation(() => { if (this.visible && this.renderDetail) { this.renderList && this.renderList(); this.renderDetail(); } });
         }
         const skipPersist = !!(opts && opts.skipPersist);
+        // A viewer or the station that opened us gets control back on close.
+        if (!this.visible) this._onClose = null;
+        if (opts && typeof opts.onClose === "function") this._onClose = opts.onClose;
         if (opts && Object.prototype.hasOwnProperty.call(opts, "returnToSettings")) {
             this.returnToSettings = !!opts.returnToSettings;
         } else if (!skipPersist) {
@@ -224,14 +308,14 @@ class AssetGenUI {
         }
         if (opts && opts.typeId && !opts.type) {
             this.typeId = this.normalizeTypeId(opts.typeId);
-            this.selectedId = opts.selectedId || null;
+            this.selectedId = this.itemIdOf(opts.typeId, opts.selectedId) || null;
             this.clearStaging();
             this.mainTab = opts.mainTab || "library";
             if (opts.factionCategory) this.factionCategory = opts.factionCategory;
         } else if (opts && opts.type && opts.id) {
             this.typeId = this.normalizeTypeId(opts.type);
-            this.selectedId = opts.id;
-            this.checkedIds.add(opts.id);
+            this.selectedId = this.itemIdOf(opts.type, opts.id);
+            this.checkedIds.add(this.selectedId);
             this.clearStaging();
             this.mainTab = "library";
             if (opts.type === "factionShip" || (opts.id && String(opts.id).indexOf("enemy-") === 0)) {

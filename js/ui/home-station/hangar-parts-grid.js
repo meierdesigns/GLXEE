@@ -723,7 +723,7 @@ extendClass(HomeStationUI, {
             mark(fallback[0], fallback[1], w, h);
             return fallback;
         };
-        const resolvePos = (pinned, w, h) => {
+        const resolvePos = (pinned, w, h, pinKey) => {
             if (pinned && pinned[0] > 0 && pinned[1] > 0) {
                 // A stale pin below the grid must NOT grow it (phantom empty rows): only honour pins that
                 // fit the current rows; everything else re-packs into the first free cell.
@@ -732,7 +732,12 @@ extendClass(HomeStationUI, {
                     return [pinned[0], pinned[1]];
                 }
             }
-            return placeNext(w, h);
+            const np = placeNext(w, h);
+            // No auto-sorting: an item that had no tile yet keeps the one it was just given.
+            if (pinKey && profile && typeof profileManager !== 'undefined' && profileManager.setStoragePos) {
+                try { profileManager.setStoragePos(profile, 'ship', shipId, pinKey, np[0], np[1]); } catch (e) { /* ignore */ }
+            }
+            return np;
         };
         const gap = layoutPx.gap || 2;
         (hangarSlots.slots || []).forEach((sl) => {
@@ -752,7 +757,22 @@ extendClass(HomeStationUI, {
             const pk = this.hangarPartColor(sl.kind, sl.id) || color[sl.kind] || 'var(--color-primary)';
             const slotC = this.hangarSlotColor(sl.kind, sl.id) || color[sl.kind] || pk;
             const slotKey = 'slot:' + sl.kind + ':' + sl.index;
-            const pos = resolvePos(posMap[slotKey], span[0], span[1]);
+            // A slot just freed by a smaller part in a bigger slot: it sits directly below / beside its host.
+            let nearPin = null;
+            try {
+                const ent = profile && profile.shipUpgrades && profile.shipUpgrades[String(shipId)];
+                const hostKey = ent && ent.slotNear && ent.slotNear[slotKey];
+                if (hostKey && posMap['slot:' + hostKey]) {   // also wins over an old pin the slot kept from before it was merged
+                    const hp = posMap['slot:' + hostKey];
+                    const hostIdx = Number(String(hostKey).split(':')[1]);
+                    const hostSl = (hangarSlots.slots || []).find((x) => x && x.kind === sl.kind && x.index === hostIdx);
+                    const hLv = hostSl ? Math.max(0, Math.min(2, (slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, sl.kind, hostIdx) | 0)) : 0;
+                    const hSpan = spanOf(hLv);
+                    [[hp[0], hp[1] + hSpan[1]], [hp[0] + hSpan[0], hp[1]]].some((c) => { if (fits(c[0], c[1], span[0], span[1])) { nearPin = c; return true; } return false; });
+                    if (nearPin) { delete ent.slotNear[slotKey]; profileManager.setStoragePos(profile, 'ship', shipId, slotKey, nearPin[0], nearPin[1]); }   // keep it there for good
+                }
+            } catch (e) { nearPin = null; }
+            const pos = resolvePos(nearPin || posMap[slotKey], span[0], span[1], slotKey);
             if (sl.id) {
                 const bucket = sl.kind === 'weapon' ? 'weapons'
                     : (sl.kind === 'defense' ? 'defenses'
@@ -802,7 +822,7 @@ extendClass(HomeStationUI, {
             cellSpecs.push({
                 span: span,
                 pos: pos,
-                html: `<button type="button" class="hs-storage-cell is-ship-slot is-empty${cap ? ' is-capsule-' + cap.state : ''}${packedSolo ? ' is-packed' : ''}${capFxCls}"${capAttr} data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="NO PART INSTALLED · SLOT ${sz} — DRAG TO MOVE${cap && cap.state === 'closed' ? '' : ' · CLICK TO EQUIP'}${capTip}" aria-label="${name}">` +
+                html: `<button type="button" class="hs-storage-cell is-ship-slot is-empty${cap ? ' is-capsule-' + cap.state : ''}${packedSolo ? ' is-packed' : ''}${capFxCls}"${capAttr} data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${packed ? String(name).replace(/^EMPTY /, 'PACKED ') : name}" data-ui-tip="${packed ? 'PACKED CAPSULE ×' + (cap ? cap.n : 1) + ' — DRAG ONTO ANOTHER CAPSULE TO STACK' + (cap && cap.state === 'closed' ? '' : ' · CLICK TO UNPACK') : 'NO PART INSTALLED · SLOT ' + sz + ' — DRAG TO MOVE' + (cap && cap.state === 'closed' ? '' : ' · CLICK TO EQUIP') + capTip}" aria-label="${name}">` +
                     (packed ? '' : `<span class="hs-storage-slot-type-bg" aria-hidden="true">${typeIco}</span>`) +
                     (packed ? `<span class="hs-cap-pill" aria-hidden="true"></span><span class="hs-cap-count">${cap ? '×' + cap.n : '×1'}</span>`
                         : (slotLv > 0 ? `<span class="hs-split-hint" data-n="${span[0] * span[1]}" aria-hidden="true">${'<i></i>'.repeat(span[0] * span[1])}</span>` : '') +
@@ -846,7 +866,7 @@ extendClass(HomeStationUI, {
                         // the first unit of that def shown, whatever its unit number is.
                         const pinnedPos = posMap[unitKey] || (!movePinUsed[moveKey] ? posMap[moveKey] : null);
                         if (!posMap[unitKey] && posMap[moveKey]) movePinUsed[moveKey] = true;
-                        const pos = resolvePos(pinnedPos, span[0], span[1]);
+                        const pos = resolvePos(pinnedPos, span[0], span[1], unitKey);
                         cellSpecs.push({
                             span: span,
                             pos: pos,
@@ -858,11 +878,8 @@ extendClass(HomeStationUI, {
         }
         if (this.supplyCellSpecs) cellSpecs.push(...this.supplyCellSpecs(profile, shipId));
         const used = cellSpecs.reduce((n, c) => n + c.span[0] * c.span[1], 0);
-        cellSpecs.forEach((c) => {
-            if (c.pos) rows = Math.max(rows, (c.pos[1] || 1) + (c.span[1] || 1) - 1);
-            if (c.span[1] > rows) rows = c.span[1];
-        });
-        while (used > cols * rows) rows += 1;
+        // The inventory size belongs to the hull (frame level) only: equipping, packing or moving items never changes it.
+        void used;
         return this._storageGridHtml(
             cellSpecs,
             { cols: cols, rows: rows },

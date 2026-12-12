@@ -13,9 +13,10 @@ extendClass(HomeStationUI, {
     /** Cell specs for the units in one hold (shipId null = station). */
     supplyCellSpecs(profile, shipId) {
         if (typeof profileManager === 'undefined' || !profileManager.getSupplyList) return [];
+        if (profileManager.ammoChamber) profileManager.ammoChamber(shipId || (profileManager.getActiveShipId && profileManager.getActiveShipId()));
         const scope = shipId ? 'ship' : 'station';
         const posMap = profileManager.getStoragePosMap(profile, scope, shipId);
-        return profileManager.getSupplyList(profile, shipId).filter((u) => VF_SUPPLY[u.type]).map((u) => {
+        return profileManager.getSupplyList(profile, shipId).filter((u) => u.type !== 'ammo' && VF_SUPPLY[u.type]).map((u) => {
             const def = VF_SUPPLY[u.type];
             const key = 'supply:' + u.type + '#' + u.id;
             return {

@@ -131,16 +131,15 @@ extendClass(GalaxyMapManager, {
             cur.classList.toggle('gm-close-view', (this.mapZoom || 1) >= 2.5);
             // Only the camera moves: set the viewBox directly (no re-render).
             if (this.mapGlobalPx() > 0
-                && uiAppearanceManager.ensureMapPxFilter) {
+                && uiAppearanceManager.updateMapPixelGrid) {
                 const area = (cur.closest && cur.closest('#gmMapArea')) || document.getElementById('gmMapArea') || cur;
-                uiAppearanceManager.ensureMapPxFilter(uiAppearanceManager.getGlobalPixelPx(), area);
+                uiAppearanceManager.updateMapPixelGrid(uiAppearanceManager.getGlobalPixelPx(), area);
             }
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
             const dFloat = this.getMapDetailFloat ? this.getMapDetailFloat() : this.getMapDetail();
             cur.style.setProperty('--gm-px', String(1 / Math.max(0.5, dFloat)));
             this.updateSelectionFrames();
-            try { if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.dirtyMapPxCanvas) uiAppearanceManager.dirtyMapPxCanvas(); } catch (e) { /* */ }
             // Ship stays readable when zoomed out (≈ constant on-screen size).
             const shipScale = cur.querySelector('.gm-ship-scale');
             if (shipScale) {
@@ -234,7 +233,7 @@ extendClass(GalaxyMapManager, {
                     const area = (this.overlay && this.overlay.querySelector('#gmMapArea'))
                         || document.getElementById('gmMapArea') || cv;
                     const g0 = uiAppearanceManager.getGlobalPixelPx();
-                    if (uiAppearanceManager.ensureMapPxFilter) uiAppearanceManager.ensureMapPxFilter(g0 > 0 ? g0 : 0, area);
+                    if (uiAppearanceManager.updateMapPixelGrid) uiAppearanceManager.updateMapPixelGrid(g0 > 0 ? g0 : 0, area);
                     if (cv && !(g0 > 0)) cv.style.translate = '';
                 } catch (e) { /* no map */ }
                 if (this.resetPixelSizeDetailPeak) this.resetPixelSizeDetailPeak();

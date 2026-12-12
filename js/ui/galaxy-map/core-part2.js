@@ -51,7 +51,7 @@ const enemyCardLayout = {
         this.paint(document.documentElement, l);
         document.querySelectorAll('.gm-enemy-card-in').forEach((el) => this.paint(el, l));
     },
-    openModal() {
+    openModal(host = document.body) {
         const ecl = this;
         if (typeof galaxyMapManager === 'undefined' || document.querySelector('.ecl-back')) return;
         let cur = ecl.load();
@@ -69,7 +69,7 @@ const enemyCardLayout = {
             '<div class="ecl-actions"><span class="ecl-right"><button type="button" class="action-button" data-ecl="reset">RESET</button><button type="button" class="action-button" data-ecl="copy">COPY AS DEFAULT</button></span>' +
             '<span class="ecl-right"><button type="button" class="action-button" data-ecl="cancel">CANCEL</button>' +
             '<button type="button" class="action-button" data-ecl="save">SAVE</button></span></div></div>';
-        document.body.appendChild(back);
+        host.appendChild(back);
         const stage = back.querySelector('.ecl-stage'), fitBox = back.querySelector('.ecl-fit');
         const range = back.querySelector('[data-ecl-range]');
         let sc = 1, SW = 640, SH = 220;
@@ -153,6 +153,7 @@ const enemyCardLayout = {
             close();
         });
         draw();
+        return close;
     }
 };
 enemyCardLayout.applyLive();
@@ -254,6 +255,9 @@ extendClass(GalaxyMapManager, {
             ? profileSelectionManager.getFactionEmblemHtml(f, size) : '');
         const style = styleOf(c.main);
         const accent = (style && style.accent) || 'var(--color-primary)';
+        const sit = this.renderGalaxySituationCard(c, emblemOf, styleOf);
+        this._barAccent = this._situationAccent || accent;
+        if (mode === 'embedded') return '';
         const emblem = emblemOf(c.main, 48);
         const state = c.control === 'contested' ? 'CONTESTED' : 'HELD';
         const g = planetConfigManager.getGalaxy ? planetConfigManager.getGalaxy(this.galaxyId) : null;
@@ -261,13 +265,10 @@ extendClass(GalaxyMapManager, {
         // Segments for the shared bottom bar (planet card wraps these in create-ui).
         const holdingsTip = this.getHoldingsTip();
         const tip = holdingsTip || `Ruled by ${String(c.main).toUpperCase()}`;
-        const sit = this.renderGalaxySituationCard(c, emblemOf, styleOf);
-        this._barAccent = (this._situationAccent) || accent;
         const ruler = `<div class="galaxy-map-ruler-seg galaxy-map-ruler-card" style="--ruler-accent:${accent}" data-ui-tip="${tip}">` +
             (emblem ? `<span class="galaxy-map-ruler-emblem">${emblem}</span>` : '') +
             `<span class="galaxy-map-ruler-text"><span class="galaxy-map-ruler-galaxy">${galaxyName}</span>` +
             `<span class="galaxy-map-ruler-label">${state}</span></span></div>`;
-        if (mode === 'split') return { ruler: ruler, sit: sit };
         return ruler + sit;
     },
     /** Enemy card of the selected planet: the hostile faction's hero portrait and one of its ships. */

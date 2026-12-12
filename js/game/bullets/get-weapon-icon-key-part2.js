@@ -61,12 +61,12 @@ extendClass(BulletManager, {
             if (currentTime - lastFired < cooldown) return;
             if (this.bullets.length >= maxBullets) return;
             // Ammo weapons: out of rounds = no shot (and no energy use).
-            if (!slot.temp && !this.spendAmmo(slot.id, 1) && !(this.reloadFromSupply('ammo') && this.spendAmmo(slot.id, 1))) {
+            if (!slot.temp && !this.spendAmmo(slot.id, 1)) {
                 if (currentTime - (this._ammoEmptyAt || 0) > 900) {
                     this._ammoEmptyAt = currentTime;
                     if (typeof soundManager !== 'undefined' && soundManager.playHit) soundManager.playHit();
                     if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-                        levelInfoManager.showLootNotice('OUT OF AMMO · NO PACKS LEFT', { color: '#ff5d5d' });
+                        levelInfoManager.showLootNotice('AMMO CHAMBER EMPTY', { color: '#ff5d5d' });
                     }
                 }
                 return;

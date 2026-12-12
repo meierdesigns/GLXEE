@@ -203,6 +203,7 @@ extendClass(ProfileManager, {
         // Any save while a pilot is active counts as playing them.
         const active = this.activeProfileId && this.profiles.find((p) => p.id === this.activeProfileId);
         if (active) active.lastPlayedAt = Date.now();
+        this.queueWalletUpdate();
         try {
             localStorage.setItem(this.storageKey, JSON.stringify({
                 activeProfileId: this.activeProfileId,
@@ -211,6 +212,30 @@ extendClass(ProfileManager, {
         } catch (e) {
             console.warn('ProfileManager: save failed', e);
         }
+    },
+
+    getWalletBalances(profile) {
+        const ids = typeof economyConfig !== 'undefined' ? economyConfig.resourceIds : ['scrap', 'ore', 'crystal', 'voltex'];
+        const amount = (value) => Math.max(0, Math.round(Number(value) || 0));
+        const balances = { credits: amount(profile?.credits) };
+        ids.forEach((id) => { balances[id] = amount(profile?.resources?.[id]); });
+        return balances;
+    },
+
+    queueWalletUpdate() {
+        if (this._walletUpdateQueued) return;
+        this._walletUpdateQueued = true;
+        queueMicrotask(() => {
+            this._walletUpdateQueued = false;
+            const active = this.getProfile(this.activeProfileId);
+            const balances = this.getWalletBalances(active);
+            const signature = JSON.stringify([active?.id, balances]);
+            if (signature === this._walletSignature) return;
+            this._walletSignature = signature;
+            window.dispatchEvent(new CustomEvent('vf-wallet-changed', {
+                detail: { profileId: active?.id, balances }
+            }));
+        });
     },
 
     getProfiles() {

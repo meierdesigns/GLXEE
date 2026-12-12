@@ -279,12 +279,12 @@
         ['BEZEL BACKGROUND', [['solid', 'SOLID PIXELS (NO HALF-ALPHA)'], ['back', 'PLATES + FILL'], ['art', 'ART BG'], ['fx', 'FACTION FX'], ['dark', 'ART DARK TONES', true]]],
         ['BEZEL PARTS', [['tools', 'TOOL TRAY'], ['pilot', 'PILOT SCREENS'], ['cables', 'CABLES'], ['light', 'LIGHT FLASH'], ['crest', 'CREST']]]
     ];
-    // EDGE CUT block: ragged outer silhouette + how far the rim reaches (all values live in window.vfBezelLight).
-    const EDGE_CUT = [['cut', 'EDGE CUT', 0, 100, 5, '%'], ['overhang', 'OVERHANG', 0, 40, 1, 'PX'], ['reach', 'SCREEN REACH', 0, 40, 1, 'PX'], ['lip', 'INNER LINE', 0, 4, 1, 'PX']];
+    // Rim geometry is controlled by the bezel editor's OUTER / CUT / INNER handles.
+    const EDGE_CUT = [['cut', 'EDGE CUT', 0, 100, 5, '%'], ['lip', 'INNER LINE', 0, 4, 1, 'PX']];
     function edgeCutHtml() {
         const L = window.vfBezelLight;
         if (!L) return '';
-        return '<div class="vf-fx-title">EDGE CUT</div>' + EDGE_CUT.map(function (r) {
+        return '<div class="vf-fx-title">BEZEL EDGE</div>' + EDGE_CUT.map(function (r) {
             return fxSlider(r[1], 'bl:' + r[0], r[2], r[3], r[4], L.get(r[0]), r[5]);
         }).join('');
     }
@@ -335,16 +335,29 @@
             h += fxSlider('SIZE', 'fx:scanSize', 25, 400, 5, ui.getFxPercent('scanSize'), '%');
             h += fxSlider('SPEED', 'fx:scanSpeed', 0, 300, 5, ui.getFxPercent('scanSpeed'), '%');
             h += fxSlider('WARP', 'fx:scanWarp', 0, 100, 5, ui.getFxPercent('scanWarp'), '%');
+            h += fxSlider('FX SCALE', 'fx:fxScale', 25, 400, 5, ui.getFxPercent('fxScale'), '%');
             h += '<div class="vf-fx-title">BLOOM</div>';
             fxR([['bloom', 'BLOOM'], ['bloomSpread', 'B. SPREAD'], ['bloomThreshold', 'B. CUTOFF'], ['hdr', 'HDR']]);
             h += '<div class="vf-fx-title">SCREEN</div>';
             fxR([['glow', 'GLOW'], ['crt', 'CRT'], ['chroma', 'CHROMA'], ['vignette', 'VIGNETTE'], ['noise', 'NOISE'], ['flicker', 'FLICKER']]);
-            h += fxSlider('VINE MOTION', 'fx:vineMotion', 0, 300, 10, ui.getFxPercent('vineMotion'), '%');
-            h += fxSlider('FX SCALE', 'fx:fxScale', 25, 400, 5, ui.getFxPercent('fxScale'), '%');
             h += '<div class="vf-fx-row"><span>SEL. PULSE</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.arcade, 'fx-arcade') + '</div>';
             if (window.vfBezelLight) {
-                h += '<div class="vf-fx-title">BEZEL LIGHT</div>';
-                [['strength', 'STRENGTH', 0, 300], ['depth', 'DEPTH', 0, 400], ['relief', 'RELIEF', 0, 200], ['shadows', 'SHADOWS', 0, 300], ['lift', 'LIFT DARKS', 0, 300], ['range', 'RANGE', 25, 250], ['duration', 'DURATION', 25, 400], ['explosion', 'EXPLOSIONS', 0, 300], ['shot', 'SHOTS', 0, 300], ['hit', 'HITS', 0, 300]].forEach(function (r) {
+                if ((document.getElementById('vf-bezel') || {}).dataset?.faction === 'voidborn') {
+                    h += '<div class="vf-fx-title">VOIDBORN MOTION</div>';
+                    h += fxSlider('BEZEL VINES', 'fx:vineMotion', 0, 300, 10, ui.getFxPercent('vineMotion'), '%');
+                }
+                h += '<div class="vf-fx-title">BEZEL SURFACE</div>';
+                [['depth', 'NORMAL DEPTH', 0, 400], ['relief', 'ART RELIEF', 0, 200]].forEach(function (r) {
+                    h += fxSlider(r[1], 'bl:' + r[0], r[2], r[3], 5, window.vfBezelLight.get(r[0]), '%');
+                });
+                h += '<div class="vf-fx-title">FLASHES</div>';
+                if (window.vfBezelVis && !window.vfBezelVis.get('light')) h += '<div class="vf-fx-row"><span>LIGHT FLASH IS OFF IN FACTIONS</span></div>';
+                [['strength', 'FLASH POWER', 0, 300], ['range', 'FLASH REACH', 25, 250], ['duration', 'FLASH TIME', 25, 400], ['explosion', 'EXPLOSIONS', 0, 300], ['shot', 'SHOTS', 0, 300], ['hit', 'HITS', 0, 300]].forEach(function (r) {
+                    h += fxSlider(r[1], 'bl:' + r[0], r[2], r[3], 5, window.vfBezelLight.get(r[0]), '%');
+                });
+                h += '<div class="vf-fx-title">INDIRECT LIGHT · BLOOM</div>';
+                if (ui.fxLevel('bloom') <= 0) h += '<div class="vf-fx-row"><span>TURN ON BLOOM ABOVE TO SEE INDIRECT LIGHT</span></div>';
+                [['bloomStrength', 'INDIRECT STRENGTH', 0, 300], ['bloomRange', 'INDIRECT REACH', 10, 300]].forEach(function (r) {
                     h += fxSlider(r[1], 'bl:' + r[0], r[2], r[3], 5, window.vfBezelLight.get(r[0]), '%');
                 });
                 if (fxDevModeOn()) h += '<div class="vf-fx-row"><span>NORMAL MAP</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], window.vfBezelLight.normals ? 'ON' : 'OFF', 'bl-normals') + '</div>';

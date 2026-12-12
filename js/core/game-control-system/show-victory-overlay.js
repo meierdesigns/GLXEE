@@ -240,20 +240,6 @@ extendClass(GameControlSystem, {
         return map[id] || 'resScrap';
     },
 
-    victoryLootLabel(id) {
-        const raw = String(id || '');
-        if (raw.indexOf('blueprint:') === 0 && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return 'BP ' + profileManager.getBlueprintName(raw.slice(10));
-        }
-        if (raw.indexOf('part:') === 0 && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return profileManager.getBlueprintName(raw.slice(5));
-        }
-        if (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) {
-            return economyConfig.getResourceLabel(id);
-        }
-        return raw.toUpperCase();
-    },
-
     victoryLootTint(id) {
         const raw = String(id || '');
         if (raw.indexOf('blueprint:') === 0) return '#ffd24a';

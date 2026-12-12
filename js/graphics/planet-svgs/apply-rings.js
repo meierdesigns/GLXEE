@@ -265,109 +265,83 @@ extendClass(PlanetSVGManager, {
         const n = grid.length;
         const { cx, cy, r } = geo;
         const k = geo.k || 1;
+        const key = [n, cx, cy, r, k].join('|');
+        const cache = this._atmosphereStencilCache || (this._atmosphereStencilCache = new Map());
+        let stencil = cache.get(key);
+        if (stencil) {
+            // The planet surface changes as it rotates; the atmosphere geometry does not.
+            cache.delete(key);
+            cache.set(key, stencil);
+        } else {
+            stencil = this.buildAtmosphereStencil(n, cx, cy, r, k);
+            if (cache.size >= 8) cache.delete(cache.keys().next().value);
+            cache.set(key, stencil);
+        }
+        const { positions, tones } = stencil;
+        const names = [null, 'atmoLight', 'atmo', 'atmoNight', 'atmoHaze', 'atmoHazeFaint'];
+        for (let i = 0; i < positions.length; i++) {
+            const p = positions[i], y = Math.floor(p / n), x = p - y * n;
+            const row = grid[y], tone = tones[i], current = row[x];
+            if (tone < 4 ? current !== null && current !== 'ring' && current !== 'ringDark' : current === null) {
+                row[x] = names[tone];
+            }
+        }
+        return grid;
+    },
+    buildAtmosphereStencil(n, cx, cy, r, k) {
         const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-        const isRing = (t) => t === 'ring' || t === 'ringDark';
         const rimW = Math.max(1, k * 0.55);
-        // Was widened (2.6 → 4.5, then 3.3) to give the stepped-dither bands more room to read,
-        // but any widening past the original kept reopening edge clipping on the hero planet
-        // backdrop (now reported on all 4 sides, not just top/bottom) — the margin math on that
-        // side (GLOW_OUTER) doesn't respond safely to tuning, so this stays at the original,
-        // known-safe width instead of continuing to chase it from here.
-        // Floor bumped 3 → 5: at k=1 (small UI icons, e.g. mission-bar planet chips) a 3-unit-wide
-        // halo was so thin the 4-ring banding (see below) had barely any room to alternate in —
-        // "die Atmosphäre ist auch nicht richtig pixelig" at that size. This only changes the
-        // floor, so already-fine larger planets (k > 1, where k*2.6 exceeds 5 anyway) are unaffected.
-        // Clamped to the grid's own edge: this path (icon planets — getPlanetSVG, used e.g. by the
-        // HUD mission bar) renders with NO margin around the grid (viewBox is exactly n×n), unlike
-        // hero-planet-backdrop's own path which pads the image specifically to give the halo room.
-        // Without this clamp the halo's requested width can exceed what's actually left between
-        // the disc and the grid's edge (n/2), so it gets hard-cut by the SVG's own boundary — not
-        // faded by anything here — which reads as "scharf abgeschnitten" no matter how the
-        // dithering itself is tuned.
+        // Keep the existing halo width and one-cell dither for every detail level.
         const haloW = Math.min(Math.max(5, k * 2.6), Math.max(1, n / 2 - r));
         const inner = r - rimW * 1.6;
         const outer = r + haloW;
-        // Halo dither must match the disc's 1-cell shading grain — not feature scale `k`.
-        // `k`-sized Bayer blocks made the atmosphere read as huge checkers next to a finely
-        // lit sphere ("Planet und Atmosphäre nicht gleich pixelig") on hero/detail views.
-        const haloBlock = 1;
-        // Concentric band width in grid cells (not a fixed 4-way split of haloW): at high k
-        // a 4-ring split left ~haloW/4-cell slabs that still looked chunkier than the disc.
         const ringStep = 2;
         const outer2 = outer * outer;
         const inner2 = inner > 0 ? inner * inner : -1;
-        // Only pixels within this square can ever pass the ring/halo test below — this used to scan
-        // every (x, y) in the whole grid and reject most of them there instead. With up to 256 spin
-        // frames rasterized per planet (hero-planet-backdrop), that dead scanning of an n×n grid
-        // (n padded out for the halo margin itself, so mostly empty space) added up per frame.
         const y0 = Math.max(0, Math.floor(cy - outer));
         const y1 = Math.min(n - 1, Math.ceil(cy + outer));
         const x0 = Math.max(0, Math.floor(cx - outer));
         const x1 = Math.min(n - 1, Math.ceil(cx + outer));
+        const positions = [], tones = [];
         for (let y = y0; y <= y1; y++) {
-            const row = grid[y];
             const dy = y - cy;
             for (let x = x0; x <= x1; x++) {
                 const dx = x - cx;
                 const d2 = dx * dx + dy * dy;
                 if (d2 > outer2 || d2 < inner2) continue;
                 const d = Math.sqrt(d2);
-                // Light from upper-left: 1 = facing the sun, 0 = night side.
                 const lit = Math.max(0, Math.min(1, 0.5 - (dx + dy) / (d || 1) * 0.5));
                 const th = bayer[(y % 4) * 4 + (x % 4)] / 16;
-                const t = row[x];
+                let tone = 0;
                 if (d <= r) {
-                    if (t === null || isRing(t)) continue;
                     const edge = (d - (r - rimW * 1.6)) / (rimW * 1.6); // 0 inner → 1 limb
                     if (lit > 0.6) {
-                        // Thin limb line, brightest only right at the sun point.
-                        if (edge > 0.72) row[x] = lit > 0.88 ? 'atmoLight' : 'atmo';
-                        else if (edge * (lit - 0.4) > th * 0.7 + 0.1) row[x] = 'atmo';
+                        if (edge > 0.72) tone = lit > 0.88 ? 1 : 2;
+                        else if (edge * (lit - 0.4) > th * 0.7 + 0.1) tone = 2;
                     } else if (lit < 0.3 && k > 1 && edge > 0.7 && th < 0.5) {
-                        row[x] = 'atmoNight';
+                        tone = 3;
                     }
-                } else if (t === null) {
-                    // Extent (fall, from the true per-pixel d) is the SAME on every side regardless
-                    // of lit, and stays a real per-pixel radial falloff — only which tone fills it
-                    // varies with lighting, and only the dither PATTERN's spatial frequency is
-                    // chunkier (bix/biy, see haloBlock above), not the shape itself. Scaling the
-                    // threshold by lit (as this used to) made the halo visibly thinner on the night
-                    // side — "nicht gleich dick an allen Seiten"; block-sampling the extent itself
-                    // (an earlier attempt) made the outer edge step in hard circular rings instead
-                    // of fading — "rund abgeschnitten".
+                } else {
                     const fall = 1 - (d - r) / haloW; // 1 at the limb → 0 outside
-                    // Concentric rings (round by construction) + 1-cell Bayer — same grain as
-                    // buildBaseGrid's sphere dither. ringStep keeps bands thin at high detail.
                     const ringIdx = Math.floor((outer - d) / ringStep);
                     const ringOn = ringIdx % 2 === 0;
-                    const bix = Math.floor(x / haloBlock);
-                    const biy = Math.floor(y / haloBlock);
-                    const bth = bayer[(biy % 4) * 4 + (bix % 4)] / 16;
+                    const bth = th;
                     if (fall > 0.55) {
-                        // Inner halo: same chunky dither as the disc — leave gaps (null) on the
-                        // "off" phase so it isn't a flat two-tone fill that still reads smooth.
                         if (ringOn === (lit > 0.5)) {
-                            row[x] = bth < 0.72 ? 'atmoHaze' : 'atmoHazeFaint';
+                            tone = bth < 0.72 ? 4 : 5;
                         } else if (bth < 0.28) {
-                            row[x] = 'atmoHazeFaint';
+                            tone = 5;
                         }
                     } else if (fall > 0) {
-                        // Fading-out texture as discrete STEPPED density bands, each internally
-                        // uniform, instead of a continuous per-pixel formula: a smooth function
-                        // (fall, or fall²) reads as an anti-aliased/vector gradient no matter how
-                        // it's tuned — "vectormäßige Atmosphäre". Three bands of decreasing density
-                        // (now: fewer of the alternating rings actually show, sparsened further by
-                        // bth within the ones that do) also means it visibly thins out before the
-                        // true outer edge (d > outer) instead of staying dense right up to it
-                        // ("abgeschnitten"), while staying ring-shaped the whole way out.
                         const band = fall > 0.55 * 2 / 3 ? 0 : fall > 0.55 / 3 ? 1 : 2;
                         const densityCutoff = [0.85, 0.6, 0.3][band];
-                        if (ringOn && bth < densityCutoff) row[x] = 'atmoHazeFaint';
+                        if (ringOn && bth < densityCutoff) tone = 5;
                     }
                 }
+                if (tone) { positions.push(y * n + x); tones.push(tone); }
             }
         }
-        return grid;
+        return { positions: Uint32Array.from(positions), tones: Uint8Array.from(tones) };
     },
     /**
      * Small moons on tilted orbits (feat.moons), drawn as pixel rects that

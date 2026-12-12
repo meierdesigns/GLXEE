@@ -689,7 +689,7 @@ var enemyCardLayout = {
         this.paint(document.documentElement, l);
         document.querySelectorAll('.gm-enemy-card-in').forEach((el) => this.paint(el, l));
     },
-    openModal() {
+    openModal(host = document.body) {
         const ecl = this;
         if (typeof galaxyMapManager === 'undefined' || document.querySelector('.ecl-back')) return;
         let cur = ecl.load();
@@ -707,7 +707,7 @@ var enemyCardLayout = {
             '<div class="ecl-actions"><span class="ecl-right"><button type="button" class="action-button" data-ecl="reset">RESET</button><button type="button" class="action-button" data-ecl="copy">COPY AS DEFAULT</button></span>' +
             '<span class="ecl-right"><button type="button" class="action-button" data-ecl="cancel">CANCEL</button>' +
             '<button type="button" class="action-button" data-ecl="save">SAVE</button></span></div></div>';
-        document.body.appendChild(back);
+        host.appendChild(back);
         const stage = back.querySelector('.ecl-stage'), fitBox = back.querySelector('.ecl-fit');
         const range = back.querySelector('[data-ecl-range]');
         let sc = 1, SW = 640, SH = 220;
@@ -791,6 +791,7 @@ var enemyCardLayout = {
             close();
         });
         draw();
+        return close;
     }
 };
 enemyCardLayout.applyLive();
@@ -892,6 +893,9 @@ extendClass(GalaxyMapManager, {
             ? profileSelectionManager.getFactionEmblemHtml(f, size) : '');
         const style = styleOf(c.main);
         const accent = (style && style.accent) || 'var(--color-primary)';
+        const sit = this.renderGalaxySituationCard(c, emblemOf, styleOf);
+        this._barAccent = this._situationAccent || accent;
+        if (mode === 'embedded') return '';
         const emblem = emblemOf(c.main, 48);
         const state = c.control === 'contested' ? 'CONTESTED' : 'HELD';
         const g = planetConfigManager.getGalaxy ? planetConfigManager.getGalaxy(this.galaxyId) : null;
@@ -899,13 +903,10 @@ extendClass(GalaxyMapManager, {
         // Segments for the shared bottom bar (planet card wraps these in create-ui).
         const holdingsTip = this.getHoldingsTip();
         const tip = holdingsTip || `Ruled by ${String(c.main).toUpperCase()}`;
-        const sit = this.renderGalaxySituationCard(c, emblemOf, styleOf);
-        this._barAccent = (this._situationAccent) || accent;
         const ruler = `<div class="galaxy-map-ruler-seg galaxy-map-ruler-card" style="--ruler-accent:${accent}" data-ui-tip="${tip}">` +
             (emblem ? `<span class="galaxy-map-ruler-emblem">${emblem}</span>` : '') +
             `<span class="galaxy-map-ruler-text"><span class="galaxy-map-ruler-galaxy">${galaxyName}</span>` +
             `<span class="galaxy-map-ruler-label">${state}</span></span></div>`;
-        if (mode === 'split') return { ruler: ruler, sit: sit };
         return ruler + sit;
     },
     /** Enemy card of the selected planet: the hostile faction's hero portrait and one of its ships. */
@@ -1236,7 +1237,6 @@ extendClass(GalaxyMapManager, {
             this._parkedGalaxyId = null;
             // Park disconnected the size observer — reattach without rebinding wheel/drag.
             if (this.reattachMapAreaObserver) this.reattachMapAreaObserver();
-            if (this.startOrbitLoop) this.startOrbitLoop();
             // Parked overlay left the document → spin timer may have cleared; restart.
             if (typeof planetSVGManager !== 'undefined' && planetSVGManager.startPlanetSpin) {
                 planetSVGManager.startPlanetSpin();
@@ -1264,7 +1264,7 @@ extendClass(GalaxyMapManager, {
         }
 
         const info = this.getPlanetInfo(this.selectedPlanetId);
-        const progressLabel = this.getExploreProgressLabel() || this.getGalaxyProgressLabel();
+        const progressLabel = mountEl ? null : (this.getExploreProgressLabel() || this.getGalaxyProgressLabel());
         const exploreUi = this.renderExploreControls(!!mountEl);
         const panelsHtml = this.renderPanelsHtml(info);
         const emptyHint = (!(this.map.nodes || []).length)
@@ -1294,9 +1294,8 @@ extendClass(GalaxyMapManager, {
         if (embedded) {
             this.overlay.innerHTML = `
                 <div class="galaxy-map-header">
-                <h2 class="galaxy-map-title">${this.getGalaxyName()}</h2>
+                <h2 class="galaxy-map-title" data-ui-tip="${this.getHoldingsTip().replace(/"/g, '&quot;')}">${this.getGalaxyName()}</h2>
                 <div class="galaxy-map-toolbar">
-                    ${this._headerRulerHtml ? `<div class="galaxy-map-ruler is-header" style="--ruler-accent:${this._barAccent || 'var(--color-primary)'}">${this._headerRulerHtml}</div>` : ''}
                     ${this.shipBarHtml()}
                     <div class="gm-progress-col">
                     ${exploreUi}
@@ -1341,12 +1340,6 @@ extendClass(GalaxyMapManager, {
             `;
         }
         this._mountEl = mountEl;
-        // Explore budget sits above EXPLORE NEW SECTOR — keep the station top card clear.
-        const progressCard = embedded ? document.getElementById('hsMapProgress') : null;
-        if (progressCard) {
-            progressCard.innerHTML = '';
-            progressCard.hidden = true;
-        }
         if (mountEl) {
             mountEl.appendChild(this.overlay);
             this.overlay.classList.toggle('is-input-active', this._inputActive);
@@ -1591,7 +1584,7 @@ extendClass(GalaxyMapManager, {
                     <div class="gm-ship-card-main">
                         <div class="gm-ship-card-info">
                             <span class="gm-panel-value" id="gmShipName">${String(ship.name).toUpperCase()}</span>
-                            <span class="gm-ship-card-class" id="gmShipClass">${ship.modelClass}</span>
+                            <span class="gm-ship-card-class" id="gmShipClass"${String(ship.name).trim().toUpperCase() === ship.modelClass ? ' hidden' : ''}>${ship.modelClass}</span>
                         </div>
                         <dl class="gm-ship-card-stats">
                             <div><dt>Weapons</dt><dd class="gm-ship-loadout" id="gmShipLoadout">${this.weaponsHtml(ship)}</dd></div>
@@ -1605,7 +1598,6 @@ extendClass(GalaxyMapManager, {
     },
 
     renderPanelsHtml(info) {
-        const ship = this.getShipPanelInfo();
         const stages = !info.unlocked
             ? 'LOCKED'
             : (info.cleared
@@ -1626,12 +1618,8 @@ extendClass(GalaxyMapManager, {
         const planetAtmo = this.planetAtmoColor(planetIcon);
         this._barAccent = null;
         let rulerSegs;
-        this._headerRulerHtml = '';
         if (this._mountEl) {
-            // Embedded (station) map: the galaxy ruler card moves up beside the ship bar; the bar shows the enemy instead.
-            const parts = this.renderGalaxyRulerBadge('split') || { ruler: '', sit: '' };
-            this._headerRulerHtml = parts.ruler;
-            // The situation card is now the header mission icon (tooltip), so the bottom bar is all enemy.
+            this.renderGalaxyRulerBadge('embedded');
             rulerSegs = `<div class="galaxy-map-ruler-seg gm-enemy-card" id="gmEnemyCard">${this.enemyCardHtml(info)}</div>`;
         } else {
             rulerSegs = this.renderGalaxyRulerBadge() || '';
@@ -1674,8 +1662,9 @@ extendClass(GalaxyMapManager, {
      * a couple of short retries for late module sprites.
      */
     scheduleShipGraphicsRefresh() {
+        const overlay = this.overlay;
         const refresh = () => {
-            if (!this.overlay || !this.overlay.isConnected) return;
+            if (this.overlay !== overlay || !overlay.isConnected) return;
             this._shipIcons = null;
             this.paintShipMini();
             const url = this.getShipIconUrl && this.getShipIconUrl();
@@ -1694,22 +1683,26 @@ extendClass(GalaxyMapManager, {
     paintShipMini() {
         if (!this.overlay) return;
         const canvas = this.overlay.querySelector('#gmShipCanvas');
+        if (!canvas) return;
         const nameEl = this.overlay.querySelector('#gmShipName');
         const ship = this.getShipPanelInfo();
         const model = this.getActiveShipModel();
         if (nameEl) nameEl.textContent = String(ship.name || 'SHIP').toUpperCase();
-        const setText = (id, text) => {
-            const el = this.overlay.querySelector('#' + id);
-            if (el) el.textContent = text;
-        };
+        const classEl = this.overlay.querySelector('#gmShipClass');
+        if (classEl) {
+            classEl.textContent = ship.modelClass;
+            classEl.hidden = String(ship.name).trim().toUpperCase() === ship.modelClass;
+        }
         const setHtml = (id, html) => {
             const el = this.overlay.querySelector('#' + id);
-            if (el) el.innerHTML = html;
+            if (el && el._gmMarkup !== html) {
+                el.innerHTML = html;
+                el._gmMarkup = html;
+            }
         };
-        setText('gmShipClass', ship.modelClass);
         setHtml('gmShipLoadout', this.weaponsHtml(ship));
         setHtml('gmShipModules', this.loadoutModulesHtml(ship));
-        if (!canvas || !model) return;
+        if (!model) return;
         if (typeof shipRenderer !== 'undefined' && shipRenderer.renderShipPreview) {
             shipRenderer.renderShipPreview(canvas, model, 1);
             return;
@@ -3774,9 +3767,9 @@ extendClass(GalaxyMapManager, {
         const svg = document.querySelector('.galaxy-map-svg');
         const gp0 = this.mapGlobalPx();
         this.snapMapEmblems();
-        if (gp0 > 0 && uiAppearanceManager.ensureMapPxFilter) {
+        if (gp0 > 0 && uiAppearanceManager.updateMapPixelGrid) {
             const area = (svg && svg.closest && svg.closest('#gmMapArea')) || document.getElementById('gmMapArea') || svg;
-            uiAppearanceManager.ensureMapPxFilter(gp0, area);
+            uiAppearanceManager.updateMapPixelGrid(gp0, area);
         }
         if (svg) {
             svg.querySelectorAll('.gm-px-txt').forEach((g) => {
@@ -4117,7 +4110,6 @@ extendClass(GalaxyMapManager, {
                 g.innerHTML = this.pixelTextSvg(g.dataset.s, +g.dataset.x, +g.dataset.y, g.dataset.a);
             });
         }
-        try { if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.dirtyMapPxCanvas) uiAppearanceManager.dirtyMapPxCanvas(); } catch (e) { /* */ }
         this.syncLocateShipButton();
     },
     selectionFrameSvg(f, L, t, fy) {
@@ -5182,16 +5174,15 @@ extendClass(GalaxyMapManager, {
             cur.classList.toggle('gm-close-view', (this.mapZoom || 1) >= 2.5);
             // Only the camera moves: set the viewBox directly (no re-render).
             if (this.mapGlobalPx() > 0
-                && uiAppearanceManager.ensureMapPxFilter) {
+                && uiAppearanceManager.updateMapPixelGrid) {
                 const area = (cur.closest && cur.closest('#gmMapArea')) || document.getElementById('gmMapArea') || cur;
-                uiAppearanceManager.ensureMapPxFilter(uiAppearanceManager.getGlobalPixelPx(), area);
+                uiAppearanceManager.updateMapPixelGrid(uiAppearanceManager.getGlobalPixelPx(), area);
             }
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
             const dFloat = this.getMapDetailFloat ? this.getMapDetailFloat() : this.getMapDetail();
             cur.style.setProperty('--gm-px', String(1 / Math.max(0.5, dFloat)));
             this.updateSelectionFrames();
-            try { if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.dirtyMapPxCanvas) uiAppearanceManager.dirtyMapPxCanvas(); } catch (e) { /* */ }
             // Ship stays readable when zoomed out (≈ constant on-screen size).
             const shipScale = cur.querySelector('.gm-ship-scale');
             if (shipScale) {
@@ -5285,7 +5276,7 @@ extendClass(GalaxyMapManager, {
                     const area = (this.overlay && this.overlay.querySelector('#gmMapArea'))
                         || document.getElementById('gmMapArea') || cv;
                     const g0 = uiAppearanceManager.getGlobalPixelPx();
-                    if (uiAppearanceManager.ensureMapPxFilter) uiAppearanceManager.ensureMapPxFilter(g0 > 0 ? g0 : 0, area);
+                    if (uiAppearanceManager.updateMapPixelGrid) uiAppearanceManager.updateMapPixelGrid(g0 > 0 ? g0 : 0, area);
                     if (cv && !(g0 > 0)) cv.style.translate = '';
                 } catch (e) { /* no map */ }
                 if (this.resetPixelSizeDetailPeak) this.resetPixelSizeDetailPeak();

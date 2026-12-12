@@ -1,15 +1,57 @@
 "use strict";
 
-// Menu → LAYOUT: sort and regroup the station navigation (MENU_AREAS).
+// DevMode → EDIT → MENU LAYOUT: sort and regroup the station navigation (MENU_AREAS).
 // Areas can be reordered; each tab can be moved up / down inside its area,
 // moved to another area, or made the area's default (★ = where a click on
 // the area lands). Changes save at once (saveMenuAreas) and rebuild the
 // station's tab rows. RESET restores the built-in layout.
-extendClass(StartScreenManager, {
-    fillEmbeddedLayout(body) {
+class MenuLayoutEditor {
+    isOpen() {
+        return !!this.overlay && !this.overlay.classList.contains('hidden');
+    }
+
+    show() {
+        if (typeof startScreenManager === 'undefined' || !startScreenManager.devMode || this.isOpen()) return;
+        if (!this.overlay) {
+            const overlay = document.createElement('div');
+            overlay.id = 'menuLayoutEditorOverlay';
+            overlay.className = 'difficulty-editor-overlay hidden';
+            overlay.innerHTML = '<section class="difficulty-editor-panel" role="dialog" aria-labelledby="menuLayoutEditorTitle">' +
+                '<header class="difficulty-editor-header"><h2 id="menuLayoutEditorTitle">MENU LAYOUT</h2>' +
+                '<button type="button" class="de-close" aria-label="Close menu layout">×</button></header>' +
+                '<div class="hs-menu-layout-body"></div></section>';
+            overlay.querySelector('.de-close').addEventListener('click', () => this.hide());
+            this.onKey = (e) => {
+                if (e.key !== 'Escape' || this.closePicker || overlay.querySelector('.ecl-back') || e.target.closest?.('.hs-layout-rename-input')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this.hide();
+            };
+            this.overlay = overlay;
+            this.body = overlay.querySelector('.hs-menu-layout-body');
+            this.panel = this.body.parentElement;
+            document.documentElement.appendChild(overlay);
+        }
+        window.vfFitScope?.adoptDockEditor?.(this.overlay);
+        this.overlay.classList.remove('hidden');
+        window.addEventListener('keydown', this.onKey, true);
+        this.render(this.body);
+        this.overlay.querySelector('.de-close').focus();
+    }
+
+    hide() {
+        if (!this.isOpen()) return;
+        this.closePicker?.();
+        this.closeEnemyLayout?.();
+        this.closeEnemyLayout = null;
+        this.overlay.classList.add('hidden');
+        window.removeEventListener('keydown', this.onKey, true);
+    }
+
+    render(body) {
         const panel = document.createElement('div');
         panel.className = 'hs-menu-panel-section hs-layout-editor';
-        body.appendChild(panel);
+        body.replaceChildren(panel);
         if (typeof MENU_AREAS === 'undefined') {
             panel.innerHTML = '<p class="hs-menu-panel-copy">No menu layout available.</p>';
             return;
@@ -25,12 +67,12 @@ extendClass(StartScreenManager, {
 
         // MENU row: its tabs in their current order. Station pages (e.g.
         // COMPONENTS) may move between the menu and the areas; the pure menu
-        // pages (profiles / settings / layout / credits) stay in the menu.
+        // pages (profiles / settings / credits) stay in the menu.
         const MENU = '__menu';
         // (STORAGE stays in an area: the menu row can't host it.)
         const STATION_TABS = ['play', 'hangar', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade',
-            'fcontracts', 'upgrade', 'components', 'missions', 'craft', 'shop'];
-        const embedded = (this.embeddedMenuTabs || []);
+            'fcontracts', 'upgrade', 'missions', 'craft', 'shop'];
+        const embedded = startScreenManager.embeddedMenuTabs;
         const menuIds = () => (hs && hs.getMenuRowTabs ? hs.getMenuRowTabs().map((t) => t.id)
             : (typeof MENU_ORDER !== 'undefined' ? MENU_ORDER.esc.slice() : []));
         const menuLabel = (id) => {
@@ -78,7 +120,7 @@ extendClass(StartScreenManager, {
             if (hs && hs.applyMenuOrder) hs.applyMenuOrder();
             // Rebuild the station (its tab rows) and this panel.
             if (hs && hs.isVisible && hs.createUI) hs.createUI();
-            else { body.innerHTML = ''; this.fillEmbeddedLayout(body); }
+            this.render(body);
         };
         const move = (arr, i, d) => {
             const j = i + d;
@@ -87,10 +129,8 @@ extendClass(StartScreenManager, {
             return true;
         };
 
-        const areasHtml = MENU_AREAS.map((area, ai) => {
-            const rows = area.tabs.map((tab, ti) => {
-                const others = MENU_AREAS.filter((a) => a !== area)
-                    .map((a) => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('');
+        const areasHtml = MENU_AREAS.map((area) => {
+            const rows = area.tabs.map((tab) => {
                 const isDefault = (area.defaultTab || area.tabs[0]) === tab;
                 return `<li class="hs-layout-tab" data-area="${esc(area.id)}" data-tab="${esc(tab)}">` +
                     iconBtn(tab) +
@@ -126,13 +166,12 @@ extendClass(StartScreenManager, {
             `<ul class="hs-layout-tabs">${menuRows}</ul></aside>`;
 
         panel.innerHTML =
-            '<h2 class="hs-menu-panel-section-title">MENU LAYOUT</h2>' +
             '<p class="hs-menu-panel-copy">Drag the area names to reorder the top bar; drag a tab name to reorder it or move it into another area. Click an icon to change it; hover a name and click ✎ to rename it. ★ marks the tab an area opens on. An area without tabs is hidden from the top bar. The MENU card orders the menu row; station pages can move between the menu and the areas. The SIDEBAR lists the same not-shown pages — drag straight from it into a card.</p>' +
             `<div class="hs-layout-layout-wrap">` +
             `<div class="hs-layout-areas">${areasHtml}${profilesHtml}${menuHtml}</div>` +
             sidebarHtml +
             `</div>` +
-            '<div class="hs-menu-panel-actions">' + (this.devMode ? '<button type="button" class="action-button hs-menu-panel-action" data-act="enemy-card" data-nav-item>ENEMY CARD LAYOUT</button>' : '') + '<button type="button" class="action-button hs-menu-panel-action" data-act="reset" data-nav-item>RESET LAYOUT</button></div>';
+            '<div class="hs-menu-panel-actions"><button type="button" class="action-button hs-menu-panel-action" data-act="enemy-card" data-nav-item>ENEMY CARD LAYOUT</button><button type="button" class="action-button hs-menu-panel-action" data-act="reset" data-nav-item>RESET LAYOUT</button></div>';
 
         // ---- Drag & drop: tabs between / inside areas, areas left-right.
         let drag = null; // { kind: 'tab'|'area', area, tab }
@@ -268,9 +307,10 @@ extendClass(StartScreenManager, {
                 `<button type="button" class="action-button hs-menu-panel-action hs-layout-modal-btn" data-pick="__close">CANCEL</button>` +
                 `<button type="button" class="action-button hs-menu-panel-action hs-layout-modal-btn" data-pick="__default">DEFAULT</button>` +
                 `</div></div>`;
-            document.body.appendChild(back);
+            this.panel.appendChild(back);
             const close = () => {
-                document.removeEventListener('keydown', onKey, true);
+                window.removeEventListener('keydown', onKey, true);
+                this.closePicker = null;
                 back.remove();
             };
             // ESC closes only the modal (capture: the station never sees it).
@@ -281,7 +321,8 @@ extendClass(StartScreenManager, {
                     e.stopImmediatePropagation();
                 }
             };
-            document.addEventListener('keydown', onKey, true);
+            this.closePicker = close;
+            window.addEventListener('keydown', onKey, true);
             back.addEventListener('click', (e) => {
                 if (e.target === back) { close(); return; }
                 const b = e.target.closest('[data-pick]');
@@ -345,7 +386,15 @@ extendClass(StartScreenManager, {
             const btn = e.target.closest('button[data-act]');
             if (!btn || btn.disabled) return;
             const act = btn.getAttribute('data-act');
-            if (act === 'enemy-card') { if (typeof enemyCardLayout !== 'undefined') enemyCardLayout.openModal(); return; }
+            if (act === 'enemy-card') {
+                const open = () => {
+                    if (!this.isOpen() || typeof enemyCardLayout === 'undefined' || this.overlay.querySelector('.ecl-back')) return;
+                    this.closeEnemyLayout = enemyCardLayout.openModal(this.panel);
+                };
+                if (typeof enemyCardLayout !== 'undefined') open();
+                else window.ensureVfGalaxy?.(open);
+                return;
+            }
             if (act === 'reset') {
                 if (typeof resetMenuAreas === 'function') resetMenuAreas();
                 if (typeof resetMenuIcons === 'function') resetMenuIcons();
@@ -383,4 +432,6 @@ extendClass(StartScreenManager, {
             apply();
         });
     }
-});
+}
+
+const menuLayoutEditorUI = new MenuLayoutEditor();

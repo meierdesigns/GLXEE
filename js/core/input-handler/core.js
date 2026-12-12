@@ -4,12 +4,24 @@
 class InputHandler {
     constructor(gameState) {
         this.gameState = gameState;
-        this.keys = {};
+        this.keyboardKeys = {};
+        this.padKeys = {};
+        this.keys = new Proxy(this.keyboardKeys, {
+            get: (keys, key) => this.padKeys[key] || keys[key]
+        });
+        this.remappedKeys = new Map();
         this.activeTimeouts = []; // Track active timeouts for cleanup
         this.setupEventListeners();
     }
 
     setupEventListeners() {
+        for (const type of ['keydown', 'keyup']) {
+            window.addEventListener(type, (e) => this.remapCombatKey(e), true);
+        }
+        window.addEventListener('blur', () => {
+            this.remappedKeys.clear();
+            for (const key of Object.keys(this.keyboardKeys)) this.keyboardKeys[key] = false;
+        });
         document.addEventListener('keydown', (e) => this.handleKeyDown(e));
         document.addEventListener('keyup', (e) => this.handleKeyUp(e));
         // Kill the native browser context menu everywhere in the game (right-click
@@ -32,6 +44,34 @@ class InputHandler {
                 missionStartManager.onFire();
             }
         });
+    }
+
+    remapCombatKey(event) {
+        if (event.vfMappedControl || event.vfGamepad || !event.code) return;
+        const up = event.type === 'keyup';
+        let binding = this.remappedKeys.get(event.code);
+        if (binding === undefined) {
+            if (up || event.ctrlKey || event.metaKey || event.altKey
+                || (event.shiftKey && event.key.toLowerCase() === 'c')) return;
+            if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], #vf-control-settings')) return;
+            if (!window.game?.gameLoop?.isCombatSurfaceActive() || this.isCombatEnded()) return;
+            if (document.getElementById('settingsOverlay')?.matches(':not(.hidden)')) return;
+            if (typeof menuNavHelper !== 'undefined' && menuNavHelper.isAnyOverlayOpen()
+                && !document.getElementById('pauseOverlay')?.matches(':not(.hidden)')) return;
+            binding = controlBindings.mapKey(event.code, event.key);
+            if (binding === undefined) return;
+            if (this.gameState.isPaused && binding?.key !== 'Escape' && event.key !== 'Escape') return;
+            this.remappedKeys.set(event.code, binding);
+        }
+        if (up) this.remappedKeys.delete(event.code);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!binding) return;
+        const mapped = new KeyboardEvent(event.type, {
+            ...binding, repeat: event.repeat, bubbles: true, cancelable: true
+        });
+        mapped.vfMappedControl = true;
+        event.target.dispatchEvent(mapped);
     }
 
     /** Menus block mission-start except while the combat "FIRE TO START" prompt is up. */
@@ -75,7 +115,7 @@ class InputHandler {
             || (typeof menuNavHelper !== 'undefined' && menuNavHelper.shouldBlockShipControls());
         const moveKey = typeof menuNavHelper !== 'undefined' && menuNavHelper.isMoveKey(event.key);
         if (!(blockShip && moveKey)) {
-            this.keys[event.key] = true;
+            if (!event.vfGamepad) this.keys[event.key] = true;
         } else {
             // Clear sticky movement while menus / mission intro own the arrows
             this.keys[event.key] = false;
@@ -246,6 +286,7 @@ class InputHandler {
         // Handle ESC key for pause/unpause and settings close
         if (event.key === 'Escape') {
             event.preventDefault();
+            if (event.repeat) return;
 
             // Check if settings overlay is visible
             const settingsOverlay = document.getElementById('settingsOverlay');

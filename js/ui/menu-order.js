@@ -7,9 +7,9 @@
 // Shift+C in the station (dev mode) lets you drag tabs to reorder them;
 // that order is saved in the browser and overrides the lists below.
 // '|' is a cluster divider (a line between tab groups) and can be moved like a tab.
-// Available ids: play, travel, explorations, upgrade, hangar, components,
+// Available ids: play, travel, explorations, upgrade, hangar,
 // missions, craft, shop, factions, profiles, settings, audio, assets,
-// portraits, credits
+// credits
 // (Music Editor lives on the bezel AUDIO remote when widened.)
 const MENU_ORDER = {
     main: [
@@ -28,10 +28,7 @@ const MENU_ORDER = {
     esc: [
         'settings',
         'audio',
-        'layout',
         'assets',
-        'components',
-        'portraits',
         'credits'
     ]
 };
@@ -60,10 +57,12 @@ const MENU_ORDER_STORAGE_KEY = 'vf.menuOrder';
         const saved = JSON.parse(localStorage.getItem(MENU_ORDER_STORAGE_KEY) || 'null');
         if (!saved || !Array.isArray(saved.main) || !Array.isArray(saved.esc)) return;
         // Ids added to the defaults later still show up at the end of their row.
-        const known = saved.main.concat(saved.esc);
+        const keepTab = (id) => id !== 'layout' && id !== 'components' && id !== 'portraits';
+        const savedMain = saved.main.filter(keepTab);
+        const esc = saved.esc.filter(keepTab);
+        const known = savedMain.concat(esc);
         const isNew = (id) => id !== '|' && known.indexOf(id) === -1;
         // The mission board belongs right before CRAFT, not at the row's end.
-        const savedMain = saved.main.slice();
         if (known.indexOf('missions') === -1 && savedMain.indexOf('craft') !== -1) {
             savedMain.splice(savedMain.indexOf('craft'), 0, 'missions');
         }
@@ -80,14 +79,10 @@ const MENU_ORDER_STORAGE_KEY = 'vf.menuOrder';
             });
         }
         MENU_ORDER.main = main;
-        const esc = saved.esc.slice();
-        // PORTRAITS (dev mode) belongs right before CREDITS, not at the row's end.
-        if (known.indexOf('portraits') === -1 && esc.indexOf('credits') !== -1) esc.splice(esc.indexOf('credits'), 0, 'portraits');
         // MUSIC editor moved to the bezel remote — drop stale ESC-menu entries.
-        // AUDIO left SETTINGS: place it right after SETTINGS (or before LAYOUT).
+        // AUDIO left SETTINGS: place it right after SETTINGS.
         if (known.indexOf('audio') === -1) {
             if (esc.indexOf('settings') !== -1) esc.splice(esc.indexOf('settings') + 1, 0, 'audio');
-            else if (esc.indexOf('layout') !== -1) esc.splice(esc.indexOf('layout'), 0, 'audio');
             else esc.unshift('audio');
         }
         MENU_ORDER.esc = esc.concat(MENU_ORDER.esc.filter((id) => isNew(id) && esc.indexOf(id) === -1))
@@ -137,7 +132,7 @@ function saveMenuOrder() {
     } catch (e) { /* ignore */ }
 }
 
-// ---- Player-editable area layout (Menu → LAYOUT) ------------------------
+// ---- Area layout (DevMode → EDIT → MENU LAYOUT) ------------------------
 // Saved as [{ id, tabs, defaultTab }] in the order of the areas; labels and
 // icons always come from the defaults above. Tabs the save doesn't know
 // (added later) go back into their default area.
@@ -148,8 +143,7 @@ function applyMenuAreasLayout(layout) {
     if (!Array.isArray(layout) || !layout.length) return false;
     const byId = {};
     MENU_AREAS_DEFAULTS.forEach((a) => { byId[a.id] = a; });
-    // Station tabs that may live in an area (COMPONENTS defaults to the menu).
-    const allTabs = [].concat(...MENU_AREAS_DEFAULTS.map((a) => a.tabs)).concat(['components']);
+    const allTabs = MENU_AREAS_DEFAULTS.flatMap((area) => area.tabs);
     // Tabs moved into the menu row stay there (not re-added to an area).
     const seen = {};
     (MENU_ORDER.esc || []).forEach((t) => { seen[t] = true; });

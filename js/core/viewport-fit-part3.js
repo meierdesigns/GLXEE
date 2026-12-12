@@ -667,6 +667,7 @@
                 assetGenFaction: edSvg('<path d="M8 2l2 4h4l-3 3 1 4-4-2-4 2 1-4-3-3h4z"/>'),
                 assetGenFactionShips: edSvg('<path d="M2 11l3-7h2l3 7M9 11l2-5h2l2 5"/><path d="M3 11h12"/>'),
                 storyPurposeEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M8 6v4M8 12v.5"/>'),
+                menuLayoutEditor: edSvg('<rect x="2" y="3" width="12" height="10"/><path d="M2 7h12M6 7v6M10 7v6"/>'),
                 cardLayoutEditor: edSvg('<rect x="2" y="3" width="12" height="10"/><path d="M2 7h12M6 7v6"/>'),
                 saveDevDefaults: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 2v4h5V2M5 14v-5h6v5"/>'),
                 devLibraryEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 6h6M5 9h6M5 12h4"/>')
@@ -677,6 +678,7 @@
                     ['backdropEditor', 'BACKDROP'],
                     ['hudLayoutEditor', 'HUD'],
                     ['themeEditor', 'COLORS'],
+                    ['menuLayoutEditor', 'MENU LAYOUT'],
                     ['cardLayoutEditor', 'CARDS']
                 ]],
                 ['COMBAT', [
@@ -699,7 +701,8 @@
                     ['soundtrackEditor', 'SOUNDTRACK']
                 ]],
                 ['GEN', [
-                    ['assetGen', 'ASSETS']
+                    ['assetGen', 'ASSETS'],
+                    ['faceEditor', 'PORTRAITS']
                 ]],
                 ['TOOLS', [
                     ['devLibraryEditor', 'LIBRARY']
@@ -753,6 +756,14 @@
             const DOCK_W_KEY = 'vf-edit-dock-w';
             const DOCK_SIDE_KEY = 'vf-edit-dock-side';
             const COLL_KEY = 'vf-edit-dock-collapsed';
+            const FLOAT_BAR_KEY = 'devBarFloatVisible';
+            const syncFloatBar = function () {
+                const on = localStorage.getItem(FLOAT_BAR_KEY) === '1';
+                document.documentElement.classList.toggle('vf-show-floating-devbar', on);
+                const button = document.querySelector('#vf-edit-dock .vf-edit-dock-floatbar');
+                if (button) { button.setAttribute('aria-pressed', on ? 'true' : 'false'); button.title = on ? 'Hide floating Devbar' : 'Show floating Devbar'; }
+            };
+            syncFloatBar();
             // Top / bottom is always the icon bar.
             const isFlat = function () { const s = dockSide(); return s === 'top' || s === 'bottom'; };
             const isColl = function () { if (isFlat()) return true; try { return localStorage.getItem(COLL_KEY) === '1'; } catch (err) { return false; } };
@@ -830,7 +841,9 @@
                                         '<div class="vf-edit-dock-body">' + clusters.outerHTML + '</div>' +
                     (menu.querySelector('.vf-bezel-dd-foot') || { outerHTML: '' }).outerHTML +
                     '<div class="vf-edit-dock-scale" title="Drag: size of the icon column (double-click: full)"></div>' +
-                    '<div class="vf-edit-dock-grip" title="Drag to resize"></div>';
+                    '<div class="vf-edit-dock-grip" title="Drag to resize"></div>' +
+                    '<button type="button" class="vf-edit-dock-floatbar" title="Show floating Devbar" aria-label="Toggle floating Devbar" aria-pressed="false">DEV</button>';
+                syncFloatBar();
                 // CARDS only works on the faction step of pilot creation: kept in the dropdown, not in the sidebar.
                 dock.querySelectorAll('[data-tools-action="cardLayoutEditor"]').forEach(function (t) { t.remove(); });
                 // Collapsed, the icon bar fills the whole height: each group gets room by its number of buttons.
@@ -913,6 +926,11 @@
                         return;
                     }
                     if (e.target.closest('.vf-edit-dock-unpin')) { setDock(false); return; }
+                    if (e.target.closest('.vf-edit-dock-floatbar')) {
+                        localStorage.setItem(FLOAT_BAR_KEY, document.documentElement.classList.contains('vf-show-floating-devbar') ? '0' : '1');
+                        syncFloatBar();
+                        return;
+                    }
                     // Like the column strips: a click on free space folds / unfolds, not only the arrow.
                     if (!e.target.closest('button, a, input, select, label, [data-tools-action], .vf-edit-dock-grip, .vf-edit-dock-scale')) {
                         try { localStorage.setItem(COLL_KEY, isColl() ? '0' : '1'); } catch (err) { /* optional */ }
@@ -930,9 +948,6 @@
                         return;
                     }
                     if (item && typeof NS.runToolsAction === 'function') {
-                        dock.querySelectorAll('.is-active').forEach(function (n) { n.classList.remove('is-active'); });
-                        item.classList.add('is-active');
-                        NS._dockClickAt = Date.now();
                         NS.runToolsAction(item.getAttribute('data-tools-action'));
                     }
                 });
@@ -971,7 +986,7 @@
             const OVERLAY_IDS = { soundtrackEditor: 'soundtrackEditorOverlay', startupSound: 'startupSoundOverlay',
                 transmissionEditor: 'transmissionEditorOverlay', storyPurposeEditor: 'storyPurposeOverlay', planetEditor: 'planetEditorOverlay',
                 shipEditor: 'shipEditorOverlay', enemyEditor: 'enemyEditorOverlay', difficultyEditor: 'difficultyEditorOverlay', abilityEditor: 'abilityEditorOverlay',
-                factionCommand: 'factionCommandOverlay', backdropEditor: 'backdropEditorOverlay' };
+                factionCommand: 'factionCommandOverlay', backdropEditor: 'backdropEditorOverlay', devLibraryEditor: 'devLibraryOverlay' };
             const overlayShown = function (action) {
                 const el = OVERLAY_IDS[action] && document.getElementById(OVERLAY_IDS[action]);
                 if (!el || el.classList.contains('hidden') || el.hidden) return false;
@@ -981,7 +996,7 @@
             const openEditorActions = function () {
                 const out = [];
                 const add = function (action, ui) { if (isOpenUi(ui) || overlayShown(action)) out.push(action); };
-                if (typeof hudLayoutEditor !== 'undefined' && hudLayoutEditor && hudLayoutEditor.isOpen && hudLayoutEditor.isOpen()) out.push('hudLayoutEditor');
+                if (vfs.phOpen || (typeof hudLayoutEditor !== 'undefined' && hudLayoutEditor && hudLayoutEditor.isOpen && hudLayoutEditor.isOpen())) out.push('hudLayoutEditor');
                 add('shotBehavior', typeof shotBehaviorEditorUI !== 'undefined' ? shotBehaviorEditorUI : null);
                 add('difficultyEditor', typeof difficultyEditorUI !== 'undefined' ? difficultyEditorUI : null);
                 add('abilityEditor', typeof abilityEditorUI !== 'undefined' ? abilityEditorUI : null);
@@ -995,11 +1010,11 @@
                 add('soundtrackEditor', typeof soundtrackEditorUI !== 'undefined' ? soundtrackEditorUI : null);
                 add('startupSound', typeof startupSoundEditorUI !== 'undefined' ? startupSoundEditorUI : null);
                 add('bezelEditor', typeof bezelEditorUI !== 'undefined' ? bezelEditorUI : null);
+                add('menuLayoutEditor', typeof menuLayoutEditorUI !== 'undefined' ? menuLayoutEditorUI : null);
                 add('backdropEditor', typeof backdropEditorUI !== 'undefined' ? backdropEditorUI : null);
                 add('componentEditor', typeof componentEditorUI !== 'undefined' ? componentEditorUI : null);
                 if (typeof cardLayoutEditor !== 'undefined' && cardLayoutEditor.isPanelOpen()) out.push('cardLayoutEditor');
-                const dl = document.getElementById('devLibraryOverlay');
-                if (dl && !dl.classList.contains('hidden') && dl.offsetParent !== null) out.push('devLibraryEditor');
+                if (overlayShown('devLibraryEditor')) out.push('devLibraryEditor');
                 const ag = typeof assetGenUI !== 'undefined' ? assetGenUI : window.assetGenUI;
                 if (ag && ag.visible) {
                     const t = ag.typeId;
@@ -1009,15 +1024,14 @@
             };
             NS.openEditorActions = openEditorActions;
             // Remember which editor is open, so a reload can bring it back straight away.
-            const cacheOpenEditor = function () {
-                const open = openEditorActions();
+            const cacheOpenEditor = function (open, dock) {
                 try {
                     if (open.length) {
-                        const picked = (document.getElementById('vf-edit-dock') || { dataset: {} }).dataset.currentEditor;
+                        const picked = dock && dock.dataset.currentEditor;
                         let action = open.indexOf(picked) >= 0 ? picked : open[0];
                         if (action === 'faceEditor' || /^assetGen/.test(action)) action = 'assetGen';
                         NS._editorSeen = true;
-                        localStorage.setItem('vf_open_editor_v1', action);
+                        if (localStorage.getItem('vf_open_editor_v1') !== action) localStorage.setItem('vf_open_editor_v1', action);
                     } else if (NS._editorSeen && Date.now() - (NS._dockClickAt || 0) > 4000) {
                         NS._editorSeen = false;
                         localStorage.removeItem('vf_open_editor_v1');
@@ -1025,27 +1039,31 @@
                 } catch (err) { /* storage unavailable */ }
             };
             const syncDockActive = function () {
-                cacheOpenEditor();
                 const dock = document.getElementById('vf-edit-dock');
-                if (!dock) return;
                 let open = openEditorActions();
+                cacheOpenEditor(open, dock);
+                if (!dock) return;
+                open = open.map(function (action) {
+                    return /^assetGen/.test(action) ? 'assetGen' : action;
+                });
                 // The tile the user picked keeps the highlight, even if another editor is still open behind it.
                 if (open.indexOf(dock.dataset.currentEditor) >= 0) open = [dock.dataset.currentEditor];
                 if (!open.length && Date.now() - (NS._dockClickAt || 0) < 4000) return;   // an editor chunk may still be loading
-                let label = '';
+                let activeTile = null;
                 dock.querySelectorAll('.vf-bezel-dd-tile').forEach(function (tile) {
-                    const on = open.indexOf(tile.getAttribute('data-tools-action')) >= 0;
+                    const on = open.includes(tile.dataset.toolsAction);
                     if (tile.classList.contains('is-active') !== on) tile.classList.toggle('is-active', on);
-                    if (on) { tile.setAttribute('aria-current', 'page'); if (!label) label = tile.getAttribute('aria-label') || tile.textContent.trim(); }
-                    else tile.removeAttribute('aria-current');
+                    if (on) {
+                        if (!activeTile) activeTile = tile;
+                        if (tile.getAttribute('aria-current') !== 'page') tile.setAttribute('aria-current', 'page');
+                    } else if (tile.hasAttribute('aria-current')) tile.removeAttribute('aria-current');
                 });
                 const cur = dock.querySelector('#vfEditDockCurrent');
-                if (cur) cur.textContent = label || 'CHOOSE EDITOR';
-                // Cluster colour of the open editor -> dock label.
-                const act = dock.querySelector('.vf-bezel-dd-tile.is-active');
-                const cl = act && act.closest('.vf-bezel-dd-cluster');
-                if (cl) dock.setAttribute('data-open-cluster', cl.getAttribute('data-cluster'));
-                else dock.removeAttribute('data-open-cluster');
+                const label = activeTile ? activeTile.getAttribute('aria-label') || activeTile.textContent.trim() : 'CHOOSE EDITOR';
+                if (cur && cur.textContent !== label) cur.textContent = label;
+                const cluster = activeTile?.closest('.vf-bezel-dd-cluster')?.dataset.cluster;
+                if (cluster && dock.dataset.openCluster !== cluster) dock.dataset.openCluster = cluster;
+                else if (!cluster && dock.hasAttribute('data-open-cluster')) delete dock.dataset.openCluster;
             };
             NS.syncDockActive = syncDockActive;
             // Icon-only dock: hovering an item shows just ITS label as a flyout beside the bar (outside the scroll clip).
@@ -1171,7 +1189,10 @@
                 decorateLabels();
             }
             // Close every open editor before another one is opened from the dock (so editors switch instead of stacking).
-            NS.closeOpenEditors = function (exceptAction) {
+            NS.closeOpenEditors = function (exceptAction, options) {
+                // The small HUD remote is an independent tool window. Menu
+                // restoration and editor selection both call this cleanup path;
+                // neither should dismiss a HUD remote the user just opened.
                 const list = [
                     ['shotBehavior', typeof shotBehaviorEditorUI !== 'undefined' ? shotBehaviorEditorUI : null],
                     ['difficultyEditor', typeof difficultyEditorUI !== 'undefined' ? difficultyEditorUI : null],
@@ -1186,6 +1207,7 @@
                     ['soundtrackEditor', typeof soundtrackEditorUI !== 'undefined' ? soundtrackEditorUI : null],
                     ['startupSound', typeof startupSoundEditorUI !== 'undefined' ? startupSoundEditorUI : null],
                     ['bezelEditor', typeof bezelEditorUI !== 'undefined' ? bezelEditorUI : null],
+                    ['menuLayoutEditor', typeof menuLayoutEditorUI !== 'undefined' ? menuLayoutEditorUI : null],
                     ['backdropEditor', typeof backdropEditorUI !== 'undefined' ? backdropEditorUI : null],
                     ['componentEditor', typeof componentEditorUI !== 'undefined' ? componentEditorUI : null],
                     ['assetGen', typeof assetGenUI !== 'undefined' ? assetGenUI : window.assetGenUI]
@@ -1200,7 +1222,11 @@
                     // Switching editors must not run the "back to settings" navigation of the closed one.
                     if (e[0] === 'assetGen') ui.returnToSettings = false;
                     if (ui._returnToSettings) ui._returnToSettings = false;
-                    try { if (typeof ui.hide === 'function') ui.hide(); else if (typeof ui.close === 'function') ui.close(); } catch (err) { console.error('[editors] close failed', e[0], err); }
+                    try {
+                        if (e[0] === 'assetGen' && options?.switching) ui.hide({ switching: true });
+                        else if (typeof ui.hide === 'function') ui.hide();
+                        else if (typeof ui.close === 'function') ui.close();
+                    } catch (err) { console.error('[editors] close failed', e[0], err); }
                 });
                 const dl = document.getElementById('devLibraryOverlay');
                 if (dl && exceptAction !== 'devLibraryEditor' && !dl.classList.contains('hidden')) {
@@ -1222,7 +1248,7 @@
                 try { remoteWasOpen = localStorage.getItem('devRemoteOpen') === '1'; } catch (err) { /* optional */ }
                 if (!on && remote) remote.remove();
                 else if (on && !remote && remoteWasOpen && typeof NS.runToolsAction === 'function') NS.runToolsAction('devSettings');
-                if (on && NS.adoptDockEditors) NS.adoptDockEditors();
+                if (devOnNow() && NS.adoptDockEditors) NS.adoptDockEditors();
                 document.documentElement.style.setProperty('--vf-dock-w', dockW() + 'px');
                 ['right', 'top', 'bottom'].forEach(function (side) { document.documentElement.classList.toggle('vf-edit-dock-' + side, on && dockSide() === side); });
                 if (isFlat()) document.documentElement.style.setProperty('--vf-dock-w', '0px');
@@ -1407,7 +1433,8 @@
             hudBtn.hidden = !devOn;
             hudBtn.classList.toggle('is-open', !!vfs.phOpen);
         }
-        if (!devOn && vfs.phOpen) setPhOpen(false);
+        // DevMode's explicit toggle closes editors. A transient tool sync during
+        // screen loading must not dismiss an already opened HUD remote.
         const frameEditBtn = q('frameEdit');
         if (frameEditBtn) {
             frameEditBtn.hidden = !devOn;
@@ -1519,14 +1546,12 @@
             if (key === 'resVoltex') return '<svg class="vf-pilot-res-modern" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.6 2.3 2.1 3.1-.2.5 3 2.5 1.8-1.2 2.9 1.2 2.9-2.5 1.8-.5 3-3.1-.2L10 20l-2.3-2.1-3.1.2-.5-3-2.5-1.8 1.2-2.9-1.2-2.9 2.5-1.8.5-3 3.1.2L10 1.6Z"/><circle cx="10" cy="10.8" r="3.2"/><path d="M10 5.2v1.2m0 8.8v1.2M4.5 10.8h1.2m8.6 0h1.2"/></svg>';
             return (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml && key) ? iconRenderer.imgHtml(key, 16, 'hs-pixel', tint) : '';
         };
-        const ids = (typeof economyConfig !== 'undefined' && economyConfig.resourceIds) ? economyConfig.resourceIds : ['scrap', 'ore', 'crystal', 'voltex'];
-        const credits = (typeof profileManager !== 'undefined' && profileManager.getCredits) ? profileManager.getCredits(p) : (Number(p.credits) || 0);
-        const res = ['credits'].concat(ids).map(function (id) {
-            const key = (typeof homeStationUI !== 'undefined' && homeStationUI.resourceIconKey) ? homeStationUI.resourceIconKey(id) : null;
-            const v = id === 'credits' ? credits : Math.round(Number((p.resources || {})[id]) || 0);
+        const balances = profileManager.getWalletBalances(p);
+        const res = Object.keys(balances).map(function (id) {
+            const key = 'res' + id.charAt(0).toUpperCase() + id.slice(1);
             // Each resource in its own economy colour (credits keep the icon's own).
             const tint = (typeof economyConfig !== 'undefined' && economyConfig.resourceColors) ? economyConfig.resourceColors[id] : undefined;
-            return '<span class="vf-pilot-res" title="' + esc(id.toUpperCase()) + '"' + (tint ? ' style="--res-c:' + tint + '"' : '') + '>' + ico(key, tint) + '<b>' + v + '</b></span>';
+            return '<span class="vf-pilot-res" data-wallet-resource="' + esc(id) + '" title="' + esc(id.toUpperCase()) + '"' + (tint ? ' style="--res-c:' + tint + '"' : '') + '>' + ico(key, tint) + '<b>' + balances[id] + '</b></span>';
         }).join('');
         const fac = String(p.faction || 'pirate').toLowerCase();
         // Pilot thumbnail (the look picked at creation), falling back to the faction emblem.
@@ -1541,7 +1566,7 @@
         }
         return { plate: '<span class="vf-pilot-crest" data-f="' + esc(fac) + '"><span class="vf-pilot-crest-in">' + big + '</span></span><span class="vf-pilot-name">' + esc(p.name || '') + '</span>', res: res };
     }
-    let pilotSig = '';
+    let pilotSig = '', pilotWalletSig = '';
     function syncPilotPlate(keepFaction) {
         const frame = document.getElementById('vf-bezel');
         if (!frame) return;
@@ -1585,7 +1610,8 @@
         // Bust crest cache when VOXEL / GUI-voxel flips (emblem Scale2x vs NN).
         const vx = (ROOT.getAttribute('data-vf-ship-render') || '') + '|'
             + (ROOT.getAttribute('data-vf-gui-voxel') || '');
-        const sig = hud.plate + '|' + hud.res + '|' + vx;
+        const sig = hud.plate + '|' + vx;
+        const walletSig = hud.res + '|' + vx;
         let plate = frame.querySelector('.vf-pilot-plate');
         let ress = frame.querySelector('.vf-pilot-ress');
         if (!plate) {
@@ -1596,6 +1622,7 @@
             ress.className = 'vf-pilot-ress vf-pilot-screen';
             frame.appendChild(ress);
             pilotSig = '';
+            pilotWalletSig = '';
         }
         // Always apply hidden — display:flex on .vf-pilot-screen must not leave an empty frame.
         ress.hidden = !hud.res;
@@ -1603,29 +1630,33 @@
         if (sig !== pilotSig) {
             pilotSig = sig;
             plate.innerHTML = hud.plate;
+        }
+        if (walletSig !== pilotWalletSig) {
+            pilotWalletSig = walletSig;
             ress.innerHTML = hud.res;
-            ress.hidden = !hud.res;
         }
         syncPilotTuner(frame);
     }
     window.addEventListener('vf-pilot-changed', function () { syncPilotPlate(); });
     window.addEventListener('vf-bezel-tools-sync', function (e) { syncPilotPlate(!!(e && e.detail && e.detail.devToggle)); });
     // One boot sync; further updates are event-driven (login/logout/faction).
-    // Slow refresh only while a pilot is active (resource counters on the plate).
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () { syncPilotPlate(); }, { once: true });
     } else {
         setTimeout(syncPilotPlate, 0);
     }
-    // Resource counters: refresh infrequently; login/logout/faction use vf-pilot-changed.
-    setInterval(function () {
-        try {
-            if (typeof profileManager !== 'undefined' && profileManager.getActiveProfile
-                && profileManager.getActiveProfile()) {
-                syncPilotPlate();
-            }
-        } catch (e) { /* ignore */ }
-    }, 5000);
+    window.addEventListener('vf-wallet-changed', function (e) {
+        const { profileId, balances } = e.detail;
+        const strip = document.querySelector('#vf-bezel .vf-pilot-ress');
+        if (profileId && strip && !strip.hidden) {
+            strip.querySelectorAll('[data-wallet-resource]').forEach(function (chip) {
+                const amount = chip.querySelector('b');
+                const value = String(balances[chip.dataset.walletResource] ?? 0);
+                if (amount.textContent !== value) amount.textContent = value;
+            });
+        }
+        if (typeof homeStationUI !== 'undefined') homeStationUI.syncWalletCounters(profileId, balances);
+    });
 
     // Dev Mode HUD remote (second fernbedienung): tabs for outside-screen chrome + pilot/res screens.
     const PH_TUNE_KEY = 'vf_pilot_hud_tune_v1';
@@ -1880,7 +1911,9 @@
         const w = Math.max(260, Math.min(phGeom.w, W)), h = Math.max(300, Math.min(phGeom.h, H));
         setPhOrigin(plate, w, h);
         const dxo = (w / 2 + 78) * (1 - k), dyo = (h - 43) * (1 - k);
-        const l = Math.max(-dxo, Math.min(phGeom.l, W - w * k - dxo)), t = Math.max(-dyo, Math.min(phGeom.t, H - h * k - dyo));
+        const dock = document.getElementById('vf-edit-dock');
+        const dockLeft = dock && !dock.classList.contains('is-right') ? dock.getBoundingClientRect().right + 12 : 0;
+        const l = Math.max(dockLeft - dxo, Math.min(phGeom.l, W - w * k - dxo)), t = Math.max(-dyo, Math.min(phGeom.t, H - h * k - dyo));
         plate.style.width = w + 'px'; plate.style.height = h + 'px';
         plate.style.left = l + 'px'; plate.style.top = t + 'px';
         plate.style.right = 'auto'; plate.style.bottom = 'auto';
@@ -1999,6 +2032,8 @@
             }, 420);
         }
     }
+    NS.openHudEditor = function () { setPhOpen(true); };
+    NS.closeHudEditor = function () { setPhOpen(false); };
     function buildPilotTunePanel(frame) {
         ensurePhPanel();
         if (!frame) return;
@@ -2042,26 +2077,101 @@
     }
 })(window.vfFitScope || (window.vfFitScope = {}));
 
+// Right-button panning in column editors.
+(function () {
+    const roots = '#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols';
+    const scrollOverflow = /^(auto|scroll|overlay)$/;
+    const assetScrollTargets = function (target, root) {
+        let horizontal = null, column = null;
+        for (let el = target; el && el !== root; el = el.parentElement) {
+            const style = getComputedStyle(el);
+            if (!horizontal && el.scrollWidth > el.clientWidth && scrollOverflow.test(style.overflowX)) horizontal = el;
+            if (!column && el.scrollHeight > el.clientHeight && scrollOverflow.test(style.overflowY)) column = el;
+            if (horizontal && column) break;
+        }
+        return { horizontal, column };
+    };
+    let active = null;
+    document.addEventListener('pointerdown', function (e) {
+        if (active || e.button !== 2 || !e.target.closest) return;
+        const assetRoot = e.target.closest('.ag-overlay');
+        let horizontal, column;
+        if (assetRoot) {
+            // Interactive previews already use RMB for their own pan. Static
+            // thumbnails are part of the list and can start a scroll gesture.
+            if (e.target.closest('.ag-big, .ag-st-view, .ag-inv-stage canvas')) return;
+            ({ horizontal, column } = assetScrollTargets(e.target, assetRoot));
+            if (!horizontal && !column) return;
+        } else {
+            if (e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+            const root = e.target.closest(roots);
+            const controls = root && root.querySelector('.difficulty-editor-controls.ste-columns');
+            horizontal = controls && controls.closest('.difficulty-editor-body');
+            column = e.target.closest('.ste-col');
+            if (!horizontal || !column || !controls.contains(column)) return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        const capture = assetRoot || horizontal;
+        active = { horizontal, column, capture, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+        try { capture.setPointerCapture(e.pointerId); } catch (err) { /* released */ }
+        if (!assetRoot && capture.requestPointerLock) capture.requestPointerLock();
+        if (column) column.classList.add('vf-dev-column-panning');
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+        if (!active || active.pointerId !== e.pointerId) return;
+        e.stopPropagation();
+        const locked = document.pointerLockElement === active.capture;
+        const dx = locked ? e.movementX : e.clientX - active.x;
+        const dy = locked ? e.movementY : e.clientY - active.y;
+        if (active.horizontal) active.horizontal.scrollLeft -= dx || 0;
+        if (active.column) active.column.scrollTop -= dy || 0;
+        active.x = e.clientX;
+        active.y = e.clientY;
+    }, true);
+    const stop = function (e) {
+        if (!active || (e.pointerId !== undefined && active.pointerId !== e.pointerId)) return;
+        const { capture, column, pointerId } = active;
+        active = null;
+        if (column) column.classList.remove('vf-dev-column-panning');
+        if (capture.hasPointerCapture(pointerId)) capture.releasePointerCapture(pointerId);
+        if (document.pointerLockElement === capture && document.exitPointerLock) document.exitPointerLock();
+    };
+    document.addEventListener('pointerup', stop, true);
+    document.addEventListener('pointercancel', stop, true);
+    document.addEventListener('lostpointercapture', stop, true);
+    window.addEventListener('blur', stop);
+    document.addEventListener('contextmenu', function (e) {
+        if (active) e.preventDefault();
+    }, true);
+})();
+
 // Docked EDIT sidebar: editor overlays leave the scaled stage (body transform) and fill the area beside the sidebar.
 (function (NS) {
-    const SEL = '.planet-editor-overlay, .difficulty-editor-overlay, .theme-editor-overlay, .ag-overlay, #storyPurposeOverlay, #devLibraryOverlay, #hangarTestArenaOverlay, .component-editor-overlay, .bezel-editor-overlay, .faction-command-overlay';
+    const SEL = '.planet-editor-overlay, .difficulty-editor-overlay, .theme-editor-overlay, .ag-overlay, #storyPurposeOverlay, #devLibraryOverlay, #hangarTestArenaOverlay, .component-editor-overlay, .bezel-editor-overlay, .faction-command-overlay, #backdropEditorOverlay, #soundtrackEditorOverlay, #transmissionEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay';
     const isDocked = function () { return document.documentElement.classList.contains('vf-edit-docked'); };
+    const devOn = function () { try { return localStorage.getItem('vf_dev_mode_v1') === 'true'; } catch (e) { return false; } };
     const adopt = function (el) {
         if (!el || el.nodeType !== 1 || !el.matches || !el.matches(SEL)) return;
-        el.classList.add('vf-dock-editor');
-        // Editors re-append themselves to <body> on every show(): pull them back out of the scaled stage each time.
+        if (!isDocked() && !devOn()) return;
+        el.classList.toggle('vf-dock-editor', isDocked());
+        el.classList.toggle('vf-fx-clear-editor', !isDocked());
+        // The stage body is transformed, so even a high child z-index sits below
+        // the screen FX mounted on <html>. Keep editor windows above those FX.
         if (el.parentElement !== document.documentElement) document.documentElement.appendChild(el);
     };
+    NS.adoptDockEditor = adopt;
     NS.adoptDockEditors = function () { document.querySelectorAll(SEL).forEach(adopt); };
     new MutationObserver(function (muts) {
-        if (!isDocked()) return;
+        if (!isDocked() && !devOn()) return;
         muts.forEach(function (m) { m.addedNodes.forEach(adopt); });
     }).observe(document.body || document.documentElement, { childList: true });
-    // Dock closed: hand the overlays back to the stage so normal (undocked) editing looks as before.
+    // Keep DevMode editors above screen FX in either dock layout. Outside DevMode,
+    // return them to their original stage parent.
     new MutationObserver(function () {
-        if (isDocked()) { NS.adoptDockEditors(); return; }
-        document.querySelectorAll('.vf-dock-editor').forEach(function (el) {
-            el.classList.remove('vf-dock-editor');
+        if (isDocked() || devOn()) { NS.adoptDockEditors(); return; }
+        document.querySelectorAll('.vf-dock-editor, .vf-fx-clear-editor').forEach(function (el) {
+            el.classList.remove('vf-dock-editor', 'vf-fx-clear-editor');
             if (document.body && el.parentElement !== document.body) document.body.appendChild(el);
         });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });

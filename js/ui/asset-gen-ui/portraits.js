@@ -226,7 +226,12 @@ extendClass(AssetGenUI, {
             item.setAttribute("role", "button");
             item.style.setProperty("--agc", type.style.getPropertyValue("--tc") || "#888");
             item.appendChild(img.cloneNode(true));
-            item._agOpen = (e) => { e.preventDefault(); e.stopPropagation(); type.click(); };
+            item._agOpen = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.closeStripFlyout();
+                this.selectAssetType(type.dataset.type);
+            };
             // One colour per type group: a new colour starts a new cluster.
             const colour = type.style.getPropertyValue("--tc");
             if (group !== null && colour !== group) item.classList.add("ag-strip-cluster");
@@ -259,18 +264,20 @@ extendClass(AssetGenUI, {
             const r = entry.item.getBoundingClientRect();
             // Not a <button>: the game's global button:hover styles would restyle the row.
             const row = document.createElement("div");
-            row.setAttribute("role", "button");
-            row.tabIndex = -1;
             const face = document.createElement("span");
+            face.className = "ag-strip-fly-icon";
             face.style.width = r.width + "px";
             const icon = entry.item.querySelector("img");
             if (icon) face.appendChild(icon.cloneNode(true));
-            row.append(face, document.createTextNode(entry.type.title));
+            const label = document.createElement("span");
+            label.className = "ag-strip-fly-label";
+            label.textContent = entry.type.title;
+            row.append(face, label);
             row.className = entry.type.classList.contains("ag-on") ? "is-on" : "";
             row.style.cssText = "left:" + edge + "px;top:" + r.top + "px;height:" + r.height + "px";
             row.style.setProperty("--ag-from", r.width + "px");
             row.style.setProperty("--agc", entry.type.style.getPropertyValue("--tc") || "#4fb3ff");
-            row.addEventListener("click", () => { this.closeStripFlyout(); entry.type.click(); });
+            label.addEventListener("click", entry.item._agOpen);
             box.appendChild(row);
         });
         const group = cluster[0].type.closest(".ag-type-group-body");
@@ -289,16 +296,24 @@ extendClass(AssetGenUI, {
         // Open / closed is decided by the pointer position alone: enter / leave events fire back and forth
         // when rows appear under a resting pointer, which made the menu flicker.
         const first = cluster[0].item.getBoundingClientRect(), last = cluster[cluster.length - 1].item.getBoundingClientRect();
-        const right = edge + 260;   // final width: the rows are still growing now
+        const right = edge + 260;
         this._flyWatch = (e) => {
             if (e.clientX < edge - 2 || e.clientX > right + 12 || e.clientY < first.top - 3 || e.clientY > last.bottom + 3) this.closeStripFlyout();
         };
+        this._flyLayoutChange = () => this.closeStripFlyout();
         document.addEventListener("pointermove", this._flyWatch, true);
+        document.addEventListener("scroll", this._flyLayoutChange, true);
+        window.addEventListener("resize", this._flyLayoutChange);
     },
 
     closeStripFlyout() {
         if (this._flyWatch) document.removeEventListener("pointermove", this._flyWatch, true);
         this._flyWatch = null;
+        if (this._flyLayoutChange) {
+            document.removeEventListener("scroll", this._flyLayoutChange, true);
+            window.removeEventListener("resize", this._flyLayoutChange);
+            this._flyLayoutChange = null;
+        }
         const box = this._stripFly;
         this._stripFly = null;
         if (!box) return;
@@ -2068,7 +2083,10 @@ extendClass(AssetGenUI, {
                     .concat(Array.from(col.querySelectorAll(".ag-type-btn")).map((type) => type.dataset.type + type.classList.contains("ag-on")))
                     .join(";");
                 if (old && old.dataset.signature === signature) return;
-                if (old) old.remove();
+                if (old) {
+                    if (this._stripFly && old.contains(this._stripFly._cluster[0].item)) this.closeStripFlyout();
+                    old.remove();
+                }
                 const host = document.createElement("span");
                 host.className = "ag-colbar-icons";
                 host.dataset.signature = signature;
@@ -2110,6 +2128,7 @@ extendClass(AssetGenUI, {
             };
             new MutationObserver(() => { icons(); this.rememberCards(); }).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class", "data-hold"], childList: true });
             const apply = (collapsed) => {
+                this.closeStripFlyout();
                 col.classList.toggle("ag-col-collapsed", collapsed);
                 bar.classList.toggle("ag-on", collapsed);
                 bar.innerHTML = '<span class="ag-colbar-ch">' + (collapsed ? "▸" : "◂") + '</span><span class="ag-colbar-t">' + c[2] + "</span>";

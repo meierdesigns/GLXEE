@@ -226,7 +226,7 @@ html[data-vf-gui-voxel="on"] .vf-pilot-crest {
 .vf-bezel-fx.vf-ph-remote {
     left: 12px;
     right: auto;
-    z-index: 10002;
+    z-index: 100100;
     transform-origin: 0 100%;
     translate: -100vw 0;
     rotate: -5deg;
@@ -236,6 +236,7 @@ html[data-vf-gui-voxel="on"] .vf-pilot-crest {
         inset 0 0 0 8px color-mix(in srgb, var(--rc-hull) 85%, #000),
         8px 8px 0 rgba(0, 0, 0, 0.5);
 }
+html.vf-edit-docked .vf-bezel-fx.vf-ph-remote { left: calc(var(--vf-dock-w, 176px) + 12px); }
 .vf-bezel-fx.vf-ph-remote.is-in { translate: 0 0; rotate: 0deg; }
 .vf-bezel-fx.vf-ph-remote[hidden] { display: none !important; }
 .vf-bezel-fx.vf-ph-remote .vf-fx-tabs { flex-wrap: wrap; }

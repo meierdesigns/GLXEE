@@ -166,6 +166,8 @@ extendClass(ShipLoadoutManager, {
     // Nothing can be installed into the nose weapon slot while it is off.
     const baseSet = proto.setSlotModule;
     proto.setSlotModule = function (shipId, kind, slotIndex, moduleId) {
+        // An item of this type dropped on / put into a packed capsule: unpack it first, the item lands in the freed S slot.
+        if (moduleId && this.unpackForEquip) slotIndex = this.unpackForEquip(shipId, kind, Number(slotIndex) || 0);
         const nose = (Number(slotIndex) || 0) === 0;
         if (moduleId && kind === 'weapon') {
             const loadout = this.getLoadout(shipId);

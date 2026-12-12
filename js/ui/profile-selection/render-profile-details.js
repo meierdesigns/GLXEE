@@ -486,9 +486,13 @@ extendClass(ProfileSelectionManager, {
                 const n = Math.min(this.START_MAX_WEAPON_SLOTS || 2, Math.max(1, startSlots.length));
                 L.weaponSlots = Array.from({ length: n }, (_, i) => startSlots[i] || null);
                 L.weapons = L.weaponSlots.filter(Boolean);
-                L.defenses = (L.defenses || []).slice(0, 1);
-                L.abilities = (L.abilities || []).slice(0, 1);
-                L.energy = (L.energy || []).slice(0, 1);
+                for (const [kind, bucket] of [['defense', 'defenses'], ['ability', 'abilities'], ['energy', 'energy']]) {
+                    const part = (L[bucket] || []).find((id) =>
+                        this.startPartFits(kind, id) && slm.partFitsSlot(ship, kind, id, 0).ok);
+                    L[bucket] = part ? [part] : [];
+                }
+                // Starter modules always begin in slot 0; discard the default hull's positions.
+                L.slotLists = {};
                 if (!p.shipUpgrades) p.shipUpgrades = {};
                 if (!p.shipUpgrades[ship]) p.shipUpgrades[ship] = { frameLevel: 0 };
                 const up = p.shipUpgrades[ship];
@@ -564,20 +568,18 @@ extendClass(ProfileSelectionManager, {
                 const n = desired;
                 const ws = (L.weaponSlots || []).slice(0, n);
                 while (ws.length < n) ws.push(null);
-                L.weaponSlots = ws;
-                L.weapons = ws.filter(Boolean);
                 up.slotLevels = Object.assign({}, up.slotLevels);
                 for (let i = 0; i < n; i++) {
                     const base = (i === 0 && kit.coreGun !== 'split') ? 1 : 0;
                     const bump = Math.max(0, 1 - base);
                     if (bump > 0) up.slotLevels['weapon:' + i] = Math.max(Number(up.slotLevels['weapon:' + i]) || 0, bump);
                 }
-                if (n > 1) {
-                    L.weaponKeys = {}; L.weaponKeySets = {};
-                    ['a', 's', 'd'].forEach((k, i) => {
-                        if (i < n) { L.weaponKeys[i] = k; L.weaponKeySets[i] = ['space', k]; }
-                    });
-                }
+                L.weaponSlots = ws.map((id, i) => id && slm.partFitsSlot(ship, 'weapon', id, i).ok ? id : null);
+                L.weapons = L.weaponSlots.filter(Boolean);
+                L.weaponKeys = {}; L.weaponKeySets = {};
+                ['a', 's', 'd'].forEach((k, i) => {
+                    if (i < n) { L.weaponKeys[i] = k; L.weaponKeySets[i] = [k]; }
+                });
                 slm.setLoadout(ship, L);
             } catch (e) { /* keys stay on SPACE */ }
         }

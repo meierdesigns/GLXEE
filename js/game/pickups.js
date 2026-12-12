@@ -44,20 +44,6 @@ class PickupManager {
         return p.id;
     }
 
-    pickupLabel(p) {
-        const kind = this.pickupLootKind(p);
-        if (kind === 'blueprint' && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return 'BP ' + profileManager.getBlueprintName(p.id);
-        }
-        if (kind === 'part' && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return profileManager.getBlueprintName((p.partKind || 'weapon') + ':' + p.id);
-        }
-        if (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) {
-            return economyConfig.getResourceLabel(p.id);
-        }
-        return String(p.id || '').toUpperCase();
-    }
-
     pickupIconKey(p) {
         const kind = this.pickupLootKind(p);
         if (kind === 'blueprint') return 'hsBlueprint';
@@ -522,16 +508,12 @@ class PickupManager {
             if (typeof soundManager !== 'undefined' && soundManager.playPickupCollect) {
                 soundManager.playPickupCollect(lootKind === 'resource' ? pickup.id : 'crystal');
             }
-            // Resources confirm only as the rising popup at the ship (see renderPopups), no toast.
-            if (lootKind !== 'resource' && typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-                levelInfoManager.showLootNotice('+' + granted + ' ' + this.pickupLabel(pickup));
-            }
             if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
                 graphicsManager.createHitEffect(pickup.x, pickup.y, 4, tint);
             }
         }
         // Always confirm the pickup over the ship; 0 granted = cargo full for this resource.
-        this.addPopup(runKey, Math.max(0, granted || 0), pickup);
+        this.addPopup(Math.max(0, granted || 0));
     }
 
     /** Vacuum remaining pickups into cargo (victory / end of run). */
@@ -553,23 +535,16 @@ class PickupManager {
         }
     }
 
-    /** "+N" above the player on pickup; a fresh popup of the same resource sums up instead of stacking. */
-    addPopup(id, amount, source) {
+    /** Combine pickups that arrive together into one quantity popup. */
+    addPopup(amount) {
         if (this.lootPhase) return;
-        const recent = this.popups.find((p) => p.id === id && p.age < 250);
+        const recent = this.popups.find((p) => p.age < 250 && (p.amount > 0) === (amount > 0));
         if (recent) {
             recent.amount += amount;
             recent.age = 0;
             return;
         }
-        this.popups.push({
-            id: id,
-            amount: amount,
-            age: 0,
-            life: 1100,
-            iconKey: source ? this.pickupIconKey(source) : this.resourceIconKey(id),
-            tint: source ? this.pickupTint(source) : this.resourceColor(id)
-        });
+        this.popups.push({ amount, age: 0, life: 1100 });
     }
 
     updatePopups(dt) {
@@ -588,34 +563,26 @@ class PickupManager {
         if (!player) return;
         // The combat canvas is tiny and scaled down, so size in playfield units must be generous to read.
         const fontPx = 12;
-        const icon = 11;
         const o = 2;
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.font = fontPx + "px 'Silkscreen', monospace";
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         this.popups.forEach((p, i) => {
             const k = p.age / p.life;
             const rise = k;
             const text = p.amount > 0 ? String(p.amount) : 'MAX';
-            const w = icon + 3 + ctx.measureText(text).width;
-            const x = Math.round(player.x + player.width / 2 - w / 2);
+            const x = Math.round(player.x + player.width / 2);
             const y = Math.round(player.y - 10 - i * (fontPx + 2) - rise * 34);
             ctx.globalAlpha = k < 0.5 ? 1 : Math.max(0, 1 - (k - 0.5) / 0.5);
-            const iconKey = p.iconKey || this.resourceIconKey(p.id);
-            const tint = p.tint || this.resourceColor(p.id);
-            if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
-                iconRenderer.drawKey(ctx, iconKey, x, y - icon / 2, icon, tint);
-            }
-            const tx = x + icon + 3;
             ctx.fillStyle = '#05060a';
-            ctx.fillText(text, tx - o, y);
-            ctx.fillText(text, tx + o, y);
-            ctx.fillText(text, tx, y - o);
-            ctx.fillText(text, tx, y + o);
-            ctx.fillStyle = tint;
-            ctx.fillText(text, tx, y);
+            ctx.fillText(text, x - o, y);
+            ctx.fillText(text, x + o, y);
+            ctx.fillText(text, x, y - o);
+            ctx.fillText(text, x, y + o);
+            ctx.fillStyle = '#f5efdf';
+            ctx.fillText(text, x, y);
         });
         ctx.restore();
     }

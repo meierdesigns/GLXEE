@@ -773,8 +773,7 @@ physicalItem.previewInGrid = function (cell, x, y) {
     // Dropping an empty slot on a free tile right next to an empty slot of the same kind and size connects them
     // on drop (autoMergeAdjacent): show that result now — the merged footprint and its new size.
     let autoMergeLv = -1;
-    if (!slotHit && cell && cell.classList && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-empty')
-        && !cell.hasAttribute('data-packed') && cell.getAttribute('data-capsule') !== 'closed' && t.free) {
+    if (!slotHit && cell && cell.classList && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-empty') && !cell.hasAttribute('data-packed') && cell.getAttribute('data-capsule') !== 'closed' && t.free) {
         const lvOf0 = (ww, hh) => (ww > 1 ? 2 : (hh > 1 ? 1 : 0));
         const myLv = lvOf0(t.w, t.h);
         if (myLv <= 1) {
@@ -869,6 +868,7 @@ physicalItem.unpackOneFromStack = function (ui, cell) {
     if (!spot) { toast('NO FREE TILE FOR THE REMAINING STACK'); return false; }
     const donor = slm.splitLastSlot(sh, kind, host);
     if (donor == null) { toast('CANNOT UNPACK'); return false; }
+    if (slm.forceSmallSlot) slm.forceSmallSlot(sh, kind, donor);   // the slot that comes out is a plain S slot
     // Only one slot left in the stack: it stays a single packed capsule.
     const info = slm.getCapsuleInfo(sh, kind, host);
     if (!info || info.state !== 'closed') slm.setSlotPacked(sh, kind, host, true);
@@ -879,17 +879,65 @@ physicalItem.unpackOneFromStack = function (ui, cell) {
     pos['slot:' + kind + ':' + donor] = [oc, or0];   // the unpacked slot takes the stack's place
     pos['slot:' + kind + ':' + host] = spot;          // the rest of the stack moves to a free tile
     profileManager.freezeStoragePositions(profile, 'ship', sh, pos);
-    toast('SLOT UNPACKED · STACK MOVED');
+    // Check right away: the unpacked slot may touch another empty slot of its kind → they connect.
+    const am = physicalItem.mergeAfterUnpack(ui, t, sh, kind, donor, oc, or0);
+    toast(am ? 'SLOTS CONNECTED → ' + 'SML'[am.size] : 'SLOT UNPACKED · STACK MOVED');
     ui._capFx = 'open'; ui._capFxKey = 'slot:' + kind + ':' + donor;
     ui.createUI();
     setTimeout(() => { ui._capFx = null; }, 700);
     return true;
 };
+/** Right after a slot came out of a capsule: connect it with touching empty same-kind slots (two S = M, two M = L).
+ *  t = gridTarget of the grid, idx/col/row = the freshly unpacked 1x1 slot. Packed capsules never take part. */
+physicalItem.mergeAfterUnpack = function (ui, t, shipId, kind, idx, col, row) {
+    if (!t || !t.all) return null;
+    const ents = [];
+    t.all.forEach((c) => {
+        if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
+        const i = Number(c.getAttribute('data-slot-index'));
+        if (i === idx) return;
+        const [c0, r0, cw, ch] = t.at(c);
+        ents.push({ idx: i, col: c0, row: r0, w: cw, h: ch });
+    });
+    ents.push({ idx: idx, col: col, row: row, w: 1, h: 1 });
+    return physicalItem.autoMergeAdjacent(ui, shipId, kind, ents);
+};
+/** Whole-grid check (runs after each render of a ship slot grid): empty same-kind slots that touch connect on their own
+ *  (two S stacked = M, two M side by side = L). Packed capsules / stacks never take part. Re-renders once per merge. */
+physicalItem.autoMergeGrid = function (ui) {
+    if (!ui || !ui.overlay || (ui._autoMergeDepth || 0) >= 6 || typeof shipLoadoutManager === 'undefined') return false;
+    const grids = Array.from(ui.overlay.querySelectorAll('.hs-storage-grid[data-storage-target="ship"][data-ship-slots="1"]'))
+        .filter((g) => !g.closest('.hs-bay-inv') && !g.closest('.hs-pick-inv'));
+    for (const g of grids) {
+        const sh = g.getAttribute('data-ship');
+        const sample = g.querySelector('.hs-storage-cell');
+        if (!sh || !sample) continue;
+        const r0 = sample.getBoundingClientRect();
+        const t = physicalItem.gridTarget(sample, r0.left, r0.top);
+        if (!t) continue;
+        for (const kind of ['weapon', 'defense', 'ability', 'energy']) {
+            const ents = [];
+            t.all.forEach((c) => {
+                if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
+                const [c0, r0b, cw, ch] = t.at(c);
+                ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0b, w: cw, h: ch });
+            });
+            if (ents.length < 2) continue;
+            const am = physicalItem.autoMergeAdjacent(ui, sh, kind, ents);
+            if (am) {
+                ui._autoMergeDepth = (ui._autoMergeDepth || 0) + 1;
+                try { if (ui.showStatusToast) ui.showStatusToast('SLOTS CONNECTED → ' + 'SML'[am.size]); ui.createUI(); } finally { ui._autoMergeDepth -= 1; }
+                return true;
+            }
+        }
+    }
+    return false;
+};
 /** After empty slots were moved: two empty same-kind slots that now touch form a bigger slot
  *  (two S stacked = M, two M side by side = L) and connect on their own. entries: [{ idx, col, row, w, h }]. */
 physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
     const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
-    if (!slm || !slm.mergeEmptySlots) return null;
+    if (!slm || !slm.mergeEmptySlots) return null;   // weapon slots never merge: always S
     const lvOf = (e) => (e.w > 1 ? 2 : (e.h > 1 ? 1 : 0));
     for (const a of entries) {
         for (const b of entries) {
@@ -904,8 +952,8 @@ physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
     }
     return null;
 };
-/** Packed single slot or stacked capsule (the only empty cells that merge by drag). */
-const isCapsuleCell = (c) => !!(c && (c.hasAttribute('data-packed') || c.getAttribute('data-capsule') === 'closed'));
+/** Packed single slot, stacked capsule or slot of a spread capsule: they stack by drag and never merge into M / L. */
+const isCapsuleCell = (c) => !!(c && (c.hasAttribute('data-packed') || c.getAttribute('data-capsule') === 'closed' || c.getAttribute('data-capsule') === 'open'));
 /** Drop an inventory item with its top-left at client (x, y). Returns true when it landed in the grid. */
 physicalItem.dropInGrid = function (ui, cell, x, y) {
     physicalItem.previewInGrid(null);
@@ -950,7 +998,7 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
                 const sh = t.grid.getAttribute('data-ship') || shipId0;
                 const effFn = shipLoadoutManager.getSlotEffectiveSizeLevel || shipLoadoutManager.getSlotSizeLevel;
                 const lv = effFn.call(shipLoadoutManager, sh, kind, idx);
-                if (lv > 0) {
+                if (lv > 0 && !isCapsuleCell(cell)) {   // a packed stack moves as a whole; only open M/L slots split
                     const spanOf = (l) => [[1, 1], [1, 2], [2, 2]][Math.max(0, Math.min(2, l | 0))];
                     const [oc, or0, ow, oh] = t.at(cell);
                     // Dropped back inside its own footprint: not a split.
@@ -976,7 +1024,7 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
                     // The held piece may touch another empty slot of its kind: connect right away.
                     const ents = [];
                     t.all.forEach((c) => {
-                        if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind) return;
+                        if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
                         const [c0, r0, cw, ch] = t.at(c);
                         ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0, w: cw, h: ch });
                     });
@@ -1007,7 +1055,7 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
                 const sh2 = t.grid.getAttribute('data-ship') || shipId0;
                 const ents = [];
                 t.all.forEach((c) => {
-                    if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind) return;
+                    if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
                     const pk = posByKey[c.getAttribute('data-drag-key') || ''];
                     const [c0, r0, cw, ch] = t.at(c);
                     ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: pk ? pk[0] : c0, row: pk ? pk[1] : r0, w: cw, h: ch });

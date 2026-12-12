@@ -3,11 +3,12 @@
 // InputHandler methods, split from input-handler.js.
 extendClass(InputHandler, {
     handleKeyUp(event) {
+        if (event.vfGamepad) return;
         this.keys[event.key] = false;
 
         if (event.key === ' ') {
             this.keys['Space'] = false;
-            if (typeof bulletManager !== 'undefined' && typeof playerManager !== 'undefined') {
+            if (!this.padKeys[' '] && typeof bulletManager !== 'undefined' && typeof playerManager !== 'undefined') {
                 const mode = bulletManager.getFireMode ? bulletManager.getFireMode() : 'auto';
                 if (mode === 'charge' && bulletManager.isCharging && this.isCombatEnded()) {
                     bulletManager.resetCharge();
@@ -21,7 +22,7 @@ extendClass(InputHandler, {
             this.keys['Shift'] = false;
             this.keys['ShiftLeft'] = false;
             this.keys['ShiftRight'] = false;
-            if (typeof chargeSystem !== 'undefined' && chargeSystem.isDriveCharging()) {
+            if (!this.padKeys.Shift && typeof chargeSystem !== 'undefined' && chargeSystem.isDriveCharging()) {
                 chargeSystem.releaseDriveCharge();
             }
         }

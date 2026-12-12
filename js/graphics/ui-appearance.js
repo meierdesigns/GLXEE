@@ -348,7 +348,7 @@ class UIAppearanceManager {
         const n = Number(this.pixelSize);
         return Number.isFinite(n) && n > 0 ? n : 0;
     }
-    /** Screen CSS px per Global Pixel cell (device-pixel snapped). Shared by filter + map lattice. */
+    /** Screen CSS px per Global Pixel cell (device-pixel snapped). Used by the map pixel grid. */
     getMapPxCellCss() {
         const gp = this.getGlobalPixelPx();
         if (!(gp > 0)) return 0;

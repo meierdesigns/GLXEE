@@ -234,51 +234,37 @@ extendClass(LevelInfoManager, {
         if (!el) {
             el = document.createElement('div');
             el.id = 'vfLootNotice';
-            el.style.cssText = [
-                'position:fixed',
-                'top:12%',
-                'left:50%',
-                'transform:translateX(-50%)',
-                'z-index:9999',
-                'padding:10px 18px',
-                'background:rgba(0,0,0,0.85)',
-                'color:#b8f0c0',
-                'font-weight:bold',
-                'text-shadow:0 0 6px #b8f0c0',
-                'font-family:monospace',
-                'font-size:var(--font-text)',
-                'letter-spacing:0.04em',
-                'pointer-events:none',
-                'border:calc(var(--ui-border-width) * 2) solid rgba(184,240,192,0.85)'
-            ].join(';');
+            el.className = 'vf-hud-toast vf-loot-notice';
             document.body.appendChild(el);
         }
         const key = o.icon || this.lootNoticeIcon(msg);
         const icon = (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml)
             ? String(iconRenderer.imgHtml(key, 16, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
-        el.style.display = 'flex';
-        el.style.alignItems = 'center';
-        el.style.gap = '10px';
-        el.style.color = color;
-        el.style.textShadow = '0 0 6px ' + color;
-        el.style.borderColor = color;
+        el.style.setProperty('--ev', color);
         el.textContent = '';
         if (icon) {
             const ic = document.createElement('span');
-            ic.style.cssText = 'display:inline-flex;width:20px;height:20px;flex:0 0 auto;image-rendering:pixelated;filter:drop-shadow(0 0 1px #05060a)';
+            ic.className = 'vf-hud-toast-icon';
             ic.innerHTML = icon;
-            const im = ic.firstElementChild;
-            if (im) { im.style.width = '20px'; im.style.height = '20px'; }
             el.appendChild(ic);
         }
         const tx = document.createElement('span');
         tx.textContent = msg;
         el.appendChild(tx);
-        el.style.opacity = '1';
-        clearTimeout(this._lootNoticeTimer);
-        this._lootNoticeTimer = setTimeout(() => {
-            if (el) el.style.opacity = '0';
-        }, 2800);
+        this.animateHudToast(el, 2400);
+    },
+
+    animateHudToast(el, duration) {
+        el._hudToastAnimation?.cancel();
+        const reduced = document.documentElement.dataset.vfPerfAnim === 'off'
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const rise = reduced ? 0 : 42;
+        el._hudToastAnimation = el.animate([
+            { opacity: 0, translate: '0 0' },
+            { opacity: 1, translate: `0 ${-rise * 0.1}px`, offset: 0.12 },
+            { opacity: 1, translate: `0 ${-rise * 0.64}px`, offset: 0.66 },
+            { opacity: 0, translate: `0 ${-rise}px` }
+        ], { duration, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' });
     },
 
     showEventAnnounce(text, options) {
@@ -286,21 +272,30 @@ extendClass(LevelInfoManager, {
         if (!msg) return;
         const opts = options || {};
         const accent = opts.accent || '#e8c060';
-        const holdMs = Math.max(2000, Math.round(Number(opts.holdMs != null ? opts.holdMs : 2600)));
+        const holdMs = Math.min(1200, Math.max(650, Math.round(Number(opts.holdMs != null ? opts.holdMs : 1100))));
         let el = document.getElementById('vfEventAnnounce');
         if (!el) {
             el = document.createElement('div');
             el.id = 'vfEventAnnounce';
-            el.className = 'vf-event-announce';
+            el.className = 'vf-hud-toast vf-event-announce';
             document.body.appendChild(el);
         }
-        el.textContent = msg;
+        const iconKeys = { repair: 'statArmor', shieldBattery: 'statArmor', gunner: 'statWeapon', blocker: 'statArmor', reinforcements: 'statWeapon' };
+        const key = iconKeys[opts.catalogId || opts.role] || 'statAbilities';
+        const icon = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? String(iconRenderer.imgHtml(key, 18, 'hs-pixel', accent, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+        el.textContent = '';
+        if (icon) {
+            const mark = document.createElement('span');
+            mark.className = 'vf-hud-toast-icon';
+            mark.innerHTML = icon;
+            el.appendChild(mark);
+        }
+        const label = document.createElement('span');
+        label.textContent = msg;
+        el.appendChild(label);
         el.style.setProperty('--ev', accent);
-        el.style.opacity = '1';
-        // Restart the pop-in animation on every announce.
-        el.classList.remove('vf-event-announce-pulse');
-        void el.offsetWidth;
-        el.classList.add('vf-event-announce-pulse');
+        this.animateHudToast(el, holdMs);
         let flash = document.getElementById('vfEventFlash');
         if (!flash) {
             flash = document.createElement('div');
@@ -312,13 +307,6 @@ extendClass(LevelInfoManager, {
         flash.classList.remove('vf-event-flash-go');
         void flash.offsetWidth;
         flash.classList.add('vf-event-flash-go');
-        clearTimeout(this._eventAnnounceTimer);
-        this._eventAnnounceTimer = setTimeout(() => {
-            if (el) {
-                el.style.opacity = '0';
-                el.classList.remove('vf-event-announce-pulse');
-            }
-        }, holdMs);
         // Transit rail: pop the matching contact icon as soon as the event is announced.
         if (this.revealTransitEvent) {
             this.revealTransitEvent({

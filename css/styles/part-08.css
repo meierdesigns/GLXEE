@@ -371,6 +371,11 @@
     border: var(--ui-border-width) solid color-mix(in srgb, var(--color-primary) 55%, transparent);
     pointer-events: none;
 }
+/* Reserve the upgrade row's focus frame so selecting a section keeps its tabs aligned. */
+.home-station-content .hs-upgrade-root > .hs-shop-cats {
+    margin-top: 4px;
+    border: var(--ui-border-width) solid transparent;
+}
 .home-station-content.hs-nav-sub .hs-shop-cats {
     position: relative;
     z-index: 2;
@@ -1555,3 +1560,363 @@ button.hs-shop-cat.active.nav-focused {
 /* LAUNCH tab while the galaxy bundle is still loading */
 .hs-play-loading { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 240px; letter-spacing: .12em; font-size: 14px; color: color-mix(in srgb, var(--color-text, #e0e0e0) 60%, transparent); animation: hsPlayLoadingPulse 1s steps(2) infinite; }
 @keyframes hsPlayLoadingPulse { 50% { opacity: .45; } }
+
+#vf-control-settings {
+    box-sizing: border-box;
+    width: min(950px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: clamp(12px, 2.5vw, 26px);
+    color: var(--color-text, #fff);
+    background: var(--color-surface, #151017);
+    border: 2px solid var(--color-primary, #ff894d);
+    box-shadow: 0 16px 48px #000b;
+}
+#vf-control-settings::backdrop { background: #07040bd0; }
+.vf-controls-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.vf-controls-header h2 { margin: 0; font-size: 1.4rem; }
+.vf-controls-panel {
+    --control-accent: var(--color-primary, #ff894d);
+    --control-edge: color-mix(in srgb, var(--control-accent) 46%, #231721);
+    --control-surface: color-mix(in srgb, var(--color-background, #110b12) 88%, #22171d);
+    min-width: 0;
+}
+.vf-controls-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 1px solid var(--control-edge);
+    margin-bottom: 14px;
+}
+.vf-controls-tabs > button,
+.vf-controls-panel .vf-pad-cap,
+.vf-controls-panel select {
+    box-sizing: border-box;
+    background: var(--control-surface);
+    color: var(--color-text, #fff);
+    border: 1px solid var(--control-edge);
+    font: inherit;
+    font-size: clamp(12px, 1.15vw, 16px);
+}
+.vf-controls-tabs > button {
+    min-height: 38px;
+    padding: 6px 16px;
+    cursor: pointer;
+}
+.vf-controls-tabs > button[aria-selected="true"] {
+    color: var(--control-accent);
+    border-color: var(--control-accent);
+    background: color-mix(in srgb, var(--control-accent) 15%, var(--control-surface));
+    box-shadow: inset 0 -2px var(--control-accent);
+}
+.vf-controls-panel select {
+    width: 100%;
+    min-width: 0;
+    min-height: 29px;
+    padding: 3px 6px;
+}
+:is(#vf-control-settings, .vf-controls-panel) .action-button {
+    padding: 6px 12px;
+    background: var(--color-background, #110b12);
+    color: var(--color-primary, #ff894d);
+    border: 1px solid currentColor;
+    font: inherit;
+    cursor: pointer;
+}
+:is(#vf-control-settings, .vf-controls-panel) .action-button:hover {
+    background: color-mix(in srgb, var(--color-primary, #ff894d) 16%, #110b12);
+}
+:is(#vf-control-settings, .vf-controls-panel) :focus-visible {
+    outline: 2px solid var(--color-primary, #ff894d);
+    outline-offset: 2px;
+}
+.vf-controls-status {
+    min-height: 1.2em;
+    margin: 8px 0 0;
+    color: var(--control-accent);
+    font-size: 0.8rem;
+}
+.vf-controls-list {
+    display: grid;
+    gap: 12px;
+}
+.vf-controls-list > .vf-control-binding {
+    justify-self: start;
+    grid-template-columns: auto minmax(155px, 1fr);
+    gap: 12px;
+    border: 0;
+}
+.vf-controls-card {
+    min-width: 0;
+    padding: 10px 12px 12px;
+    background: color-mix(in srgb, var(--control-surface) 90%, transparent);
+    border: 1px solid var(--control-edge);
+}
+.vf-controls-card h3 {
+    margin: 0 0 7px;
+    color: var(--control-accent);
+    font-size: clamp(13px, 1.2vw, 17px);
+}
+.vf-control-binding {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(72px, 34%);
+    gap: 8px;
+    align-items: center;
+    min-height: 36px;
+    border-bottom: 1px solid color-mix(in srgb, var(--control-edge) 55%, transparent);
+    font-size: clamp(12px, 1.1vw, 15px);
+}
+.vf-control-binding > span { overflow-wrap: anywhere; }
+.vf-controls-list .vf-controls-card {
+    padding: 15px clamp(12px, 2.4%, 24px);
+}
+.vf-controls-list .vf-controls-device .vf-control-binding {
+    grid-template-columns: minmax(0, 1fr) minmax(105px, 38%);
+    gap: clamp(10px, 3%, 28px);
+    min-height: 46px;
+    padding-block: 4px;
+    font-size: clamp(13px, 1.15vw, 16px);
+}
+.vf-controls-list .vf-control-binding select { min-height: 34px; }
+.vf-controls-list .vf-control-row-title { gap: 10px; }
+.vf-controls-reset { margin-top: 10px; }
+.vf-controller-view, .vf-keyboard-view {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+}
+.vf-pad-inspector, .vf-key-inspector {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 8px 14px;
+}
+.vf-pad-inspector h3, .vf-key-inspector h3 {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+.vf-pad-inspector .vf-control-binding, .vf-key-inspector .vf-control-binding {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 0;
+    border: 0;
+}
+.vf-pad-assignment > .vf-control-binding > span { color: var(--control-accent); }
+.vf-pad-inspector .vf-controls-hint {
+    grid-row: 3;
+    grid-column: 1 / -1;
+}
+:is(.vf-pad-inspector, .vf-key-inspector) .vf-controls-reset {
+    grid-row: 2;
+    grid-column: 3;
+    min-height: 29px;
+    margin: 0;
+    justify-self: start;
+}
+.vf-controls-hint { margin: 0; font-size: 0.8rem; line-height: 1.5; }
+.vf-pad-layout {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-areas:
+        ". . lt lt lt . . rt rt rt . ."
+        ". . lb lb lb . . rb rb rb . ."
+        ". . . . back back start start . . . ."
+        ". . up up . . . . y y . ."
+        ". left left . right right x x . b b ."
+        ". . down down . . . . a a . ."
+        ". . . l3 l3 . . r3 r3 . . ."
+        ". . . . . . . . . . . .";
+    grid-template-rows: repeat(8, minmax(24px, 1fr));
+    gap: 3px;
+    width: 100%;
+    max-width: min(94%, 880px);
+    min-height: 300px;
+    max-height: 410px;
+    aspect-ratio: 2.05;
+    margin-inline: auto;
+}
+.vf-pad-layout::before, .vf-pad-layout::after {
+    content: "";
+    position: absolute;
+    inset: 9% 0 0;
+    clip-path: polygon(16% 0, 84% 0, 91% 5%, 95% 17%, 100% 69%, 99% 86%, 95% 96%, 89% 100%,
+        82% 98%, 74% 84%, 68% 80%, 32% 80%, 26% 84%, 18% 98%, 11% 100%, 5% 96%, 1% 86%, 0 69%, 5% 17%, 9% 5%);
+    z-index: -2;
+    background: var(--control-edge);
+}
+.vf-pad-layout::after {
+    inset: calc(9% + 2px) 2px 2px;
+    z-index: -1;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--control-accent) 13%, #231d24), #100e15);
+}
+.vf-controls-panel .vf-pad-cap {
+    align-self: stretch;
+    justify-self: stretch;
+    margin-inline: auto;
+    min-width: min(100%, 39px);
+    padding: 0 5px;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: inset 0 -2px #0007;
+}
+.vf-controls-panel .vf-pad-cap:is(:hover, [aria-pressed="true"]) {
+    border-color: var(--control-accent);
+    color: var(--control-accent);
+    background: color-mix(in srgb, var(--control-accent) 20%, var(--control-surface));
+}
+.vf-controls-panel .vf-pad-cap:is(.vf-pad-button-0, .vf-pad-button-1, .vf-pad-button-2, .vf-pad-button-3, .vf-pad-button-10, .vf-pad-button-11) {
+    border-radius: 50%;
+    aspect-ratio: 1;
+    padding: 0;
+}
+.vf-controls-panel .vf-pad-cap:is(.vf-pad-button-4, .vf-pad-button-5, .vf-pad-button-6, .vf-pad-button-7) {
+    width: 100%;
+}
+.vf-pad-button-0 { grid-area: a; }
+.vf-pad-button-1 { grid-area: b; }
+.vf-pad-button-2 { grid-area: x; }
+.vf-pad-button-3 { grid-area: y; }
+.vf-pad-button-4 { grid-area: lb; }
+.vf-pad-button-5 { grid-area: rb; }
+.vf-pad-button-6 { grid-area: lt; }
+.vf-pad-button-7 { grid-area: rt; }
+.vf-pad-button-8 { grid-area: back; }
+.vf-pad-button-9 { grid-area: start; }
+.vf-pad-button-10 { grid-area: l3; }
+.vf-pad-button-11 { grid-area: r3; }
+.vf-pad-button-12 { grid-area: up; }
+.vf-pad-button-13 { grid-area: down; }
+.vf-pad-button-14 { grid-area: left; }
+.vf-pad-button-15 { grid-area: right; }
+.vf-controls-panel { container-type: inline-size; }
+@container (max-width: 540px) {
+    .vf-pad-layout { min-height: 245px; max-width: 100%; }
+    .vf-pad-inspector, .vf-key-inspector { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :is(.vf-pad-inspector, .vf-key-inspector) .vf-controls-reset {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+    .vf-pad-inspector .vf-controls-hint { grid-row: auto; }
+}
+.vf-control-row-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+.vf-control-icon {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    inline-size: 19px;
+    block-size: 19px;
+    color: var(--control-accent);
+    line-height: 1;
+    font: bold 15px/1 system-ui, sans-serif;
+    pointer-events: none;
+}
+.vf-control-icon-image {
+    width: 18px !important;
+    height: 18px !important;
+    image-rendering: pixelated;
+}
+.vf-control-icon small {
+    position: absolute;
+    inset: auto -2px -1px auto;
+    padding: 1px 2px;
+    background: var(--control-surface);
+    color: var(--control-accent);
+    font-size: 8px;
+}
+.vf-control-icon[data-action="none"] { opacity: 0.35; }
+.vf-keyboard-layout {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    overflow: auto;
+    padding: clamp(10px, 2%, 22px);
+    background: var(--control-surface);
+    border: 1px solid var(--control-edge);
+}
+.vf-keyboard-row {
+    display: flex;
+    gap: 6px;
+    min-width: 345px;
+}
+.vf-controls-panel .vf-key-cap {
+    min-width: 28px;
+    min-height: clamp(39px, 5.2cqw, 68px);
+    flex: 1 1 0;
+    padding: 5px;
+    cursor: pointer;
+    background: color-mix(in srgb, var(--control-surface) 86%, #363039);
+    color: var(--color-text, #fff);
+    border: 1px solid var(--control-edge);
+    border-radius: 4px;
+    font: inherit;
+    font-size: clamp(12px, 1.15vw, 16px);
+}
+.vf-controls-panel .vf-key-cap:is([data-key-code="ShiftLeft"], [data-key-code="ShiftRight"], [data-key-code="Escape"]) { flex-grow: 1.6; }
+.vf-controls-panel .vf-key-cap[data-key-code="Space"] { flex-grow: 5; }
+.vf-controls-panel .vf-key-cap:is(:hover, [aria-pressed="true"]) {
+    border-color: var(--control-accent);
+    background: color-mix(in srgb, var(--control-accent) 20%, var(--control-surface));
+}
+.vf-controls-panel :is(.vf-key-cap, .vf-pad-cap) {
+    position: relative;
+    overflow: visible;
+}
+.vf-control-cap-icon {
+    position: absolute;
+    inset: 11% 12%;
+    inline-size: auto;
+    block-size: auto;
+    font-size: clamp(20px, 3.2cqw, 38px);
+}
+.vf-pad-cap .vf-control-cap-icon {
+    inset: 9% 12%;
+    font-size: clamp(18px, 2.8cqw, 31px);
+}
+.vf-control-cap-icon .vf-control-icon-image {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0;
+    object-fit: contain;
+}
+.vf-control-cap-icon small {
+    inset: auto auto 1px calc(50% + 6px);
+    font-size: clamp(8px, 1.15cqw, 12px);
+}
+.vf-control-cap-icon[data-action="none"] { display: none; }
+.vf-control-key-badge {
+    position: absolute;
+    z-index: 1;
+    inset: auto -2px -2px auto;
+    padding: 2px 4px;
+    border: 1px solid var(--control-edge);
+    border-radius: 3px;
+    background: var(--control-surface);
+    color: var(--color-text, #fff);
+    white-space: nowrap;
+    font-size: clamp(9px, 1.13cqw, 13px);
+    line-height: 1;
+    pointer-events: none;
+}
+:is(.vf-key-cap, .vf-pad-cap)[aria-pressed="true"] .vf-control-key-badge {
+    border-color: var(--control-accent);
+    color: var(--control-accent);
+}
+.vf-control-cap-icon[data-action="none"] + .vf-control-key-badge,
+.vf-control-key-badge:has(+ .vf-control-cap-icon[data-action="none"]) {
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+}

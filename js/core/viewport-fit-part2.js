@@ -45,6 +45,24 @@
             btn('COUNT UP → ' + d.next, 'is-ok', function () { run('bump'); });
         }).catch(function (err) { msg.textContent = 'Needs the local dev server (' + (err.message || err) + ').'; btn('CLOSE', '', close); });
     }
+    const editorOpeners = {
+        startupSound: () => typeof startupSoundEditorUI !== 'undefined' && (() => startupSoundEditorUI.show()),
+        soundtrackEditor: () => typeof soundtrackEditorUI !== 'undefined' && (() => soundtrackEditorUI.show()),
+        backdropEditor: () => typeof backdropEditorUI !== 'undefined' && (() => backdropEditorUI.show()),
+        cardLayoutEditor: () => typeof cardLayoutEditor !== 'undefined' && (() => cardLayoutEditor.togglePanel()),
+        shotBehavior: () => typeof shotBehaviorEditorUI !== 'undefined' && (() => shotBehaviorEditorUI.show('laser')),
+        factionCommand: () => typeof factionCommandUI !== 'undefined' && (() => factionCommandUI.show()),
+        transmissionEditor: () => typeof transmissionEditorUI !== 'undefined' && (() => transmissionEditorUI.show()),
+        storyPurposeEditor: () => typeof storyPurposeEditorUI !== 'undefined' && (() => storyPurposeEditorUI.show()),
+        difficultyEditor: () => typeof difficultyEditorUI !== 'undefined' && (() => difficultyEditorUI.show()),
+        themeEditor: () => typeof themeEditorUI !== 'undefined' && (() => themeEditorUI.show()),
+        shipEditor: () => typeof shipEditorUI !== 'undefined' && (() => shipEditorUI.show()),
+        enemyEditor: () => typeof enemyEditorUI !== 'undefined' && (() => enemyEditorUI.show()),
+        planetEditor: () => typeof planetEditorUI !== 'undefined' && (() => planetEditorUI.show()),
+        componentEditor: () => typeof componentEditorUI !== 'undefined' && (() => componentEditorUI.open({})),
+        abilityEditor: () => typeof abilityEditorUI !== 'undefined' && (() => abilityEditorUI.show())
+    };
+
     function runToolsAction(action) {
         if (!action) return;
         if (action === 'devSettings') { window.vfDevRemote.toggle(runToolsAction); return; }
@@ -69,129 +87,93 @@
             }).catch(function (err) { window.alert(err.message || 'Deploy ZIP could not be generated.'); });
             return;
         }
-        // A slow editors chunk must not open an editor the user has already switched away from.
-        const seq = NS._toolsSeq = (NS._toolsSeq || 0) + 1;
-        const later = function (cb) { ensureVfEditors(function () { if (seq === NS._toolsSeq) cb(); }); };
-        if (NS.closeOpenEditors) NS.closeOpenEditors(action);
-        const editDock = document.getElementById('vf-edit-dock');
-        if (editDock) {
-            editDock.querySelectorAll('.vf-bezel-dd-tile').forEach(function (tile) {
-                const active = tile.getAttribute('data-tools-action') === action;
-                tile.classList.toggle('is-active', active);
-                if (active) tile.setAttribute('aria-current', 'page');
-                else tile.removeAttribute('aria-current');
-            });
-            const activeTile = editDock.querySelector('.vf-bezel-dd-tile[data-tools-action="' + action + '"]');
-            const current = editDock.querySelector('#vfEditDockCurrent');
-            if (current && activeTile) current.textContent = activeTile.getAttribute('aria-label') || activeTile.textContent.trim();
-            editDock.dataset.currentEditor = action;
-        }
-        // Open an editor whose chunk may not be loaded yet: wait for it instead of silently doing nothing.
-        const lazyOpen = function (isReady, open) {
-            if (isReady()) open();
-            else if (typeof ensureVfEditors === 'function') later(function () { if (isReady()) open(); else console.error('[editors] ' + action + ' is not available after loading the editors chunk'); });
-            else console.error('[editors] ' + action + ' is not available');
-        };
-        if (action === 'startupSound') lazyOpen(function () { return typeof startupSoundEditorUI !== 'undefined'; }, function () { startupSoundEditorUI.show(); });
-        else if (action === 'soundtrackEditor') lazyOpen(function () { return typeof soundtrackEditorUI !== 'undefined'; }, function () { soundtrackEditorUI.show(); });
-        else if (action === 'backdropEditor') lazyOpen(function () { return typeof backdropEditorUI !== 'undefined'; }, function () { backdropEditorUI.show(); });
-        else if (action === 'cardLayoutEditor') lazyOpen(function () { return typeof cardLayoutEditor !== 'undefined'; }, function () { cardLayoutEditor.togglePanel(); });
-        else if (action === 'shotBehavior') {
-            const openShot = function () {
-                if (typeof shotBehaviorEditorUI !== 'undefined') shotBehaviorEditorUI.show('laser');
-            };
-            if (typeof ensureVfEditors === 'function') later(openShot);
-            else openShot();
-        }
-        else if (action === 'factionCommand') lazyOpen(function () { return typeof factionCommandUI !== 'undefined' && !!factionCommandUI.show; }, function () { factionCommandUI.show(); });
-        else if (action === 'bezelEditor') {
-            if (typeof bezelEditorUI !== 'undefined') {
-                // In the sidebar a click always selects; only the dropdown toggles the editor closed.
-                if (!editDock && bezelEditorUI.isOpen && bezelEditorUI.isOpen()) bezelEditorUI.hide();
-                else if (bezelEditorUI.show) bezelEditorUI.show();
-            }
-        }
-        else if (action === 'faceEditor' && typeof startScreenManager !== 'undefined') {
-            if (startScreenManager.openFaceEditor) startScreenManager.openFaceEditor();
-            else startScreenManager.openAssetGenerator({ typeId: 'portrait' });
-        }
-        else if (action === 'assetGen' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator(null);
-        else if (action === 'assetGenFaction' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator({ typeId: 'faction' });
-        else if (action === 'assetGenFactionShips' && typeof startScreenManager !== 'undefined') startScreenManager.openAssetGenerator({ typeId: 'factionShip' });
-        else if (action === 'transmissionEditor') {
-            const openTx = function () { if (typeof transmissionEditorUI !== 'undefined') transmissionEditorUI.show(); };
-            if (typeof transmissionEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(openTx);
-            else openTx();
-        }
-        else if (action === 'devLibraryEditor') {
-            const loadStandalone = function () {
-                if (window._vfDevLibraryLoading) return;
-                window._vfDevLibraryLoading = true;
-                const script = document.createElement('script');
-                const version = encodeURIComponent(window.vfBuildId || 'item-editor-1');
-                script.src = 'js/ui/dev-library-editor.js?v=' + version;
-                script.onload = function () {
-                    window._vfDevLibraryLoading = false;
-                    const editor = window.devLibraryEditorUI;
-                    if (editor && editor.show) editor.show();
-                    else console.error('[dev library] standalone editor did not initialize');
-                };
-                script.onerror = function () {
-                    window._vfDevLibraryLoading = false;
-                    console.error('[dev library] could not load standalone editor');
-                };
-                (document.head || document.documentElement).appendChild(script);
-            };
-            const openDl = function () {
-                const editor = window.devLibraryEditorUI;
-                if (editor && typeof editor.show === 'function') editor.show();
-                else loadStandalone();
-            };
-            openDl();
-        }
-        else if (action === 'storyPurposeEditor') {
-            const openSp = function () { if (typeof storyPurposeEditorUI !== 'undefined') storyPurposeEditorUI.show(); };
-            if (typeof storyPurposeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(openSp);
-            else openSp();
-        }
-        else if (action === 'difficultyEditor') {
-            const openDiff = function () { if (typeof difficultyEditorUI !== 'undefined') difficultyEditorUI.show(); };
-            if (typeof difficultyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(openDiff);
-            else openDiff();
-        }
-        else if (action === 'themeEditor') {
-            const open = function () { if (typeof themeEditorUI !== 'undefined') themeEditorUI.show(); };
-            if (typeof themeEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
-            else open();
-        }
-        else if (action === 'shipEditor') {
-            const open = function () { if (typeof shipEditorUI !== 'undefined') shipEditorUI.show(); };
-            if (typeof shipEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
-            else open();
-        }
-        else if (action === 'enemyEditor') {
-            const open = function () { if (typeof enemyEditorUI !== 'undefined') enemyEditorUI.show(); };
-            if (typeof enemyEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
-            else open();
-        }
-        else if (action === 'planetEditor') {
-            const open = function () { if (typeof planetEditorUI !== 'undefined') planetEditorUI.show(); };
-            if (typeof planetEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
-            else open();
-        }
-        else if (action === 'componentEditor') {
-            const open = function () { if (typeof componentEditorUI !== 'undefined') componentEditorUI.open({}); };
-            if (typeof componentEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
-            else open();
-        }
-        else if (action === 'abilityEditor') {
-            const open = function () { if (typeof abilityEditorUI !== 'undefined') abilityEditorUI.show(); };
-            if (typeof abilityEditorUI === 'undefined' && typeof ensureVfEditors === 'function') later(open);
-            else open();
-        }
-        else if (action === 'hudLayoutEditor' && typeof hudLayoutEditor !== 'undefined') hudLayoutEditor.toggleEdit();
-        else if (action === 'saveDevDefaults' && typeof vfDevDefaults !== 'undefined') {
+        if (action === 'saveDevDefaults' && typeof vfDevDefaults !== 'undefined') {
+            try {
+                const bd = typeof startScreenManager !== 'undefined' && startScreenManager._stationBackdrop;
+                if (bd && bd.adjust) {
+                    localStorage.setItem('vf_backdrop_adjust_v1', JSON.stringify({ adjust: bd.adjust, res: bd.devResMult }));
+                }
+            } catch (e) { /* keep the regular dev-default save available */ }
             vfDevDefaults.save(function () { /* no UI em here */ });
+            return;
+        }
+
+        const editDock = document.getElementById('vf-edit-dock');
+        const seq = NS._toolsSeq = (NS._toolsSeq || 0) + 1;
+        const isCurrent = function () { return seq === NS._toolsSeq; };
+        const assetAction = action === 'faceEditor' || /^assetGen/.test(action);
+        const switchTo = function (open) {
+            if (!isCurrent()) return;
+            if (editDock && NS.openEditorActions) {
+                const shown = NS.openEditorActions();
+                if (shown.length === 1 && (shown[0] === action ||
+                    (action === 'assetGen' && (shown[0] === 'faceEditor' || /^assetGen/.test(shown[0]))))) return;
+            }
+            // Keep the current editor alive until the target is ready. Both
+            // visibility changes happen in the same task.
+            if (NS.closeOpenEditors) NS.closeOpenEditors(assetAction ? 'assetGen' : action, { switching: true });
+            if (editDock) {
+                editDock.dataset.currentEditor = action;
+                NS._dockClickAt = Date.now();
+            }
+            open();
+            if (NS.syncDockActive) NS.syncDockActive();
+        };
+        const lazyOpen = function (getOpen) {
+            const open = getOpen();
+            if (open) { switchTo(open); return; }
+            if (typeof ensureVfEditors !== 'function') return;
+            ensureVfEditors(function (err) {
+                if (!isCurrent()) return;
+                const ready = !err && getOpen();
+                if (ready) switchTo(ready);
+                else console.error('[editors] Could not open ' + action, err);
+            });
+        };
+        if (Object.hasOwn(editorOpeners, action)) lazyOpen(editorOpeners[action]);
+        else if (action === 'bezelEditor' && typeof bezelEditorUI !== 'undefined') {
+            switchTo(function () {
+                if (!editDock && bezelEditorUI.isOpen && bezelEditorUI.isOpen()) bezelEditorUI.hide();
+                else bezelEditorUI.show();
+            });
+        } else if (assetAction && typeof startScreenManager !== 'undefined') {
+            lazyOpen(function () {
+                if (typeof assetGenUI === 'undefined') return null;
+                return function () {
+                    if (action === 'faceEditor' && startScreenManager.openFaceEditor) startScreenManager.openFaceEditor();
+                    else {
+                        const typeId = { faceEditor: 'portrait', assetGenFaction: 'faction', assetGenFactionShips: 'factionShip' }[action];
+                        startScreenManager.openAssetGenerator(typeId ? { typeId: typeId } : null);
+                    }
+                };
+            });
+        } else if (action === 'devLibraryEditor') {
+            const openLibrary = function () {
+                if (window.devLibraryEditorUI?.show) switchTo(function () { window.devLibraryEditorUI.show(); });
+            };
+            if (window.devLibraryEditorUI?.show) { openLibrary(); return; }
+            if (!NS._libraryLoad) {
+                NS._libraryLoad = new Promise(function (resolve) {
+                    const script = document.createElement('script');
+                    script.src = 'js/ui/dev-library-editor.js?v=' + encodeURIComponent(window.vfBuildId || 'item-editor-1');
+                    script.onload = resolve;
+                    script.onerror = function () {
+                        console.error('[dev library] could not load standalone editor');
+                        script.remove();
+                        resolve();
+                    };
+                    (document.head || document.documentElement).appendChild(script);
+                }).finally(function () { NS._libraryLoad = null; });
+            }
+            NS._libraryLoad.then(openLibrary);
+        } else if (action === 'menuLayoutEditor' && typeof startScreenManager !== 'undefined' && startScreenManager.devMode) {
+            const open = function () {
+                if (startScreenManager.devMode && typeof homeStationUI !== 'undefined') switchTo(() => menuLayoutEditorUI.show());
+            };
+            if (typeof homeStationUI !== 'undefined') open();
+            else window.ensureVfStation?.(open);
+        } else if (action === 'hudLayoutEditor' && NS.openHudEditor) {
+            switchTo(NS.openHudEditor);
         }
     }
 
@@ -223,6 +205,40 @@
             if (e.target.closest('.vf-fx-grip')) startFxDrag(e, e.target.closest('.vf-fx-grip').getAttribute('data-corner') || 'se');
             else if (e.target.closest('.vf-fx-head') && !e.target.closest('button')) startFxDrag(e, 'move');
         });
+        // RMB drag scrolls every scrollable region inside a DevMode remote, including
+        // the HUD remote's panel body. Pointer capture keeps the drag alive over controls.
+        let fxRmbScroll = null;
+        const remoteSelector = '.vf-bezel-fx';
+        document.addEventListener('contextmenu', function (e) {
+            if (!e.target.closest(remoteSelector)) return;
+            e.preventDefault();
+        }, true);
+        document.addEventListener('pointerdown', function (e) {
+            if (e.button !== 2) return;
+            const remote = e.target.closest(remoteSelector);
+            if (!remote || e.target.closest('.vf-fx-head, .vf-fx-grip')) return;
+            let body = e.target.closest('.vf-fx-body');
+            if (!body) body = remote;
+            e.preventDefault();
+            fxRmbScroll = { body: body, pointerId: e.pointerId, remote: remote };
+            try { remote.setPointerCapture(e.pointerId); } catch (err) { /* pointer may already be released */ }
+            if (remote.requestPointerLock) remote.requestPointerLock();
+            body.classList.add('vf-rmb-scrolling');
+        }, true);
+        document.addEventListener('pointermove', function (e) {
+            if (!fxRmbScroll) return;
+            fxRmbScroll.body.scrollTop += e.movementY || 0;
+        }, true);
+        const stopFxRmb = function () {
+            if (!fxRmbScroll) return;
+            const active = fxRmbScroll;
+            active.body.classList.remove('vf-rmb-scrolling');
+            try { if (active.remote.hasPointerCapture(active.pointerId)) active.remote.releasePointerCapture(active.pointerId); } catch (err) { /* already released */ }
+            if (document.pointerLockElement === active.remote && document.exitPointerLock) document.exitPointerLock();
+            fxRmbScroll = null;
+        };
+        document.addEventListener('pointerup', stopFxRmb, true);
+        document.addEventListener('pointercancel', stopFxRmb, true);
         plate.addEventListener('pointerenter', function () { vfs.swayHover = true; });
         plate.addEventListener('pointerleave', function () { vfs.swayHover = false; });
         plate.addEventListener('scroll', function (e) {
@@ -554,6 +570,15 @@
         else if (d.toolsAction) {
             setFxOpen(false);
             if (d.toolsAction === 'saveDevDefaults' && typeof vfDevDefaults !== 'undefined') {
+                // Backdrop handles edit the live StartStationBackdrop instance.
+                // Mirror that state to localStorage before collect() snapshots
+                // dev defaults, so SAVE includes the latest drag/resize values.
+                try {
+                    const bd = typeof startScreenManager !== 'undefined' && startScreenManager._stationBackdrop;
+                    if (bd && bd.adjust) {
+                        localStorage.setItem('vf_backdrop_adjust_v1', JSON.stringify({ adjust: bd.adjust, res: bd.devResMult }));
+                    }
+                } catch (e) { /* keep the regular dev-default save available */ }
                 const em = b.querySelector('em');
                 vfDevDefaults.save(function (ok, n, msg) {
                     if (em) {
@@ -890,7 +915,16 @@
             if (out) out.textContent = ((parts[0] === 'fx' || parts[0] === 'bl') && v === 0) ? 'OFF' : v + inp.dataset.unit;
         }
         if (parts[0] === 'fx') { if (ui) ui.setFx(parts[1], v + '%'); }
-        else if (parts[0] === 'bl') { if (window.vfBezelLight) window.vfBezelLight.set(parts[1], v); }
+        else if (parts[0] === 'bl') {
+            if (window.vfBezelLight) window.vfBezelLight.set(parts[1], v);
+            else if (parts[1] === 'bloomStrength' || parts[1] === 'bloomRange') {
+                try {
+                    const saved = JSON.parse(localStorage.getItem('vf-bezel-light') || '{}');
+                    saved[parts[1]] = v;
+                    localStorage.setItem('vf-bezel-light', JSON.stringify(saved));
+                } catch (err) { /* storage may be unavailable */ }
+            }
+        }
         else if (parts[0] === 'sz') {
             if (!ui) return;
             ui.setSizePx(parts[1], parts[2], v);

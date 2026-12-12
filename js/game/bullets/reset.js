@@ -12,8 +12,8 @@ extendClass(BulletManager, {
     getAmmo(weaponId) {
         const max = this.weaponAmmoMax(weaponId);
         if (!max) return Infinity;
-        if (!this.ammo) this.ammo = {};
-        return this.ammo[weaponId] == null ? max : this.ammo[weaponId];
+        const chamber = typeof profileManager !== 'undefined' && profileManager.ammoChamber ? profileManager.ammoChamber() : null;
+        return chamber ? Math.min(max, chamber.rounds) : 0;
     },
 
     spendAmmo(weaponId, n) {
@@ -22,14 +22,14 @@ extendClass(BulletManager, {
         if (typeof game !== 'undefined' && game.cheatSystem && game.cheatSystem.cheats && game.cheatSystem.cheats.infiniteAmmo) return true;
         const cur = this.getAmmo(weaponId);
         if (cur < (n || 1)) return false;
-        this.ammo[weaponId] = cur - (n || 1);
-        return true;
+        return typeof profileManager !== 'undefined' && profileManager.changeAmmoChamber
+            ? profileManager.changeAmmoChamber(-(n || 1)) === -(n || 1) : false;
     },
 
     refillAmmo(weaponId, amount) {
         const max = this.weaponAmmoMax(weaponId);
         if (!max) return;
-        this.ammo[weaponId] = Math.min(max, this.getAmmo(weaponId) + (amount == null ? max : amount));
+        if (typeof profileManager !== 'undefined' && profileManager.changeAmmoChamber) profileManager.changeAmmoChamber(amount == null ? max : amount);
     },
 
     /** Effect of one supply item. */
@@ -40,7 +40,7 @@ extendClass(BulletManager, {
             }
             return;
         }
-        Object.keys(this.ammo || {}).forEach((id) => this.refillAmmo(id, Math.ceil(this.weaponAmmoMax(id) * 0.5)));
+        if (typeof profileManager !== 'undefined' && profileManager.changeAmmoChamber) profileManager.changeAmmoChamber(Math.ceil(VF_AMMO_REFILL / 2));
     },
 
     /** Consume one item from the ship hold and apply it; false when none is left. */
@@ -53,33 +53,9 @@ extendClass(BulletManager, {
         return true;
     },
 
-    /**
-     * Manual reload from one ammo pack. fireKey 'a' / 's' / 'd': the weapons on that key that are not full.
-     * No fireKey (R): every empty weapon at once. A pack gives each of them half a magazine.
-     */
+    /** Ammo weapons draw directly from the persistent chamber. */
     reloadWeapons(fireKey) {
-        const model = this.currentShipModel;
-        if (!model || typeof playerManager === 'undefined' || typeof profileManager === 'undefined' || !profileManager.useShipSupply) return false;
-        const slots = this.getWeaponFirePositions(playerManager.getPosition()) || [];
-        const ids = Array.from(new Set(slots
-            .filter((s) => !fireKey || (s.keys || ['space']).indexOf(fireKey) !== -1)
-            .map((s) => s.id)))
-            .filter((id) => {
-                const max = this.weaponAmmoMax(id);
-                return max && (fireKey ? this.getAmmo(id) < max : this.getAmmo(id) < 1);
-            });
-        if (!ids.length) return false;
-        const notice = (text, color) => {
-            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) levelInfoManager.showLootNotice(text, { color: color });
-        };
-        if (!profileManager.useShipSupply('ammo')) {
-            notice('NO AMMO PACKS LEFT', '#ff5d5d');
-            return false;
-        }
-        if (!this.ammo) this.ammo = {};
-        ids.forEach((id) => this.refillAmmo(id, Math.ceil(this.weaponAmmoMax(id) * 0.5)));
-        notice('RELOADED · ' + profileManager.countShipSupply('ammo') + ' PACKS LEFT', VF_SUPPLY.ammo.color);
-        return true;
+        return false;
     },
 
     /** Weapon energy: an empty battery pulls a cell from the hold. */
@@ -99,7 +75,7 @@ extendClass(BulletManager, {
             for (let i = 0; i < enemyShots.length; i++) this.releaseBullet(enemyShots[i]);
         }
         this.shotType = 0;
-        this.ammo = {}; // full again each stage (lazy: missing entry = full)
+        this.ammo = {}; // compatibility only; ship ammo chamber persists across stages
         this.tempWeapon = null;
         this._devWeaponCheatId = null;
         this.resetCharge();

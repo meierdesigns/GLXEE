@@ -894,6 +894,7 @@ label,
        isolated group and the layers' backdrop-filters (chroma/bloom/HDR/CRT) see nothing. */
     display: contents;
 }
+.vf-fx-overlay > :not(svg) { z-index: 9992 !important; }
 
 .vf-fx-scanlines,
 .vf-fx-scanwarp,
@@ -1001,6 +1002,9 @@ html[data-vf-chroma="off"] .vf-fx-chroma {
 .vf-fx-bloom {
     -webkit-backdrop-filter: url(#vfBloomFx);
     backdrop-filter: url(#vfBloomFx);
+    /* Screen pixels bloom here. Bezel reflections are drawn separately by
+       bezel-light.js; this plate must stay below floating remotes. */
+    z-index: 10020;
 }
 /* HDR is faked with blend layers only (no backdrop-filter, no resampling):
    an overlay-blended warm light lifts mids and highlights but keeps black black,

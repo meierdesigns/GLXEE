@@ -186,7 +186,6 @@ extendClass(GalaxyMapManager, {
                 g.innerHTML = this.pixelTextSvg(g.dataset.s, +g.dataset.x, +g.dataset.y, g.dataset.a);
             });
         }
-        try { if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.dirtyMapPxCanvas) uiAppearanceManager.dirtyMapPxCanvas(); } catch (e) { /* */ }
         this.syncLocateShipButton();
     },
     selectionFrameSvg(f, L, t, fy) {

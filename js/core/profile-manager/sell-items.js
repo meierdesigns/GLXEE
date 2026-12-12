@@ -51,12 +51,31 @@ extendClass(ProfileManager, {
     },
 
     /** Sells one station blueprint that has not been crafted into a part. */
-    sellBlueprint(key) {
+    sellBlueprint(key, source, shipId) {
         const profile = this.getActiveProfile();
         if (!profile) return { ok: false, reason: 'NO PROFILE' };
         this.ensureEconomyDefaults(profile);
         const id = String(key || '');
         if (!((profile.blueprints[id] || 0) > 0)) return { ok: false, reason: 'NONE LEFT' };
+        if (!source) {
+            // The station's sell list groups owned blueprints across all bags.
+            source = 'station';
+            if (this.getStationStorageQty(profile, 'blueprints', id) <= 0) {
+                shipId = Object.keys(profile.shipStorage || {}).find((sid) => {
+                    const filed = profile.shipStorage[sid]?.blueprints;
+                    return filed && filed[id] > 0;
+                });
+                if (shipId) source = 'ship';
+            }
+        }
+        if (source === 'ship') {
+            const filed = ((profile.shipStorage || {})[shipId] || {}).blueprints;
+            if (!filed || !(filed[id] > 0)) return { ok: false, reason: 'NOT IN SHIP BAG' };
+            filed[id] -= 1;
+            if (filed[id] <= 0) delete filed[id];
+        } else if (source !== 'station' || this.getStationStorageQty(profile, 'blueprints', id) <= 0) {
+            return { ok: false, reason: 'NOT IN STATION BAG' };
+        }
         const credits = this.getBlueprintSellValue(id);
         profile.blueprints[id] -= 1;
         if (profile.blueprints[id] <= 0) delete profile.blueprints[id];
@@ -157,6 +176,44 @@ extendClass(ProfileManager, {
         this.addCredits(credits, true);
         this.save();
         return { ok: true, credits: credits };
+    },
+
+    /** Sell a specific loose inventory cell without taking an equipped or other ship's copy. */
+    sellStoredPart(bucket, partId, source, shipId) {
+        const profile = this.getActiveProfile();
+        const kinds = { weapons: 'weapon', defenses: 'defense', abilities: 'ability', energy: 'energy' };
+        if (!profile || !kinds[bucket]) return { ok: false, reason: 'NOT SELLABLE' };
+        this.ensureEconomyDefaults(profile);
+        const { defId: id, unit } = this.parsePartInstanceId(partId);
+        const owned = this._ownedStorageCount(profile, bucket, id);
+        const layout = this.getPartInstanceLayout(profile, bucket, id);
+        let units;
+        if (source === 'ship') {
+            const filed = ((profile.shipStorage || {})[shipId] || {})[bucket];
+            const equipped = this._equippedStorageCount(profile, shipId, bucket, id);
+            units = (layout.ships[shipId] || []).slice(equipped);
+            if (!filed || !(filed[id] > 0) || !units.length || (unit != null && !units.includes(unit))) {
+                return { ok: false, reason: 'EQUIPPED OR NOT IN SHIP BAG' };
+            }
+            filed[id] -= 1;
+            if (filed[id] <= 0) delete filed[id];
+
+            if (owned <= 0) {
+                const soldUnit = unit ?? units[units.length - 1];
+                const credits = this.getPartSellValue(kinds[bucket], id);
+                this._compactPartInstanceUpgradesAfterSell(profile, bucket, id, soldUnit, layout.owned);
+                this._compactStoragePosAfterSell(profile, bucket, id, soldUnit, layout.owned);
+                this.addCredits(credits, true);
+                this.save();
+                return { ok: true, credits };
+            }
+        } else {
+            units = layout.station;
+            if (source !== 'station' || !units.length || (unit != null && !units.includes(unit))) {
+                return { ok: false, reason: 'NOT IN STATION BAG' };
+            }
+        }
+        return this.sellPart(kinds[bucket], id + '#' + (unit ?? units[units.length - 1]));
     },
 
     /** Bought (not starter) styles of a group the profile owns. */

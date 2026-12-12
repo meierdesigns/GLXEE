@@ -268,10 +268,6 @@ extendClass(HomeStationUI, {
                 focusExplore: kind
             });
         };
-        if (kind === 'components') {
-            this.openAssetGenFromStation();
-            return;
-        }
         const run = () => {
             // Inside the station: show the viewer in the WIKI area itself.
             if (this.openExplorationInline(kind)) return;
@@ -397,7 +393,7 @@ extendClass(HomeStationUI, {
         const credits = (typeof profileManager !== 'undefined' && profileManager.getCredits)
             ? profileManager.getCredits(p)
             : Math.max(0, Math.round(Number((p && p.credits) || 0)));
-        const creditChip = `<span class="hs-credit hs-res-credits${credits <= 0 ? ' hs-res-empty' : ''}">` +
+        const creditChip = `<span class="hs-credit hs-res-credits${credits <= 0 ? ' hs-res-empty' : ''}" data-wallet-resource="credits">` +
             `<span class="hs-credit-icon">${this.iconHtml(this.resourceIconKey('credits'), 32, 'hs-pixel hs-pixel-32')}</span>` +
             `<span class="hs-credit-amount" title="${credits}">${this.shortAmount(credits)}</span>` +
             `</span>`;
@@ -407,12 +403,26 @@ extendClass(HomeStationUI, {
         const parts = ids.map((id) => {
             const n = (map && map[id]) || 0;
             const empty = n <= 0 ? ' hs-res-empty' : '';
-            return `<span class="hs-credit hs-res-${id}${empty}">` +
+            return `<span class="hs-credit hs-res-${id}${empty}" data-wallet-resource="${id}">` +
                 `<span class="hs-credit-icon">${this.iconHtml(this.resourceIconKey(id), 32, 'hs-pixel hs-pixel-32')}</span>` +
                 `<span class="hs-credit-amount" title="${n}">${this.shortAmount(n)}</span>` +
                 `</span>`;
         });
         return creditChip + (parts.join('') || '');
+    },
+
+    syncWalletCounters(profileId, balances) {
+        if (!this.overlay?.isConnected || !profileId || this.getProfile()?.id !== profileId) return;
+        this.overlay.querySelectorAll('[data-wallet-resource]').forEach((chip) => {
+            const amount = chip.querySelector('.hs-credit-amount, .hs-shop-wallet-amount, .vf-iss-wallet-meta b');
+            if (!amount) return;
+            const balance = balances[chip.dataset.walletResource] ?? 0;
+            const compact = amount.classList.contains('hs-credit-amount');
+            const value = compact ? this.shortAmount(balance) : String(balance);
+            if (amount.textContent !== value) amount.textContent = value;
+            if (compact) amount.title = String(balance);
+            chip.classList.toggle(chip.classList.contains('vf-iss-wallet-item') ? 'is-empty' : 'hs-res-empty', balance <= 0);
+        });
     },
 
     /** Larger wallet strip used inside SHOP (above category tabs). */
@@ -424,7 +434,7 @@ extendClass(HomeStationUI, {
         const chip = (id, amount, iconId) => {
             const n = Math.max(0, Math.round(Number(amount) || 0));
             const empty = n <= 0 ? ' hs-res-empty' : '';
-            return `<span class="hs-shop-wallet-item hs-res-${id}${empty}">` +
+            return `<span class="hs-shop-wallet-item hs-res-${id}${empty}" data-wallet-resource="${id}">` +
                 `<span class="hs-shop-wallet-icon">${this.iconHtml(this.resourceIconKey(iconId || id), 32, 'hs-pixel hs-pixel-32')}</span>` +
                 `<span class="hs-shop-wallet-meta">` +
                 `<span class="hs-shop-wallet-label">${String(id).toUpperCase()}</span>` +

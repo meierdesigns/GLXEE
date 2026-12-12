@@ -904,9 +904,9 @@ extendClass(GalaxyMapManager, {
         const svg = document.querySelector('.galaxy-map-svg');
         const gp0 = this.mapGlobalPx();
         this.snapMapEmblems();
-        if (gp0 > 0 && uiAppearanceManager.ensureMapPxFilter) {
+        if (gp0 > 0 && uiAppearanceManager.updateMapPixelGrid) {
             const area = (svg && svg.closest && svg.closest('#gmMapArea')) || document.getElementById('gmMapArea') || svg;
-            uiAppearanceManager.ensureMapPxFilter(gp0, area);
+            uiAppearanceManager.updateMapPixelGrid(gp0, area);
         }
         if (svg) {
             svg.querySelectorAll('.gm-px-txt').forEach((g) => {

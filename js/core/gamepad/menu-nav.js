@@ -13,16 +13,18 @@
 // walk through several menu entries - that read as the menu "skipping"
 // entries during testing, so repeat-while-held was removed on purpose.
 extendClass(GamepadManager, {
-    dispatchKey(type, key) {
+    dispatchKey(type, key, code = key) {
+        if (typeof controlSettings !== 'undefined' && controlSettings.handlePadKey(type, key)) return;
         const target = (document.activeElement && document.body.contains(document.activeElement))
             ? document.activeElement
             : document.body;
         const event = new KeyboardEvent(type, {
             key,
-            code: key,
+            code,
             bubbles: true,
             cancelable: true
         });
+        event.vfGamepad = true;
         target.dispatchEvent(event);
     },
 
@@ -47,13 +49,13 @@ extendClass(GamepadManager, {
     },
 
     updateMenu(gamepad) {
-        const dir = this.direction(gamepad);
-        this.updateMenuDirection('up', 'ArrowUp', dir.up);
-        this.updateMenuDirection('down', 'ArrowDown', dir.down);
-        this.updateMenuDirection('left', 'ArrowLeft', dir.left);
-        this.updateMenuDirection('right', 'ArrowRight', dir.right);
+        const actions = this.readActions(gamepad, 'menu', this._padActions);
+        this.addStickDirections(gamepad, actions);
+        for (const [direction, key] of Object.entries(PAD_DIRECTIONS)) {
+            this.updateMenuDirection(direction, key, actions.has(direction));
+        }
 
-        const aHeld = this.isButtonPressed(gamepad, 0); // A -> Enter
+        const aHeld = actions.has('confirm');
         if (aHeld && !this._menuState.a) {
             if (typeof gamepadCursor !== 'undefined') gamepadCursor.markGamepad();
             this.dispatchKey('keydown', 'Enter');
@@ -61,7 +63,7 @@ extendClass(GamepadManager, {
         if (!aHeld && this._menuState.a) this.dispatchKey('keyup', 'Enter');
         this._menuState.a = aHeld;
 
-        const bHeld = this.isButtonPressed(gamepad, 1) || this.isButtonPressed(gamepad, 8); // B / Back -> Escape
+        const bHeld = actions.has('back');
         if (bHeld && !this._menuState.b) {
             if (typeof gamepadCursor !== 'undefined') gamepadCursor.markGamepad();
             this.dispatchKey('keydown', 'Escape');

@@ -654,6 +654,43 @@ class SoundtrackEditorUI {
             this._makeStrip('opt', this.optLabel || 'OPTIONS', opt, () => this._navTarget()), opt,
             this._makeStrip('ed', this.mainLabel || 'EDITOR', ed, optTarget), ed
         );
+        if (!host._vfColumnPanBound) {
+            host._vfColumnPanBound = true;
+            let pan = null;
+            host.addEventListener('contextmenu', (e) => {
+                if (e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+                if (typeof startScreenManager !== 'undefined' && startScreenManager.devMode) e.preventDefault();
+            });
+            host.addEventListener('pointerdown', (e) => {
+                if (typeof startScreenManager === 'undefined' || !startScreenManager.devMode || e.button !== 2) return;
+                if (e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+                const column = e.target.closest('.ste-col');
+                if (!column || !host.contains(column)) return;
+                e.preventDefault();
+                pan = { column: column, pointerId: e.pointerId };
+                try { host.setPointerCapture(e.pointerId); } catch (err) { /* pointer may already be released */ }
+                if (host.requestPointerLock) host.requestPointerLock();
+                column.classList.add('vf-dev-column-panning');
+            });
+            host.addEventListener('pointermove', (e) => {
+                if (!pan) return;
+                const dy = e.movementY || 0;
+                pan.column.scrollTop -= dy;
+                const dir = dy > 0 ? 'up' : dy < 0 ? 'down' : '';
+                if (dir) { pan.column.dataset.panDirection = dir; pan.column.style.setProperty('--vf-pan-shift', Math.min(20, Math.abs(dy)) + 'px'); }
+            });
+            const endPan = () => {
+                if (!pan) return;
+                pan.column.classList.remove('vf-dev-column-panning');
+                delete pan.column.dataset.panDirection;
+                pan.column.style.removeProperty('--vf-pan-shift');
+                try { if (host.hasPointerCapture(pan.pointerId)) host.releasePointerCapture(pan.pointerId); } catch (err) { /* already released */ }
+                if (document.pointerLockElement === host && document.exitPointerLock) document.exitPointerLock();
+                pan = null;
+            };
+            host.addEventListener('pointerup', endPan);
+            host.addEventListener('pointercancel', endPan);
+        }
     }
 
     /** Map, shop, corridor and story intro pieces, grouped like the other sections. */

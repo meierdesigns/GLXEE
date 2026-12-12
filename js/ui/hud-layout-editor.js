@@ -422,7 +422,7 @@ const hudLayoutEditor = (function () {
         pickOverlay = document.createElement('div');
         pickOverlay.className = 'hle-pick-overlay';
         pickOverlay.addEventListener('click', closePicker);
-        document.body.appendChild(pickOverlay);
+        document.documentElement.appendChild(pickOverlay);
 
         pickSpotlit = forPanel;
         forPanel.dataset.hlePrevZ = forPanel.style.zIndex || '';
@@ -477,7 +477,10 @@ const hudLayoutEditor = (function () {
         addSlider('ICON SIZE', 'icon', cur.icon || 1);
         addSlider('FONT SIZE', 'font', cur.font || 1);
 
-        document.body.appendChild(picker);
+        // The game body is transformed for stage scaling, which traps descendants
+        // in a stacking context below the docked editor sidebar. Portal the modal
+        // to the document root so its z-index can place it above that sidebar.
+        document.documentElement.appendChild(picker);
     }
 
     // The whole panel is the click target (not just a tiny corner icon) — "click the container" is
@@ -644,9 +647,9 @@ const hudLayoutEditor = (function () {
             '.hle-grip-active{cursor:grabbing;background:#1e5278;}' +
             '.hle-pick{position:absolute;top:2px;right:2px;width:16px;height:16px;line-height:16px;text-align:center;' +
             'background:#0b2436;color:#ffd79a;font:12px monospace;border-radius:2px;user-select:none;z-index:10000;pointer-events:none;}' +
-            '.hle-pick-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:100000;}' +
+            '.hle-pick-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:2147483000;}' +
             '.hle-spotlit{position:relative;box-shadow:0 0 0 2px #ffd79a,0 0 28px 6px rgba(0,0,0,0.6);}' +
-            '.hle-picker{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100002;' +
+            '.hle-picker{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483001;' +
             'background:#0f141c;border:1px solid #3a4a60;border-radius:6px;' +
             'padding:4px;display:flex;flex-direction:column;gap:2px;font:12px/1.4 monospace;min-width:180px;}' +
             '.hle-picker button{background:#141821;color:#cfe8ff;border:1px solid transparent;border-radius:4px;' +
@@ -697,7 +700,6 @@ const hudLayoutEditor = (function () {
         bindGlobalToggle();
         watchRoomyPanels();
         syncControls();
-        setInterval(syncControls, 1000);
     }
 
     if (document.readyState === 'loading') {

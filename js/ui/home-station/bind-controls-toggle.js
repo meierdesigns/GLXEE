@@ -106,7 +106,6 @@ extendClass(HomeStationUI, {
         if (nextKey.indexOf('menu:') === 0) {
             // Show the menu tab but stay in the tab row — ENTER goes inside.
             const menuTab = nextKey.slice(5);
-            if (this._menuOnlyTabs.indexOf(this.tab) !== -1) this.unmountComponentsTab();
             if (this.tab !== 'menu') this._prevTab = this.tab;
             this.tab = 'menu';
             if (typeof startScreenManager !== 'undefined') startScreenManager.embeddedMenuTab = menuTab;

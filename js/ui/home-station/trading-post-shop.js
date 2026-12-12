@@ -168,6 +168,22 @@ extendClass(HomeStationUI, {
         if (this.bindStationEvents) this.bindStationEvents();
         if (this.bindShopStyleEvents) this.bindShopStyleEvents();
         if (this.bindShopSellEvents) this.bindShopSellEvents();
+        if (!root._tpsSellBound) root.addEventListener('click', (e) => {
+            const button = e.target.closest && e.target.closest('[data-tps-sell-part]');
+            if (!button) return;
+            const cell = root.querySelector('.hs-storage-cell[data-drag-key][data-tps-sell-selected]');
+            if (!cell) return;
+            const raw = cell.getAttribute('data-drag-key') || '';
+            const sep = raw.indexOf(':');
+            const bucket = raw.slice(0, sep);
+            const id = raw.slice(sep + 1);
+            const source = cell.getAttribute('data-drag-source');
+            const shipId = cell.getAttribute('data-drag-ship');
+            const result = profileManager.sellStoredPart(bucket, id, source, shipId);
+            this.playButtonResult(button, !!result.ok, result.ok ? 'SOLD FOR ' + result.credits + ' CREDITS' : (result.reason || 'FAILED'));
+            if (result.ok) this.mountTradingPostModal();
+        });
+        root._tpsSellBound = true;
     },
 
     /** Restore the home-station overlay before createUI rebuilds the shell. */
@@ -308,7 +324,7 @@ extendClass(HomeStationUI, {
                 : ((typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel)
                     ? economyConfig.getResourceLabel(id)
                     : String(id).toUpperCase());
-            return `<span class="vf-iss-wallet-item${n <= 0 ? ' is-empty' : ''}" data-wallet="${id}">` +
+            return `<span class="vf-iss-wallet-item${n <= 0 ? ' is-empty' : ''}" data-wallet="${id}" data-wallet-resource="${id}">` +
                 `<span class="vf-iss-wallet-ico">${this.iconHtml(this.resourceIconKey(iconId || id), 20)}</span>` +
                 `<span class="vf-iss-wallet-meta"><span>${label}</span><b>${n}</b></span>` +
                 `</span>`;
@@ -1130,6 +1146,9 @@ extendClass(HomeStationUI, {
             }
             const lines = statBits.join('');
             const visual = payload.visualHtml || '';
+            const sell = payload.sellable
+                ? `<button type="button" class="action-button vf-iss-detail-sell" data-tps-sell-part>SELL · +${payload.sellCredits} CR</button>`
+                : '';
             el.innerHTML =
                 `<div class="vf-iss-detail-hero">` +
                 (visual
@@ -1139,11 +1158,21 @@ extendClass(HomeStationUI, {
                 `<div class="vf-iss-detail-name">${title}</div>` +
                 tag + cost +
                 `</div></div>` +
-                `<div class="vf-iss-detail-stats">${lines}</div>`;
+                `<div class="vf-iss-detail-stats">${lines}</div>${sell}`;
         };
         root.addEventListener('mousemove', (e) => {
             const cell = e.target.closest && e.target.closest('.hs-tps-cell, .hs-storage-cell[data-drag-key]');
             if (!cell) return;
+            root.querySelectorAll('[data-tps-sell-selected]').forEach((el) => el.removeAttribute('data-tps-sell-selected'));
+            const raw = cell.getAttribute('data-drag-key') || '';
+            const sep = raw.indexOf(':');
+            const bucket = raw.slice(0, sep);
+            const id = raw.slice(sep + 1);
+            const source = cell.getAttribute('data-drag-source');
+            const sellable = ['weapons', 'defenses', 'abilities', 'energy'].includes(bucket)
+                && ['ship', 'station'].includes(source) && !!id;
+            if (sellable) cell.setAttribute('data-tps-sell-selected', '');
+            const kind = { weapons: 'weapon', defenses: 'defense', abilities: 'ability', energy: 'energy' }[bucket];
             const head = cell.getAttribute('data-ui-tip-head') || 'ITEM';
             const tip = String(cell.getAttribute('data-ui-tip') || '');
             const lines = tip.split('\n').filter(Boolean);
@@ -1158,6 +1187,8 @@ extendClass(HomeStationUI, {
                                     : (cell.classList.contains('is-resource') ? 'RESOURCE' : 'STOCK'))))),
                 temp: cell.classList.contains('is-blueprint'),
                 cost: costLine || null,
+                sellable: sellable,
+                sellCredits: sellable ? profileManager.getPartSellValue(kind, id.replace(/#\d+$/, '')) : 0,
                 lines: lines,
                 visualHtml: this.tradingPostDetailVisual(cell)
             });

@@ -447,9 +447,33 @@ extendClass(HomeStationUI, {
             cells.forEach((k) => claimed.add(k));
             return true;
         };
+        // No auto-sorting: first claim every pinned tile, then give each unpinned item a fixed free tile
+        // (first free, column by column) and remember it, so later changes never reshuffle the grid.
+        const tgt = (/data-storage-target="(\w+)"/.exec(targetAttrs || '') || [])[1];
+        const tgtShip = (/data-ship="([^"]*)"/.exec(targetAttrs || '') || [])[1] || null;
+        const prof = typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+        const okPos = new Map();
+        cellSpecs.forEach((c) => { if (c.pos && claim(c.pos[0], c.pos[1], c.span[0], c.span[1])) okPos.set(c, c.pos); });
+        cellSpecs.forEach((c) => {
+            if (okPos.has(c)) return;
+            const [w, h] = c.span;
+            for (let col = 1; col + w - 1 <= grid.cols; col++) {
+                for (let row = 1; row + h - 1 <= grid.rows; row++) {
+                    if (okPos.has(c)) break;
+                    if (claim(col, row, w, h)) okPos.set(c, [col, row]);
+                }
+                if (okPos.has(c)) break;
+            }
+            const np = okPos.get(c);
+            const kk = /data-drag-key="([^"]+)"/.exec(c.html || '');
+            if (np && kk && prof && tgt && profileManager.setStoragePos && (tgt === 'station' || tgt === 'ship')) {
+                try { profileManager.setStoragePos(prof, tgt, tgt === 'ship' ? tgtShip : null, kk[1], np[0], np[1]); } catch (e) { /* ignore */ }
+            }
+        });
         const cells = cellSpecs.map((c) => {
             const [w, h] = c.span;
-            const pinned = c.pos && claim(c.pos[0], c.pos[1], w, h);
+            const pinned = okPos.has(c);
+            if (pinned) c.pos = okPos.get(c);
             const place = pinned
                 ? `grid-column: ${c.pos[0]} / span ${w}; grid-row: ${c.pos[1]} / span ${h};`
                 : `grid-column: span ${w}; grid-row: span ${h};`;

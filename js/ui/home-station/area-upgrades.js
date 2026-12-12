@@ -168,7 +168,9 @@ extendClass(HomeStationUI, {
             const pad = 1;
             const maxW = Math.max(1, c.width - pad * 2);
             const maxH = Math.max(1, c.height - pad * 2);
-            const footW = 18;
+            // 36 (was 18): render the hull at 2x detail — the station panel is scaled up, so the
+            // old 18px source looked far too coarse.
+            const footW = 36;
             const unit = footW / 36;
             const combatFit = Math.max(0.25, Math.min(unit, (footW * 1.3) / mw, (footW * 1.3) / mh));
             const bw = Math.max(1, Math.ceil(mw * combatFit));

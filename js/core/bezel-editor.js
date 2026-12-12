@@ -79,7 +79,7 @@
     // Cut = where the game cuts the art (border-image slice); left/right share one value (horizontal, symmetric),
     // top and bottom can differ (cutT / cutB, 0 = same as horizontal). Inner crop = the same three values for the
     // part towards the glass that is hidden (inner / innT / innB, 0 = no crop on that side).
-    function clampCut(p, v) { return Math.max(1, Math.min((p.grid / 2 - 1) | 0, v)); }
+    function clampCut(p, v) { return Math.max(1, Math.min((p.grid / 2 - 1) | 0, Math.round(v))); }
     function cutOf(p) { return clampCut(p, Number(p.cut) || p.slice); }
     function sidesOf(p) {
         const H = cutOf(p);
@@ -91,30 +91,21 @@
         const oc = function (v) { return Math.max(-lim, Math.min(lim, Number(v) || 0)); };   // negative = the bezel reaches out past the screen edge
         return { cH: H, cT: T, cB: B, iH: ic(p.inner, H), iT: ic(p.innT, T), iB: ic(p.innB, B), oH: oc(p.outer), oT: oc(p.outT), oB: oc(p.outB) };
     }
-    // One art cell is BAND_K * rim / band cells wide (screen px = k): the band of CUT cells is CUT * k thick.
+    // CUT partitions the source. BAND START / END position and clip that
+    // art on screen. All three sides use the same size per source cell.
     const BAND_K = 3;
-    // --fr-slice (+ the outset of the art past the screen edge when OUTER is negative)
-    function applySliceVars(bz, p, rimPx) {
+    function applySliceVars(bz, p) {
         if (!bz) return;
-        bz.style.setProperty('--fr-slice', sliceCss(p));
         const d = sidesOf(p);
-        // Band thickness and outset as FACTORS of the rim (CSS multiplies --_art-th), so they follow every viewport change:
-        //   band side = BAND_K * cut cells / slice,  outset side = BAND_K * (-outer) / slice  (art cell = BAND_K * rim / slice)
         const q = BAND_K / Math.max(1, p.slice);
         const set = function (k, v) { bz.style.setProperty(k, String(Math.round(v * 10000) / 10000)); };
-        // SCREEN band (independent of the art cut): starts at o (cells from the frame edge, negative = beyond the screen), ends at i
-        bz.toggleAttribute('data-bz-out', d.oH < 0 || d.oT < 0 || d.oB < 0);
+        bz.style.setProperty('--fr-slice', [d.cT, d.cH, d.cB, d.cH].join(' '));
+        set('--fr-cut-h', d.cH * q); set('--fr-cut-t', d.cT * q); set('--fr-cut-b', d.cB * q);
         const th = function (o, i) { return Math.max(1, i - o) * q; };
         set('--fr-bk-h', th(d.oH, d.iH)); set('--fr-bk-t', th(d.oT, d.iT)); set('--fr-bk-b', th(d.oB, d.iB));
         set('--fr-ok-h', -d.oH * q); set('--fr-ok-t', -d.oT * q); set('--fr-ok-b', -d.oB * q);
-    }
-    function sliceCss(p) {
-        // Slice = the band in art cells (end - start): the art then keeps ONE scale on every side, nothing is stretched
-        // when the band starts beyond the screen (negative start) or ends somewhere else than the art cut.
-        const d = sidesOf(p), mx = Math.max(1, Math.floor((p.grid || 0) / 2) - 1);
-        const b = function (o, i) { return Math.max(1, Math.min(mx, Math.round(i - o))); };
-        const h = b(d.oH, d.iH), t = b(d.oT, d.iT), bt = b(d.oB, d.iB);
-        return t === h && bt === h ? String(h) : t + ' ' + h + ' ' + bt + ' ' + h;
+        bz.setAttribute('data-bz-band', '');
+        bz.toggleAttribute('data-bz-out', d.oH < 0 || d.oT < 0 || d.oB < 0);
     }
     function cropInner(cells) { return cells; }      // the art is never cell-cropped any more: the screen band is set separately
     // WALL TILE: only the part [START .. END] of every wall (between the corners) is the repeating piece. The image the bezel
@@ -175,8 +166,19 @@
         return { cells: b.cells, g: b.w };
     }
     function composeWalls(cells, p) {
+        const d = sidesOf(p);
         const r = composeWalls0(cells, p);
-        return healSeams(r.cells, r.g, sidesOf(p));
+        const composed = healSeams(r.cells, r.g, d);
+        // Share one tile phase and corner silhouette across both vertical
+        // strips, including when a saved draft or an animation is asymmetric.
+        // Leave the draft and the horizontal artwork between the corners intact.
+        const art = composed.cells === cells ? cells.slice() : composed.cells;
+        const g = composed.g;
+        for (let y = 0; y < g; y++) {
+            const row = y * g;
+            for (let x = 0; x < d.cH; x++) art[row + g - 1 - x] = art[row + x];
+        }
+        return { cells: art, g: g };
     }
     // Length (cells) of the wall piece that really repeats, per axis: the piece between the corners, minus the cross-fade overlap that
     // healSeams cuts off. A generator that makes its stems periodic over exactly this length tiles without any visible seam.
@@ -578,7 +580,7 @@
     function mvS(k) { const v = curAnim.str && curAnim.str[k]; return v == null ? 1 : v / 100; }
     function mvA(k) { return curAnim.amt * (curAnim.spd && curAnim.spd[k] != null ? 1 : mvLegacy(k)[3]) * mvS(k); }
 
-    // ---------- shared sculpting toolkit (height map + lambert, light from top-left) ----------
+    // ---------- shared sculpting toolkit (height map + light from the screen) ----------
     const FX_BULGE = ['bulge', 'BULGE', 0, 100, 35];
     const FX_RELIEF = ['relief', 'RELIEF', 0, 100, 60];
     function makeSculptor(cells, reg, fx) {
@@ -641,8 +643,7 @@
                 }
             }
         }
-        const LX = -0.45, LY = -0.55, LZ = 0.7;
-        const LN = Math.sqrt(LX * LX + LY * LY + LZ * LZ);
+        const LZ = 0.7;
         function hAt(x, y) {
             if (x < 0 || y < 0 || x >= g || y >= g) return 0;
             const v = hm[y * g + x];
@@ -662,7 +663,13 @@
                 const nx = -(hAt(x + 1, y) - hAt(x - 1, y)) * nf;
                 const ny = -(hAt(x, y + 1) - hAt(x, y - 1)) * nf;
                 const nl = Math.sqrt(nx * nx + ny * ny + 1);
-                const lam = (nx * LX + ny * LY + LZ) / (nl * LN) + (gbias || 0) + bm[i];
+                // Every side faces the opening: top receives light from below,
+                // left from the right, etc. A fixed upper-left vector bakes
+                // the wrong illumination into regenerated bezel art.
+                const vx = (g / 2 - x) / g, vy = (g / 2 - y) / g;
+                const vl = Math.hypot(vx, vy) || 1;
+                const lx = vx / vl * 0.55, ly = vy / vl * 0.55;
+                const lam = (nx * lx + ny * ly + LZ) / (nl * Math.hypot(lx, ly, LZ)) + (gbias || 0) + bm[i];
                 let t;
                 if (lam < 0.3) t = 4;
                 else if (lam < 0.62) t = 2;
@@ -751,7 +758,7 @@
         const at = function (e, u, d, tone) { const q = B.pt(e, Math.round(u), Math.round(d)); sc.g2(q.x, q.y, tone); };
         const xy = function (x, y, tone) { sc.g2(Math.round(x), Math.round(y), tone); };
         const wrap = function (v) { return ((v % 1) + 1) % 1; };
-        // Outlined, cel-shaded rounded plate in screen cells: shine top-left, shadow bottom-right.
+        // Outlined, cel-shaded plate: the light-facing edge points toward the screen.
         const plate = function (x0, y0, x1, y1, rad) {
             x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
             rad = Math.max(1, Math.min(rad, (x1 - x0) / 2, (y1 - y0) / 2));
@@ -760,6 +767,8 @@
             const sh = Math.round(small * 0.42 * relief);
             const soft = sh + Math.round(small * 0.4 * bulge);
             const shine = Math.max(1, Math.round(lw * (0.5 + 2.5 * bulge)));
+            const lx = Math.sign(g / 2 - (x0 + x1) / 2);
+            const ly = Math.sign(g / 2 - (y0 + y1) / 2);
             rad = Math.min(rad + small * 0.22 * bulge, (x1 - x0) / 2, (y1 - y0) / 2);
             const inside = function (x, y, m) {
                 if (x < x0 + m || x > x1 - m || y < y0 + m || y > y1 - m) return false;
@@ -772,9 +781,9 @@
                     if (!inside(x, y, 0)) continue;
                     let t = 3;
                     if (!inside(x, y, lw)) t = 1;
-                    else if (sh && !inside(x + sh, y + sh, lw)) t = relief > 0.75 && !inside(x + (sh >> 1), y + (sh >> 1), lw) ? 4 : 2;
-                    else if (relief && !inside(x - shine, y - shine, lw)) t = 8;
-                    else if (bulge && !inside(x + soft, y + soft, lw)) t = 5;
+                    else if (sh && !inside(x - lx * sh, y - ly * sh, lw)) t = relief > 0.75 && !inside(x - lx * (sh >> 1), y - ly * (sh >> 1), lw) ? 4 : 2;
+                    else if (relief && !inside(x + lx * shine, y + ly * shine, lw)) t = 8;
+                    else if (bulge && !inside(x - lx * soft, y - ly * soft, lw)) t = 5;
                     xy(x, y, t);
                 }
             }
@@ -783,6 +792,7 @@
         // Round energy lamp: armor collar, dark socket, glowing core that breathes.
         const lamp = function (x, y, r, level, spin) {
             if (stampElement(sc, spin != null ? 'corner' : 'lamp', x, y, r * 2 + 1, { light: 0.6 + level * 0.6 })) return;
+            const lx = Math.sign(g / 2 - x), ly = Math.sign(g / 2 - y);
             for (let dy = -r; dy <= r; dy++) {
                 for (let dx = -r; dx <= r; dx++) {
                     const d = Math.sqrt(dx * dx + dy * dy);
@@ -790,13 +800,13 @@
                     let t;
                     if (d > r - lw) t = 1;
                     else if (d > r * 0.72) {
-                        t = dx + dy < 0 ? 8 : 2;
+                        t = dx * lx + dy * ly > 0 ? 8 : 2;
                         if (spin != null && wrap(Math.atan2(dy, dx) / TAU2 * 8 - spin) < 0.35) t = 4;
                     }
                     else if (d > r * 0.58) t = 1;
                     else if (d > r * (0.2 + 0.32 * level)) t = 6;
                     else t = level > 0.55 && d < r * 0.24 ? 9 : 7;
-                    if (d < r * 0.5 && Math.abs(dx + r * 0.2) < lw && Math.abs(dy + r * 0.2) < lw) t = 9;
+                    if (d < r * 0.5 && Math.abs(dx - lx * r * 0.2) < lw && Math.abs(dy - ly * r * 0.2) < lw) t = 9;
                     xy(x + dx, y + dy, t);
                 }
             }
@@ -2130,7 +2140,7 @@
         }
         // crop values are cells: scale them with the resolution so cut / band start / band end keep their place on screen
         const f = res.slice / Math.max(1, p.slice);
-        ['cut', 'cutT', 'cutB', 'inner', 'innT', 'innB', 'outer', 'outT', 'outB'].forEach(function (k) {
+        ['cut', 'cutT', 'cutB', 'inner', 'innT', 'innB', 'outer', 'outT', 'outB', 'wallA', 'wallB', 'pad'].forEach(function (k) {
             const v = Number(p[k]) || 0;
             p[k] = v ? Math.round(v * f) || (v > 0 ? 1 : -1) : 0;
         });
@@ -2357,7 +2367,9 @@
         plate.id = 'vf-bezel-editor';
         plate.className = 'vf-bezel-editor';
         plate.hidden = true;
-        document.body.appendChild(plate);
+        // Floating editor stays above the screen FX layer; embedded mode later
+        // moves this plate into the asset editor's own host.
+        document.documentElement.appendChild(plate);
         bindEditorEvents(plate);
         plate.addEventListener('pointerdown', function (e) {
             const head = e.target.closest && e.target.closest('.vf-bz-ed-head');
@@ -2967,8 +2979,8 @@
     }, true);
 
     function measureN() {
-        const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bz-u')) || 1;
-        return ((RIM_U * u) / S()).toFixed(2);
+        const frame = document.getElementById('vf-bezel');
+        return (BAND_K * (frame ? rimPxOf(frame) : RIM_U) / S()).toFixed(2);
     }
 
     function fit() { return window.vfFitScope || null; }
@@ -3466,7 +3478,7 @@
         const live = !!canvas.closest('#agCurrent, #agGenerated, .vf-bz-compare, .vf-bz-side-stage');
         const sd = sidesOf(p);
         const s = sd.cH;
-        const r = view === 'corner' ? [0, 0, s, s] : view === 'edge' ? [s, 0, g - 2 * s, s] : [0, 0, g, g];
+        const r = view === 'corner' ? [0, 0, s, sd.cT] : view === 'edge' ? [s, 0, g - 2 * s, sd.cT] : [0, 0, g, g];
         if (canvas.width !== r[2] || canvas.height !== r[3]) { canvas.width = r[2]; canvas.height = r[3]; }
         ctx.clearRect(0, 0, r[2], r[3]);
         const inSide = !!canvas.closest('.vf-bz-side-stage');
@@ -3474,7 +3486,8 @@
         for (let y = r[1]; y < r[1] + r[3]; y++) {
             for (let x = r[0]; x < r[0] + r[2]; x++) {
                 if (!inSide && x >= sd.cH && x < g - sd.cH && y >= sd.cT && y < g - sd.cB) continue;      // glass opening (the preview column shows every cell, like the editor canvas)
-                const t = cells[y * g + x];
+                const sourceX = x >= g - s ? g - 1 - x : x;
+                const t = cells[y * g + sourceX];
                 const col = t && p.palette[t];
                 if (!col) continue;
                 ctx.fillStyle = col;
@@ -3919,8 +3932,9 @@
         plate.hidden = false;
         state.hover = null;
         plate.classList.toggle('is-max', !!state.max);
-        // <body> carries the stage scale transform, which would offset/shrink a fixed full-screen plate.
-        const host = state.max ? document.documentElement : document.body;
+        // The body is the scaled game stage. Keep the editor outside it in
+        // both window sizes, so it remains a viewport window above screen FX.
+        const host = document.documentElement;
         if (plate.parentElement !== host) host.appendChild(plate);
         if (state.max) plate.style.maxHeight = '';
         if (state.max) applyMaxRect(plate); else clearMaxRect(plate);
@@ -3971,6 +3985,50 @@
 
     // ---- wide window: the shared card / column system of the other editors (see the soundtrack editor) ----
     let cardHost = null;
+
+    function bindColumnsPan(plate) {
+        const area = plate.querySelector('.difficulty-editor-controls.ste-columns');
+        if (!area || area._vfPanBound) return;
+        area._vfPanBound = true;
+        let pan = null;
+        area.addEventListener('contextmenu', function (e) {
+            if (e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+            if (typeof startScreenManager !== 'undefined' && startScreenManager.devMode) e.preventDefault();
+        });
+        area.addEventListener('pointerdown', function (e) {
+            if (typeof startScreenManager === 'undefined' || !startScreenManager.devMode || e.button !== 2 || e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+            e.preventDefault();
+            const column = e.target.closest('.ste-col');
+            pan = { column: column };
+            try { area.setPointerCapture(e.pointerId); } catch (err) { /* pointer may already be released */ }
+            if (area.requestPointerLock) area.requestPointerLock();
+            area.classList.add('vf-bz-panning');
+            if (column) column.classList.add('vf-dev-column-panning');
+        });
+        area.addEventListener('pointermove', function (e) {
+            if (!pan) return;
+            if (pan.column) {
+                const dy = e.movementY || 0;
+                pan.column.scrollTop -= dy;
+                const dir = dy > 0 ? 'up' : dy < 0 ? 'down' : '';
+                if (dir) { pan.column.dataset.panDirection = dir; pan.column.style.setProperty('--vf-pan-shift', Math.min(20, Math.abs(dy)) + 'px'); }
+            }
+            else area.scrollTop -= e.movementY || 0;
+            area.scrollLeft -= e.movementX || 0;
+        });
+        const endPan = function () {
+            if (pan && pan.column) {
+                pan.column.classList.remove('vf-dev-column-panning');
+                delete pan.column.dataset.panDirection;
+                pan.column.style.removeProperty('--vf-pan-shift');
+            }
+            if (pan) try { if (area.hasPointerCapture(pan.pointerId)) area.releasePointerCapture(pan.pointerId); } catch (err) { /* already released */ }
+            pan = null; area.classList.remove('vf-bz-panning');
+            if (document.pointerLockElement === area && document.exitPointerLock) document.exitPointerLock();
+        };
+        area.addEventListener('pointerup', endPan);
+        area.addEventListener('pointercancel', endPan);
+    }
 
     let waiting = false;
     function waitForCards(until) {
@@ -4061,6 +4119,7 @@
         cardHost._makeCard(main, st, 'bz-info', 'INFO', notes);
         cardHost._applyCardOrder(main, 'main');
         cardHost._layoutColumns(main);
+        bindColumnsPan(plate);
     }
 
     function paintCanvas(canvas, cellsOverride) {
@@ -4074,9 +4133,10 @@
         const isPrev = canvas.hasAttribute('data-bz-preview');
         const sdv = sidesOf(p);
         for (let i = 0; i < cells.length; i++) {
-            const t = cells[i];
             const o = i * 4;
             const x = i % g, y = (i / g) | 0;
+            const sourceX = isPrev && x >= g - sdv.cH ? g - 1 - x : x;
+            const t = cells[y * g + sourceX];
             const dim = !inRegion(x, y, state.region);
             // the preview shows only the bezel the game draws: what lies inside the cut (the glass opening) is not part of it
             const glass = isPrev && x >= sdv.cH && x < g - sdv.cH && y >= sdv.cT && y < g - sdv.cB;
@@ -4401,6 +4461,7 @@
         window.vfBezelAnim = null;
         state.animImgs = null;
         state.animFrames = null;
+        state.animLayoutKey = null;
         if (state.animDrv) { clearInterval(state.animDrv); state.animDrv = 0; }
         // Revoke late: the compositor may still paint one of these frames after the style is gone (flash).
         const dead = state.animUrls || [];
@@ -4483,6 +4544,12 @@
         return k * Math.round(c) / n;
     }
 
+    function animLayoutKey(p) {
+        const { cH, cT, cB } = sidesOf(p);
+        const { a, b } = wallsOf(p);
+        return [p.id, p.grid, cH, cT, cB, a, b].join('|');
+    }
+
     function buildAnim(p, tok, cropOnly) {
         const a = p.anim;
         const st = STYLES[p.id] || STYLES.voidborn;
@@ -4490,6 +4557,7 @@
         if (!a || !a.on || (!anyMove && !(a.flicker > 0))) { revokeAnim(); return; }
         const N = anyMove ? Math.max(2, Math.min(36, Math.round(a.frames) || 6)) : 4;
         const urls = [];
+        const layoutKey = animLayoutKey(p);
         let cellFrames = [];
         // The crop (outer / cut / inner) is applied when the PNGs are made, so a crop-only change keeps the generated
         // frames (the expensive part: ~90 ms per frame) and only re-encodes them.
@@ -4507,15 +4575,17 @@
                 const list = anyMove ? urls : [urls[0]];
                 state.animUrls = list;
                 state.animFrames = { id: p.id, grid: p.grid, cells: anyMove ? cellFrames : [p.cells] };
-                // the animation owns `filter` on the art: it has to carry the SOLID PIXELS step itself
-                const hardF = (VIS && VIS.get('solid') && document.documentElement.hasAttribute('data-vf-hard-ready')) ? 'url(#vf-bz-hard) ' : '';
+                state.animLayoutKey = layoutKey;
+                // Flicker animates brightness, but must keep the currently active
+                // relief/solid filter chain. CSS variables update when those
+                // controls change without regenerating every animation frame.
                 let css = '@keyframes vf-bz-custom {\n';
                 for (let k = 0; k < N; k++) {
                     const br = 1 + (a.flicker / 100) * 0.22 * ((vh(k, 7, 3) / 100) - 0.35);
                     const u = anyMove ? urls[k] : urls[0];
-                    css += (k / N * 100).toFixed(3) + '% { border-image-source: url("' + u + '");' + (a.flicker > 0 || hardF ? ' filter: ' + hardF + 'brightness(' + (a.flicker > 0 ? br.toFixed(3) : '1') + ');' : '') + ' }\n';
+                    css += (k / N * 100).toFixed(3) + '% { border-image-source: url("' + u + '");' + (a.flicker > 0 ? ' filter: var(--vf-bz-base-filter, ) brightness(' + br.toFixed(3) + ');' : '') + ' }\n';
                 }
-                css += '100% { border-image-source: url("' + urls[0] + '");' + (a.flicker > 0 || hardF ? ' filter: ' + hardF + 'brightness(1);' : '') + ' }\n}\n' +
+                css += '100% { border-image-source: url("' + urls[0] + '");' + (a.flicker > 0 ? ' filter: var(--vf-bz-base-filter, ) brightness(1);' : '') + ' }\n}\n' +
                     '#vf-bezel.vf-bezel[data-faction] .vf-fr::after { animation: vf-bz-custom ' + animMs(a) + 'ms steps(1, end) infinite !important; }\n';
                 const el = document.createElement('style');
                 el.id = 'vf-bz-anim-style';
@@ -4551,12 +4621,16 @@
         state.appliedEl = document.getElementById('vf-bezel');
         const tok = bumpApply();
         const shapeFill = bgState.art !== false ? ((artPalette(p) && artPalette(p)[1]) || '#05060a') : null;
-        const url = shapeFill ? URL.createObjectURL(new Blob([(function () { const c = composeWalls(p.cells, p); return gridToSvg(c.cells, artPalette(p), c.g, null, { color: shapeFill }); })()], { type: 'image/svg+xml' })) : blobOf(p.cells, p);
+        const composed = composeWalls(p.cells, p);
+        const artSvg = gridToSvg(composed.cells, artPalette(p), composed.g, null, shapeFill ? { color: shapeFill } : null);
+        const url = URL.createObjectURL(new Blob([artSvg], { type: 'image/svg+xml' }));
         // Header strip (taller than the rim) is cut from the top band of the new art, so the stock strip doesn't show.
-        const topUrl = URL.createObjectURL(new Blob([(function () { const c = composeWalls(p.cells, p); return gridToSvg(c.cells, artPalette(p), c.g, p.slice, shapeFill ? { color: shapeFill, strip: true } : null); })()], { type: 'image/svg+xml' }));
+        const topSvg = gridToSvg(composed.cells, artPalette(p), composed.g, Math.min(p.slice, composed.g), shapeFill ? { color: shapeFill, strip: true } : null);
+        const topUrl = URL.createObjectURL(new Blob([topSvg], { type: 'image/svg+xml' }));
         Promise.all([decodeUrl(url), decodeUrl(topUrl)]).then(function () {
             if (tok !== state.applyTok) { URL.revokeObjectURL(url); URL.revokeObjectURL(topUrl); return; }
             const old = state.blobUrl, oldTop = state.topUrl;
+            if (state.animLayoutKey && state.animLayoutKey !== animLayoutKey(p)) revokeAnim();
             state.blobUrl = url;
             state.topUrl = topUrl;
             const bz = document.getElementById('vf-bezel');
@@ -4572,6 +4646,20 @@
                 applySliceVars(bz, p);
                 const ms = (p.anim && p.anim.on) ? animMs(p.anim) : p.liveMs;
                 if (ms) bz.style.setProperty('--fr-live-dur', ms + 'ms');
+                // Cache the exact composed art and geometry for the next load.
+                // The inline boot script applies it before the first paint, so
+                // stock art never appears and then switches to the saved bezel.
+                try {
+                    const key = 'vf-bezel-ready-v3';
+                    const all = JSON.parse(localStorage.getItem(key) || '{}');
+                    const props = {};
+                    ['--fr-slice', '--fr-cut-h', '--fr-cut-t', '--fr-cut-b', '--fr-bk-h', '--fr-bk-t', '--fr-bk-b', '--fr-ok-h', '--fr-ok-t', '--fr-ok-b', '--fr-live-dur'].forEach(function (name) {
+                        props[name] = bz.style.getPropertyValue(name);
+                    });
+                    all[p.id] = { art: artSvg, top: topSvg, props: props, dark: dark,
+                        shape: !!shapeFill, out: bz.hasAttribute('data-bz-out'), rim: p.rim || RIM_U };
+                    localStorage.setItem(key, JSON.stringify(all));
+                } catch (e) { /* storage may be full; normal async apply still works */ }
             }
             if (old) setTimeout(function () { try { URL.revokeObjectURL(old); } catch (e) { /* ignore */ } }, 800);
             if (oldTop) setTimeout(function () { try { URL.revokeObjectURL(oldTop); } catch (e) { /* ignore */ } }, 800);
@@ -4764,8 +4852,10 @@
     }
     function clearBezelVars(bz) {
         applyRimVars(null);
-        ['--fr-art', '--fr-slice', '--fr-bk-h', '--fr-bk-t', '--fr-bk-b', '--fr-ok-h', '--fr-ok-t', '--fr-ok-b', '--fr-live-dur', '--fr-topstrip', '--fr-band-fill', '--fr-art-fallback'].forEach(function (n) { bz.style.removeProperty(n); });
+        ['--fr-art', '--fr-slice', '--fr-cut-h', '--fr-cut-t', '--fr-cut-b', '--fr-bk-h', '--fr-bk-t', '--fr-bk-b', '--fr-ok-h', '--fr-ok-t', '--fr-ok-b', '--fr-live-dur', '--fr-topstrip', '--fr-band-fill', '--fr-art-fallback'].forEach(function (n) { bz.style.removeProperty(n); });
         bz.removeAttribute('data-bz-shape');
+        bz.removeAttribute('data-bz-band');
+        bz.removeAttribute('data-bz-out');
     }
     function clearApplyInline(bz) {
         state.appliedFac = null;
@@ -5439,19 +5529,7 @@
             const p = state.pack && state.pack.id === f ? state.pack : loadPack(f);
             return cutOf(p);
         },
-        // Cut position from the HUD editor handle: the bezel follows at once, the saving is calm.
-        setCut: function (v) {
-            const f = factionOf();
-            const bz = document.getElementById('vf-bezel');
-            if (bz) bz.style.setProperty('--fr-slice', String(v));
-            clearTimeout(state.cutTimer);
-            state.cutTimer = setTimeout(function () {
-                const p = state.pack && state.pack.id === f ? state.pack : loadPack(f);
-                p.cut = v;
-                if (p === state.pack) { applyLive(); if (state.open) render(); }
-                else { saveDraft(p); setSaved(f, true); applyPackArt(p); }
-            }, 250);
-        },
+        setCut: function (v) { setCropKey('cut', v); },
         isOpen: function () { return state.open; }
     };
 })();

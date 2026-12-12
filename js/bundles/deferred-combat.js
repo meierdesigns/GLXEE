@@ -1537,20 +1537,6 @@ extendClass(GameControlSystem, {
         return map[id] || 'resScrap';
     },
 
-    victoryLootLabel(id) {
-        const raw = String(id || '');
-        if (raw.indexOf('blueprint:') === 0 && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return 'BP ' + profileManager.getBlueprintName(raw.slice(10));
-        }
-        if (raw.indexOf('part:') === 0 && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return profileManager.getBlueprintName(raw.slice(5));
-        }
-        if (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) {
-            return economyConfig.getResourceLabel(id);
-        }
-        return raw.toUpperCase();
-    },
-
     victoryLootTint(id) {
         const raw = String(id || '');
         if (raw.indexOf('blueprint:') === 0) return '#ffd24a';
@@ -4422,11 +4408,12 @@ extendClass(BulletManager, {
             const st = this.getWeaponHudState(id, now);
             const dim = !st.canShoot;
             const pct = (st.ready * 100).toFixed(1) + '%';
-            const ammoTxt = st.ammoMax > 0 ? (st.ammo > 0 ? 'AMMO ' + st.ammo + '/' + st.ammoMax : 'NO AMMO') + (typeof profileManager !== 'undefined' && profileManager.countShipSupply ? ' +' + profileManager.countShipSupply('ammo') : '') : '';
+            const chamber = st.ammoMax > 0 && typeof profileManager !== 'undefined' && profileManager.ammoChamber ? profileManager.ammoChamber() : null;
+            const ammoTxt = chamber ? 'CHAMBER ' + chamber.rounds + '/' + chamber.max : '';
             if (card._vfHudAmmo !== ammoTxt) {
                 card._vfHudAmmo = ammoTxt;
                 if (ammoTxt) card.setAttribute('data-ammo', ammoTxt); else card.removeAttribute('data-ammo');
-                card.style.setProperty('--ammo-pct', st.ammoMax > 0 ? (100 * st.ammo / st.ammoMax).toFixed(1) + '%' : '0%');
+                card.style.setProperty('--ammo-pct', chamber ? (100 * chamber.rounds / chamber.max).toFixed(1) + '%' : '0%');
             }
             const title = st.noEnergy
                 ? (st.ammoMax > 0 ? 'OUT OF AMMO' : 'NOT ENOUGH ENERGY')
@@ -4787,12 +4774,12 @@ extendClass(BulletManager, {
             if (currentTime - lastFired < cooldown) return;
             if (this.bullets.length >= maxBullets) return;
             // Ammo weapons: out of rounds = no shot (and no energy use).
-            if (!slot.temp && !this.spendAmmo(slot.id, 1) && !(this.reloadFromSupply('ammo') && this.spendAmmo(slot.id, 1))) {
+            if (!slot.temp && !this.spendAmmo(slot.id, 1)) {
                 if (currentTime - (this._ammoEmptyAt || 0) > 900) {
                     this._ammoEmptyAt = currentTime;
                     if (typeof soundManager !== 'undefined' && soundManager.playHit) soundManager.playHit();
                     if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-                        levelInfoManager.showLootNotice('OUT OF AMMO · NO PACKS LEFT', { color: '#ff5d5d' });
+                        levelInfoManager.showLootNotice('AMMO CHAMBER EMPTY', { color: '#ff5d5d' });
                     }
                 }
                 return;
@@ -5926,8 +5913,8 @@ extendClass(BulletManager, {
     getAmmo(weaponId) {
         const max = this.weaponAmmoMax(weaponId);
         if (!max) return Infinity;
-        if (!this.ammo) this.ammo = {};
-        return this.ammo[weaponId] == null ? max : this.ammo[weaponId];
+        const chamber = typeof profileManager !== 'undefined' && profileManager.ammoChamber ? profileManager.ammoChamber() : null;
+        return chamber ? Math.min(max, chamber.rounds) : 0;
     },
 
     spendAmmo(weaponId, n) {
@@ -5936,14 +5923,14 @@ extendClass(BulletManager, {
         if (typeof game !== 'undefined' && game.cheatSystem && game.cheatSystem.cheats && game.cheatSystem.cheats.infiniteAmmo) return true;
         const cur = this.getAmmo(weaponId);
         if (cur < (n || 1)) return false;
-        this.ammo[weaponId] = cur - (n || 1);
-        return true;
+        return typeof profileManager !== 'undefined' && profileManager.changeAmmoChamber
+            ? profileManager.changeAmmoChamber(-(n || 1)) === -(n || 1) : false;
     },
 
     refillAmmo(weaponId, amount) {
         const max = this.weaponAmmoMax(weaponId);
         if (!max) return;
-        this.ammo[weaponId] = Math.min(max, this.getAmmo(weaponId) + (amount == null ? max : amount));
+        if (typeof profileManager !== 'undefined' && profileManager.changeAmmoChamber) profileManager.changeAmmoChamber(amount == null ? max : amount);
     },
 
     /** Effect of one supply item. */
@@ -5954,7 +5941,7 @@ extendClass(BulletManager, {
             }
             return;
         }
-        Object.keys(this.ammo || {}).forEach((id) => this.refillAmmo(id, Math.ceil(this.weaponAmmoMax(id) * 0.5)));
+        if (typeof profileManager !== 'undefined' && profileManager.changeAmmoChamber) profileManager.changeAmmoChamber(Math.ceil(VF_AMMO_REFILL / 2));
     },
 
     /** Consume one item from the ship hold and apply it; false when none is left. */
@@ -5967,33 +5954,9 @@ extendClass(BulletManager, {
         return true;
     },
 
-    /**
-     * Manual reload from one ammo pack. fireKey 'a' / 's' / 'd': the weapons on that key that are not full.
-     * No fireKey (R): every empty weapon at once. A pack gives each of them half a magazine.
-     */
+    /** Ammo weapons draw directly from the persistent chamber. */
     reloadWeapons(fireKey) {
-        const model = this.currentShipModel;
-        if (!model || typeof playerManager === 'undefined' || typeof profileManager === 'undefined' || !profileManager.useShipSupply) return false;
-        const slots = this.getWeaponFirePositions(playerManager.getPosition()) || [];
-        const ids = Array.from(new Set(slots
-            .filter((s) => !fireKey || (s.keys || ['space']).indexOf(fireKey) !== -1)
-            .map((s) => s.id)))
-            .filter((id) => {
-                const max = this.weaponAmmoMax(id);
-                return max && (fireKey ? this.getAmmo(id) < max : this.getAmmo(id) < 1);
-            });
-        if (!ids.length) return false;
-        const notice = (text, color) => {
-            if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) levelInfoManager.showLootNotice(text, { color: color });
-        };
-        if (!profileManager.useShipSupply('ammo')) {
-            notice('NO AMMO PACKS LEFT', '#ff5d5d');
-            return false;
-        }
-        if (!this.ammo) this.ammo = {};
-        ids.forEach((id) => this.refillAmmo(id, Math.ceil(this.weaponAmmoMax(id) * 0.5)));
-        notice('RELOADED · ' + profileManager.countShipSupply('ammo') + ' PACKS LEFT', VF_SUPPLY.ammo.color);
-        return true;
+        return false;
     },
 
     /** Weapon energy: an empty battery pulls a cell from the hold. */
@@ -6013,7 +5976,7 @@ extendClass(BulletManager, {
             for (let i = 0; i < enemyShots.length; i++) this.releaseBullet(enemyShots[i]);
         }
         this.shotType = 0;
-        this.ammo = {}; // full again each stage (lazy: missing entry = full)
+        this.ammo = {}; // compatibility only; ship ammo chamber persists across stages
         this.tempWeapon = null;
         this._devWeaponCheatId = null;
         this.resetCharge();
@@ -13110,20 +13073,6 @@ var PickupManager = class PickupManager {
         return p.id;
     }
 
-    pickupLabel(p) {
-        const kind = this.pickupLootKind(p);
-        if (kind === 'blueprint' && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return 'BP ' + profileManager.getBlueprintName(p.id);
-        }
-        if (kind === 'part' && typeof profileManager !== 'undefined' && profileManager.getBlueprintName) {
-            return profileManager.getBlueprintName((p.partKind || 'weapon') + ':' + p.id);
-        }
-        if (typeof economyConfig !== 'undefined' && economyConfig.getResourceLabel) {
-            return economyConfig.getResourceLabel(p.id);
-        }
-        return String(p.id || '').toUpperCase();
-    }
-
     pickupIconKey(p) {
         const kind = this.pickupLootKind(p);
         if (kind === 'blueprint') return 'hsBlueprint';
@@ -13588,16 +13537,12 @@ var PickupManager = class PickupManager {
             if (typeof soundManager !== 'undefined' && soundManager.playPickupCollect) {
                 soundManager.playPickupCollect(lootKind === 'resource' ? pickup.id : 'crystal');
             }
-            // Resources confirm only as the rising popup at the ship (see renderPopups), no toast.
-            if (lootKind !== 'resource' && typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-                levelInfoManager.showLootNotice('+' + granted + ' ' + this.pickupLabel(pickup));
-            }
             if (typeof graphicsManager !== 'undefined' && graphicsManager.createHitEffect) {
                 graphicsManager.createHitEffect(pickup.x, pickup.y, 4, tint);
             }
         }
         // Always confirm the pickup over the ship; 0 granted = cargo full for this resource.
-        this.addPopup(runKey, Math.max(0, granted || 0), pickup);
+        this.addPopup(Math.max(0, granted || 0));
     }
 
     /** Vacuum remaining pickups into cargo (victory / end of run). */
@@ -13619,23 +13564,16 @@ var PickupManager = class PickupManager {
         }
     }
 
-    /** "+N" above the player on pickup; a fresh popup of the same resource sums up instead of stacking. */
-    addPopup(id, amount, source) {
+    /** Combine pickups that arrive together into one quantity popup. */
+    addPopup(amount) {
         if (this.lootPhase) return;
-        const recent = this.popups.find((p) => p.id === id && p.age < 250);
+        const recent = this.popups.find((p) => p.age < 250 && (p.amount > 0) === (amount > 0));
         if (recent) {
             recent.amount += amount;
             recent.age = 0;
             return;
         }
-        this.popups.push({
-            id: id,
-            amount: amount,
-            age: 0,
-            life: 1100,
-            iconKey: source ? this.pickupIconKey(source) : this.resourceIconKey(id),
-            tint: source ? this.pickupTint(source) : this.resourceColor(id)
-        });
+        this.popups.push({ amount, age: 0, life: 1100 });
     }
 
     updatePopups(dt) {
@@ -13654,34 +13592,26 @@ var PickupManager = class PickupManager {
         if (!player) return;
         // The combat canvas is tiny and scaled down, so size in playfield units must be generous to read.
         const fontPx = 12;
-        const icon = 11;
         const o = 2;
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.font = fontPx + "px 'Silkscreen', monospace";
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         this.popups.forEach((p, i) => {
             const k = p.age / p.life;
             const rise = k;
             const text = p.amount > 0 ? String(p.amount) : 'MAX';
-            const w = icon + 3 + ctx.measureText(text).width;
-            const x = Math.round(player.x + player.width / 2 - w / 2);
+            const x = Math.round(player.x + player.width / 2);
             const y = Math.round(player.y - 10 - i * (fontPx + 2) - rise * 34);
             ctx.globalAlpha = k < 0.5 ? 1 : Math.max(0, 1 - (k - 0.5) / 0.5);
-            const iconKey = p.iconKey || this.resourceIconKey(p.id);
-            const tint = p.tint || this.resourceColor(p.id);
-            if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
-                iconRenderer.drawKey(ctx, iconKey, x, y - icon / 2, icon, tint);
-            }
-            const tx = x + icon + 3;
             ctx.fillStyle = '#05060a';
-            ctx.fillText(text, tx - o, y);
-            ctx.fillText(text, tx + o, y);
-            ctx.fillText(text, tx, y - o);
-            ctx.fillText(text, tx, y + o);
-            ctx.fillStyle = tint;
-            ctx.fillText(text, tx, y);
+            ctx.fillText(text, x - o, y);
+            ctx.fillText(text, x + o, y);
+            ctx.fillText(text, x, y - o);
+            ctx.fillText(text, x, y + o);
+            ctx.fillStyle = '#f5efdf';
+            ctx.fillText(text, x, y);
         });
         ctx.restore();
     }
@@ -13806,6 +13736,20 @@ var POWER_UPS = {
     stim:        { label: 'STIM PACK',   ms: 7000,  color: '#ff6b9d', light: '#ffd0e0', shape: 'circle', glyph: 'dots' }
 };
 var POWER_UP_IDS = Object.keys(POWER_UPS);
+var PERK_EFFECT_TEXT = {
+    power_shot: 'SCHUSS · Schaden +60%, Größe +30%', rapid_fire: 'WAFFE · Feuerrate +67%',
+    barrier: 'SCHILD · Schaden −50%', speed_boost: 'ANTRIEB · Tempo +45%',
+    magnet: 'PICKUPS · Radius +80%', double_loot: 'RESSOURCEN · Ertrag ×2',
+    repair: 'HÜLLE · +4%/s', overcharge: 'SCHUSS · Schaden ×2, Größe +15%',
+    focus: 'SCHUSS · Schaden +35%, Größe +55%', spray: 'WAFFE · Feuerrate +108%',
+    aegis: 'SCHILD · Schaden −30%', turbo: 'ANTRIEB · Tempo +25%',
+    scrapper: 'PICKUPS · Radius +35%, Ertrag +50%', stim: 'HÜLLE · +20% sofort, +2,5%/s',
+    freeze: 'ANTRIEB · Tempo −60%'
+};
+var ABILITY_EFFECT_TEXT = {
+    hull_patch: 'HÜLLE · +20% sofort', bullet_wipe: 'GEGNERISCHE SCHÜSSE · entfernen',
+    aegis_dome: 'SCHILD · 4s Schaden −30%', nova_blast: 'GEGNER · Schüsse weg, Boss −30%'
+};
 var AMMO_DROP_MS = [14000, 22000]; // while a weapon runs low, a box also drifts in on its own
 var AMMO_LOW_SHARE = 0.25;
 // Vector icons of the current UI style for the pickups in the field (power-ups and F abilities).
@@ -14093,12 +14037,8 @@ extendClass(PickupManager, {
             const pm = typeof playerManager !== 'undefined' ? playerManager : null;
             return pm && pm.maxEnergy > 0 ? pm.energy / pm.maxEnergy : 1;
         }
-        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
-        if (!bm || !bm.ammo) return 1;
-        return Object.keys(bm.ammo).reduce((low, id) => {
-            const max = bm.weaponAmmoMax(id);
-            return max ? Math.min(low, bm.ammo[id] / max) : low;
-        }, 1);
+        const chamber = typeof profileManager !== 'undefined' && profileManager.ammoChamber ? profileManager.ammoChamber() : null;
+        return chamber && chamber.max ? chamber.rounds / chamber.max : 1;
     },
 
     /** Supply types the mounted weapons can use and the hold still has room for. */
@@ -14109,7 +14049,9 @@ extendClass(PickupManager, {
         const types = [];
         if (slots.some((s) => bm.weaponAmmoMax(s.id) > 0)) types.push('ammo');
         if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
-        return types.filter((t) => profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
+        return types.filter((t) => t === 'ammo'
+            ? (profileManager.ammoChamber() || { rounds: 0, max: 0 }).rounds < VF_AMMO_CHAMBER_MAX
+            : profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
     },
 
     supplyType() {
@@ -14124,7 +14066,9 @@ extendClass(PickupManager, {
     updateAmmoSupply(deltaTime) {
         // Extra boxes only when a gun is low and the hold has nothing left for it.
         const low = this.pickups.some((p) => p.ammoBox) ? null : this.supplyTypes()
-            .find((t) => this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
+            .find((t) => t === 'ammo'
+                ? (profileManager.ammoChamber() || { rounds: 0, max: 1 }).rounds / VF_AMMO_CHAMBER_MAX <= AMMO_LOW_SHARE
+                : this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
         if (!low) { this.ammoTimer = null; return; }
         if (this.ammoTimer == null) this.ammoTimer = 4000;   // first box soon after running low
         this.ammoTimer -= Math.max(0, Number(deltaTime) || 16.67);
@@ -14143,7 +14087,8 @@ extendClass(PickupManager, {
         const stored = profileManager.addShipSupply(type);
         if (!stored && typeof bulletManager !== 'undefined') bulletManager.applySupply(type);
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-            levelInfoManager.showLootNotice(def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
+            levelInfoManager.showLootNotice(type === 'ammo' ? 'AMMO CHAMBER +' + Math.ceil(VF_AMMO_REFILL / 2)
+                : def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
         }
         if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
     },
@@ -14677,11 +14622,14 @@ extendClass(PickupManager, {
         const el = document.getElementById('pickupHud');
         if (!el) return;
         const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-        const row = (key, color, name, info, cls) =>
+        const row = (key, color, name, info, cls, effect, progress) =>
             '<div class="ph-row' + (cls ? ' ' + cls : '') + '" style="--ph:' + color + '">' +
-            '<span class="ph-key">' + esc(key) + '</span>' +
-            '<span class="ph-name">' + esc(name) + '</span>' +
-            '<span class="ph-info">' + esc(info) + '</span></div>';
+            '<span class="ph-key">' + esc(key) + '</span><span class="ph-body">' +
+            '<span class="ph-main"><span class="ph-name">' + esc(name) + '</span>' +
+            '<span class="ph-info">' + esc(info) + '</span></span>' +
+            (effect ? '<span class="ph-effect">' + esc(effect) + '</span>' : '') +
+            (progress == null ? '' : '<span class="ph-track"><span style="width:' + Math.round(progress * 100) + '%"></span></span>') +
+            '</span></div>';
         const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
         let html = '';
         // Temp weapons live in the weapon list, with their key.
@@ -14689,19 +14637,19 @@ extendClass(PickupManager, {
         // Q: positive perks
         this.getStoredPerks().forEach((perk, i) => {
             const def = POWER_UPS[perk.id] || { label: perk.id, color: '#ffffff' };
-            html += row(i === 0 ? 'Q' : '·', def.color, def.label, Math.round(perk.ms / 1000) + 's', i === 0 ? 'ph-ready' : 'ph-queued');
+            html += row(i === 0 ? 'Q' : '·', def.color, def.label, Math.round(perk.ms / 1000) + 's', i === 0 ? 'ph-ready' : 'ph-queued', PERK_EFFECT_TEXT[perk.id]);
         });
         // F: special abilities with limited charges
         this.getAbilityStock().forEach((a, i) => {
             const def = ABILITY_DEFS[a.id];
-            html += row(i === 0 ? 'F' : '·', def.color, def.label, 'x' + a.charges, i === 0 ? 'ph-ready' : 'ph-queued');
+            html += row(i === 0 ? 'F' : '·', def.color, def.label, 'x' + a.charges, i === 0 ? 'ph-ready' : 'ph-queued', ABILITY_EFFECT_TEXT[a.id]);
         });
         // Running effects
         POWER_UP_IDS.concat('freeze').forEach((id) => {
             const ps = this.getPowerUp(id);
             if (!ps) return;
             const def = POWER_UPS[id] || { label: 'FROZEN', color: '#9fdcff' };
-            html += row('ON', def.color, def.label, Math.ceil(ps.left / 1000) + 's', ps.left < 2500 ? 'ph-ending' : '');
+            html += row('ON', def.color, def.label, (ps.left / 1000).toFixed(1) + 's', ps.left < 2500 ? 'ph-ending' : '', PERK_EFFECT_TEXT[id], Math.max(0, Math.min(1, ps.left / ps.total)));
         });
         // Frame the boxes in the colours of the faction fought on this planet.
         try {
@@ -21970,51 +21918,37 @@ extendClass(LevelInfoManager, {
         if (!el) {
             el = document.createElement('div');
             el.id = 'vfLootNotice';
-            el.style.cssText = [
-                'position:fixed',
-                'top:12%',
-                'left:50%',
-                'transform:translateX(-50%)',
-                'z-index:9999',
-                'padding:10px 18px',
-                'background:rgba(0,0,0,0.85)',
-                'color:#b8f0c0',
-                'font-weight:bold',
-                'text-shadow:0 0 6px #b8f0c0',
-                'font-family:monospace',
-                'font-size:var(--font-text)',
-                'letter-spacing:0.04em',
-                'pointer-events:none',
-                'border:calc(var(--ui-border-width) * 2) solid rgba(184,240,192,0.85)'
-            ].join(';');
+            el.className = 'vf-hud-toast vf-loot-notice';
             document.body.appendChild(el);
         }
         const key = o.icon || this.lootNoticeIcon(msg);
         const icon = (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml)
             ? String(iconRenderer.imgHtml(key, 16, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
-        el.style.display = 'flex';
-        el.style.alignItems = 'center';
-        el.style.gap = '10px';
-        el.style.color = color;
-        el.style.textShadow = '0 0 6px ' + color;
-        el.style.borderColor = color;
+        el.style.setProperty('--ev', color);
         el.textContent = '';
         if (icon) {
             const ic = document.createElement('span');
-            ic.style.cssText = 'display:inline-flex;width:20px;height:20px;flex:0 0 auto;image-rendering:pixelated;filter:drop-shadow(0 0 1px #05060a)';
+            ic.className = 'vf-hud-toast-icon';
             ic.innerHTML = icon;
-            const im = ic.firstElementChild;
-            if (im) { im.style.width = '20px'; im.style.height = '20px'; }
             el.appendChild(ic);
         }
         const tx = document.createElement('span');
         tx.textContent = msg;
         el.appendChild(tx);
-        el.style.opacity = '1';
-        clearTimeout(this._lootNoticeTimer);
-        this._lootNoticeTimer = setTimeout(() => {
-            if (el) el.style.opacity = '0';
-        }, 2800);
+        this.animateHudToast(el, 2400);
+    },
+
+    animateHudToast(el, duration) {
+        el._hudToastAnimation?.cancel();
+        const reduced = document.documentElement.dataset.vfPerfAnim === 'off'
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const rise = reduced ? 0 : 42;
+        el._hudToastAnimation = el.animate([
+            { opacity: 0, translate: '0 0' },
+            { opacity: 1, translate: `0 ${-rise * 0.1}px`, offset: 0.12 },
+            { opacity: 1, translate: `0 ${-rise * 0.64}px`, offset: 0.66 },
+            { opacity: 0, translate: `0 ${-rise}px` }
+        ], { duration, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' });
     },
 
     showEventAnnounce(text, options) {
@@ -22022,21 +21956,30 @@ extendClass(LevelInfoManager, {
         if (!msg) return;
         const opts = options || {};
         const accent = opts.accent || '#e8c060';
-        const holdMs = Math.max(2000, Math.round(Number(opts.holdMs != null ? opts.holdMs : 2600)));
+        const holdMs = Math.min(1200, Math.max(650, Math.round(Number(opts.holdMs != null ? opts.holdMs : 1100))));
         let el = document.getElementById('vfEventAnnounce');
         if (!el) {
             el = document.createElement('div');
             el.id = 'vfEventAnnounce';
-            el.className = 'vf-event-announce';
+            el.className = 'vf-hud-toast vf-event-announce';
             document.body.appendChild(el);
         }
-        el.textContent = msg;
+        const iconKeys = { repair: 'statArmor', shieldBattery: 'statArmor', gunner: 'statWeapon', blocker: 'statArmor', reinforcements: 'statWeapon' };
+        const key = iconKeys[opts.catalogId || opts.role] || 'statAbilities';
+        const icon = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? String(iconRenderer.imgHtml(key, 18, 'hs-pixel', accent, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+        el.textContent = '';
+        if (icon) {
+            const mark = document.createElement('span');
+            mark.className = 'vf-hud-toast-icon';
+            mark.innerHTML = icon;
+            el.appendChild(mark);
+        }
+        const label = document.createElement('span');
+        label.textContent = msg;
+        el.appendChild(label);
         el.style.setProperty('--ev', accent);
-        el.style.opacity = '1';
-        // Restart the pop-in animation on every announce.
-        el.classList.remove('vf-event-announce-pulse');
-        void el.offsetWidth;
-        el.classList.add('vf-event-announce-pulse');
+        this.animateHudToast(el, holdMs);
         let flash = document.getElementById('vfEventFlash');
         if (!flash) {
             flash = document.createElement('div');
@@ -22048,13 +21991,6 @@ extendClass(LevelInfoManager, {
         flash.classList.remove('vf-event-flash-go');
         void flash.offsetWidth;
         flash.classList.add('vf-event-flash-go');
-        clearTimeout(this._eventAnnounceTimer);
-        this._eventAnnounceTimer = setTimeout(() => {
-            if (el) {
-                el.style.opacity = '0';
-                el.classList.remove('vf-event-announce-pulse');
-            }
-        }, holdMs);
         // Transit rail: pop the matching contact icon as soon as the event is announced.
         if (this.revealTransitEvent) {
             this.revealTransitEvent({

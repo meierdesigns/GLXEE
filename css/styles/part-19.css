@@ -2056,7 +2056,9 @@ html[data-vf-gui-voxel="on"][data-vf-gv-images="on"] :where(button, input, selec
 
 /* Visual-settings sidebar: docked to the right window edge, scrolls inside. */
 .vf-bezel-fx { left: auto; min-width: 0; max-height: none; max-width: 100vw;
-    z-index: 10001;
+    /* The screen bloom plate is below the remotes; controls keep their own
+       colours while reflected screen light may still illuminate the bezel. */
+    z-index: 10021;
     box-shadow: inset 0 0 0 2px #2c313b, -6px 0 0 rgba(0, 0, 0, 0.45);
 }
 .vf-bezel-fx .vf-fx-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #2c313b; color: var(--color-text, #fff);}

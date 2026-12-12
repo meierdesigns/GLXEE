@@ -145,7 +145,7 @@ extendClass(StartScreenManager, {
 
     attachShipRenderPreview(cluster) {
         if (!cluster) return;
-        const styleSec = cluster.querySelector('details.settings-section[data-section="style"]');
+        const styleSec = cluster.querySelector('details.settings-section[data-section="voxel"]');
         if (!styleSec) return;
         const list = styleSec.querySelector('.settings-section-list');
         if (!list || styleSec.querySelector('.settings-ship-render-preview')) return;

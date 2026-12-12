@@ -6,7 +6,9 @@ extendClass(HomeStationUI, {
         const mount = this.overlay && this.overlay.querySelector('#hsPlayMount');
         if (!mount) return;
         const run = () => {
-            if (typeof galaxyMapManager === 'undefined') return;
+            if (typeof galaxyMapManager === 'undefined' || !mount.isConnected || this.tab !== 'play') return;
+            const loading = mount.querySelector('.hs-play-loading');
+            loading?.remove();
             const profile = this.getProfile();
             const galaxyId = (typeof profileManager !== 'undefined')
                 ? profileManager.getCurrentGalaxyId(profile)
@@ -30,13 +32,13 @@ extendClass(HomeStationUI, {
             });
             this.mountTravelControls(mount);
             // Back from a mission: keep the keyboard in the map on the selected planet.
-            if (galaxyMapManager.isInputActive()) this.enterPlayMap();
+            if (this._armPlayOnMount || galaxyMapManager.isInputActive()) this.enterPlayMap();
+            this._armPlayOnMount = false;
+            if (loading) this.fadeStationContent(mount);
             this.syncPlayHint();
         };
         if (typeof galaxyMapManager === 'undefined' && typeof window.ensureVfGalaxy === 'function') {
-            // Never leave the tab bare while the galaxy bundle loads.
-            mount.innerHTML = '<div class="hs-play-loading">LOADING MAP…</div>';
-            window.ensureVfGalaxy(() => { if (mount.isConnected && this.tab === 'play') { mount.innerHTML = ''; run(); } });
+            window.ensureVfGalaxy(run);
             return;
         }
         run();

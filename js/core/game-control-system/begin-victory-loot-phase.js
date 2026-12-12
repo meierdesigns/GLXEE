@@ -25,10 +25,6 @@ extendClass(GameControlSystem, {
         if (typeof pickupManager !== 'undefined' && pickupManager.beginLootPhase) {
             pickupManager.beginLootPhase(grace + 3000);
         }
-        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-            const secs = Math.ceil(grace / 1000);
-            levelInfoManager.showLootNotice('COLLECT RESOURCES — ' + secs + 's');
-        }
 
         // Mark stage cleared early so progress is safe if the tab closes mid-loot
         try {
@@ -72,13 +68,6 @@ extendClass(GameControlSystem, {
         this._victoryLootElapsed = (this._victoryLootElapsed || 0) + dt;
 
         const remaining = Math.max(0, this._victoryLootTimer);
-        if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice
-            && Math.floor(remaining / 1000) !== Math.floor((remaining + dt) / 1000)) {
-            const secs = Math.ceil(remaining / 1000);
-            if (secs > 0) {
-                levelInfoManager.showLootNotice('COLLECT RESOURCES — ' + secs + 's');
-            }
-        }
 
         let resourceCount = 0;
         if (typeof pickupManager !== 'undefined' && pickupManager.pickups) {
@@ -151,28 +140,17 @@ extendClass(GameControlSystem, {
                             profileManager.discover('planets', planetId);
                         }
                     }
+                    let granted;
                     if (typeof pickupManager !== 'undefined' && pickupManager.collectAll) {
                         pickupManager.collectAll();
-                        const granted = pickupManager.getCollectedThisRun
-                            ? pickupManager.getCollectedThisRun()
-                            : null;
-                        this.lastVictoryLoot = granted && Object.keys(granted).length ? granted : null;
-                        if (granted && typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-                            const parts = Object.keys(granted).map((id) => {
-                                const label = (this.victoryLootLabel)
-                                    ? this.victoryLootLabel(id)
-                                    : ((typeof economyConfig !== 'undefined')
-                                        ? economyConfig.getResourceLabel(id)
-                                        : id.toUpperCase());
-                                return granted[id] + ' ' + label;
-                            });
-                            if (parts.length) {
-                                levelInfoManager.showLootNotice('LOOT: ' + parts.join(', '));
-                            }
-                        }
+                        granted = pickupManager.getCollectedThisRun ? pickupManager.getCollectedThisRun() : null;
                     } else if (profileManager.grantPlanetResources) {
-                        const granted = profileManager.grantPlanetResources(planetId);
-                        this.lastVictoryLoot = granted && Object.keys(granted).length ? granted : null;
+                        granted = profileManager.grantPlanetResources(planetId);
+                    }
+                    this.lastVictoryLoot = granted && Object.keys(granted).length ? granted : null;
+                    const count = Object.values(granted || {}).reduce((sum, qty) => sum + (Number(qty) || 0), 0);
+                    if (count > 0 && typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
+                        levelInfoManager.showLootNotice('LOOT: ' + count);
                     }
                     // Resources auto-bank; found parts/blueprints stay in cargo, pending a
                     // take-or-sell choice on the victory screen (show-victory-overlay.js).

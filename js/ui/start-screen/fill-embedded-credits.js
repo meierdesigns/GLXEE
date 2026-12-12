@@ -9,6 +9,7 @@ const SETTINGS_SECTION_ICONS = {
     fx: 'M1.5 3h13v9h-13zM1.5 5.5h13M1.5 8h13M1.5 10.5h13M6 14h4',
     sound: 'M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9',
     game: 'M3 5h10a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 7.5v2M3 8.5h2M11 8h.5M12.5 9.5h.5',
+    controls: 'M2 5h12v8H2zM5 7v4M3 9h4M10 8h1M12 10h1',
     enemies: 'M8 2l2 3h3l-2.5 2 1 3L8 8.5 4.5 10l1-3L3 5h3zM3 12h10v2H3z',
     shots: 'M7 2h2v8H7zM6 10h4v1H6zM7.5 12h1v2h-1zM3 4h2v5H3zM11 5h2v4h-2z',
     voxel: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',
@@ -367,6 +368,7 @@ extendClass(StartScreenManager, {
                 const seen = localStorage.getItem('vf_settings_shots_seen_v1');
                 if (seen) {
                     openSection = localStorage.getItem('vf_settings_open_section') || 'enemies';
+                    if (openSection === 'theme') openSection = 'look';
                     if (excludeSound && openSection === 'sound') openSection = 'enemies';
                 } else {
                     localStorage.setItem('vf_settings_shots_seen_v1', '1');
@@ -376,13 +378,13 @@ extendClass(StartScreenManager, {
             } catch (e) { /* optional */ }
         }
 
-        const addSection = (parent, sectionId, sectionTitle, predicate) => {
+        const addSection = (parent, sectionId, sectionTitle, predicate, buildContent) => {
             if (audioOnly && sectionId !== 'sound') return;
             if (excludeSound && sectionId === 'sound' && !audioOnly) return;
             const items = this.settingsItems
                 .map((item, index) => ({ item, index }))
                 .filter(({ item }) => predicate(item));
-            if (!items.length) return;
+            if (!items.length && !buildContent) return;
 
             const sectionEl = document.createElement('details');
             sectionEl.className = 'settings-section';
@@ -390,10 +392,10 @@ extendClass(StartScreenManager, {
             sectionEl.open = sectionId === openSection;
             sectionEl.addEventListener('toggle', () => {
                 if (!sectionEl.open) return;
+                if (buildContent && !list.firstElementChild) list.appendChild(buildContent());
                 panel.querySelectorAll('details.settings-section[open]').forEach((d) => {
                     if (d !== sectionEl) d.open = false;
                 });
-                try { localStorage.setItem('vf_settings_open_section', sectionId); } catch (e) { /* optional */ }
             });
 
             const heading = document.createElement('summary');
@@ -412,13 +414,11 @@ extendClass(StartScreenManager, {
                 list.appendChild(row);
             });
 
+            if (buildContent && sectionEl.open) list.appendChild(buildContent());
             sectionEl.appendChild(list);
             parent.appendChild(sectionEl);
         };
 
-        addSection(left, 'theme', 'THEME', (item) =>
-            item.type === 'palette' || item.type === 'secondBase'
-        );
         addSection(left, 'look', 'LOOK', (item) =>
             item.type === 'globalLook' || item.type === 'grayscale'
         );
@@ -427,7 +427,8 @@ extendClass(StartScreenManager, {
             item.type === 'indicatorWeight' ||
             item.type === 'fontMenu' ||
             item.type === 'bgParallax' ||
-            item.type === 'controlsHints'
+            item.type === 'controlsHints' ||
+            (item.action === 'openFxTab' && item.fxTab === 'frame')
         );
         const isVoxelItem = (item) => item.type === 'shipRenderStyle'
             || (item.type === 'uiFx' && typeof uiAppearanceManager !== 'undefined'
@@ -447,7 +448,8 @@ extendClass(StartScreenManager, {
             item.name === 'Difficulty' || item.name === 'Station MENU Button' || item.action === 'difficultyEditor'
                 || item.action === 'factionCommand'
         );
-        addSection(right, 'enemies', 'ENEMIES', (item) =>
+        addSection(right, 'controls', 'CONTROLS', () => false, () => controlSettings.createPanel());
+        addSection(right, 'enemies', 'SHIP SIZES', (item) =>
             item.type === 'enemyClassSize' || item.type === 'playerSize');
         addSection(right, 'shots', 'SHOTS', (item) => item.type === 'shotSize');
         // Asset editor lives here only (no main-menu entry).
@@ -455,10 +457,13 @@ extendClass(StartScreenManager, {
             (item.type === 'action' && item.action !== 'difficultyEditor'
                 && item.action !== 'factionCommand'
                 && item.action !== 'startupSound'
-                && item.action !== 'soundtrackEditor')
+                && item.action !== 'soundtrackEditor'
+                && item.action !== 'openFxTab')
                 || item.type === 'assetStatus'
                 || item.type === 'comfySwitch'
         );
+
+        addSection(right, 'debug', 'DEBUG', (item) => item.action === 'openFxTab' && item.fxTab !== 'frame');
 
         if (!audioOnly) this.attachShipRenderPreview(bare ? left : middle);
 
@@ -473,7 +478,7 @@ extendClass(StartScreenManager, {
         this.buildSettingsMaster(panel, audioOnly ? {
             defaults: [{ id: 'audio', title: 'AUDIO', sections: ['sound'] }],
             ephemeral: true
-        } : null);
+        } : { category: opts?.category });
         content.appendChild(panel);
 
         if (!bare) {

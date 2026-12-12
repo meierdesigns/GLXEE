@@ -13,7 +13,6 @@ extendClass(GalaxyMapManager, {
             this._parkedGalaxyId = null;
             // Park disconnected the size observer — reattach without rebinding wheel/drag.
             if (this.reattachMapAreaObserver) this.reattachMapAreaObserver();
-            if (this.startOrbitLoop) this.startOrbitLoop();
             // Parked overlay left the document → spin timer may have cleared; restart.
             if (typeof planetSVGManager !== 'undefined' && planetSVGManager.startPlanetSpin) {
                 planetSVGManager.startPlanetSpin();
@@ -41,7 +40,7 @@ extendClass(GalaxyMapManager, {
         }
 
         const info = this.getPlanetInfo(this.selectedPlanetId);
-        const progressLabel = this.getExploreProgressLabel() || this.getGalaxyProgressLabel();
+        const progressLabel = mountEl ? null : (this.getExploreProgressLabel() || this.getGalaxyProgressLabel());
         const exploreUi = this.renderExploreControls(!!mountEl);
         const panelsHtml = this.renderPanelsHtml(info);
         const emptyHint = (!(this.map.nodes || []).length)
@@ -71,9 +70,8 @@ extendClass(GalaxyMapManager, {
         if (embedded) {
             this.overlay.innerHTML = `
                 <div class="galaxy-map-header">
-                <h2 class="galaxy-map-title">${this.getGalaxyName()}</h2>
+                <h2 class="galaxy-map-title" data-ui-tip="${this.getHoldingsTip().replace(/"/g, '&quot;')}">${this.getGalaxyName()}</h2>
                 <div class="galaxy-map-toolbar">
-                    ${this._headerRulerHtml ? `<div class="galaxy-map-ruler is-header" style="--ruler-accent:${this._barAccent || 'var(--color-primary)'}">${this._headerRulerHtml}</div>` : ''}
                     ${this.shipBarHtml()}
                     <div class="gm-progress-col">
                     ${exploreUi}
@@ -118,12 +116,6 @@ extendClass(GalaxyMapManager, {
             `;
         }
         this._mountEl = mountEl;
-        // Explore budget sits above EXPLORE NEW SECTOR — keep the station top card clear.
-        const progressCard = embedded ? document.getElementById('hsMapProgress') : null;
-        if (progressCard) {
-            progressCard.innerHTML = '';
-            progressCard.hidden = true;
-        }
         if (mountEl) {
             mountEl.appendChild(this.overlay);
             this.overlay.classList.toggle('is-input-active', this._inputActive);
@@ -368,7 +360,7 @@ extendClass(GalaxyMapManager, {
                     <div class="gm-ship-card-main">
                         <div class="gm-ship-card-info">
                             <span class="gm-panel-value" id="gmShipName">${String(ship.name).toUpperCase()}</span>
-                            <span class="gm-ship-card-class" id="gmShipClass">${ship.modelClass}</span>
+                            <span class="gm-ship-card-class" id="gmShipClass"${String(ship.name).trim().toUpperCase() === ship.modelClass ? ' hidden' : ''}>${ship.modelClass}</span>
                         </div>
                         <dl class="gm-ship-card-stats">
                             <div><dt>Weapons</dt><dd class="gm-ship-loadout" id="gmShipLoadout">${this.weaponsHtml(ship)}</dd></div>
@@ -382,7 +374,6 @@ extendClass(GalaxyMapManager, {
     },
 
     renderPanelsHtml(info) {
-        const ship = this.getShipPanelInfo();
         const stages = !info.unlocked
             ? 'LOCKED'
             : (info.cleared
@@ -403,12 +394,8 @@ extendClass(GalaxyMapManager, {
         const planetAtmo = this.planetAtmoColor(planetIcon);
         this._barAccent = null;
         let rulerSegs;
-        this._headerRulerHtml = '';
         if (this._mountEl) {
-            // Embedded (station) map: the galaxy ruler card moves up beside the ship bar; the bar shows the enemy instead.
-            const parts = this.renderGalaxyRulerBadge('split') || { ruler: '', sit: '' };
-            this._headerRulerHtml = parts.ruler;
-            // The situation card is now the header mission icon (tooltip), so the bottom bar is all enemy.
+            this.renderGalaxyRulerBadge('embedded');
             rulerSegs = `<div class="galaxy-map-ruler-seg gm-enemy-card" id="gmEnemyCard">${this.enemyCardHtml(info)}</div>`;
         } else {
             rulerSegs = this.renderGalaxyRulerBadge() || '';
@@ -451,8 +438,9 @@ extendClass(GalaxyMapManager, {
      * a couple of short retries for late module sprites.
      */
     scheduleShipGraphicsRefresh() {
+        const overlay = this.overlay;
         const refresh = () => {
-            if (!this.overlay || !this.overlay.isConnected) return;
+            if (this.overlay !== overlay || !overlay.isConnected) return;
             this._shipIcons = null;
             this.paintShipMini();
             const url = this.getShipIconUrl && this.getShipIconUrl();
@@ -471,22 +459,26 @@ extendClass(GalaxyMapManager, {
     paintShipMini() {
         if (!this.overlay) return;
         const canvas = this.overlay.querySelector('#gmShipCanvas');
+        if (!canvas) return;
         const nameEl = this.overlay.querySelector('#gmShipName');
         const ship = this.getShipPanelInfo();
         const model = this.getActiveShipModel();
         if (nameEl) nameEl.textContent = String(ship.name || 'SHIP').toUpperCase();
-        const setText = (id, text) => {
-            const el = this.overlay.querySelector('#' + id);
-            if (el) el.textContent = text;
-        };
+        const classEl = this.overlay.querySelector('#gmShipClass');
+        if (classEl) {
+            classEl.textContent = ship.modelClass;
+            classEl.hidden = String(ship.name).trim().toUpperCase() === ship.modelClass;
+        }
         const setHtml = (id, html) => {
             const el = this.overlay.querySelector('#' + id);
-            if (el) el.innerHTML = html;
+            if (el && el._gmMarkup !== html) {
+                el.innerHTML = html;
+                el._gmMarkup = html;
+            }
         };
-        setText('gmShipClass', ship.modelClass);
         setHtml('gmShipLoadout', this.weaponsHtml(ship));
         setHtml('gmShipModules', this.loadoutModulesHtml(ship));
-        if (!canvas || !model) return;
+        if (!model) return;
         if (typeof shipRenderer !== 'undefined' && shipRenderer.renderShipPreview) {
             shipRenderer.renderShipPreview(canvas, model, 1);
             return;

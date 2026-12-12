@@ -369,6 +369,24 @@ extendClass(ProfileSelectionManager, {
         if (!el || !this.buildFactionFocusHtml) return;
         el.innerHTML = this.buildFactionFocusHtml(id, meta);
     },
+    /** Keep each faction's title and homeworld line inside the crest card at any stage width. */
+    fitHomeworldLabel() {
+        const title = this.overlay && this.overlay.querySelector('.onboarding-homeworld-title');
+        if (!title || !title.clientWidth) return;
+        const room = title.clientWidth - 4;
+        ['.onboarding-homeworld-name', '.onboarding-homeworld-sub'].forEach((selector) => {
+            const el = title.querySelector(selector);
+            if (!el) return;
+            el.style.fontSize = '';
+            const base = parseFloat(getComputedStyle(el).fontSize) || 14;
+            let size = base;
+            // scrollWidth includes the unwrapped text even when max-width clips its box.
+            for (let i = 0; i < 3 && el.scrollWidth > room; i++) {
+                size *= room / el.scrollWidth;
+                el.style.fontSize = Math.max(9, size).toFixed(2) + 'px';
+            }
+        });
+    },
     /** Crest + lore overlay on the homeworld stage (faction create step). */
     refreshHomeworldLabel(id) {
         const homeLabel = this.overlay && this.overlay.querySelector('.onboarding-homeworld-label');
@@ -389,6 +407,16 @@ extendClass(ProfileSelectionManager, {
             `<small class="onboarding-homeworld-sub">${sub}</small>` +
             `<p class="onboarding-homeworld-lore">${lore}</p>` +
             `</span>`;
+        const fit = () => this.fitHomeworldLabel();
+        requestAnimationFrame(fit);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+        const stage = homeLabel.parentElement;
+        if (stage && typeof ResizeObserver !== 'undefined' && this._homeworldFitStage !== stage) {
+            if (this._homeworldFitObserver) this._homeworldFitObserver.disconnect();
+            this._homeworldFitStage = stage;
+            this._homeworldFitObserver = new ResizeObserver(fit);
+            this._homeworldFitObserver.observe(stage);
+        }
     },
     /** Faction palette + frame shape on one dialog box. */
     applyFactionVars(box, id, after) {

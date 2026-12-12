@@ -316,11 +316,14 @@ class DevLibraryEditorUI {
         }
         if (typeof settingsManager !== 'undefined' && settingsManager.hideSettings) settingsManager.hideSettings();
         const o = document.getElementById('devLibraryOverlay');
-        if (o.parentNode !== document.body) document.body.appendChild(o);
         o.classList.remove('hidden');
-        // Stay invisible until styles + fonts are in and the first render has settled, so nothing visibly re-lays-out after loading.
-        const first = !this._shownOnce;
-        if (first) o.style.visibility = 'hidden';
+        this.saveState(true);
+        if (this._shownOnce) {
+            this.render();
+            return;
+        }
+        // Wait for styles and fonts on the first opening.
+        o.style.visibility = 'hidden';
         const reveal = () => { o.style.visibility = ''; this._shownOnce = true; };
         const stylesReady = (cb) => {
             let done = false;
@@ -335,12 +338,12 @@ class DevLibraryEditorUI {
             poll();
         };
         const go = () => stylesReady(() => requestAnimationFrame(() => {
-            if (!o.classList.contains('hidden')) this.render();
+            if (o.classList.contains('hidden')) return;
+            this.render();
             requestAnimationFrame(() => requestAnimationFrame(reveal));
         }));
         // Item casings / part colors live in the station bundle: load it first, else tiles fall back to flat icons.
         if (typeof window.ensureVfStation === 'function') window.ensureVfStation(go); else go();
-        this.saveState(true);
     }
 
     hide() {

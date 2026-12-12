@@ -2687,4 +2687,9 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 .pickup-hud .ph-key { min-width: 1.8em; padding: 3px 4px; }
 .pickup-hud .ph-name { white-space: normal; color: color-mix(in srgb, var(--ph) 55%, #fff); }
 .pickup-hud .ph-info { color: #fff; font-weight: bold; opacity: 1; }
+.pickup-hud .ph-body { display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 3px; }
+.pickup-hud .ph-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pickup-hud .ph-effect { color: #b6c4d2; font-size: 0.72em; line-height: 1.15; overflow-wrap: anywhere; }
+.pickup-hud .ph-track { display: block; height: 4px; background: #222b35; border: 1px solid #536474; }
+.pickup-hud .ph-track > span { display: block; height: 100%; background: var(--ph); box-shadow: 0 0 5px var(--ph); }
 .pickup-hud .ph-queued { opacity: 0.8; }

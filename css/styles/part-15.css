@@ -466,6 +466,7 @@ html .home-station-overlay .hs-topbar.is-res-grid .hs-topbar-res .hs-credit-icon
 .ui-tooltip-key { opacity: 0.6; }
 .ui-tooltip-val { text-align: right; }
 .ui-tooltip-note { opacity: 0.7; font-size: 0.9em; margin-top: 2px; text-transform: none; }
+.ui-tooltip-faction-match { margin: 4px 0; padding: 5px 7px; color: #b7ffe1; background: #12392e; border: 1px solid #55dfaa; font-weight: bold; box-shadow: 0 0 8px #55dfaa66; }
 .ui-tooltip-html { display: grid; gap: 8px; }
 .ui-tooltip-html .ui-tooltip-stats {
     display: flex;

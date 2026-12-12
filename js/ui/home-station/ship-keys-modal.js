@@ -5,6 +5,13 @@
 // dropdown) and every active ability (Q/E/F or none), writes through shipLoadoutManager.
 extendClass(HomeStationUI, {
     /** Equipped weapons as icons under the ship stats; clicking one opens the shortcut menu for that weapon. */
+    /** Keyboard fire key + its controller buttons (see core/gamepad/combat.js), e.g. "A / LB·X". */
+    fireKeyPadLabel(k) {
+        const pad = { space: 'RT·A', a: 'LB·X', s: 'RB·Y', d: 'LT·B' }[k];
+        const kb = k === 'space' ? 'SPACE' : String(k).toUpperCase();
+        return pad ? kb + ' / ' + pad : kb;
+    },
+
     shipWeaponKeysHtml(shipId) {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         if (!slm || !slm.getSlotList) return '';
@@ -16,7 +23,7 @@ extendClass(HomeStationUI, {
             const key = set.length === 1 ? (set[0] === 'space' ? 'SPC' : set[0].toUpperCase()) : '×' + set.length;
             const name = this.hangarModuleLabel ? this.hangarModuleLabel(id) : String(id);
             html += `<button type="button" class="hs-ship-icon-btn hs-ship-wk is-active" data-weapon-key-ship="${shipId}" data-weapon-key-slot="${i}" data-nav-item ` +
-                `data-ui-tip="${String(name).toUpperCase()} — SHORTCUT ${key} · CLICK TO CHANGE" aria-label="${name} shortcut ${key}">` +
+                `data-ui-tip="${String(name).toUpperCase()} — SHORTCUT ${set.length === 1 ? this.fireKeyPadLabel(set[0]) : key} · CLICK TO CHANGE" aria-label="${name} shortcut ${key}">` +
                 `${this.moduleIconHtml ? this.moduleIconHtml('weapon', id, 24, 'hs-pixel', false) : ''}<span class="hs-wk-badge">${key}</span></button>`;
         });
         return html ? `<div class="hs-ship-weapon-keys">${html}</div>` : '';
@@ -44,7 +51,7 @@ extendClass(HomeStationUI, {
         menu.setAttribute('role', 'listbox');
         menu.innerHTML = ['a', 's', 'd'].map((k) =>
             `<button type="button" class="hs-wk-opt${k === cur ? ' is-on' : ''}" role="option" data-wk-key="${k}"` +
-            `${k === all ? ' disabled' : ''}>${k.toUpperCase()}</button>`).join('');
+            `${k === all ? ' disabled' : ''}>${this.fireKeyPadLabel(k)}</button>`).join('');
         menu.style.left = btn.offsetLeft + 'px';
         menu.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -84,7 +91,7 @@ extendClass(HomeStationUI, {
             if (!id || (onlyWeaponSlot != null && i !== onlyWeaponSlot)) return;
             const set = slm.getWeaponKeySet(L, i);
             const cur = set.length === 1 ? set[0] : 'multi';
-            const list = ['space', 'a', 's', 'd'].map((k) => ({ v: k, t: k.toUpperCase(), dis: k === all && k !== 'space' }));
+            const list = ['space', 'a', 's', 'd'].map((k) => ({ v: k, t: this.fireKeyPadLabel(k), dis: k === all && k !== 'space' }));
             if (cur === 'multi') list.push({ v: 'multi', t: 'MULTI', dis: true });
             html += row('weapon', id, 'WEAPON ' + (i + 1),
                 keys('hsk-w' + i, `data-keys-kind="weapon" data-slot-index="${i}"`, list, cur));

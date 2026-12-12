@@ -50,7 +50,7 @@ class BackdropEditorUI {
             <div class="difficulty-editor-panel">
                 <header class="difficulty-editor-header">
                     <h2>BACKDROP EDITOR</h2>
-                    <button type="button" class="de-close" id="bdClose">×</button>
+                    <span class="bde-window-actions"><button type="button" class="de-close" id="bdRestore" title="Restore smaller Backdrop editor" aria-label="Restore smaller Backdrop editor">❐</button><button type="button" class="de-close" id="bdClose">×</button></span>
                 </header>
                 <div class="difficulty-editor-body">
                     <aside class="difficulty-editor-nav" id="bdNav"></aside>
@@ -74,10 +74,15 @@ class BackdropEditorUI {
                     <button type="button" class="pe-btn" id="bdBack">BACK</button>
                 </footer>
             </div>`;
-        document.body.appendChild(overlay);
+        document.documentElement.appendChild(overlay);
         const q = (s) => overlay.querySelector(s);
         let scrollT = 0;
-        overlay.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => this.saveScroll(), 150); }, true);
+        overlay.addEventListener('scroll', (e) => {
+            if (e.target.closest && e.target.closest('#bdNav, #bdControls, .ste-col, .difficulty-editor-nav')) {
+                clearTimeout(scrollT);
+                scrollT = setTimeout(() => this.saveScroll(), 150);
+            }
+        }, true);
         this._bindSplitter(q('.difficulty-editor-body'));
         q('#bdNav').addEventListener('click', (e) => {
             const title = e.target.closest('.de-section-title');
@@ -100,6 +105,11 @@ class BackdropEditorUI {
             this.refreshComfyStatus();
         });
         q('#bdClose').addEventListener('click', () => this.hide());
+        q('#bdRestore').addEventListener('click', () => {
+            const bd = this.backdrop();
+            if (bd) bd._smallBackdropEditorClosed = false;
+            this.hide();
+        });
         q('#bdBack').addEventListener('click', () => this.hide());
         overlay.addEventListener('keydown', (e) => {
             if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') && e.key !== 'Escape') return;
@@ -112,6 +122,8 @@ class BackdropEditorUI {
         this.ensureOverlay();
         const bd = this.backdrop();
         if (!bd) { console.error('[backdrop editor] StartStationBackdrop is not available'); return; }
+        bd._largeBackdropEditorOpen = true;
+        if (bd.devPanel) bd.devPanel.style.display = 'none';
         if (typeof startScreenManager !== 'undefined' && startScreenManager) {
             this._returnToSettings = !!(startScreenManager.showSettings || startScreenManager.overlayMode || startScreenManager.embeddedMode);
             if (startScreenManager.overlayMode) startScreenManager.hideOverlay();
@@ -119,7 +131,11 @@ class BackdropEditorUI {
         }
         if (typeof settingsManager !== 'undefined' && settingsManager.hideSettings) settingsManager.hideSettings();
         const overlay = document.getElementById(this.overlayId);
-        if (overlay.parentNode !== document.body) document.body.appendChild(overlay);
+        // The game scales body with a transform, making it a stacking context.
+        // Keep this full-screen editor at the document root so the dev dock and
+        // stage cannot paint over it.
+        if (overlay.parentNode !== document.documentElement) document.documentElement.appendChild(overlay);
+        overlay.style.zIndex = '2147483002';
         overlay.classList.remove('hidden');
         if (this.previewAs !== 'base') bd.hover({ id: 'bd-preview-' + this.previewAs, name: this.previewAs.toUpperCase(), faction: this.previewAs });
         this.render();
@@ -150,6 +166,7 @@ class BackdropEditorUI {
         this._giveBack();
         if (overlay) overlay.classList.add('hidden');
         const bd = this.backdrop();
+        if (bd) bd._largeBackdropEditorOpen = false;
         if (bd) bd.hover(null);
         if (this._returnToSettings && typeof startScreenManager !== 'undefined' && startScreenManager) {
             this._returnToSettings = false;
@@ -1055,6 +1072,7 @@ class BackdropEditorUI {
         };
         const later = () => { clearTimeout(S.timer); if (S.z > 1.001) S.timer = setTimeout(fit, 4000); };
         stage.addEventListener('wheel', (e) => {
+            if (e.defaultPrevented) return;
             e.preventDefault();
             stage.classList.remove('is-fitting');
             const r = stage.getBoundingClientRect();
@@ -1065,6 +1083,10 @@ class BackdropEditorUI {
             S.z = nz; clamp(); apply(); later();
         }, { passive: false });
         stage.addEventListener('pointerdown', (e) => {
+            if (e.defaultPrevented) {
+                clearTimeout(S.timer);
+                return;
+            }
             if (S.z <= 1.001 || e.button !== 0) return;
             stage.classList.remove('is-fitting');
             S.drag = { x: e.clientX - S.x, y: e.clientY - S.y };

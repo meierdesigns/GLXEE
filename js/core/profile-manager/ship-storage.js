@@ -234,16 +234,21 @@ extendClass(ProfileManager, {
         // (filed/equipped on the ship drop by the same amount → nothing is created or lost).
         // If another ship also holds a starter copy, refuse (that would duplicate the part).
         let materialize = false;
+        let heldThis = 0;
         if (bucket !== 'blueprints' && this._ownedStorageCount(profile, bucket, defId) <= 0) {
             // Per ship the real copy count is max(filed, equipped) for owned<=0 parts (the two ledgers overlap).
-            let held = 0;
+            // Only copies on OTHER ships block this (moving them would duplicate a starter part). Several copies on
+            // THIS ship are fine: they all become owned parts, so the ledger stays consistent.
+            let heldOthers = 0;
             const shipIds = Object.keys(profile.shipStorage || {}).concat(profile.ownedShipIds || [])
                 .filter((v, i, a) => a.indexOf(v) === i);
             shipIds.forEach((sid) => {
+                if (String(sid) === String(shipId)) return;
                 const e = (profile.shipStorage && profile.shipStorage[sid] && profile.shipStorage[sid][bucket]) || {};
-                held += Math.max(e[defId] || 0, this._equippedStorageCount(profile, sid, bucket, defId));
+                heldOthers += Math.max(e[defId] || 0, this._equippedStorageCount(profile, sid, bucket, defId));
             });
-            if (held - move > 0) return { ok: false, reason: 'CANNOT STORE AT STATION' };
+            if (heldOthers > 0) return { ok: false, reason: 'CANNOT STORE AT STATION' };
+            heldThis = Math.max(onShip, equipped);
             materialize = true;
         }
         // Bay capacity is the station's storageSlots (from vault upgrades). A move that would
@@ -281,7 +286,7 @@ extendClass(ProfileManager, {
         if (materialize) {
             if (!profile.parts || typeof profile.parts !== 'object') profile.parts = {};
             if (!profile.parts[bucket] || typeof profile.parts[bucket] !== 'object') profile.parts[bucket] = {};
-            profile.parts[bucket][defId] = (profile.parts[bucket][defId] || 0) + move;
+            profile.parts[bucket][defId] = (profile.parts[bucket][defId] || 0) + Math.max(move, heldThis);
         }
         const fromFiled = Math.min(move, onShip);
         // owned<=0 parts: filed and equipped are the SAME copy (overlapping ledgers) — clear both.

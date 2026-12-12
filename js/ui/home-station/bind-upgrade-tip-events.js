@@ -287,7 +287,7 @@ extendClass(HomeStationUI, {
             const parent = byId[pid];
             const kids = kidsByParent[pid];
             const a = centerOf(parent);
-            const parentBottom = a.y + half;
+            const parentBottom = a.y + half + 18;
             let minChildTop = Infinity;
             kids.forEach((k) => {
                 minChildTop = Math.min(minChildTop, centerOf(k).y - half);
@@ -362,9 +362,7 @@ extendClass(HomeStationUI, {
                 (canBuy ? ` data-upgrade="${node.id}"` : '') +
                 ` aria-label="${node.label} ${level}/${node.maxLevel}">` +
                 `<span class="hs-upg-face" aria-hidden="true"></span>` +
-                `<span class="hs-upg-icon">${(node.grantsWeapon && typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml)
-                    ? iconRenderer.weaponImgHtml(node.grantsWeapon, iconPx, 'hs-pixel', false)
-                    : this.iconHtml(node.icon || 'hsUpgrade', iconPx, 'hs-pixel')}</span>` +
+                `<span class="hs-upg-icon">${this.upgradeNodeIconHtml(node, iconPx)}</span>` +
                 this.buildUpgradeSlotBadges(level, node.maxLevel) +
                 tip +
                 `</button>`;

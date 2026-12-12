@@ -1205,14 +1205,12 @@
     box-shadow: inset 2px 2px 0 0 color-mix(in srgb, #9f9 55%, #fff), inset -2px -2px 0 0 #050308, 0 0 0 var(--ui-border-width) color-mix(in srgb, #7d7 40%, transparent);
 }
 .hs-upg-node.locked .hs-upg-face,
-.hs-upg-node.locked .hs-upg-icon,
-.hs-upg-node.locked .hs-upg-slots {
+.hs-upg-node.locked .hs-upg-icon {
     opacity: 0.5;
     filter: grayscale(1) contrast(0.9);
 }
 .hs-upg-node.blocked .hs-upg-face,
-.hs-upg-node.blocked .hs-upg-icon,
-.hs-upg-node.blocked .hs-upg-slots {
+.hs-upg-node.blocked .hs-upg-icon {
     opacity: 0.85;
 }
 .hs-upg-node.selected .hs-upg-face,
@@ -1263,43 +1261,27 @@ button.hs-upg-node.nav-focused {
 }
 .hs-upg-slots {
     position: absolute;
-    left: 3px;
-    right: 3px;
-    bottom: 3px;
+    top: calc(100% + 4px);
+    left: 50%;
     z-index: 2;
     display: flex;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 0;
-    height: 10px;
-    padding: 0;
-    background: #050308;
-    border: var(--ui-border-width) solid color-mix(in srgb, var(--color-primary) 80%, #fff);
-    border-radius: 0;
-    box-sizing: border-box;
+    gap: 4px;
+    transform: translateX(-50%);
     pointer-events: none;
-    overflow: hidden;
 }
 .hs-upg-slot {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 100%;
+    --upg-fill-color: color-mix(in srgb, var(--color-primary) 85%, #fff);
+    flex: 0 0 12px;
+    width: 12px;
+    height: 12px;
     box-sizing: border-box;
-    background: #1a1020;
-    border: none;
-    border-right: var(--ui-border-width) solid #050308;
+    border: 1px solid var(--upg-fill-color);
+    background: linear-gradient(to right, var(--upg-fill-color) var(--upg-fill), #111019 var(--upg-fill));
 }
-.hs-upg-slot:last-child {
-    border-right: none;
-}
-.hs-upg-slot.filled {
-    background: color-mix(in srgb, var(--color-primary) 95%, #fff);
-    border-right-color: #050308;
-}
-.hs-upg-node.maxed .hs-upg-slot.filled {
-    background: #8e8;
-    border-right-color: #050308;
-}
+.hs-upg-node.maxed .hs-upg-slot { --upg-fill-color: #8e8; }
+.hs-upg-tip-req { display: flex; align-items: center; gap: 7px; }
+.hs-upg-tip-req-icon { display: inline-flex; flex: 0 0 24px; width: 24px; height: 24px; }
+.hs-upg-tip-req-icon :is(img, canvas, svg) { width: 24px; height: 24px; image-rendering: pixelated; }
 .hs-upg-tip {
     position: absolute;
     left: 50%;

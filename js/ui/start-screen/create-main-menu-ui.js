@@ -247,6 +247,8 @@ extendClass(StartScreenManager, {
         return board;
     },
     createEmbeddedMenuUI(content) {
+        this.clearSettingsMenuCategories();
+        if (this.embeddedMenuTab === 'layout' || this.embeddedMenuTab === 'portraits') this.embeddedMenuTab = 'settings';
         this.syncEmbeddedFlags();
 
         const header = document.createElement('div');
@@ -260,8 +262,12 @@ extendClass(StartScreenManager, {
         const tabs = document.createElement('div');
         tabs.className = 'hs-menu-panel-tabs';
         this.embeddedMenuTabs.forEach((tab) => {
-            if (tab.id === 'portraits'
-                && !this.devMode && this.embeddedMenuTab !== tab.id) return;
+            if (tab.id === 'settings') {
+                const slot = document.createElement('span');
+                slot.className = 'hs-settings-menu-slot';
+                tabs.appendChild(slot);
+                return;
+            }
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'hs-menu-panel-tab' + (tab.id === this.embeddedMenuTab ? ' active' : '');
@@ -284,6 +290,10 @@ extendClass(StartScreenManager, {
         const stationHostsTabs = typeof homeStationUI !== 'undefined' && homeStationUI.isVisible;
         if (!stationHostsTabs) header.appendChild(tabs);
 
+        const stationSlot = stationHostsTabs && homeStationUI.overlay?.querySelector('.hs-subnav-menu > .hs-settings-menu-slot');
+        const slot = stationSlot || tabs.querySelector('.hs-settings-menu-slot');
+        const category = this.requestedSettingsMenuCategory;
+        this.requestedSettingsMenuCategory = null;
         const body = document.createElement('div');
         body.className = 'hs-menu-panel-body';
         if (this.embeddedMenuTab === 'profiles') {
@@ -291,15 +301,17 @@ extendClass(StartScreenManager, {
         } else if (this.embeddedMenuTab === 'audio') {
             this.createSettingsUI(body, { bare: true, audioOnly: true });
         } else if (this.embeddedMenuTab === 'settings' || this.embeddedMenuTab === 'assets') {
-            this.createSettingsUI(body, { bare: true, excludeSound: true });
-        } else if (this.embeddedMenuTab === 'layout' && this.fillEmbeddedLayout) {
-            this.fillEmbeddedLayout(body);
-        } else if (this.embeddedMenuTab === 'portraits' && this.fillEmbeddedPortraits) {
-            this.fillEmbeddedPortraits(body);
+            this.createSettingsUI(body, { bare: true, excludeSound: true, category });
         } else {
             body.classList.add('hs-menu-panel-body-credits');
             this.fillEmbeddedCredits(body);
         }
+
+        this.mountSettingsMenuCategories(slot, body.querySelector('.settings-panel-tabs:not(:has(.settings-tab-nav[hidden])) .settings-cluster-tabs'), (id) => {
+            this.requestedSettingsMenuCategory = id;
+            if (stationSlot) homeStationUI.openMainMenuOverlay({ tab: 'settings' });
+            else this.setEmbeddedMenuTab('settings');
+        });
 
         const footer = document.createElement('div');
         footer.className = 'start-screen-footer hs-menu-panel-footer';
@@ -309,6 +321,7 @@ extendClass(StartScreenManager, {
 
         content.appendChild(header);
         content.appendChild(body);
+        if (category) this.settingsMenuCategoryTabs?.querySelector('[aria-selected="true"]')?.focus();
         const utilRow = document.createElement('div');
         utilRow.className = 'ui-menu-util-row';
         utilRow.appendChild(this.buildControlsShowBtn());
@@ -317,6 +330,10 @@ extendClass(StartScreenManager, {
         // Dev hint lives in the hover row; the DEV MODE ON badge stays visible
         if (this.devMode) content.appendChild(footer);
         else utilRow.appendChild(footer);
+    },
+    clearSettingsMenuCategories() {
+        this.settingsMenuCategoryTabs?.remove();
+        this.settingsMenuCategoryTabs = null;
     },
     fillEmbeddedProfiles(body) {
         const panel = document.createElement('div');

@@ -2476,33 +2476,31 @@ var AssetGenUI = class AssetGenUI {
             if (opts.selectedId) this.selectedId = opts.selectedId;
             if (opts.factionCategory) this.factionCategory = opts.factionCategory;
         }
-        if (this.visible) {
-            this.renderMainTabs();
-            this.renderTypes();
-            this.renderList();
-            this.renderDetail();
-            this.renderSettingsPanel();
-            this.syncPanelVisibility();
-            if (this.syncPortraitChrome) this.syncPortraitChrome();
-            else if (this.syncEditorTitle) this.syncEditorTitle();
-            if (!skipPersist) this.persistMenuState();
-            return;
+        const opening = !this.visible;
+        if (opening) {
+            this.visible = true;
+            if (this._switchOverlay) {
+                this.overlay = this._switchOverlay;
+                this._switchOverlay = null;
+                document.body.appendChild(this.overlay);
+                window.vfFitScope?.adoptDockEditor?.(this.overlay);
+            } else {
+                this.build();
+            }
+            if (this.applyCollapsedSections) this.applyCollapsedSections();
+            if (typeof this._bindPointerTracking === "function") this._bindPointerTracking();
+            document.addEventListener("keydown", this._keyHandler, true);
         }
-        this.visible = true;
-        this.build();
+        this.renderMainTabs();
         this.renderTypes();
-        if (this.applyCollapsedSections) this.applyCollapsedSections();
-        if (typeof this._bindPointerTracking === "function") this._bindPointerTracking();
-        document.addEventListener("keydown", this._keyHandler, true);
         this.renderList();
         this.renderDetail();
-        this.renderSettingsPanel();
         this.syncPanelVisibility();
         if (this.syncPortraitChrome) this.syncPortraitChrome();
         else if (this.syncEditorTitle) this.syncEditorTitle();
-        if (!opts || !(opts.type && opts.id)) this.refreshHealth();
+        if (opening && (!opts || !(opts.type && opts.id))) this.refreshHealth();
         if (!skipPersist) this.persistMenuState();
-        if (typeof VFBgMouseParallax !== "undefined" && VFBgMouseParallax.refresh) {
+        if (opening && typeof VFBgMouseParallax !== "undefined" && VFBgMouseParallax.refresh) {
             VFBgMouseParallax.refresh();
         }
     }
@@ -2551,11 +2549,12 @@ extendClass(AssetGenUI, {
         head.after(bar);
     },
 
-    hide() {
+    hide({ switching = false } = {}) {
         if (!this.visible) return;
         this.visible = false;
         this.hideHoverZoom();
         if (this.closeStripFlyout) this.closeStripFlyout();
+        if (this.closeQuickCard) this.closeQuickCard();
         if (typeof this._unbindPointerTracking === "function") this._unbindPointerTracking();
         if (typeof this._teardownThumbObserver === "function") this._teardownThumbObserver();
         document.removeEventListener("keydown", this._keyHandler, true);
@@ -2563,7 +2562,12 @@ extendClass(AssetGenUI, {
         if (this.overlay && this.overlay.parentNode) {
             this.overlay.parentNode.removeChild(this.overlay);
         }
+        this._switchOverlay = switching ? this.overlay : null;
         this.overlay = null;
+        if (switching) {
+            this._onClose = null;
+            return;
+        }
         if (this._onClose) {
             const back = this._onClose;
             this._onClose = null;
@@ -3263,26 +3267,11 @@ extendClass(AssetGenUI, {
                     const lb = document.createElement("span");
                     lb.textContent = t.label;
                     b.appendChild(lb);
-                    b.addEventListener("click", () => {
-                        typeSelect.value = t.id;
-                        typeSelect.dispatchEvent(new Event("change"));
-                    });
+                    b.addEventListener("click", () => this.selectAssetType(t.id));
                     host.appendChild(b);
                 });
             }
-            typeSelect.addEventListener("change", () => {
-                this.typeId = this.normalizeTypeId(typeSelect.value);
-                this.selectedId = (this.typeId === "environment" && this._lastEnvId) || null;
-                this.checkedIds = new Set();
-                this.clearStaging();
-                this.renderTypes();
-                this.syncPortraitChrome();
-                this.syncFactionChrome();
-                this.syncEditorTitle && this.syncEditorTitle();
-                this.renderList();
-                this.renderDetail();
-                this.persistMenuState();
-            });
+            typeSelect.addEventListener("change", () => this.selectAssetType(typeSelect.value));
         }
 
         root.querySelector("#agSelectAll").addEventListener("change", (e) => {
@@ -3473,9 +3462,6 @@ extendClass(AssetGenUI, {
             if (e.target === root) this.hide();
         });
 
-        this.renderMainTabs();
-        this.syncPanelVisibility();
-        this.updateHintPorts();
         this.applyListView();
         this.applyCollapsedSections();
     },
@@ -3498,6 +3484,20 @@ extendClass(AssetGenUI, {
         if (this.mainTab === "settings") {
             this.refreshComfyStatusLine();
         }
+    },
+
+    selectAssetType(typeId) {
+        this.typeId = this.normalizeTypeId(typeId);
+        this.selectedId = (this.typeId === "environment" && this._lastEnvId) || null;
+        this.checkedIds = new Set();
+        this.clearStaging();
+        this.renderTypes();
+        this.syncPortraitChrome();
+        this.syncFactionChrome();
+        this.syncEditorTitle && this.syncEditorTitle();
+        this.renderList();
+        this.renderDetail();
+        this.persistMenuState();
     },
 
     renderTypes() {
@@ -5636,7 +5636,12 @@ extendClass(AssetGenUI, {
             item.setAttribute("role", "button");
             item.style.setProperty("--agc", type.style.getPropertyValue("--tc") || "#888");
             item.appendChild(img.cloneNode(true));
-            item._agOpen = (e) => { e.preventDefault(); e.stopPropagation(); type.click(); };
+            item._agOpen = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.closeStripFlyout();
+                this.selectAssetType(type.dataset.type);
+            };
             // One colour per type group: a new colour starts a new cluster.
             const colour = type.style.getPropertyValue("--tc");
             if (group !== null && colour !== group) item.classList.add("ag-strip-cluster");
@@ -5669,18 +5674,20 @@ extendClass(AssetGenUI, {
             const r = entry.item.getBoundingClientRect();
             // Not a <button>: the game's global button:hover styles would restyle the row.
             const row = document.createElement("div");
-            row.setAttribute("role", "button");
-            row.tabIndex = -1;
             const face = document.createElement("span");
+            face.className = "ag-strip-fly-icon";
             face.style.width = r.width + "px";
             const icon = entry.item.querySelector("img");
             if (icon) face.appendChild(icon.cloneNode(true));
-            row.append(face, document.createTextNode(entry.type.title));
+            const label = document.createElement("span");
+            label.className = "ag-strip-fly-label";
+            label.textContent = entry.type.title;
+            row.append(face, label);
             row.className = entry.type.classList.contains("ag-on") ? "is-on" : "";
             row.style.cssText = "left:" + edge + "px;top:" + r.top + "px;height:" + r.height + "px";
             row.style.setProperty("--ag-from", r.width + "px");
             row.style.setProperty("--agc", entry.type.style.getPropertyValue("--tc") || "#4fb3ff");
-            row.addEventListener("click", () => { this.closeStripFlyout(); entry.type.click(); });
+            label.addEventListener("click", entry.item._agOpen);
             box.appendChild(row);
         });
         const group = cluster[0].type.closest(".ag-type-group-body");
@@ -5699,16 +5706,24 @@ extendClass(AssetGenUI, {
         // Open / closed is decided by the pointer position alone: enter / leave events fire back and forth
         // when rows appear under a resting pointer, which made the menu flicker.
         const first = cluster[0].item.getBoundingClientRect(), last = cluster[cluster.length - 1].item.getBoundingClientRect();
-        const right = edge + 260;   // final width: the rows are still growing now
+        const right = edge + 260;
         this._flyWatch = (e) => {
             if (e.clientX < edge - 2 || e.clientX > right + 12 || e.clientY < first.top - 3 || e.clientY > last.bottom + 3) this.closeStripFlyout();
         };
+        this._flyLayoutChange = () => this.closeStripFlyout();
         document.addEventListener("pointermove", this._flyWatch, true);
+        document.addEventListener("scroll", this._flyLayoutChange, true);
+        window.addEventListener("resize", this._flyLayoutChange);
     },
 
     closeStripFlyout() {
         if (this._flyWatch) document.removeEventListener("pointermove", this._flyWatch, true);
         this._flyWatch = null;
+        if (this._flyLayoutChange) {
+            document.removeEventListener("scroll", this._flyLayoutChange, true);
+            window.removeEventListener("resize", this._flyLayoutChange);
+            this._flyLayoutChange = null;
+        }
         const box = this._stripFly;
         this._stripFly = null;
         if (!box) return;
@@ -7478,7 +7493,10 @@ extendClass(AssetGenUI, {
                     .concat(Array.from(col.querySelectorAll(".ag-type-btn")).map((type) => type.dataset.type + type.classList.contains("ag-on")))
                     .join(";");
                 if (old && old.dataset.signature === signature) return;
-                if (old) old.remove();
+                if (old) {
+                    if (this._stripFly && old.contains(this._stripFly._cluster[0].item)) this.closeStripFlyout();
+                    old.remove();
+                }
                 const host = document.createElement("span");
                 host.className = "ag-colbar-icons";
                 host.dataset.signature = signature;
@@ -7520,6 +7538,7 @@ extendClass(AssetGenUI, {
             };
             new MutationObserver(() => { icons(); this.rememberCards(); }).observe(col, { subtree: true, attributes: true, attributeFilter: ["hidden", "class", "data-hold"], childList: true });
             const apply = (collapsed) => {
+                this.closeStripFlyout();
                 col.classList.toggle("ag-col-collapsed", collapsed);
                 bar.classList.toggle("ag-on", collapsed);
                 bar.innerHTML = '<span class="ag-colbar-ch">' + (collapsed ? "▸" : "◂") + '</span><span class="ag-colbar-t">' + c[2] + "</span>";
@@ -29385,6 +29404,43 @@ var SoundtrackEditorUI = class SoundtrackEditorUI {
             this._makeStrip('opt', this.optLabel || 'OPTIONS', opt, () => this._navTarget()), opt,
             this._makeStrip('ed', this.mainLabel || 'EDITOR', ed, optTarget), ed
         );
+        if (!host._vfColumnPanBound) {
+            host._vfColumnPanBound = true;
+            let pan = null;
+            host.addEventListener('contextmenu', (e) => {
+                if (e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+                if (typeof startScreenManager !== 'undefined' && startScreenManager.devMode) e.preventDefault();
+            });
+            host.addEventListener('pointerdown', (e) => {
+                if (typeof startScreenManager === 'undefined' || !startScreenManager.devMode || e.button !== 2) return;
+                if (e.target.closest('img, canvas, picture, video, [style*="background-image"]')) return;
+                const column = e.target.closest('.ste-col');
+                if (!column || !host.contains(column)) return;
+                e.preventDefault();
+                pan = { column: column, pointerId: e.pointerId };
+                try { host.setPointerCapture(e.pointerId); } catch (err) { /* pointer may already be released */ }
+                if (host.requestPointerLock) host.requestPointerLock();
+                column.classList.add('vf-dev-column-panning');
+            });
+            host.addEventListener('pointermove', (e) => {
+                if (!pan) return;
+                const dy = e.movementY || 0;
+                pan.column.scrollTop -= dy;
+                const dir = dy > 0 ? 'up' : dy < 0 ? 'down' : '';
+                if (dir) { pan.column.dataset.panDirection = dir; pan.column.style.setProperty('--vf-pan-shift', Math.min(20, Math.abs(dy)) + 'px'); }
+            });
+            const endPan = () => {
+                if (!pan) return;
+                pan.column.classList.remove('vf-dev-column-panning');
+                delete pan.column.dataset.panDirection;
+                pan.column.style.removeProperty('--vf-pan-shift');
+                try { if (host.hasPointerCapture(pan.pointerId)) host.releasePointerCapture(pan.pointerId); } catch (err) { /* already released */ }
+                if (document.pointerLockElement === host && document.exitPointerLock) document.exitPointerLock();
+                pan = null;
+            };
+            host.addEventListener('pointerup', endPan);
+            host.addEventListener('pointercancel', endPan);
+        }
     }
 
     /** Map, shop, corridor and story intro pieces, grouped like the other sections. */
@@ -31063,7 +31119,7 @@ var BackdropEditorUI = class BackdropEditorUI {
             <div class="difficulty-editor-panel">
                 <header class="difficulty-editor-header">
                     <h2>BACKDROP EDITOR</h2>
-                    <button type="button" class="de-close" id="bdClose">×</button>
+                    <span class="bde-window-actions"><button type="button" class="de-close" id="bdRestore" title="Restore smaller Backdrop editor" aria-label="Restore smaller Backdrop editor">❐</button><button type="button" class="de-close" id="bdClose">×</button></span>
                 </header>
                 <div class="difficulty-editor-body">
                     <aside class="difficulty-editor-nav" id="bdNav"></aside>
@@ -31087,10 +31143,15 @@ var BackdropEditorUI = class BackdropEditorUI {
                     <button type="button" class="pe-btn" id="bdBack">BACK</button>
                 </footer>
             </div>`;
-        document.body.appendChild(overlay);
+        document.documentElement.appendChild(overlay);
         const q = (s) => overlay.querySelector(s);
         let scrollT = 0;
-        overlay.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => this.saveScroll(), 150); }, true);
+        overlay.addEventListener('scroll', (e) => {
+            if (e.target.closest && e.target.closest('#bdNav, #bdControls, .ste-col, .difficulty-editor-nav')) {
+                clearTimeout(scrollT);
+                scrollT = setTimeout(() => this.saveScroll(), 150);
+            }
+        }, true);
         this._bindSplitter(q('.difficulty-editor-body'));
         q('#bdNav').addEventListener('click', (e) => {
             const title = e.target.closest('.de-section-title');
@@ -31113,6 +31174,11 @@ var BackdropEditorUI = class BackdropEditorUI {
             this.refreshComfyStatus();
         });
         q('#bdClose').addEventListener('click', () => this.hide());
+        q('#bdRestore').addEventListener('click', () => {
+            const bd = this.backdrop();
+            if (bd) bd._smallBackdropEditorClosed = false;
+            this.hide();
+        });
         q('#bdBack').addEventListener('click', () => this.hide());
         overlay.addEventListener('keydown', (e) => {
             if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') && e.key !== 'Escape') return;
@@ -31125,6 +31191,8 @@ var BackdropEditorUI = class BackdropEditorUI {
         this.ensureOverlay();
         const bd = this.backdrop();
         if (!bd) { console.error('[backdrop editor] StartStationBackdrop is not available'); return; }
+        bd._largeBackdropEditorOpen = true;
+        if (bd.devPanel) bd.devPanel.style.display = 'none';
         if (typeof startScreenManager !== 'undefined' && startScreenManager) {
             this._returnToSettings = !!(startScreenManager.showSettings || startScreenManager.overlayMode || startScreenManager.embeddedMode);
             if (startScreenManager.overlayMode) startScreenManager.hideOverlay();
@@ -31132,7 +31200,11 @@ var BackdropEditorUI = class BackdropEditorUI {
         }
         if (typeof settingsManager !== 'undefined' && settingsManager.hideSettings) settingsManager.hideSettings();
         const overlay = document.getElementById(this.overlayId);
-        if (overlay.parentNode !== document.body) document.body.appendChild(overlay);
+        // The game scales body with a transform, making it a stacking context.
+        // Keep this full-screen editor at the document root so the dev dock and
+        // stage cannot paint over it.
+        if (overlay.parentNode !== document.documentElement) document.documentElement.appendChild(overlay);
+        overlay.style.zIndex = '2147483002';
         overlay.classList.remove('hidden');
         if (this.previewAs !== 'base') bd.hover({ id: 'bd-preview-' + this.previewAs, name: this.previewAs.toUpperCase(), faction: this.previewAs });
         this.render();
@@ -31163,6 +31235,7 @@ var BackdropEditorUI = class BackdropEditorUI {
         this._giveBack();
         if (overlay) overlay.classList.add('hidden');
         const bd = this.backdrop();
+        if (bd) bd._largeBackdropEditorOpen = false;
         if (bd) bd.hover(null);
         if (this._returnToSettings && typeof startScreenManager !== 'undefined' && startScreenManager) {
             this._returnToSettings = false;
@@ -32068,6 +32141,7 @@ var BackdropEditorUI = class BackdropEditorUI {
         };
         const later = () => { clearTimeout(S.timer); if (S.z > 1.001) S.timer = setTimeout(fit, 4000); };
         stage.addEventListener('wheel', (e) => {
+            if (e.defaultPrevented) return;
             e.preventDefault();
             stage.classList.remove('is-fitting');
             const r = stage.getBoundingClientRect();
@@ -32078,6 +32152,10 @@ var BackdropEditorUI = class BackdropEditorUI {
             S.z = nz; clamp(); apply(); later();
         }, { passive: false });
         stage.addEventListener('pointerdown', (e) => {
+            if (e.defaultPrevented) {
+                clearTimeout(S.timer);
+                return;
+            }
             if (S.z <= 1.001 || e.button !== 0) return;
             stage.classList.remove('is-fitting');
             S.drag = { x: e.clientX - S.x, y: e.clientY - S.y };
@@ -33110,11 +33188,14 @@ var DevLibraryEditorUI = class DevLibraryEditorUI {
         }
         if (typeof settingsManager !== 'undefined' && settingsManager.hideSettings) settingsManager.hideSettings();
         const o = document.getElementById('devLibraryOverlay');
-        if (o.parentNode !== document.body) document.body.appendChild(o);
         o.classList.remove('hidden');
-        // Stay invisible until styles + fonts are in and the first render has settled, so nothing visibly re-lays-out after loading.
-        const first = !this._shownOnce;
-        if (first) o.style.visibility = 'hidden';
+        this.saveState(true);
+        if (this._shownOnce) {
+            this.render();
+            return;
+        }
+        // Wait for styles and fonts on the first opening.
+        o.style.visibility = 'hidden';
         const reveal = () => { o.style.visibility = ''; this._shownOnce = true; };
         const stylesReady = (cb) => {
             let done = false;
@@ -33129,12 +33210,12 @@ var DevLibraryEditorUI = class DevLibraryEditorUI {
             poll();
         };
         const go = () => stylesReady(() => requestAnimationFrame(() => {
-            if (!o.classList.contains('hidden')) this.render();
+            if (o.classList.contains('hidden')) return;
+            this.render();
             requestAnimationFrame(() => requestAnimationFrame(reveal));
         }));
         // Item casings / part colors live in the station bundle: load it first, else tiles fall back to flat icons.
         if (typeof window.ensureVfStation === 'function') window.ensureVfStation(go); else go();
-        this.saveState(true);
     }
 
     hide() {
@@ -35464,7 +35545,7 @@ var hudLayoutEditor = (function () {
         pickOverlay = document.createElement('div');
         pickOverlay.className = 'hle-pick-overlay';
         pickOverlay.addEventListener('click', closePicker);
-        document.body.appendChild(pickOverlay);
+        document.documentElement.appendChild(pickOverlay);
 
         pickSpotlit = forPanel;
         forPanel.dataset.hlePrevZ = forPanel.style.zIndex || '';
@@ -35519,7 +35600,10 @@ var hudLayoutEditor = (function () {
         addSlider('ICON SIZE', 'icon', cur.icon || 1);
         addSlider('FONT SIZE', 'font', cur.font || 1);
 
-        document.body.appendChild(picker);
+        // The game body is transformed for stage scaling, which traps descendants
+        // in a stacking context below the docked editor sidebar. Portal the modal
+        // to the document root so its z-index can place it above that sidebar.
+        document.documentElement.appendChild(picker);
     }
 
     // The whole panel is the click target (not just a tiny corner icon) — "click the container" is
@@ -35686,9 +35770,9 @@ var hudLayoutEditor = (function () {
             '.hle-grip-active{cursor:grabbing;background:#1e5278;}' +
             '.hle-pick{position:absolute;top:2px;right:2px;width:16px;height:16px;line-height:16px;text-align:center;' +
             'background:#0b2436;color:#ffd79a;font:12px monospace;border-radius:2px;user-select:none;z-index:10000;pointer-events:none;}' +
-            '.hle-pick-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:100000;}' +
+            '.hle-pick-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:2147483000;}' +
             '.hle-spotlit{position:relative;box-shadow:0 0 0 2px #ffd79a,0 0 28px 6px rgba(0,0,0,0.6);}' +
-            '.hle-picker{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100002;' +
+            '.hle-picker{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483001;' +
             'background:#0f141c;border:1px solid #3a4a60;border-radius:6px;' +
             'padding:4px;display:flex;flex-direction:column;gap:2px;font:12px/1.4 monospace;min-width:180px;}' +
             '.hle-picker button{background:#141821;color:#cfe8ff;border:1px solid transparent;border-radius:4px;' +
@@ -35739,7 +35823,6 @@ var hudLayoutEditor = (function () {
         bindGlobalToggle();
         watchRoomyPanels();
         syncControls();
-        setInterval(syncControls, 1000);
     }
 
     if (document.readyState === 'loading') {

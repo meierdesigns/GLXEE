@@ -70,7 +70,7 @@ def build_palette(hull_dark, hull, hull_lit, accent):
     return {
         1: hull_dark,                 # outline / recessed seam
         2: hull,                      # base plate
-        3: hull_lit,                  # lit sheen (top-left bevel read)
+        3: hull_lit,                  # light-facing bevel tone
         4: shift(hull, -0.38),        # panel shade (darker facet)
         5: shift(hull, 0.34),         # panel shade (lighter facet)
         6: shift(accent, -0.4),       # accent, dimmed ("off" trace/rivet)
@@ -392,13 +392,18 @@ def gen_circuit_motif(seed=0, variant=0):
     apply_bevel_shading(g, n, BAND, style='flat')
     apply_plate_shading(g, n, BAND, seed)
     apply_plate_segments(g, n, BAND, seed)
-    # Lit bevel sheen along the inner top-left-facing edge of the band.
+    # Screen-facing inner edge on all four sides. The previous top/left-only
+    # sheen looked like a permanent lamp in the upper-left corner.
     for x in range(BAND, n - BAND):
         if g[BAND - 1][x]:
             g[BAND - 1][x] = 3
+        if g[n - BAND][x]:
+            g[n - BAND][x] = 3
     for y in range(BAND, n - BAND):
         if g[y][BAND - 1]:
             g[y][BAND - 1] = 3
+        if g[y][n - BAND]:
+            g[y][n - BAND] = 3
     # Corner gear/cog node: a 10x10 hub (2px outline ring + 6x6 hot-accent
     # axle bolt) filling the clear pocket the steps leave open at
     # rows/cols 20-31 for BAND=32 — sized up again per "noch gröbere
@@ -511,13 +516,17 @@ def build_frame_grid(profile, edge_stamp=None, band=BAND, n=GRID, seed=0,
     apply_bevel_shading(g, n, band, style=bevel_style)
     apply_plate_shading(g, n, band, seed, density=plate_density)
     apply_plate_segments(g, n, band, seed)
-    # Lit bevel sheen along the band's inner top/left-facing edge.
+    # Screen-facing inner edge on all four sides.
     for x in range(band, n - band):
         if g[band - 1][x]:
             g[band - 1][x] = 3
+        if g[n - band][x]:
+            g[n - band][x] = 3
     for y in range(band, n - band):
         if g[y][band - 1]:
             g[y][band - 1] = 3
+        if g[y][n - band]:
+            g[y][n - band] = 3
     if edge_stamp:
         edge_stamp(g, n, band)
     return g
@@ -1154,7 +1163,15 @@ def generate(faction, frames=8):
     palette = build_palette(tok['hull_dark'], tok['hull'], tok['hull_lit'], tok['accent'])
     gen_fn = MOTIFS[faction]
 
-    base_full = gen_fn(seed=0, variant=0)
+    def mirror_sides(grid):
+        # Border-image uses the two side slices independently. Give them the
+        # same pixel silhouette and detail, reflected around the centre line.
+        for row in grid:
+            for x in range(len(row) // 2):
+                row[-1 - x] = row[x]
+        return grid
+
+    base_full = mirror_sides(gen_fn(seed=0, variant=0))
     base_grid = downsample(base_full, DOWNSAMPLE)
     n_out = len(base_grid)
     base_svg = grid_to_svg(base_grid, palette, n=n_out)
@@ -1180,7 +1197,7 @@ def generate(faction, frames=8):
         # step — the plate itself "glitched"/static-shuffled instead of
         # holding still while only the lit accent traces pulse. Only
         # `variant` (which drives the accent on/off blink pattern) animates.
-        g = downsample(gen_fn(seed=0, variant=i), DOWNSAMPLE)
+        g = downsample(mirror_sides(gen_fn(seed=0, variant=i)), DOWNSAMPLE)
         svg = grid_to_svg(g, palette, n=n_out)
         (ASSETS / f'{faction}-bezel-art-{i}.svg').write_text(svg)
         print(f'wrote {faction}-bezel-art-{i}.svg')

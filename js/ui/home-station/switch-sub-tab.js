@@ -58,11 +58,7 @@ extendClass(HomeStationUI, {
         }
         if (level === 'content') {
             const back = this.hasSubTabs() ? 'ESC/BACKSPACE Back to Section' : 'ESC/BACKSPACE Back to Tabs';
-            if (this.tab === 'components') {
-                hint.setAttribute('data-ui-tip', `[CONTENT] ↑↓←→ Navigate | GENERATE / ACCEPT | ${back}`);
-            } else {
-                hint.setAttribute('data-ui-tip', `[CONTENT] ↑↓←→ Navigate | ENTER Select | ${back}`);
-            }
+            hint.setAttribute('data-ui-tip', `[CONTENT] ↑↓←→ Navigate | ENTER Select | ${back}`);
             return;
         }
         const enterLabel = this.hasSubTabs() ? 'ENTER Sections | SHIFT+ENTER Content' : 'ENTER Enter Tab';
@@ -196,13 +192,21 @@ extendClass(HomeStationUI, {
         ).join('') + `</span>`;
     },
 
+    upgradeNodeIconHtml(node, size) {
+        if (node.grantsWeapon && typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml) {
+            return iconRenderer.weaponImgHtml(node.grantsWeapon, size, 'hs-pixel', false);
+        }
+        return this.iconHtml(node.icon || 'hsUpgrade', size, 'hs-pixel');
+    },
+
     buildUpgradeSlotBadges(level, maxLevel) {
         const max = Math.max(1, Math.round(Number(maxLevel) || 1));
-        const filled = Math.max(0, Math.min(max, Math.round(Number(level) || 0)));
-        const slots = [];
-        for (let i = 0; i < max; i++) {
-            slots.push(`<span class="hs-upg-slot${i < filled ? ' filled' : ''}"></span>`);
-        }
+        const count = Math.min(3, max);
+        const progress = Math.max(0, Math.min(max, Number(level) || 0)) * count / max;
+        const slots = Array.from({ length: count }, (_, i) => {
+            const fill = Math.max(0, Math.min(1, progress - i));
+            return `<span class="hs-upg-slot" style="--upg-fill:${(fill * 100).toFixed(1)}%"></span>`;
+        });
         return `<span class="hs-upg-slots" aria-hidden="true">${slots.join('')}</span>`;
     },
 
@@ -227,7 +231,8 @@ extendClass(HomeStationUI, {
         } else if (locked) {
             const req = economyConfig.getStationUpgradeNode(node.requires);
             const reqName = req ? req.label : String(node.requires || '').toUpperCase();
-            statusLine = row('LOCKED', `<span class="hs-upg-tip-val">BUILD ${reqName} L${node.requireLevel || 1} FIRST</span>`, 'hs-upg-tip-lock');
+            const icon = req ? `<span class="hs-upg-tip-req-icon" aria-hidden="true">${this.upgradeNodeIconHtml(req, 24)}</span>` : '';
+            statusLine = row('LOCKED', `<span class="hs-upg-tip-req">${icon}<span class="hs-upg-tip-val">BUILD ${reqName} L${node.requireLevel || 1} FIRST</span></span>`, 'hs-upg-tip-lock');
         } else if (check && check.ok) {
             statusLine = row('UPGRADE', costHtml || '<span class="hs-upg-tip-val">—</span>', 'hs-upg-tip-ok');
         } else {

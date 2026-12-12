@@ -1066,7 +1066,7 @@ class InStageShop {
             return m ? Number(m[1]) : -1;
         };
         Array.from(this.markedForSale).sort((x, y) => unitOf(y) - unitOf(x)).forEach((mark) => {
-            const res = this._sellMarkedUnit(profile, mark);
+            const res = this._sellMarkedUnit(mark);
             if (res && res.ok) {
                 sold += 1;
                 gained += Math.max(0, Math.round(Number(res.credits) || 0));
@@ -1153,7 +1153,7 @@ class InStageShop {
             && pickupManager.storePerk(item.id, Math.max(1000, Math.round((item.ms || 0) * durMul)));
     }
 
-    _sellMarkedUnit(profile, mark) {
+    _sellMarkedUnit(mark) {
         const { source, shipId, dragKey } = this.parseSaleMarkKey(mark);
         const sep = dragKey.indexOf(':');
         const bucket = sep === -1 ? '' : dragKey.slice(0, sep);
@@ -1165,58 +1165,10 @@ class InStageShop {
         }
 
         if (bucket === 'blueprints') {
-            return profileManager.sellBlueprint
-                ? profileManager.sellBlueprint(rawId)
-                : { ok: false, reason: 'NO API' };
+            return profileManager.sellBlueprint(rawId, source, shipId);
         }
 
-        const kind = this.bucketToSellKind(bucket);
-        if (!kind) return { ok: false, reason: 'BAD BUCKET' };
-
-        // Inventory drag-keys are instance ids (`defId#unit`); ledgers use bare defId.
-        const parsed = profileManager.parsePartInstanceId
-            ? profileManager.parsePartInstanceId(rawId)
-            : { defId: rawId, unit: null };
-        const defId = parsed.defId || rawId;
-        if (!defId) return { ok: false, reason: 'BAD KEY' };
-
-        // Equipped-only: refuse (marking already blocks, but re-check).
-        if (source === 'ship' && shipId
-            && typeof profileManager._equippedStorageCount === 'function'
-            && profileManager._equippedStorageCount(profile, shipId, bucket, defId) > 0) {
-            const entry = (profile.shipStorage || {})[shipId];
-            const filed = (entry && entry[bucket] && entry[bucket][defId]) || 0;
-            if (filed <= 0) return { ok: false, reason: 'EQUIPPED' };
-        }
-
-        // Starter loadout copies can sit filed with owned=0 — not sellable stock.
-        const owned = profileManager._ownedStorageCount
-            ? profileManager._ownedStorageCount(profile, bucket, defId)
-            : 0;
-        if (owned <= 0) {
-            // Unslotted starter part: it exists only in the ship's filed cargo.
-            const entry = (profile.shipStorage || {})[shipId];
-            if (source !== 'ship' || !(entry && entry[bucket] && entry[bucket][defId] > 0)) {
-                return { ok: false, reason: 'NONE LEFT' };
-            }
-            const credits = profileManager.getPartSellValue(kind, defId);
-            profileManager.consumeFiledPart(profile, shipId, bucket, defId);
-            profileManager.addCredits(credits, true);
-            profileManager.save();
-            return { ok: true, credits: credits };
-        }
-
-        // Filed ship cargo must leave the ship's ledger before ownership drops.
-        if (source === 'ship' && shipId && profileManager.consumeFiledPart) {
-            const entry = (profile.shipStorage || {})[shipId];
-            const filed = (entry && entry[bucket] && entry[bucket][defId]) || 0;
-            if (filed > 0) profileManager.consumeFiledPart(profile, shipId, bucket, defId);
-        }
-
-        // Pass the instance id so sellPart can compact per-copy upgrades.
-        return profileManager.sellPart
-            ? profileManager.sellPart(kind, rawId)
-            : { ok: false, reason: 'NO API' };
+        return profileManager.sellStoredPart(bucket, rawId, source, shipId);
     }
 
     /** Pointer drag-sort / bag transfer via HomeStationUI storage drag engine. */

@@ -382,11 +382,12 @@ extendClass(BulletManager, {
             const st = this.getWeaponHudState(id, now);
             const dim = !st.canShoot;
             const pct = (st.ready * 100).toFixed(1) + '%';
-            const ammoTxt = st.ammoMax > 0 ? (st.ammo > 0 ? 'AMMO ' + st.ammo + '/' + st.ammoMax : 'NO AMMO') + (typeof profileManager !== 'undefined' && profileManager.countShipSupply ? ' +' + profileManager.countShipSupply('ammo') : '') : '';
+            const chamber = st.ammoMax > 0 && typeof profileManager !== 'undefined' && profileManager.ammoChamber ? profileManager.ammoChamber() : null;
+            const ammoTxt = chamber ? 'CHAMBER ' + chamber.rounds + '/' + chamber.max : '';
             if (card._vfHudAmmo !== ammoTxt) {
                 card._vfHudAmmo = ammoTxt;
                 if (ammoTxt) card.setAttribute('data-ammo', ammoTxt); else card.removeAttribute('data-ammo');
-                card.style.setProperty('--ammo-pct', st.ammoMax > 0 ? (100 * st.ammo / st.ammoMax).toFixed(1) + '%' : '0%');
+                card.style.setProperty('--ammo-pct', chamber ? (100 * chamber.rounds / chamber.max).toFixed(1) + '%' : '0%');
             }
             const title = st.noEnergy
                 ? (st.ammoMax > 0 ? 'OUT OF AMMO' : 'NOT ENOUGH ENERGY')

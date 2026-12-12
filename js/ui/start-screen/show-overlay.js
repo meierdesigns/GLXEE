@@ -122,16 +122,14 @@ extendClass(StartScreenManager, {
     },
 
     cycleEmbeddedMenuTab(dir) {
-        const ids = this.embeddedMenuTabs.map((t) => t.id).filter((id) => {
-            if (id === 'portraits') return this.devMode || this.embeddedMenuTab === id;
-            return true;
-        });
+        const ids = this.embeddedMenuTabs.map((t) => t.id);
         const idx = ids.indexOf(this.embeddedMenuTab);
         const next = (idx + dir + ids.length) % ids.length;
         this.setEmbeddedMenuTab(ids[next]);
     },
 
     hideEmbedded() {
+        this.clearSettingsMenuCategories();
         if (!this.embeddedMode && !this.embeddedHost) {
             return;
         }

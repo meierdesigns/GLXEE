@@ -33,11 +33,12 @@ extendClass(AssetGenUI, {
         head.after(bar);
     },
 
-    hide() {
+    hide({ switching = false } = {}) {
         if (!this.visible) return;
         this.visible = false;
         this.hideHoverZoom();
         if (this.closeStripFlyout) this.closeStripFlyout();
+        if (this.closeQuickCard) this.closeQuickCard();
         if (typeof this._unbindPointerTracking === "function") this._unbindPointerTracking();
         if (typeof this._teardownThumbObserver === "function") this._teardownThumbObserver();
         document.removeEventListener("keydown", this._keyHandler, true);
@@ -45,7 +46,12 @@ extendClass(AssetGenUI, {
         if (this.overlay && this.overlay.parentNode) {
             this.overlay.parentNode.removeChild(this.overlay);
         }
+        this._switchOverlay = switching ? this.overlay : null;
         this.overlay = null;
+        if (switching) {
+            this._onClose = null;
+            return;
+        }
         if (this._onClose) {
             const back = this._onClose;
             this._onClose = null;
@@ -745,26 +751,11 @@ extendClass(AssetGenUI, {
                     const lb = document.createElement("span");
                     lb.textContent = t.label;
                     b.appendChild(lb);
-                    b.addEventListener("click", () => {
-                        typeSelect.value = t.id;
-                        typeSelect.dispatchEvent(new Event("change"));
-                    });
+                    b.addEventListener("click", () => this.selectAssetType(t.id));
                     host.appendChild(b);
                 });
             }
-            typeSelect.addEventListener("change", () => {
-                this.typeId = this.normalizeTypeId(typeSelect.value);
-                this.selectedId = (this.typeId === "environment" && this._lastEnvId) || null;
-                this.checkedIds = new Set();
-                this.clearStaging();
-                this.renderTypes();
-                this.syncPortraitChrome();
-                this.syncFactionChrome();
-                this.syncEditorTitle && this.syncEditorTitle();
-                this.renderList();
-                this.renderDetail();
-                this.persistMenuState();
-            });
+            typeSelect.addEventListener("change", () => this.selectAssetType(typeSelect.value));
         }
 
         root.querySelector("#agSelectAll").addEventListener("change", (e) => {
@@ -955,9 +946,6 @@ extendClass(AssetGenUI, {
             if (e.target === root) this.hide();
         });
 
-        this.renderMainTabs();
-        this.syncPanelVisibility();
-        this.updateHintPorts();
         this.applyListView();
         this.applyCollapsedSections();
     },
@@ -980,6 +968,20 @@ extendClass(AssetGenUI, {
         if (this.mainTab === "settings") {
             this.refreshComfyStatusLine();
         }
+    },
+
+    selectAssetType(typeId) {
+        this.typeId = this.normalizeTypeId(typeId);
+        this.selectedId = (this.typeId === "environment" && this._lastEnvId) || null;
+        this.checkedIds = new Set();
+        this.clearStaging();
+        this.renderTypes();
+        this.syncPortraitChrome();
+        this.syncFactionChrome();
+        this.syncEditorTitle && this.syncEditorTitle();
+        this.renderList();
+        this.renderDetail();
+        this.persistMenuState();
     },
 
     renderTypes() {

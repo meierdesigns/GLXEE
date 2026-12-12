@@ -69,6 +69,7 @@ extendClass(HomeStationUI, {
             `${this.panelTitle(titleIcon, title)}` +
             `${stockHint}` +
             `${this.renderShopToolbar()}` +
+            `${profileManager.shopAmmoBarHtml('home-station')}` +
             `<div class="hs-tab-fill hs-shop-list">` +
             `${head}` +
             `${rows || this.emptyHtml('hsShop', 'EMPTY')}` +
@@ -169,6 +170,13 @@ extendClass(HomeStationUI, {
         if (kind === 'weapon') {
             const w = typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeapon
                 ? weaponConfigManager.getWeapon(key) : null;
+            const profile = typeof profileManager !== 'undefined' && profileManager.getActiveProfile
+                ? profileManager.getActiveProfile() : null;
+            const faction = profile && profile.faction;
+            if (faction && typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getFactionWeaponMul) {
+                const mul = weaponConfigManager.getFactionWeaponMul(faction, key.replace(/#\d+$/, ''));
+                if (mul > 1) lines.push('FACTION_MATCH:✓ DEINE FRAKTION · +' + Math.round((mul - 1) * 100) + '% SCHADEN');
+            }
             if (w) {
                 if (w.description) lines.push(String(w.description));
                 const rate = w.cooldown ? (1000 / w.cooldown).toFixed(1) + '/S' : null;

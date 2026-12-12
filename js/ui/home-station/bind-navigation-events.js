@@ -482,7 +482,7 @@ extendClass(HomeStationUI, {
     },
 
     /**
-     * Top-bar drag reorder removed — use MENU LAYOUT settings instead.
+     * Top-bar drag reorder removed — use the MENU LAYOUT dev editor instead.
      * Stub kept so createUI callers stay stable.
      */
     bindTabOrderEditing() {},

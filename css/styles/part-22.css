@@ -1572,6 +1572,9 @@ html body .profile-start-inv .hs-pick-cell.is-ship-slot.is-empty {
 html body .profile-start-inv .hs-pick-cell.is-ship-slot .hs-slot-glyph {
     width: 55%;
     height: 55%;
+    margin: 0;
+    justify-self: center;
+    align-self: center;
     opacity: 0.7;
     background: var(--pk-c) !important;   /* vacant mount: icon in the slot type's colour */
     color: var(--pk-c);
@@ -1887,7 +1890,7 @@ html[data-vf-pixel-size="on"] #ceCanvas {
 html[data-vf-pixel-size="on"] .gm-node .gm-node-icon-wrap:not(.dimmed) { filter: none; }
 html[data-vf-pixel-size="on"] .gm-planet-icon-img .gm-planet-img { image-rendering: pixelated !important; }
 
-/* Global Pixel Size: live map + vfMapPx filter (no canvas mirror — that flickered). */
+/* Global Pixel Size: live map on the same pixel grid as its sprites. */
 #gmMapArea > .gm-px-raster {
     width: 100%;
     height: 100%;
@@ -1900,7 +1903,6 @@ html[data-vf-pixel-size="on"] .gm-planet-icon-img .gm-planet-img { image-renderi
 html[data-vf-pixel-size="on"] #gmMapArea {
     position: relative;
     overflow: hidden;
-    filter: url(#vfMapPx) !important;
 }
 html[data-vf-pixel-size="on"] #gmMapArea > .gm-px-raster {
     width: 100%;

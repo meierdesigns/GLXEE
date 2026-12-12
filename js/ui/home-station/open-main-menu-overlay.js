@@ -3,7 +3,7 @@
 // HomeStationUI methods, split from home-station.js.
 extendClass(HomeStationUI, {
     openMainMenuOverlay(opts) {
-        const o = opts || {};
+        const o = (opts?.tab === 'layout' || opts?.tab === 'portraits') ? { ...opts, tab: 'settings' } : opts || {};
         if (typeof startScreenManager === 'undefined') return;
         const hasProfile = typeof profileManager !== 'undefined' && profileManager.hasActiveProfile();
 
@@ -66,8 +66,9 @@ extendClass(HomeStationUI, {
         this.createUI();
     },
 
-    /** Show a station tab that lives in the menu row (e.g. COMPONENTS). */
+    /** Show a station tab that was moved into the menu row. */
     openMenuOnlyTab(tabId) {
+        if (!this._menuOnlyTabs.includes(tabId)) return;
         if (this.tab === 'menu') {
             this.unmountMenuTab();
             this._menuOpts = null;
@@ -121,27 +122,6 @@ extendClass(HomeStationUI, {
             startScreenManager.hideEmbedded();
         }
     },
-
-    renderComponentsTab() {
-        return `<div class="hs-section hs-panel hs-components-root">` +
-            `${this.panelTitle('hsComponents', 'COMPONENTS')}` +
-            `<div class="hs-components-host" id="hsComponentsHost"></div>` +
-            `</div>`;
-    },
-
-    /** The part painter lives in the asset generator now: the tab only leads there. */
-    mountComponentsTab() {
-        const host = this.overlay && this.overlay.querySelector('#hsComponentsHost');
-        if (!host) return;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pe-btn pe-primary';
-        btn.textContent = 'OPEN ASSET-GEN';
-        btn.addEventListener('click', () => this.openAssetGenFromStation());
-        host.replaceChildren(btn);
-    },
-
-    unmountComponentsTab() {},
 
     openAssetGenFromStation(type, id) {
         const tab = this.tab;

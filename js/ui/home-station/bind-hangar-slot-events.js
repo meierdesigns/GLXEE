@@ -166,8 +166,16 @@ extendClass(HomeStationUI, {
                 this._hangarBayResizeObs.disconnect();
                 this._hangarBayResizeObs = null;
             }
+            let width = stage.clientWidth;
+            let height = stage.clientHeight;
             this._hangarBayResizeObs = new ResizeObserver(() => {
-                if (this.isVisible && this.hangarBayActive()) this.drawHangarBay();
+                if (!stage.isConnected || !this.isVisible || !this.hangarBayActive()) return;
+                const nextWidth = stage.clientWidth;
+                const nextHeight = stage.clientHeight;
+                if (width === nextWidth && height === nextHeight) return;
+                width = nextWidth;
+                height = nextHeight;
+                this.drawHangarBay();
             });
             this._hangarBayResizeObs.observe(stage);
         }
@@ -183,39 +191,24 @@ extendClass(HomeStationUI, {
         const fresh = !!this.overlay && !this.overlay._hangarBaySettled;
         const bayCanvas = this.overlay && this.overlay.querySelector('#hsHangarBayCanvas');
         if (fresh) {
-            // The very first drawHangarBay() call ran before layout had settled, so it cached a
-            // fit/pan computed off a stale size; drawHangarBay's own "sameView" dead-band
-            // (+/-12%) then treats the now-correct size as unchanged and never recomputes the
-            // pan, leaving the ship off-centre until something clears _hangarFit.
-            requestAnimationFrame(() => {
-                this.drawHangarBay();
-                requestAnimationFrame(() => {
-                    this._hangarFit = null;
-                    this.drawHangarBay();
-                });
-            });
-            // Ship art (faction sprites) can still be arriving on the first frames: redraw a few
-            // times so the ship appears on its own instead of waiting for a hover. Only the first
-            // settle pass forces a real refit; later redraws keep drawHangarBay's sameView
-            // dead-band so a manual zoom/pan the player made in the meantime isn't wiped.
+            // The initial draw already ran. Give layout and faction sprites time
+            // to settle, then refit once for this canvas.
             let bayFitSettled = false;
             const redraw = () => {
-                if (!this.isVisible || this.tab !== 'hangar') return;
+                if (!bayCanvas?.isConnected || !this.isVisible || !this.hangarBayActive()) return;
                 if (!bayFitSettled) this._hangarFit = null;
                 this.drawHangarBay();
             };
             // Keep the bay canvas hidden until the second draw, so the grey placeholder core never flashes.
             if (bayCanvas) bayCanvas.style.visibility = 'hidden';
             const reveal = () => {
-                if (bayCanvas) bayCanvas.style.visibility = '';
+                if (!bayCanvas?.isConnected) return;
+                bayCanvas.style.visibility = '';
                 if (this.overlay) this.overlay._hangarBaySettled = true;
             };
             setTimeout(() => { redraw(); bayFitSettled = true; reveal(); }, 200);
             setTimeout(reveal, 700);   // safety: never stay hidden
             [600, 1500].forEach((ms) => setTimeout(redraw, ms));
-        } else {
-            // Re-render while working: just redraw with the existing fit/pan, don't reset it.
-            requestAnimationFrame(() => this.drawHangarBay());
         }
         // Click (or Enter) on a slot in the SLOTS list opens the part picker.
         if (this.overlay && !this.overlay._slotPickBound) {

@@ -1827,6 +1827,91 @@ html body .hs-menu-panel-body .settings-panel-master .settings-nav-item {
     padding: 6px 10px;
     font-size: clamp(14px, 1.1vw, 18px);
 }
+/* Settings categories and sections sit above the active page. */
+html body .settings-panel.settings-panel-master.settings-panel-tabs {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+}
+html body .settings-panel.settings-panel-tabs:has(> .settings-tab-nav[hidden]) {
+    grid-template-rows: minmax(0, 1fr);
+}
+html body .settings-panel-tabs .settings-tab-nav {
+    display: flex;
+    position: static;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+html body .settings-panel-tabs .settings-tab-nav[hidden],
+.settings-tab-nav .settings-cluster-body[hidden] { display: none; }
+.settings-cluster-tabs, .settings-tab-nav .settings-cluster-body {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px;
+}
+.settings-cluster-tabs {
+    padding-bottom: 5px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+}
+.settings-cluster-tab {
+    padding: 7px 12px;
+    font: inherit;
+    font-size: clamp(14px, 1.15vw, 18px);
+    letter-spacing: 1px;
+    cursor: pointer;
+    color: var(--color-text-secondary);
+    background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+    border: var(--ui-border-width, 2px) solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+.settings-cluster-tab:is(:hover, :focus-visible) { border-color: var(--color-primary); color: var(--color-text); }
+.settings-cluster-tab.active { border-color: var(--color-primary); color: var(--color-text); background: color-mix(in srgb, var(--color-primary) 24%, var(--color-background)); }
+html body .settings-panel-tabs .settings-tab-nav .settings-nav-item {
+    width: auto;
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: clamp(13px, 1.1vw, 18px);
+}
+.settings-tab-nav .is-dragging { opacity: .4; }
+.settings-tab-nav .is-drop-before { box-shadow: -3px 0 var(--color-primary); }
+.settings-tab-nav .is-drop-after { box-shadow: 3px 0 var(--color-primary); }
+.settings-tab-nav .is-drop-into { outline: 2px solid var(--color-primary); }
+
+/* Settings categories replace the Settings button in the subnavbar. */
+.hs-settings-menu-slot { display: inline-flex; flex: 0 0 auto; align-items: center; }
+.settings-cluster-tabs.settings-cluster-tabs-in-menu {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 0;
+    border: 0;
+}
+.settings-cluster-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+.settings-cluster-tab .settings-section-icon {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    fill: currentColor;
+}
+.settings-cluster-tabs-in-menu .settings-cluster-tab {
+    min-height: 32px;
+    padding-block: 4px;
+    white-space: nowrap;
+}
+html body .home-station-overlay .home-station-content > .hs-subnav-menu:has(.settings-cluster-tabs-in-menu) {
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex-wrap: nowrap;
+}
+.settings-cluster-tabs-in-menu .is-dragging { opacity: .4; }
+.settings-cluster-tabs-in-menu .is-drop-before { box-shadow: -3px 0 var(--color-primary); }
+.settings-cluster-tabs-in-menu .is-drop-after { box-shadow: 3px 0 var(--color-primary); }
+.settings-cluster-tabs-in-menu .is-drop-into { outline: 2px solid var(--color-primary); }
+
 html body .settings-panel-master .settings-detail {
     min-height: 0;
     padding: clamp(10px, 1.4vw, 18px);
@@ -1854,6 +1939,91 @@ html body .settings-panel-master .settings-row button,
 html body .settings-panel-master .settings-row select {
     font-size: clamp(14px, 1.15vw, 17px);
 }
+
+/* Settings page hierarchy and readable control groups. */
+.settings-page-heading {
+    display: grid;
+    gap: 5px;
+    margin: 0 0 12px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 52%, transparent);
+}
+.settings-page-heading > span {
+    color: color-mix(in srgb, var(--color-primary) 72%, white);
+    font-size: 13px;
+    letter-spacing: .12em;
+    font-weight: 700;
+}
+.settings-page-heading.is-single > span { display: none; }
+.settings-page-heading > h2 {
+    margin: 0;
+    color: var(--color-text, #fff);
+    font-size: clamp(20px, 1.65vw, 26px);
+    line-height: 1.18;
+}
+html body .settings-panel-tabs .settings-detail {
+    padding: clamp(12px, 1.5vw, 20px);
+    background: color-mix(in srgb, var(--color-background, #101218) 92%, transparent);
+}
+html body .settings-panel-tabs .settings-detail .settings-section {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+html body .settings-panel-tabs .settings-detail .settings-grouped {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+    align-items: start;
+    gap: 12px;
+}
+.settings-panel-tabs .settings-section > .settings-grouped + .settings-grouped {
+    margin-top: 12px;
+}
+.settings-panel-tabs .settings-group {
+    min-width: 0;
+    gap: 0;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 30%, #171a22);
+    background: color-mix(in srgb, var(--color-surface, #20232a) 90%, #101218);
+}
+html body .settings-panel-tabs .settings-group-head {
+    min-height: 34px;
+    padding: 6px 10px;
+    color: color-mix(in srgb, var(--color-primary) 65%, white);
+    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-background, #101218));
+    border-bottom-color: color-mix(in srgb, var(--color-primary) 38%, transparent);
+    font-size: clamp(13px, 1.05vw, 16px);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: .08em;
+}
+html body .settings-panel-tabs .settings-group-head.is-untitled {
+    min-height: 6px;
+    padding: 0;
+    opacity: .7;
+}
+.settings-panel-tabs .settings-group-body { gap: 0; }
+html body .settings-panel-tabs .settings-group-body .settings-row {
+    min-height: 42px;
+    min-width: 0;
+    gap: 8px 12px;
+    padding: 7px 10px !important;
+    flex-wrap: wrap;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+html body .settings-panel-tabs .settings-group-body .settings-row:last-child { border-bottom-color: transparent; }
+html body .settings-panel-tabs .settings-group-body .settings-row-label {
+    flex: 1 1 135px;
+    min-width: 0;
+    font-size: clamp(14px, 1.15vw, 18px);
+    color: var(--color-text, #fff);
+    overflow-wrap: anywhere;
+}
+.settings-panel-tabs .settings-group-body .settings-row-controls { margin-inline-start: auto; }
+.settings-panel-tabs .settings-group.is-drop-before { box-shadow: -3px 0 var(--color-primary); }
+.settings-panel-tabs .settings-group.is-drop-after { box-shadow: 3px 0 var(--color-primary); }
 
 /* Galaxy card with the start-galaxy list (pilot wizard): ‹ list · map · info ›. The list never grows the row, it scrolls. */
 html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-side {

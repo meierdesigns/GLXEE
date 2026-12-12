@@ -3,12 +3,44 @@
 // Supply items: ammo packs (ammo weapons) and energy cells (energy weapons).
 // Every unit is a real 1×1 inventory item with a stable id, either in a ship's hold or at the station.
 const VF_SUPPLY = {
-    ammo: { name: 'AMMO PACK', color: '#ffd24a', sell: 8, buy: 25, tip: 'RELOADS AMMO WEAPONS +50%' },
+    ammo: { name: 'AMMO CHAMBER', color: '#ffd24a', sell: 8, buy: 25, tip: 'REFILLS SHIP AMMO +30 ROUNDS' },
     cell: { name: 'ENERGY CELL', color: '#4ac8ff', sell: 10, tip: 'RECHARGES SHIP ENERGY +50%' }
 };
 const VF_SUPPLY_SHIP_MAX = 6; // per type
+const VF_AMMO_CHAMBER_MAX = 120;
+const VF_AMMO_REFILL = 30;
 
 extendClass(ProfileManager, {
+    ammoChamber(shipId) {
+        const profile = this.getActiveProfile();
+        const id = shipId || (this.getActiveShipId && this.getActiveShipId());
+        if (!profile || !id) return null;
+        if (!profile.ammoChambers || typeof profile.ammoChambers !== 'object') profile.ammoChambers = {};
+        if (profile.ammoChambers[id] == null) {
+            // Existing ammo packs become rounds instead of inventory items.
+            const shipPacks = this.getSupplyList(profile, id).filter((u) => u.type === 'ammo').length;
+            const stationPacks = this.getSupplyList(profile, null).filter((u) => u.type === 'ammo').length;
+            profile.ammoChambers[id] = Math.min(VF_AMMO_CHAMBER_MAX,
+                shipPacks + stationPacks ? 60 + (shipPacks + stationPacks) * VF_AMMO_REFILL : VF_AMMO_CHAMBER_MAX);
+            this.getSupplyList(profile, id).splice(0, this.getSupplyList(profile, id).length,
+                ...this.getSupplyList(profile, id).filter((u) => u.type !== 'ammo'));
+            this.getSupplyList(profile, null).splice(0, this.getSupplyList(profile, null).length,
+                ...this.getSupplyList(profile, null).filter((u) => u.type !== 'ammo'));
+            this.save();
+        }
+        return { rounds: Math.max(0, Math.min(VF_AMMO_CHAMBER_MAX, profile.ammoChambers[id] | 0)), max: VF_AMMO_CHAMBER_MAX };
+    },
+
+    changeAmmoChamber(amount, shipId) {
+        const chamber = this.ammoChamber(shipId);
+        if (!chamber) return 0;
+        const profile = this.getActiveProfile();
+        const id = shipId || this.getActiveShipId();
+        const next = Math.max(0, Math.min(chamber.max, chamber.rounds + Math.round(amount)));
+        const changed = next - chamber.rounds;
+        if (changed) { profile.ammoChambers[id] = next; this.save(); }
+        return changed;
+    },
     /** Item list of the station (shipId null) or of one ship's hold: [{ id, type }]. */
     getSupplyList(profile, shipId) {
         if (!profile) return [];
@@ -22,6 +54,7 @@ extendClass(ProfileManager, {
     },
 
     countShipSupply(type) {
+        if (type === 'ammo') return (this.ammoChamber() || { rounds: 0 }).rounds;
         const shipId = this.getActiveShipId ? this.getActiveShipId() : null;
         if (!shipId) return 0;
         return this.getSupplyList(this.getActiveProfile(), shipId).filter((u) => u.type === type).length;
@@ -29,6 +62,7 @@ extendClass(ProfileManager, {
 
     /** A collected box goes into the active ship's hold; false when the hold is full. */
     addShipSupply(type) {
+        if (type === 'ammo') return this.changeAmmoChamber(Math.ceil(VF_AMMO_REFILL / 2)) > 0;
         const profile = this.getActiveProfile();
         const shipId = this.getActiveShipId ? this.getActiveShipId() : null;
         if (!profile || !shipId || !VF_SUPPLY[type] || this.countShipSupply(type) >= VF_SUPPLY_SHIP_MAX) return false;
@@ -39,6 +73,7 @@ extendClass(ProfileManager, {
     },
 
     useShipSupply(type) {
+        if (type === 'ammo') return false;
         const shipId = this.getActiveShipId ? this.getActiveShipId() : null;
         if (!shipId) return false;
         const list = this.getSupplyList(this.getActiveProfile(), shipId);
@@ -77,10 +112,18 @@ extendClass(ProfileManager, {
     },
 
     /** Buy one unit: into the active ship's hold, to the station once the hold is full. */
-    buySupply(type) {
+    buySupply(type, targetShipId) {
         const profile = this.getActiveProfile();
         const def = VF_SUPPLY[type];
         if (!profile || !def || !def.buy) return { ok: false, reason: 'NOT SOLD' };
+        if (type === 'ammo') {
+            const chamber = this.ammoChamber(targetShipId);
+            if (!chamber) return { ok: false, reason: 'NO ACTIVE SHIP' };
+            if (chamber.rounds >= chamber.max) return { ok: false, reason: 'AMMO CHAMBER FULL' };
+            if (!this.spendCredits(def.buy)) return { ok: false, reason: 'NOT ENOUGH CREDITS' };
+            const added = this.changeAmmoChamber(VF_AMMO_REFILL, targetShipId);
+            return { ok: true, credits: def.buy, toShip: true, added: added };
+        }
         const toShip = !!this.getActiveShipId() && this.countShipSupply(type) < VF_SUPPLY_SHIP_MAX;
         if (!toShip && typeof homeStationUI !== 'undefined' && homeStationUI._stationRejectsItem
             && homeStationUI._stationRejectsItem(profile, 'supply', type + '#new')) {
@@ -98,19 +141,21 @@ extendClass(ProfileManager, {
     },
 
     /** "Buy ammo" bar for a shop; empty when this shop has none. */
-    shopAmmoBarHtml(seed) {
-        if (!this.shopSellsAmmo(seed)) return '';
+    shopAmmoBarHtml(seed, shipId) {
+        if (seed !== 'home-station' && !this.shopSellsAmmo(seed)) return '';
         const def = VF_SUPPLY.ammo;
-        const have = this.countShipSupply('ammo');
+        const chamber = this.ammoChamber(shipId);
+        if (!chamber) return '';
+        const have = chamber.rounds;
         const icon = typeof homeStationUI !== 'undefined' && homeStationUI.supplyIconHtml
             ? homeStationUI.supplyIconHtml('ammo') : '';
-        const pips = Array.from({ length: VF_SUPPLY_SHIP_MAX }, (_, i) => `<i${i < have ? ' class="is-on"' : ''}></i>`).join('');
-        return `<button type="button" class="vf-shop-ammo" style="--ammo-c:${def.color}" data-buy-supply="ammo" data-nav-item ` +
-            `data-ui-tip="${def.tip}" aria-label="Buy ${def.name} for ${def.buy} credits, ${have} of ${VF_SUPPLY_SHIP_MAX} on ship" ` +
-            `${this.canAffordCredits(def.buy) ? '' : 'disabled'}>` +
+        const pips = Array.from({ length: 6 }, (_, i) => `<i${i < Math.ceil(have / chamber.max * 6) ? ' class="is-on"' : ''}></i>`).join('');
+        return `<button type="button" class="vf-shop-ammo" style="--ammo-c:${def.color}" data-buy-supply="ammo" data-ammo-ship="${shipId || ''}" data-nav-item ` +
+            `data-ui-tip="REFILL AMMO CHAMBER +${VF_AMMO_REFILL} ROUNDS" aria-label="Refill ammo chamber for ${def.buy} credits, ${have} of ${chamber.max} rounds" ` +
+            `${this.canAffordCredits(def.buy) && have < chamber.max ? '' : 'disabled'}>` +
             `<span class="vf-shop-ammo-ico">${icon}</span>` +
-            `<span class="vf-shop-ammo-name">${def.name}</span>` +
-            `<span class="vf-shop-ammo-hold">ON SHIP <span class="vf-shop-ammo-pips">${pips}</span> ${have}/${VF_SUPPLY_SHIP_MAX}</span>` +
+            `<span class="vf-shop-ammo-name">AMMO CHAMBER</span>` +
+            `<span class="vf-shop-ammo-hold">${shipId ? 'SELECTED SHIP' : 'ACTIVE SHIP'} <span class="vf-shop-ammo-pips">${pips}</span> ${have}/${chamber.max}</span>` +
             `<span class="vf-shop-ammo-price">BUY · ${def.buy}c</span></button>`;
     },
 

@@ -178,7 +178,10 @@ class UiTooltipManager {
         const tip = this.ensureEl();
         // Optional heading (data-ui-tip-head) and "LABEL: value" rows laid out
         // as a small table; plain tips stay a single text block.
-        const head = anchor && anchor.getAttribute && anchor.getAttribute('data-ui-tip-head');
+        const explicitHead = anchor && anchor.getAttribute && anchor.getAttribute('data-ui-tip-head');
+        const affinityOnly = !explicitHead && String(text).includes('FACTION_MATCH:');
+        const head = explicitHead || (affinityOnly ? String(text).split('\n')[0] : null);
+        if (affinityOnly) text = String(text).split('\n').slice(1).join('\n');
         tip.classList.toggle('ui-tooltip-rich', !!head);
         // Optional layout variant of one screen (CSS: .ui-tooltip[data-variant="…"]).
         tip.dataset.variant = (anchor && anchor.getAttribute && anchor.getAttribute('data-ui-tip-variant')) || '';
@@ -245,6 +248,13 @@ class UiTooltipManager {
                 tip.appendChild(wrap);
             } else
             String(text).split('\n').forEach((line) => {
+                if (line.startsWith('FACTION_MATCH:')) {
+                    const match = document.createElement('div');
+                    match.className = 'ui-tooltip-faction-match';
+                    match.textContent = line.slice('FACTION_MATCH:'.length);
+                    tip.appendChild(match);
+                    return;
+                }
                 // SIZE_FIT:<slot letter>:<part letter> — a little schematic of the slot's
                 // footprint with the part's footprint nested inside it (both S/M/L), instead of
                 // two "SLOT SIZE: S" / "PART SIZE: S" text rows: this is the actual visual used

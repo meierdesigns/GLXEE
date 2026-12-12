@@ -10,6 +10,7 @@ class GamepadManager {
         this.deadzone = 0.35;
         this._running = false;
         this._combatState = {};
+        this._padActions = new Set();
         this._menuState = {
             up: { active: false },
             down: { active: false },
@@ -60,10 +61,11 @@ class GamepadManager {
             'Shift', 'ShiftLeft', 'ShiftRight', 'a', 's', 'd', 'A', 'S', 'D'].forEach((k) => {
             inputHandler.keys[k] = false;
         });
+        inputHandler.padKeys = {};
         this._combatState = {};
     }
 
-    /** Sync A/RT edge tracker when "FIRE TO START" appears (avoids a held menu confirm blocking fire). */
+    /** Sync primary fire edge tracker when "FIRE TO START" appears (avoids a held menu confirm blocking fire). */
     primeMissionStartFire() {
         this.releaseMenuDirections();
         this.clearShipControlKeys();
@@ -75,7 +77,7 @@ class GamepadManager {
         let held = false;
         for (let i = 0; i < pads.length; i++) {
             if (!pads[i] || !pads[i].connected) continue;
-            held = this.isButtonPressed(pads[i], 0) || this.isButtonPressed(pads[i], 7);
+            held = this.readActions(pads[i], 'combat', this._padActions).has('fire');
             break;
         }
         this._menuState.a = held;
@@ -273,16 +275,12 @@ class GamepadManager {
         return typeof b.value === 'number' && b.value > 0.5;
     }
 
-    /** Analog stick OR d-pad button, whichever reads "pressed" for that direction. */
-    direction(gamepad) {
-        const axisX = gamepad.axes[0] || 0;
-        const axisY = gamepad.axes[1] || 0;
-        return {
-            left: this.isButtonPressed(gamepad, 14) || axisX < -this.deadzone,
-            right: this.isButtonPressed(gamepad, 15) || axisX > this.deadzone,
-            up: this.isButtonPressed(gamepad, 12) || axisY < -this.deadzone,
-            down: this.isButtonPressed(gamepad, 13) || axisY > this.deadzone
-        };
+    addStickDirections(gamepad, actions) {
+        const [x = 0, y = 0] = gamepad.axes;
+        if (x < -this.deadzone) actions.add('left');
+        if (x > this.deadzone) actions.add('right');
+        if (y < -this.deadzone) actions.add('up');
+        if (y > this.deadzone) actions.add('down');
     }
 
     /** Combat only while the fight screen owns the frame and isn't paused. */
@@ -315,7 +313,10 @@ class GamepadManager {
         }
         if (!gamepad) {
             this._setWakeWanted(false);
-            this.resetCombatKeys();
+            if (this._combatState.any) this.resetCombatKeys(this.isCombatMode());
+            this._pauseHeld = false;
+            this.releaseMenuDirections();
+            this._menuState.a = this._menuState.b = false;
             return;
         }
         // Connected pad + visible tab ⇒ inhibit system display sleep (Linux
@@ -328,7 +329,7 @@ class GamepadManager {
         if (typeof missionStartManager !== 'undefined' && missionStartManager.isAwaitingFire()) {
             // Stick release must not be skipped here — otherwise menu Arrow* keydowns stick into combat.
             this.releaseMenuDirections();
-            const fireHeld = this.isButtonPressed(gamepad, 0) || this.isButtonPressed(gamepad, 7); // A / RT
+            const fireHeld = this.readActions(gamepad, 'combat', this._padActions).has('fire');
             if (fireHeld && !this._menuState.a) missionStartManager.onFire();
             this._menuState.a = fireHeld;
             return;
@@ -349,7 +350,20 @@ class GamepadManager {
                 // the menu edge-tracker so this frame isn't read as a fresh
                 // press (which would instantly confirm the first menu item,
                 // e.g. auto-restarting on the game-over screen).
-                this._menuState.a = this.isButtonPressed(gamepad, 0);
+                const menu = this.readActions(gamepad, 'menu', this._padActions);
+                this._menuState.a = menu.has('confirm');
+                this._menuState.b = menu.has('back');
+            }
+            if (window.game?.gameState?.isPaused && document.getElementById('pauseOverlay')?.matches(':not(.hidden)')) {
+                const pausing = this.readActions(gamepad, 'combat', this._padActions).has('pause');
+                const resume = pausing && !this._pauseHeld;
+                this._pauseHeld = pausing;
+                if (resume) {
+                    window.game.inputHandler.togglePause();
+                    return;
+                }
+            } else {
+                this._pauseHeld = false;
             }
             this.updateMenu(gamepad);
         }
@@ -357,21 +371,21 @@ class GamepadManager {
 
     /** Release every key the combat adapter may have set, so an unplugged
      * controller (or leaving combat) never leaves the ship stuck moving/firing. */
-    resetCombatKeys() {
-        const g = (typeof window !== 'undefined') ? window.game : null;
-        const inputHandler = g && g.inputHandler;
-        if (!inputHandler || !this._combatState.any) return;
-        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Space',
-            'Shift', 'ShiftLeft', 'ShiftRight', 'a', 's', 'd'].forEach((k) => {
-            inputHandler.keys[k] = false;
-        });
+    resetCombatKeys(releaseFire = false) {
+        const input = window.game?.inputHandler;
+        if (!input || !this._combatState.any) return;
+        const padFire = input.padKeys[' '];
+        input.padKeys = {};
         this._combatState = {};
+        if (releaseFire && padFire && !input.keys[' ']) this.onSpaceRelease();
     }
 }
 
 // Which device the player uses right now ('key' | 'pad'): the SHORTCUTS dialog shows the matching bindings.
 window.vfLastDevice = window.vfLastDevice || 'key';
-document.addEventListener('keydown', () => { window.vfLastDevice = 'key'; }, true);
+document.addEventListener('keydown', (event) => {
+    if (!event.vfGamepad) window.vfLastDevice = 'key';
+}, true);
 document.addEventListener('mousedown', () => { window.vfLastDevice = 'key'; }, true);
 
 const gamepadManager = new GamepadManager();

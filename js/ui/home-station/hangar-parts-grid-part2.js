@@ -436,6 +436,7 @@ extendClass(HomeStationUI, {
                 stage.classList.remove('is-part-dragging', 'is-part-too-big');
                 stage.removeAttribute('data-drag-kind');
             }
+            if (moved) { this._storageDragEndT = performance.now(); this._capStackT = performance.now(); } // capsule handlers ignore the click / contextmenu that trails a drag
             const slotEl = target;
             setTarget(null);
             smallEls.forEach((el) => el.classList.remove('is-too-small'));

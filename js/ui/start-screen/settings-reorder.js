@@ -5,17 +5,47 @@
 // panel is built, so keyboard navigation follows the visible order.
 const SETTINGS_GROUPS_KEY = 'vf_settings_groups_v1';
 const SETTINGS_DEFAULT_GROUPS = {
-    fx: [
-        { id: 'light', title: 'LIGHT', rows: ['uiFx:glow', 'uiFx:hdr', 'uiFx:vignette'] },
-        { id: 'tube', title: 'SCREEN', rows: ['uiFx:scanlines', 'uiFx:crt', 'uiFx:chroma'] },
-        { id: 'bloom', title: 'GLOW & NOISE', rows: ['uiFx:bloom', 'uiFx:noise', 'uiFx:flicker'] },
+    look: [{ id: 'image', title: 'IMAGE ADJUSTMENTS', rows: ['globalLook:brightness', 'globalLook:contrast', 'globalLook:saturation', 'grayscale:Grayscale'] }],
+    style: [
+        { id: 'interface', title: 'INTERFACE', rows: ['borderWeight:Line Weight', 'indicatorWeight:Indicator', 'fontMenu:Font', 'controlsHints:Controls'] },
+        { id: 'background', title: 'BACKGROUND', rows: ['bgParallax:BG Parallax', 'bgParallax:BG Mouse Follow'] },
+        { id: 'frame', title: 'FRAME', rows: ['action:openFxTab:frame'] }
     ],
+    voxel: [
+        { id: 'render', title: 'SHIP RENDERING', rows: ['shipRenderStyle:Ship Render', 'voxelSize:Voxel Size'] },
+        { id: 'frame', title: 'FRAME & PIXELS', rows: ['uiFx:pixelSize', 'uiFx:framePx', 'uiFx:frameRound'] },
+        { id: 'interface', title: 'INTERFACE VOXELS', rows: ['uiFx:guiVoxel', 'uiFx:gvCell', 'uiFx:gvCorners', 'uiFx:gvText', 'uiFx:gvImages', 'uiFx:gvSvg'] }
+    ],
+    fx: [
+        { id: 'light', title: 'LIGHTING', rows: ['uiFx:glow', 'uiFx:hdr', 'uiFx:vignette', 'uiFx:bloom'] },
+        { id: 'tube', title: 'DISPLAY', rows: ['uiFx:scanlines', 'uiFx:crt', 'uiFx:chroma'] },
+        { id: 'noise', title: 'NOISE & FLICKER', rows: ['uiFx:noise', 'uiFx:flicker'] }
+    ],
+    game: [
+        { id: 'difficulty', title: 'DIFFICULTY', rows: [':Difficulty', 'action:difficultyEditor'] },
+        { id: 'station', title: 'STATION & FACTIONS', rows: [':Station MENU Button', 'action:factionCommand'] }
+    ],
+    enemies: [
+        { id: 'player', title: 'PLAYER', rows: ['playerSize:Player Size'] },
+        { id: 'enemies', title: 'ENEMIES', rows: ['enemyClassSize:scout', 'enemyClassSize:assault', 'enemyClassSize:heavy', 'enemyClassSize:elite', 'enemyClassSize:capital'] }
+    ],
+    shots: [{ id: 'projectiles', title: 'PROJECTILE SIZE', rows: ['shotSize:player', 'shotSize:enemy', 'shotSize:boss'] }],
+    assets: [
+        { id: 'editors', title: 'ASSET TOOLS', rows: ['action:assetGen', 'action:assetGenFaction', 'action:assetGenFactionShips', 'action:faceEditor', 'action:devLibraryEditor', 'action:transmissionEditor', 'action:storyPurposeEditor'] },
+        { id: 'bridge', title: 'RENDER SERVICES', rows: ['assetStatus:Bridge', 'comfySwitch:ComfyUI'] }
+    ],
+    debug: [{ id: 'tools', title: 'DEBUG PANELS', rows: ['action:openFxTab:perf', 'action:openFxTab:debug'] }],
+    sound: [
+        { id: 'mix', title: 'SOUND & VOLUME', rows: ['volume:Volume', ':Sound', ':Music'] },
+        { id: 'music', title: 'SOUNDTRACK & STARTUP', rows: ['youtubeUrl:Menu Soundtrack', 'soundCode:Sound Code', 'action:startupSound', 'action:soundtrackEditor'] }
+    ]
 };
 const SETTINGS_NAV_KEY = 'vf_settings_nav_v2';
+let nextSettingsNavId = 0;
 const SETTINGS_DEFAULT_CLUSTERS = [
-    { id: 'appearance', title: 'APPEARANCE', sections: ['theme', 'look', 'style', 'voxel', 'fx'] },
-    { id: 'game', title: 'GAME', sections: ['game', 'enemies', 'shots'] },
-    { id: 'tools', title: 'TOOLS', sections: ['assets'] },
+    { id: 'appearance', title: 'APPEARANCE', sections: ['look', 'style', 'voxel', 'fx'] },
+    { id: 'game', title: 'GAME', sections: ['game', 'controls', 'enemies', 'shots'] },
+    { id: 'tools', title: 'TOOLS', sections: ['assets', 'debug'] },
 ];
 const SETTINGS_AUDIO_CLUSTERS = [
     { id: 'audio', title: 'AUDIO', sections: ['sound'] },
@@ -50,15 +80,17 @@ extendClass(StartScreenManager, {
     },
 
     settingsItemKey(item) {
-        return `${item.type || ''}:${item.fxKey || item.lookKey || item.enemyClass || item.shotKind || item.action || item.name || ''}`;
+        const key = `${item.type || ''}:${item.fxKey || item.lookKey || item.enemyClass || item.shotKind || item.action || item.name || ''}`;
+        return item.fxTab ? key + ':' + item.fxTab : key;
     },
 
     /** Next/previous settings row in the order shown on screen (rows can be regrouped by the user). */
     stepSettingsIndex(dir) {
         const host = this.getUIHost && this.getUIHost();
-        const rows = host ? Array.from(host.querySelectorAll('.settings-row[data-settings-index]')) : [];
+        const rows = host ? Array.from(host.querySelectorAll('details.settings-section[open] .settings-row[data-settings-index]')) : [];
         const at = rows.findIndex((r) => Number(r.dataset.settingsIndex) === this.settingsIndex);
-        if (at < 0) return Math.max(0, Math.min(this.settingsItems.length - 1, this.settingsIndex + dir));
+        if (!rows.length) return -1;
+        if (at < 0) return Number(rows[dir < 0 ? rows.length - 1 : 0].dataset.settingsIndex);
         const next = rows[Math.max(0, Math.min(rows.length - 1, at + dir))];
         return Number(next.dataset.settingsIndex);
     },
@@ -74,12 +106,18 @@ extendClass(StartScreenManager, {
         let all = {};
         try { all = JSON.parse(localStorage.getItem(SETTINGS_GROUPS_KEY) || '{}') || {}; } catch (e) { all = {}; }
         const base = all[sid] || SETTINGS_DEFAULT_GROUPS[sid] || [{ id: 'main', title: '', rows: rows.map((r) => r.dataset.settingsKey) }];
-        const layout = base.map((g) => ({ id: String(g.id), title: String(g.title || ''), rows: (g.rows || []).filter((k) => byKey.has(k)) }));
+        const layout = base.map((g) => ({ id: String(g.id), title: String(g.title || ''), rows: (g.rows || []).filter((k) => byKey.has(k)) }))
+            .filter((g) => g.rows.length);
         const placed = new Set(layout.flatMap((g) => g.rows));
         rows.forEach((r) => {
             if (placed.has(r.dataset.settingsKey)) return;
-            const last = layout[layout.length - 1] || (layout[0] = { id: 'main', title: '', rows: [] });
-            last.rows.push(r.dataset.settingsKey);
+            const fallback = SETTINGS_DEFAULT_GROUPS[sid]?.find((g) => g.rows.includes(r.dataset.settingsKey));
+            let group = fallback ? layout.find((g) => g.id === fallback.id) : layout[layout.length - 1];
+            if (!group) {
+                group = { id: fallback?.id || 'main', title: fallback?.title || '', rows: [] };
+                layout.push(group);
+            }
+            group.rows.push(r.dataset.settingsKey);
         });
 
         list.style.position = 'relative';
@@ -91,8 +129,10 @@ extendClass(StartScreenManager, {
         let target = null;
         let lastKey = '';
         const root = document.documentElement;
+        const clearGroupMark = () => target?.mark?.classList.remove('is-drop-before', 'is-drop-after');
         const endDrag = () => {
             if (drag) drag.el.classList.remove('is-dragging');
+            clearGroupMark();
             drag = null; target = null; lastKey = '';
             line.remove();
             root.removeAttribute('data-vf-dragging');
@@ -109,6 +149,7 @@ extendClass(StartScreenManager, {
         const place = (parent, ref, key) => {
             if (key === lastKey) return;
             lastKey = key;
+            clearGroupMark();
             target = { parent, ref };
             this.positionDropLine(line, list, parent, ref);
         };
@@ -176,9 +217,20 @@ extendClass(StartScreenManager, {
                 if (!drag || drag.el === blk) return;
                 if (drag.type === 'group') {
                     e.preventDefault();
-                    const b = before(e, blk);
+                    const rect = blk.getBoundingClientRect();
+                    const sideBySide = rect.width + 2 < list.getBoundingClientRect().width;
+                    const b = sideBySide ? e.clientX < rect.left + rect.width / 2 : before(e, blk);
                     const nx = blk.nextElementSibling;
-                    place(list, b ? blk : (nx && nx.classList.contains('settings-group') ? nx : null), g.id + (b ? '<' : '>'));
+                    const ref = b ? blk : (nx?.classList.contains('settings-group') ? nx : null);
+                    if (sideBySide) {
+                        clearGroupMark();
+                        line.remove();
+                        lastKey = '';
+                        target = { parent: list, ref, mark: blk };
+                        blk.classList.add(b ? 'is-drop-before' : 'is-drop-after');
+                    } else {
+                        place(list, ref, g.id + (b ? '<' : '>'));
+                    }
                 } else if (head.contains(e.target) || e.target === body || !body.children.length) {
                     e.preventDefault();
                     place(body, body.firstElementChild, g.id + ':top');
@@ -192,13 +244,57 @@ extendClass(StartScreenManager, {
         layout.forEach((g) => list.appendChild(makeGroup(g)));
     },
 
-    /** Master/detail layout: clustered section list on the left, the open section on the right. */
+    makeSettingsCategoryButton(cluster) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'settings-cluster-tab';
+        tab.dataset.cluster = cluster.id;
+        tab.setAttribute('role', 'tab');
+        const iconKey = { appearance: 'theme', game: 'game', tools: 'debug', audio: 'sound' }[cluster.id];
+        const icon = SETTINGS_SECTION_ICONS[iconKey] || SETTINGS_SECTION_ICONS[cluster.sections[0]];
+        if (icon) tab.innerHTML = '<svg class="settings-section-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="' + icon + '"/></svg>';
+        const title = document.createElement('span');
+        title.className = 'settings-cluster-title';
+        title.textContent = cluster.title;
+        tab.appendChild(title);
+        return tab;
+    },
+
+    mountSettingsMenuCategories(slot, categories, open) {
+        if (!slot || slot.closest('.hs-subnav-empty')) return;
+        if (!categories) {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(SETTINGS_NAV_KEY) || 'null'); } catch (e) { /* optional */ }
+            const settingsSections = new Set(SETTINGS_DEFAULT_CLUSTERS.flatMap((c) => c.sections));
+            const layout = Array.isArray(saved) && saved.length ? saved.filter((c) =>
+                Array.isArray(c?.sections) && c.sections.some((section) => settingsSections.has(section))) : SETTINGS_DEFAULT_CLUSTERS;
+            categories = document.createElement('div');
+            categories.className = 'settings-cluster-tabs';
+            categories.setAttribute('role', 'tablist');
+            categories.setAttribute('aria-label', 'Settings categories');
+            const missing = SETTINGS_DEFAULT_CLUSTERS.filter((c) =>
+                c.sections.some((section) => !layout.some((entry) => entry.sections.includes(section))) &&
+                !layout.some((entry) => entry.id === c.id));
+            for (const cluster of layout.concat(missing)) {
+                const button = this.makeSettingsCategoryButton(cluster);
+                button.setAttribute('aria-selected', 'false');
+                button.addEventListener('click', () => open(cluster.id));
+                categories.appendChild(button);
+            }
+        }
+        categories.classList.add('settings-cluster-tabs-in-menu');
+        categories.querySelectorAll('button').forEach((tab) => tab.setAttribute('data-nav-item', ''));
+        slot.replaceChildren(categories);
+        this.settingsMenuCategoryTabs = categories;
+    },
+
+    /** Category and section tabs above the active settings page. */
     buildSettingsMaster(panel, opts) {
         const ephemeral = !!(opts && opts.ephemeral);
         const defaultClusters = (opts && Array.isArray(opts.defaults) && opts.defaults.length)
             ? opts.defaults
             : SETTINGS_DEFAULT_CLUSTERS;
-        if (!panel.querySelector('details.settings-section[data-section="debug"]') && !ephemeral) {
+        if (!ephemeral) {
             const debug = document.createElement('details');
             debug.className = 'settings-section';
             debug.dataset.section = 'debug';
@@ -238,8 +334,10 @@ extendClass(StartScreenManager, {
                         </div>
                     </div>
                 </div>`;
-            panel.appendChild(debug);
-            debug.querySelectorAll('[data-debug-action]').forEach((button) => {
+            const debugSection = panel.querySelector('details.settings-section[data-section="debug"]');
+            if (debugSection) debugSection.appendChild(debug.querySelector('.settings-grouped'));
+            else panel.appendChild(debug);
+            (debugSection || debug).querySelectorAll('[data-debug-action]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const action = button.dataset.debugAction;
                     if (action === 'reload') window.location.reload();
@@ -281,82 +379,136 @@ extendClass(StartScreenManager, {
         if (!ephemeral) {
             try { saved = JSON.parse(localStorage.getItem(SETTINGS_NAV_KEY) || 'null'); } catch (e) { saved = null; }
         }
+        const placed = new Set();
         const layout = (Array.isArray(saved) && saved.length ? saved : defaultClusters)
             .map((c) => ({
                 id: String(c.id),
                 title: String(c.title || 'CLUSTER'),
                 // Missing sections (e.g. SOUND after the AUDIO menu split) drop out.
-                sections: (c.sections || []).filter((id) => byId.has(id))
+                sections: (c.sections || []).filter((id) => {
+                    if (!byId.has(id) || placed.has(id)) return false;
+                    placed.add(id);
+                    return true;
+                })
             }))
             .filter((c) => c.sections.length);
-        const placed = new Set(layout.flatMap((c) => c.sections));
         dets.forEach((d) => {
             if (placed.has(d.dataset.section)) return;
             const home = defaultClusters.find((c) => c.sections.includes(d.dataset.section))
                 || SETTINGS_DEFAULT_CLUSTERS.find((c) => c.sections.includes(d.dataset.section))
                 || SETTINGS_AUDIO_CLUSTERS.find((c) => c.sections.includes(d.dataset.section));
-            const target = (home && layout.find((c) => c.id === home.id)) || layout[layout.length - 1] || (layout[0] = { id: 'main', title: 'SETTINGS', sections: [] });
+            let target = home && layout.find((c) => c.id === home.id);
+            if (!target) {
+                target = { id: home?.id || 'main', title: home?.title || 'SETTINGS', sections: [] };
+                layout.push(target);
+            }
             target.sections.push(d.dataset.section);
         });
 
         dets.forEach((d) => this.buildSectionGroups(d));
-        const nav = document.createElement('div');
-        nav.className = 'settings-nav';
+        const nav = document.createElement('nav');
+        nav.className = 'settings-nav settings-tab-nav';
+        nav.setAttribute('aria-label', 'Settings navigation');
+        const clusterTabs = document.createElement('div');
+        clusterTabs.className = 'settings-cluster-tabs';
+        clusterTabs.setAttribute('role', 'tablist');
+        clusterTabs.setAttribute('aria-label', 'Settings categories');
+        nav.appendChild(clusterTabs);
         const detail = document.createElement('div');
         detail.className = 'settings-detail';
+        const heading = document.createElement('header');
+        heading.className = 'settings-page-heading';
+        const categoryLabel = document.createElement('span');
+        const pageTitle = document.createElement('h2');
+        heading.append(categoryLabel, pageTitle);
+        detail.appendChild(heading);
         const items = new Map();
-        const line = document.createElement('div');
-        line.className = 'settings-drop-line is-abs';
-        let target = null;
+        const clusters = new Map();
+        const navId = ++nextSettingsNavId;
         let drag = null;
-        let lastKey = '';
+        let target = null;
+        let selected = null;
         const root = document.documentElement;
         const endDrag = () => {
-            if (drag) drag.el.classList.remove('is-dragging');
-            drag = null; lastKey = ''; target = null;
-            line.remove();
+            drag?.el.classList.remove('is-dragging');
+            target?.mark.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into');
+            drag = target = null;
             root.removeAttribute('data-vf-dragging');
         };
         const save = () => {
             if (ephemeral) return;
-            const out = Array.from(nav.querySelectorAll(':scope > .settings-cluster-block')).map((blk) => ({
-                id: blk.dataset.cluster,
-                title: blk.querySelector('.settings-cluster-title').textContent,
-                sections: Array.from(blk.querySelectorAll('.settings-nav-item')).map((b) => b.dataset.section),
-            }));
+            const out = Array.from(clusterTabs.children, (tab) => {
+                const c = clusters.get(tab.dataset.cluster);
+                return { id: c.id, title: tab.textContent, sections: Array.from(c.body.children, (btn) => btn.dataset.section) };
+            });
             try { localStorage.setItem(SETTINGS_NAV_KEY, JSON.stringify(out)); } catch (e) { /* optional */ }
         };
         const show = (id) => {
+            const item = items.get(id);
+            if (!item) return;
+            const activeBody = item.parentElement;
+            if (!ephemeral && selected !== id) {
+                try { localStorage.setItem('vf_settings_open_section', id); } catch (e) { /* optional */ }
+            }
+            selected = id;
+            for (const c of clusters.values()) {
+                const on = c.body === activeBody;
+                c.body.hidden = !on;
+                c.tab.classList.toggle('active', on);
+                c.tab.setAttribute('aria-selected', String(on));
+                c.tab.tabIndex = on ? 0 : -1;
+                c.tab.setAttribute('aria-disabled', String(!c.body.children.length));
+                if (on) {
+                    c.lastSection = id;
+                    categoryLabel.textContent = c.tab.textContent;
+                }
+            }
+            pageTitle.textContent = item.textContent;
+            heading.classList.toggle('is-single', categoryLabel.textContent === pageTitle.textContent);
+            detail.scrollTop = 0;
+            const activeSection = byId.get(id);
+            if (!activeSection.querySelector(`[data-settings-index="${this.settingsIndex}"]`)) {
+                this.settingsIndex = Number(activeSection.querySelector('[data-settings-index]')?.dataset.settingsIndex ?? -1);
+            }
             dets.forEach((d) => {
                 const on = d.dataset.section === id;
                 if (d.open !== on) d.open = on;
-                items.get(d.dataset.section).classList.toggle('active', on);
+                const btn = items.get(d.dataset.section);
+                btn.classList.toggle('active', on);
+                btn.setAttribute('aria-pressed', String(on));
             });
         };
-        // Where the dragged thing would land: [parent, referenceNode], or null.
-        const place = (parent, ref, key) => {
-            if (key === lastKey) return;
-            lastKey = key;
-            target = { parent, ref };
-            this.positionDropLine(line, nav, parent, ref);
+        const selectCluster = (c) => {
+            const section = Array.from(c.body.children).find((btn) => btn.dataset.section === c.lastSection) || c.body.firstElementChild;
+            if (section) show(section.dataset.section);
         };
-        const before = (e, el) => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; };
-        const startDrag = (e, el, type, text, iconSrc) => {
+        const startDrag = (e, el, type, text) => {
             drag = { el, type };
             el.classList.add('is-dragging');
             root.setAttribute('data-vf-dragging', 'on');
             e.dataTransfer.effectAllowed = 'move';
             try { e.dataTransfer.setData('text/plain', text); } catch (err) { /* optional */ }
-            this.setSettingsDragImage(e, iconSrc || el, text);
+            this.setSettingsDragImage(e, el, text);
+        };
+        const markDrop = (e, mark, parent, into = false) => {
+            e.preventDefault();
+            const r = mark.getBoundingClientRect();
+            const before = !into && e.clientX < r.left + r.width / 2;
+            const side = into ? 'is-drop-into' : (before ? 'is-drop-before' : 'is-drop-after');
+            if (target?.mark === mark && target.side === side) return;
+            target?.mark.classList.remove(target.side);
+            mark.classList.add(side);
+            target = { mark, side, parent, ref: into ? null : (before ? mark : mark.nextElementSibling) };
         };
         const dropHere = (e) => {
-            if (!drag || !target) return;
+            if (!drag || !target || e.currentTarget !== target.mark) return;
             e.preventDefault();
+            const id = drag.el.dataset.section || selected;
             target.parent.insertBefore(drag.el, target.ref);
             endDrag();
+            show(id);
             save();
         };
-
         const makeItem = (d) => {
             const id = d.dataset.section;
             const head = d.querySelector(':scope > summary.settings-section-title');
@@ -364,8 +516,7 @@ extendClass(StartScreenManager, {
             btn.type = 'button';
             btn.className = 'settings-nav-item';
             btn.dataset.section = id;
-            btn.draggable = true;
-            btn.title = 'Click to open, drag to reorder or move to another cluster';
+            btn.draggable = !ephemeral;
             const icon = head && head.querySelector('.settings-section-icon');
             if (icon) btn.appendChild(icon.cloneNode(true));
             const name = document.createElement('span');
@@ -375,70 +526,72 @@ extendClass(StartScreenManager, {
             btn.addEventListener('dragstart', (e) => startDrag(e, btn, 'section', name.textContent));
             btn.addEventListener('dragend', endDrag);
             btn.addEventListener('dragover', (e) => {
-                if (!drag || drag.type !== 'section' || drag.el === btn) return;
-                e.preventDefault();
-                const b = before(e, btn);
-                place(btn.parentNode, b ? btn : btn.nextElementSibling, id + (b ? '<' : '>'));
+                if (drag?.type === 'section' && drag.el !== btn) markDrop(e, btn, btn.parentElement);
             });
             btn.addEventListener('drop', dropHere);
             items.set(id, btn);
             detail.appendChild(d);
-            d.addEventListener('toggle', () => { if (d.open) show(id); });
+            d.addEventListener('toggle', () => { if (d.open && selected !== id) show(id); });
             return btn;
         };
 
-        const makeCluster = (c) => {
-            const blk = document.createElement('div');
-            blk.className = 'settings-cluster-block';
-            blk.dataset.cluster = c.id;
-            const head = document.createElement('div');
-            head.className = 'settings-cluster-head';
-            head.draggable = true;
-            head.title = 'Drag to move the cluster, double-click to rename';
-            const title = document.createElement('span');
-            title.className = 'settings-cluster-title';
-            title.textContent = c.title;
-            head.appendChild(title);
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'settings-cluster-del';
-            del.textContent = '✕';
-            del.title = 'Remove empty cluster';
-            del.addEventListener('click', () => { blk.remove(); save(); });
-            head.appendChild(del);
-            head.addEventListener('dblclick', () => {
-                const next = window.prompt('Cluster name', title.textContent);
-                if (next && next.trim()) { title.textContent = next.trim().toUpperCase().slice(0, 24); save(); }
-            });
+        layout.forEach((c) => {
+            const tab = this.makeSettingsCategoryButton(c);
+            const title = tab.querySelector('.settings-cluster-title');
+            tab.draggable = !ephemeral;
+            tab.id = 'settings-category-' + navId + '-' + clusters.size;
             const body = document.createElement('div');
             body.className = 'settings-cluster-body';
+            body.id = tab.id + '-sections';
+            body.setAttribute('role', 'tabpanel');
+            body.setAttribute('aria-labelledby', tab.id);
+            tab.setAttribute('aria-controls', body.id);
             c.sections.forEach((id) => body.appendChild(makeItem(byId.get(id))));
-            head.addEventListener('dragstart', (e) => startDrag(e, blk, 'cluster', title.textContent));
-            head.addEventListener('dragend', endDrag);
-            blk.addEventListener('dragover', (e) => {
-                if (!drag || drag.el === blk) return;
-                if (drag.type === 'cluster') {
-                    e.preventDefault();
-                    const b = before(e, blk);
-                    place(nav, b ? blk : (blk.nextElementSibling && blk.nextElementSibling.classList.contains('settings-cluster-block') ? blk.nextElementSibling : add), c.id + (b ? '<' : '>'));
-                } else if (e.target === head || head.contains(e.target) || !body.children.length || e.target === body) {
-                    // Over the header (or an empty cluster): the item goes to the top of this cluster.
-                    e.preventDefault();
-                    place(body, body.firstElementChild, c.id + ':top');
-                }
+            const cluster = { id: c.id, tab, body, lastSection: null };
+            clusters.set(c.id, cluster);
+            tab.addEventListener('click', () => selectCluster(cluster));
+            tab.addEventListener('dragstart', (e) => startDrag(e, tab, 'cluster', tab.textContent));
+            tab.addEventListener('dragend', endDrag);
+            tab.addEventListener('dragover', (e) => {
+                if (drag?.type === 'cluster' && drag.el !== tab) markDrop(e, tab, clusterTabs);
+                if (drag?.type === 'section' && drag.el.parentElement !== body) markDrop(e, tab, body, true);
             });
-            blk.addEventListener('drop', dropHere);
-            blk.appendChild(head);
-            blk.appendChild(body);
-            return blk;
-        };
-        layout.forEach((c) => nav.appendChild(makeCluster(c)));
+            tab.addEventListener('drop', dropHere);
+            tab.addEventListener('dblclick', () => {
+                if (ephemeral) return;
+                const next = window.prompt('Cluster name', tab.textContent);
+                if (!next?.trim()) return;
+                title.textContent = next.trim().toUpperCase().slice(0, 24);
+                if (tab.classList.contains('active')) {
+                    categoryLabel.textContent = title.textContent;
+                    heading.classList.toggle('is-single', categoryLabel.textContent === pageTitle.textContent);
+                }
+                save();
+            });
+            clusterTabs.appendChild(tab);
+            nav.appendChild(body);
+        });
+        clusterTabs.addEventListener('keydown', (e) => {
+            const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+            if (!keys.includes(e.key) || e.target.getAttribute('role') !== 'tab') return;
+            const tabs = Array.from(clusterTabs.children).filter((tab) => tab.getAttribute('aria-disabled') !== 'true');
+            const at = tabs.indexOf(e.target);
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+                : (at + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
+            e.preventDefault();
+            e.stopPropagation();
+            tabs[next]?.click();
+            tabs[next]?.focus();
+        });
+        if (ephemeral && dets.length === 1) nav.hidden = true;
 
         panel.querySelectorAll('.settings-cluster').forEach((c) => c.remove());
-        panel.classList.add('settings-panel-master');
+        panel.classList.add('settings-panel-master', 'settings-panel-tabs');
         panel.appendChild(nav);
         panel.appendChild(detail);
         const open = dets.find((d) => d.open) || dets[0];
-        show(open.dataset.section);
+        const requested = clusters.get(opts?.category);
+        if (requested) selectCluster(requested);
+        else show(open.dataset.section);
     },
 });

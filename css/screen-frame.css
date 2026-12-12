@@ -60,28 +60,28 @@
 /* ── Faction palette + art URLs ───────────────────────────────────────── */
 .vf-bezel[data-faction="terran"] {
     --hull: #131a26; --hull-lit: #2a3a52; --hull-dark: #05080e; --gold: #c9a24a;
-    --fr-art: url('../assets/ui/terran-bezel-art.svg?v=bz33');
+    --fr-art: url('../assets/ui/terran-bezel-art.svg?v=bz35');
     --fr-topstrip: url('../assets/ui/terran-topstrip.svg?v=bz33');
     --fr-art-fallback: #05080e;
     --fr-live-dur: var(--vf-terran-art-dur, 80s);
 }
 .vf-bezel[data-faction="kronax"] {
     --hull: #1c0d0a; --hull-lit: #4a1d14; --hull-dark: #060202;
-    --fr-art: url('../assets/ui/kronax-bezel-art.svg?v=bz33');
+    --fr-art: url('../assets/ui/kronax-bezel-art.svg?v=bz35');
     --fr-topstrip: url('../assets/ui/kronax-topstrip.svg?v=bz33');
     --fr-art-fallback: #060202;
     --fr-live-dur: var(--vf-kronax-art-dur, 50s);
 }
 .vf-bezel[data-faction="pirate"] {
     --hull: #14160f; --hull-lit: #3a4030; --hull-dark: #040503; --bone: #cdc7a4;
-    --fr-art: url('../assets/ui/pirate-bezel-art.svg?v=bz33');
+    --fr-art: url('../assets/ui/pirate-bezel-art.svg?v=bz35');
     --fr-topstrip: url('../assets/ui/pirate-topstrip.svg?v=bz33');
     --fr-art-fallback: #040503;
     --fr-live-dur: var(--vf-pirate-art-dur, 65s);
 }
 .vf-bezel[data-faction="machine"] {
     --hull: #071312; --hull-lit: #143832; --hull-dark: #020706;
-    --fr-art: url('../assets/ui/machine-bezel-art.svg?v=bz33');
+    --fr-art: url('../assets/ui/machine-bezel-art.svg?v=bz35');
     --fr-topstrip: url('../assets/ui/machine-topstrip.svg?v=bz33');
     --fr-art-fallback: #020706;
     --fr-live-dur: var(--vf-machine-art-dur, 70s);
@@ -182,22 +182,22 @@ html[data-faction="voidborn"] body .game-container .game-canvas-container > .gam
     border-image-source: none; /* set per faction below */
 }
 html[data-faction="terran"] body .game-container .game-canvas-container > .game-stage {
-    border-image-source: url('../assets/ui/terran-bezel-art.svg?v=bz33');
+    border-image-source: url('../assets/ui/terran-bezel-art.svg?v=bz35');
     border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="kronax"] body .game-container .game-canvas-container > .game-stage {
-    border-image-source: url('../assets/ui/kronax-bezel-art.svg?v=bz33');
+    border-image-source: url('../assets/ui/kronax-bezel-art.svg?v=bz35');
     border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="pirate"] body .game-container .game-canvas-container > .game-stage {
-    border-image-source: url('../assets/ui/pirate-bezel-art.svg?v=bz33');
+    border-image-source: url('../assets/ui/pirate-bezel-art.svg?v=bz35');
     border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
 html[data-faction="machine"] body .game-container .game-canvas-container > .game-stage {
-    border-image-source: url('../assets/ui/machine-bezel-art.svg?v=bz33');
+    border-image-source: url('../assets/ui/machine-bezel-art.svg?v=bz35');
     border-image-slice: var(--fr-slice, 32);
     border-image-repeat: round;
 }
@@ -213,34 +213,34 @@ html[data-faction="voidborn"] body .game-container .game-canvas-container > .gam
 
 /* Legacy creep keyframes (station/profile cards may still reference them). */
 @keyframes vf-bezel-art-creep-machine {
-    0%, 100% { border-image-source: url('../assets/ui/machine-bezel-art.svg?v=bz32'); }
-    11% { border-image-source: url('../assets/ui/machine-bezel-art-5.svg?v=bz32'); }
-    35% { border-image-source: url('../assets/ui/machine-bezel-art-1.svg?v=bz32'); }
-    41% { border-image-source: url('../assets/ui/machine-bezel-art-7.svg?v=bz32'); }
-    64% { border-image-source: url('../assets/ui/machine-bezel-art-3.svg?v=bz32'); }
-    69% { border-image-source: url('../assets/ui/machine-bezel-art-6.svg?v=bz32'); }
-    91% { border-image-source: url('../assets/ui/machine-bezel-art-8.svg?v=bz32'); }
+    0%, 100% { border-image-source: url('../assets/ui/machine-bezel-art.svg?v=bz35'); }
+    11% { border-image-source: url('../assets/ui/machine-bezel-art-5.svg?v=bz35'); }
+    35% { border-image-source: url('../assets/ui/machine-bezel-art-1.svg?v=bz35'); }
+    41% { border-image-source: url('../assets/ui/machine-bezel-art-7.svg?v=bz35'); }
+    64% { border-image-source: url('../assets/ui/machine-bezel-art-3.svg?v=bz35'); }
+    69% { border-image-source: url('../assets/ui/machine-bezel-art-6.svg?v=bz35'); }
+    91% { border-image-source: url('../assets/ui/machine-bezel-art-8.svg?v=bz35'); }
 }
 @keyframes vf-bezel-art-creep-terran {
-    0%, 100% { border-image-source: url('../assets/ui/terran-bezel-art.svg?v=bz32'); }
-    16% { border-image-source: url('../assets/ui/terran-bezel-art-3.svg?v=bz32'); }
-    49% { border-image-source: url('../assets/ui/terran-bezel-art-6.svg?v=bz32'); }
-    83% { border-image-source: url('../assets/ui/terran-bezel-art-1.svg?v=bz32'); }
+    0%, 100% { border-image-source: url('../assets/ui/terran-bezel-art.svg?v=bz35'); }
+    16% { border-image-source: url('../assets/ui/terran-bezel-art-3.svg?v=bz35'); }
+    49% { border-image-source: url('../assets/ui/terran-bezel-art-6.svg?v=bz35'); }
+    83% { border-image-source: url('../assets/ui/terran-bezel-art-1.svg?v=bz35'); }
 }
 @keyframes vf-bezel-art-creep-kronax {
-    0%, 100% { border-image-source: url('../assets/ui/kronax-bezel-art.svg?v=bz32'); }
-    7% { border-image-source: url('../assets/ui/kronax-bezel-art-4.svg?v=bz32'); }
-    10% { border-image-source: url('../assets/ui/kronax-bezel-art-2.svg?v=bz32'); }
-    31% { border-image-source: url('../assets/ui/kronax-bezel-art-7.svg?v=bz32'); }
-    34% { border-image-source: url('../assets/ui/kronax-bezel-art-5.svg?v=bz32'); }
-    61% { border-image-source: url('../assets/ui/kronax-bezel-art-8.svg?v=bz32'); }
+    0%, 100% { border-image-source: url('../assets/ui/kronax-bezel-art.svg?v=bz35'); }
+    7% { border-image-source: url('../assets/ui/kronax-bezel-art-4.svg?v=bz35'); }
+    10% { border-image-source: url('../assets/ui/kronax-bezel-art-2.svg?v=bz35'); }
+    31% { border-image-source: url('../assets/ui/kronax-bezel-art-7.svg?v=bz35'); }
+    34% { border-image-source: url('../assets/ui/kronax-bezel-art-5.svg?v=bz35'); }
+    61% { border-image-source: url('../assets/ui/kronax-bezel-art-8.svg?v=bz35'); }
 }
 @keyframes vf-bezel-art-creep-pirate {
-    0%, 100% { border-image-source: url('../assets/ui/pirate-bezel-art.svg?v=bz32'); }
-    13% { border-image-source: url('../assets/ui/pirate-bezel-art-5.svg?v=bz32'); }
-    39% { border-image-source: url('../assets/ui/pirate-bezel-art-2.svg?v=bz32'); }
-    42% { border-image-source: url('../assets/ui/pirate-bezel-art-8.svg?v=bz32'); }
-    71% { border-image-source: url('../assets/ui/pirate-bezel-art-4.svg?v=bz32'); }
+    0%, 100% { border-image-source: url('../assets/ui/pirate-bezel-art.svg?v=bz35'); }
+    13% { border-image-source: url('../assets/ui/pirate-bezel-art-5.svg?v=bz35'); }
+    39% { border-image-source: url('../assets/ui/pirate-bezel-art-2.svg?v=bz35'); }
+    42% { border-image-source: url('../assets/ui/pirate-bezel-art-8.svg?v=bz35'); }
+    71% { border-image-source: url('../assets/ui/pirate-bezel-art-4.svg?v=bz35'); }
 }
 @keyframes vf-void-vine-creep {
     0%, 100% { border-image-source: url('../assets/ui/voidborn-bezel-vine.svg?v=bz32'); }
@@ -973,8 +973,9 @@ canvas.vf-bz-staged { width: 100%; height: 100%; object-fit: contain; image-rend
 
 /* The art band may reach past the frame edge: no clip / mask / overflow on the frame or its ::after may cut it. */
 #vf-bezel[data-bz-out], #vf-bezel[data-bz-out] .vf-fr { overflow: visible !important; contain: none !important; }
-#vf-bezel[data-bz-out] .vf-fr { clip-path: none !important; -webkit-mask: none !important; mask: none !important; }
-#vf-bezel[data-bz-out][data-faction] .vf-fr::after { clip-path: none !important; -webkit-mask: none !important; mask: none !important; }
+#vf-bezel[data-bz-out] .vf-fr { clip-path: none !important; }
+#vf-bezel[data-bz-out]:not([data-vf-cut]) .vf-fr { -webkit-mask: none !important; mask: none !important; }
+#vf-bezel[data-bz-out][data-faction] .vf-fr::after { clip-path: none !important; }
 #vf-bezel[data-bz-out]::before { clip-path: none !important; }
 
 /* Edit mode: the outer edge of the screen (frame edge = band start 0). */
@@ -1224,6 +1225,7 @@ html[data-vf-perf-heavy="on"] #vf-bezel[style*="--fr-bloom: 0.5"] { filter: drop
 html[data-vf-perf-heavy="on"] #vf-bezel[style*="--fr-bloom: 1"] { filter: drop-shadow(0 0 calc(10 * var(--u, 1px)) var(--hull-lit, #fff)) drop-shadow(0 0 calc(22 * var(--u, 1px)) var(--hull-lit, #fff)); }
 
 
+
 /* ══════════════════════════════════════════════════════════════════════════
    BEZEL VISIBILITY LAYER (one block; the remote's FACTIONS tab + the bezel editor's BG SETTINGS drive these <html> attributes)
    Paint order of the stage, bottom to top:
@@ -1261,7 +1263,7 @@ html[data-vf-bezel="off"] {
 html[data-vf-bzbg-tools="off"] #vf-bezel .vf-bezel-tools { background: transparent !important; box-shadow: none !important; }
 html[data-vf-bzbg-pilot="off"] #vf-bezel .vf-pilot-screen { display: none !important; }
 html[data-vf-bzbg-cables="off"] #vf-cables, html[data-vf-bzbg-cables="off"] #vf-cables-old { display: none !important; }
-html[data-vf-bzbg-light="off"] #vf-bezel-light { display: none !important; }
+html[data-vf-bzbg-light="off"] :is(#vf-bezel-light, #vf-bezel-tint) { display: none !important; }
 html[data-vf-bzbg-crest="off"] .vf-pilot-crest { display: none !important; }
 
 /* Bezel editor preview fills */
@@ -1295,8 +1297,8 @@ html[data-vf-bz-pending] #vf-bezel .vf-fr::before { visibility: hidden; }
 
 
 /* SOLID PIXELS: the art's alpha is snapped to 0 / 1 (the filter is added by vfBezelVis in index.html). With the steady relief on, both chain. */
-html[data-vf-hard-ready][data-vf-bzbg-solid="on"] #vf-bezel[data-faction] > .vf-fr::after { filter: url(#vf-bz-hard); }
-html[data-vf-hard-ready][data-vf-bzbg-solid="on"][data-vf-relief] #vf-bezel[data-faction] > .vf-fr::after { filter: url(#vf-bz-relief) url(#vf-bz-hard); }
+html[data-vf-hard-ready][data-vf-bzbg-solid="on"] #vf-bezel[data-faction] > .vf-fr::after { --vf-bz-base-filter: url(#vf-bz-hard); filter: url(#vf-bz-hard); }
+html[data-vf-hard-ready][data-vf-bzbg-solid="on"][data-vf-relief] #vf-bezel[data-faction] > .vf-fr::after { --vf-bz-base-filter: url(#vf-bz-relief) url(#vf-bz-hard); filter: url(#vf-bz-relief) url(#vf-bz-hard); }
 
 /* ── SHAPE FILL ───────────────────────────────────────────────────────────
    With ART BG on, the generated art carries its own opaque fill (enclosed empty cells are painted in the dark tone,

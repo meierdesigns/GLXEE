@@ -108,6 +108,7 @@ extendClass(StartScreenManager, {
         if (!this.devMode && scope) {
             scope._toolsSeq = (scope._toolsSeq || 0) + 1;
             if (scope.closeOpenEditors) scope.closeOpenEditors();
+            if (scope.closeHudEditor) scope.closeHudEditor();
         }
         // Open settings remote: dev-only categories / tabs appear or vanish immediately.
         try {

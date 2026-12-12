@@ -68,7 +68,7 @@ class StartStationBackdrop {
         this._visOk = true;
         this._visAt = 0;
         // Dev-mode layout overrides (drag to move, wheel to scale) per element — session-only
-        // for now; "adjust" holds the live values, _hit the last-drawn screen position/radius
+        // for now; "adjust" holds the live values, _hit the last-drawn selection geometry
         // of each element (refreshed every draw) used to hit-test pointer/wheel input against.
         this.adjust = StartStationBackdrop.cloneDefaults();
         this._hit = {};
@@ -155,27 +155,67 @@ class StartStationBackdrop {
         };
     }
 
-    /** Nearest adjustable element to a point, within its own last-drawn radius (generous hit area). */
+    /** Pick the topmost object at the pointer, using the geometry from draw(). */
     _hitTest(x, y) {
-        let best = null, bestD = Infinity;
-        Object.keys(this._hit).forEach((key) => {
+        for (const key of ['ship', 'station', 'planet']) {
             const h = this._hit[key];
-            if (!h) return;
-            const d = Math.hypot(x - h.x, y - h.y);
-            const within = d <= Math.max(h.r, 24) * 1.4;
-            if (within && d < bestD) { bestD = d; best = key; }
-        });
-        return best;
+            if (!h) continue;
+            const { left, top, right, bottom } = h;
+            if (x < left || x > right || y < top || y > bottom) continue;
+            if (!h.circle || Math.hypot(x - h.circle.x, y - h.circle.y) <= h.circle.radius) return key;
+        }
+        return null;
     }
 
-    /** The 8 corner/edge-midpoint handle points for an element's current bounding box
-     * (same layout _drawDevOverlay renders), used both to draw and to hit-test them. */
-    _handlePoints(h) {
-        const x0 = h.x - h.r, y0 = h.y - h.r, s = h.r * 2;
+    /** Visible bounds of the globe where its disc intersects the canvas. */
+    _planetBounds(x, y, radius) {
+        const dx = Math.max(0, -x, x - this.W);
+        const dy = Math.max(0, -y, y - this.H);
+        if (Math.hypot(dx, dy) >= radius) return null;
+        const halfWidth = Math.sqrt(radius * radius - dy * dy);
+        const halfHeight = Math.sqrt(radius * radius - dx * dx);
+        return {
+            left: Math.max(0, x - halfWidth), right: Math.min(this.W, x + halfWidth),
+            top: Math.max(0, y - halfHeight), bottom: Math.min(this.H, y + halfHeight),
+            circle: { x, y, radius }
+        };
+    }
+
+    /** Map the nontransparent pixels of a cached sprite to its draw destination. */
+    _spriteBounds(sprite, x, y, width, height) {
+        this._spriteBoundsCache ??= new WeakMap();
+        if (!this._spriteBoundsCache.has(sprite)) {
+            const { width: w, height: h } = sprite;
+            const pixels = sprite.getContext('2d').getImageData(0, 0, w, h).data;
+            let left = w, top = h, right = 0, bottom = 0;
+            for (let row = 0; row < h; row++) {
+                for (let col = 0; col < w; col++) {
+                    if (!pixels[(row * w + col) * 4 + 3]) continue;
+                    left = Math.min(left, col);
+                    right = Math.max(right, col + 1);
+                    top = Math.min(top, row);
+                    bottom = Math.max(bottom, row + 1);
+                }
+            }
+            this._spriteBoundsCache.set(sprite, right ? { left, top, right, bottom } : null);
+        }
+        const bounds = this._spriteBoundsCache.get(sprite);
+        if (!bounds) return null;
+        const sx = width / sprite.width, sy = height / sprite.height;
+        return {
+            x: x + width / 2, y: y + height / 2,
+            left: x + bounds.left * sx, right: x + bounds.right * sx,
+            top: y + bounds.top * sy, bottom: y + bounds.bottom * sy
+        };
+    }
+
+    /** The same corner and edge midpoint positions are used to paint and pick handles. */
+    _handlePoints({ left, top, right, bottom }) {
+        const midX = (left + right) / 2, midY = (top + bottom) / 2;
         return [
-            [x0, y0], [x0 + s / 2, y0], [x0 + s, y0],
-            [x0, y0 + s / 2], [x0 + s, y0 + s / 2],
-            [x0, y0 + s], [x0 + s / 2, y0 + s], [x0 + s, y0 + s]
+            [left, top], [midX, top], [right, top],
+            [left, midY], [right, midY],
+            [left, bottom], [midX, bottom], [right, bottom]
         ];
     }
 
@@ -265,8 +305,11 @@ class StartStationBackdrop {
         this.devPanel = document.createElement('div');
         this.devPanel.className = 'start-station-dev-panel';
         this.devPanel.hidden = true;
+        // The small editor is opt-in; entering the start page in DevMode must not open it.
+        this._smallBackdropEditorClosed = true;
         this.devPanel.innerHTML =
-            '<div class="start-station-dev-head">BACKDROP</div>' +
+            '<div class="start-station-dev-head"><span>BACKDROP</span><span class="ssd-window-actions"><button type="button" class="ssd-window-toggle" aria-label="Maximize Backdrop editor" title="Maximize">□</button><button type="button" class="ssd-window-close" aria-label="Close Backdrop editor" title="Close">×</button></span></div>' +
+            '<div class="start-station-dev-row ssd-render-mode"><span>RENDER</span><button type="button" id="ssdRenderMode">PIXEL</button></div>' +
             '<div class="start-station-dev-row ssd-res">' +
             '<label>RES <input type="range" id="ssdRes" min="0.25" max="3" step="0.05" value="' +
             StartStationBackdrop.DEFAULT_RES + '"><span id="ssdResOut">' +
@@ -290,6 +333,27 @@ class StartStationBackdrop {
         document.documentElement.appendChild(this.devPanel);
         const panel = this.devPanel;
         const POS_KEY = 'vf-ssd-panel-pos';
+        const MODE_KEY = 'vf-ssd-render-mode';
+        this.normalRendering = localStorage.getItem(MODE_KEY) === 'normal';
+        panel.querySelector('#ssdRenderMode').addEventListener('click', () => {
+            this.normalRendering = !this.normalRendering;
+            localStorage.setItem(MODE_KEY, this.normalRendering ? 'normal' : 'pixel');
+            this.W = 0; this.H = 0;
+            this._syncSize();
+            this._syncDevPanel();
+        });
+        const maxButton = panel.querySelector('.ssd-window-toggle');
+        maxButton.addEventListener('click', () => {
+            const open = () => {
+                if (typeof backdropEditorUI !== 'undefined') backdropEditorUI.show();
+            };
+            if (typeof backdropEditorUI !== 'undefined') open();
+            else if (typeof ensureVfEditors === 'function') ensureVfEditors(open);
+        });
+        panel.querySelector('.ssd-window-close').addEventListener('click', () => {
+            this._smallBackdropEditorClosed = true;
+            panel.style.display = 'none';
+        });
         const place = (x, y) => {
             // While hidden the size is 0: the spot is then only kept inside the window.
             const r = panel.getBoundingClientRect();
@@ -303,12 +367,11 @@ class StartStationBackdrop {
             y = Math.max(0, Math.min(window.innerHeight - r.height, y));
             Object.assign(panel.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
         };
-        Object.assign(panel.style, { position: 'fixed', zIndex: '3000', transformOrigin: '0 0', transform: 'scale(var(--stage-scale, 1))' });
+        Object.assign(panel.style, { position: 'fixed', zIndex: '100101', transformOrigin: '0 0', transform: 'scale(var(--stage-scale, 1))' });
         // It no longer lives inside the backdrop: follow the backdrop's visibility.
         clearInterval(this._devPanelWatch);
         this._devPanelWatch = setInterval(() => {
-            // The floating panel is replaced by the Backdrop Editor (EDIT dock → BACKDROP).
-            const shown = false && !!this.devMode && this.el.isConnected && this.el.getClientRects().length > 0
+            const shown = !!this.devMode && !this._smallBackdropEditorClosed && !this._largeBackdropEditorOpen && this.el.isConnected && this.el.getClientRects().length > 0
                 && getComputedStyle(this.el).visibility !== 'hidden';
             panel.style.display = shown ? '' : 'none';
             if (!shown) return;
@@ -357,6 +420,8 @@ class StartStationBackdrop {
             btn.addEventListener('click', () => {
                 const v = String(btn.getAttribute('data-ssd-px') || '2');
                 try {
+                    this.normalRendering = false;
+                    localStorage.setItem('vf-ssd-render-mode', 'pixel');
                     if (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.setFx) {
                         uiAppearanceManager.setFx('pixelSize', v);
                     }
@@ -387,16 +452,22 @@ class StartStationBackdrop {
         const on = this.devMode;
         if (this.devPanel.hidden === on) this.devPanel.hidden = !on;
         if (!on) return;
-        const gp = this._gp();
+        const gp = this.normalRendering ? 0 : this._gp();
+        const effectiveGp = this.normalRendering ? 0 : gp;
+        const modeButton = this.devPanel.querySelector('#ssdRenderMode');
+        if (modeButton) {
+            modeButton.textContent = this.normalRendering ? 'NORMAL' : 'PIXEL';
+            modeButton.classList.toggle('is-active', this.normalRendering);
+        }
         const meta = this.devPanel.querySelector('#ssdMeta');
         if (meta) {
             meta.textContent = this.W + '×' + this.H +
-                (gp > 0 ? (' · gp ' + gp + 'px') : ' · full') +
+                (effectiveGp > 0 ? (' · gp ' + effectiveGp + 'px') : ' · full') +
                 ' · res ' + (Number(this.devResMult) || 1).toFixed(2) + 'x';
         }
         this.devPanel.querySelectorAll('[data-ssd-px]').forEach((btn) => {
             const v = Number(btn.getAttribute('data-ssd-px'));
-            btn.classList.toggle('is-active', gp > 0 && v === gp);
+            btn.classList.toggle('is-active', !this.normalRendering && gp > 0 && v === gp);
         });
         const vals = this.devPanel.querySelector('#ssdVals');
         if (vals) {
@@ -419,7 +490,7 @@ class StartStationBackdrop {
         if (w < 10 || h < 10) return;
         if (window.vfResizing) { this._deferSync(); return; }
 
-        const gp = this._gp();
+        const gp = this.normalRendering ? 0 : this._gp();
         let cell = 1;
         if (gp > 0) {
             try {
@@ -430,6 +501,9 @@ class StartStationBackdrop {
         // DevMode RES slider: scales art resolution. With Global Pixel Size, 1× = one
         // backing texel per gp CSS px; below 1× coarsens, above 1× adds detail for previews.
         // Without GP, it multiplies devicePixelRatio (legacy HiDPI path).
+        // Keep the backdrop lattice at the configured pixel size, but render the
+        // player's ship into a denser buffer below. Increasing this multiplier
+        // would also sharpen and multiply the cost of the entire animated scene.
         const mult = Math.max(0.25, Math.min(3, Number(this.devResMult) || 1));
         let logicalW;
         let logicalH;
@@ -673,8 +747,9 @@ class StartStationBackdrop {
         const loader = (typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader) || null;
         const prevDetail = loader ? loader.voxelDetail : null;
         if (loader) {
-            loader.voxelDetail = (typeof renderManager !== 'undefined' && renderManager.getCombatVoxelDetail)
-                ? renderManager.getCombatVoxelDetail() : 0.5;
+            // The menu ship is a small preview, so use the loader's finest voxel
+            // detail. Combat's coarser setting is tuned for performance at scale.
+            loader.voxelDetail = 1;
         }
         try {
             shipRenderer.renderShipPreview(out, this._shipModel, 1);
@@ -710,7 +785,15 @@ class StartStationBackdrop {
                     planetSVGManager.createPixelPlanetSVG(id, style, faction, pal.hull, {}, 1);
                 }
             }
-            const model = planetSVGManager.getPlanetSpinModel(id, (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx && uiAppearanceManager.getGlobalPixelPx() > 0) ? Math.max(1, Math.min(12, Math.round(window.innerHeight / (18 * uiAppearanceManager.getGlobalPixelPx())))) : 12);
+            // This globe fills a large part of the screen, so a 12-cell detail
+            // model enlarged it into visible blocks. Build a denser source grid;
+            // global pixel size can still lower detail when the user asks for it.
+            const gp = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx
+                ? uiAppearanceManager.getGlobalPixelPx() : 0;
+            const detail = gp > 0
+                ? Math.max(1, Math.min(24, Math.round(window.innerHeight / (8 * gp))))
+                : 24;
+            const model = planetSVGManager.getPlanetSpinModel(id, detail);
             if (!model || model === this._planetSpinModel) return;
             this._planetSpinId = id;
             this._planetSpinModel = model;
@@ -986,12 +1069,9 @@ class StartStationBackdrop {
         const cx = Math.round(this.W * 0.24) + sAdj.dx;
         const cy = Math.round(this.H * 0.32) + sAdj.dy;
         // Slow vertical float, like the station drifting in zero-g.
-        // Frozen while a dev-mode drag/resize is active: the idle float animation kept
-        // nudging the element's own center every frame, fighting the pointer's drag delta
-        // (dx/dy tracks the cursor, but the drawn position also drifted from bob/shipBob
-        // underneath it) — that mismatch is what read as "buggy" jitter while dragging.
-        const devEditing = !!(this._dragKey || this._dragHandle);
-        const gpOn = this._gp() > 0;
+        // Keep the backdrop steady during editing, including when a drag starts.
+        const devEditing = this.devMode;
+        const gpOn = !this.normalRendering && this._gp() > 0;
         const bob = devEditing ? 0 : (gpOn ? Math.round(Math.sin(tt * 0.7) * 3) : Math.sin(tt * 0.7) * 3);
 
         this._drawSpace(c, pal, tt, bob);
@@ -1013,8 +1093,9 @@ class StartStationBackdrop {
         // but never so far left that (planetCx - pr) eats most of the sphere.
         const planetCx = Math.round(Math.max(pr * 0.7, Math.min(this.W * 0.36, cx))) + Math.round(pAdj.dx);
         const pcy = Math.round(this.H + pr * (1 - capFrac) + bob * 0.4 + pAdj.dy);
-        this._hit.planet = { x: planetCx, y: pcy - pr * (1 - capFrac), r: pr * capFrac + 20 };
         const planetFrame = this._currentPlanetFrame();
+        const planetBounds = this.devMode && planetFrame ? this._planetBounds(planetCx, pcy, pr) : null;
+        this._hit.planet = planetBounds && { ...planetBounds, x: planetCx, y: pcy - pr * (1 - capFrac) };
         if (planetFrame) {
             // planetSvgToImg() pads the viewBox by a margin (so rings/moons outside
             // the disc aren't clipped) — the raster is `scale`× bigger than the disc
@@ -1024,12 +1105,10 @@ class StartStationBackdrop {
             c.beginPath();
             c.arc(planetCx, pcy, pr, 0, Math.PI * 2);
             c.clip();
-            // Fit is computed below for the station; for the planet use the same
-            // integer lattice cell so globe texels match hull blocks.
-            const planetCell = gpOn
-                ? Math.max(1, Math.round(Math.max(0.9, Math.min(7.5, Math.min(this.W, this.H) / 90)) * sAdj.scale))
-                : 1;
-            this._drawLatticeImage(c, planetFrame.img, planetCx - dr, pcy - dr, dr * 2, dr * 2, planetCell);
+            // Draw the globe at the canvas' full backing resolution. Re-latticing
+            // it to the station's large pixel blocks discarded most of the planet
+            // shading before it was enlarged across the bottom of the screen.
+            this._drawLatticeImage(c, planetFrame.img, planetCx - dr, pcy - dr, dr * 2, dr * 2, 1);
             c.restore();
         }
         // Empty title (no pilot): planet + living starfield only — the old default
@@ -1051,7 +1130,7 @@ class StartStationBackdrop {
         if (gpOn) fit = Math.max(1, Math.round(fit));
         // soft faction-colored halo behind the station, breathing gently
         const haloR = (92 + Math.sin(tt * 0.9) * 6) * fit;
-        this._hit.station = { x: cx, y: cy + bob, r: haloR };
+        this._hit.station = null;
         const g = c.createRadialGradient(cx, cy + bob, 4, cx, cy + bob, haloR);
         g.addColorStop(0, pal.accent + '38');
         g.addColorStop(1, pal.accent + '00');
@@ -1065,7 +1144,9 @@ class StartStationBackdrop {
             const size = 48 * zoom;
             c.save();
             c.imageSmoothingEnabled = false;
-            c.drawImage(art, Math.round(cx - size / 2), Math.round(cy + bob - size / 2), size, size);
+            const dx = Math.round(cx - size / 2), dy = Math.round(cy + bob - size / 2);
+            c.drawImage(art, dx, dy, size, size);
+            if (this.devMode) this._hit.station = this._spriteBounds(art, dx, dy, size, size);
             c.restore();
         } else if (art === false) {
         // No station picture for this faction: built-in drawing.
@@ -1074,7 +1155,18 @@ class StartStationBackdrop {
         c.scale(zoom, zoom);
         c.translate(-cx, -cy);
 
-        const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
+        const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        const r = (x, y, w, h, col) => {
+            const px = Math.round(x), py = Math.round(y);
+            c.fillStyle = col;
+            c.fillRect(px, py, w, h);
+            if (devEditing) {
+                bounds.left = Math.min(bounds.left, px);
+                bounds.top = Math.min(bounds.top, py);
+                bounds.right = Math.max(bounds.right, px + w);
+                bounds.bottom = Math.max(bounds.bottom, py + h);
+            }
+        };
         // block with dark outline, lit top edge, panel seams and a grid of lit windows.
         // The station used to read as "low-res" next to the finely-shaded ship sprite not
         // because of canvas resolution (verified fine at 1:1 CSS-pixel/devicePixelRatio) but
@@ -1263,6 +1355,13 @@ class StartStationBackdrop {
             r(cx - 2, cy - 2, 4, 4, '#ff4a4a');
         }
 
+        if (devEditing) {
+            this._hit.station = {
+                x: cx, y: cy + bob,
+                left: cx + (bounds.left - cx) * zoom, right: cx + (bounds.right - cx) * zoom,
+                top: cy + bob + (bounds.top - cy) * zoom, bottom: cy + bob + (bounds.bottom - cy) * zoom
+            };
+        }
         lights(Math.round((6 + tier * 4) * Math.min(3, fit)), 70 + tier * 14);
         c.restore();
         }
@@ -1273,6 +1372,7 @@ class StartStationBackdrop {
         // preview sprite at near full-screen size, exposing it as a blown-up, wrong-looking
         // blob instead of a small ship. It also floats independently, on its own gentle
         // bob, rather than being pinned rigidly to the station's own float phase.
+        this._hit.ship = null;
         if (this._shipModel && this._shipImgKey) {
             // The 2.2 cap this used right after decoupling from the station's zoom made it
             // readable at small/default sizes but left it a tiny dot once the station itself
@@ -1289,27 +1389,25 @@ class StartStationBackdrop {
             // center while the actual drawn center kept sliding as you resized.
             const baseFit = Math.min(5, fit);
             const shipBob = devEditing ? 0 : (gpOn ? Math.round(Math.sin(tt * 1.3 + 0.6) * 4) : Math.sin(tt * 1.3 + 0.6) * 4);
-            let sh = Math.min(400, 28 * baseFit * shAdj.scale);
+            let sh = Math.min(520, 38 * baseFit * shAdj.scale);
             if (gpOn) sh = Math.max(zoom, Math.round(sh / zoom) * zoom);
             const sw = sh * (44 / 60);
             const sy = Math.round(cy + bob + (34 * baseFit) + shipBob + shAdj.dy);
             const sx = Math.round(Math.max(sw / 2 + 4, cx - (28 + tier * 2) * baseFit) + shAdj.dx);
-            this._hit.ship = { x: sx, y: sy, r: Math.max(sw, sh) / 2 };
-            // Buffer pixels per drawn unit: the lattice step with Global Pixel Size, else the HiDPI transform.
-            const k = gpOn ? Math.max(1, Math.round(zoom) || 1) : 1;
-            const px = k > 1 ? 1 / k : c.getTransform().a;
-            const artW = Math.max(1, Math.round(sw * px));
-            const artH = Math.max(1, Math.round(sh * px));
+            // Render at the backdrop's native backing resolution. Dividing by the
+            // station zoom here made the ship preview discard most of its source
+            // pixels whenever Global Pixel Size was enabled.
+            const artW = Math.max(1, Math.round(sw));
+            const artH = Math.max(1, Math.round(sh));
             const ship = this._rasterShip(artW, artH);
             if (ship) {
-                // 1:1 blit, origin on a whole buffer pixel.
-                const dx = Math.round((sx - sw / 2) * px) / px;
-                const dy = Math.round((sy - sh / 2) * px) / px;
+                // Keep pixel-art edges crisp while using the more detailed source.
+                const dx = Math.round(sx - sw / 2);
+                const dy = Math.round(sy - sh / 2);
                 c.imageSmoothingEnabled = false;
-                c.drawImage(ship, dx, dy, artW / px, artH / px);
+                c.drawImage(ship, dx, dy);
+                if (devEditing) this._hit.ship = this._spriteBounds(ship, dx, dy, artW, artH);
             }
-        } else {
-            this._hit.ship = null;
         }
         if (this.devMode) this._drawDevOverlay(c);
         this._syncDevPanel();
@@ -1326,11 +1424,11 @@ class StartStationBackdrop {
             const col = colors[key] || '#fff';
             c.save();
             if (selected) {
-                const x0 = h.x - h.r, y0 = h.y - h.r, s = h.r * 2;
+                const { left, top, right, bottom } = h;
                 c.strokeStyle = col;
                 c.lineWidth = 1.5;
                 c.setLineDash([6, 4]);
-                c.strokeRect(x0, y0, s, s);
+                c.strokeRect(left, top, right - left, bottom - top);
                 c.setLineDash([]);
                 // corner + edge-midpoint handles — drag one to resize proportionally
                 // (uniform scale from the element's center), drag the body to move.
@@ -1343,13 +1441,14 @@ class StartStationBackdrop {
                 const label = `${key.toUpperCase()}  ${this.adjust[key].scale.toFixed(2)}x`;
                 const tw = c.measureText(label).width;
                 c.fillStyle = 'rgba(3,5,11,.82)';
-                c.fillRect(x0, y0 - 18, tw + 8, 16);
+                const labelY = Math.max(18, top);
+                c.fillRect(left, labelY - 18, tw + 8, 16);
                 c.fillStyle = col;
-                c.fillText(label, x0 + 4, y0 - 2);
+                c.fillText(label, left + 4, labelY - 2);
             } else {
                 c.fillStyle = col + 'aa';
                 c.beginPath();
-                c.arc(h.x, h.y, 3, 0, Math.PI * 2);
+                c.arc((h.left + h.right) / 2, (h.top + h.bottom) / 2, 3, 0, Math.PI * 2);
                 c.fill();
             }
             c.restore();
@@ -1367,9 +1466,9 @@ StartStationBackdrop.DEFAULT_ADJUST = {
     planet: { dx: 0, dy: 0, scale: 1 }
 };
 /** DevMode RES baseline (COPY VALUES → paste here). pixelSize stays on uiAppearance (2). */
-StartStationBackdrop.DEFAULT_RES = 2.4;
+StartStationBackdrop.DEFAULT_RES = 3;
 /** Soft cap on canvas long-edge texels (CSS still fills). Keeps RES>1 from melting the main thread. */
-StartStationBackdrop.MAX_EDGE = 640;
+StartStationBackdrop.MAX_EDGE = 1600;
 
 extendClass(StartScreenManager, {
     /** Mounts the station as a full-bleed backdrop behind the main menu content. */

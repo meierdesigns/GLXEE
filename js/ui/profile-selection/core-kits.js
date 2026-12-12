@@ -68,13 +68,13 @@ extendClass(ProfileSelectionManager, {
         });
         return defs;
     },
-    /** Does a start part fit a fresh hull's slots? Every start slot is at most M (slot-sizes.js), so L parts never do. */
+    /** Starter weapon mounts are M. Defense, energy and ability slots are S. */
     startPartFits(kind, id) {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
-        return !id || !slm || !slm.getPartSizeLevel || slm.getPartSizeLevel(kind, id) <= 1;
+        return !id || !slm || !slm.getPartSizeLevel || slm.getPartSizeLevel(kind, id) <= (kind === 'weapon' ? this.startWeaponSlotSizeLevel() : 0);
     },
     /** Start kits open at most nose + 1 wing row (a wing row is a mirrored pair, so that is 3 guns). More has to be earned. */
-    START_MAX_WEAPON_SLOTS: 2,
+    START_MAX_WEAPON_SLOTS: 3,
     /** Wing slot rows of the start ship: the kit's wing level (a pair per row), its bought slots, and room for the second weapon. */
     startWingRows(kit) {
         const k = kit || this.currentKit();
@@ -84,13 +84,13 @@ extendClass(ProfileSelectionManager, {
         const lv = Math.min(2, Number((b.areas || {}).wing) || 0);
         const pairs = slm && slm.getAreaSlotBonus ? Math.ceil(slm.getAreaSlotBonus('wing', lv).filter((x) => x === 'weapons').length / 2) : 0;
         const rows = Math.max(pairs + (Number(b.slot) || 0), b.weapon2 ? 1 : 0);
-        return Math.min(this.START_MAX_WEAPON_SLOTS - 1, rows);
+        return Math.min(Math.floor((this.START_MAX_WEAPON_SLOTS - 1) / 2), rows);
     },
     /** Weapon slots of the start ship in slot order (nose / core gun, then the wing rows): part id or null when empty. */
     startWeaponSlots(gun) {
         const k = this.currentKit();
         const out = [gun, (k.bonus || {}).weapon2 || null];
-        out.length = Math.min(this.START_MAX_WEAPON_SLOTS, 1 + this.startWingRows(k));
+        out.length = Math.min(this.START_MAX_WEAPON_SLOTS, 1 + 2 * this.startWingRows(k));
         return Array.from(out, (x) => x || null);
     },
     /** Every start weapon mount is M (nose base M; wing pairs get +1 so the ladder matches the badge). */

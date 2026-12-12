@@ -18,6 +18,7 @@ class SettingsManager {
         }
 
         this.initializeColorTheme();
+        document.getElementById('controlSettingsButton')?.addEventListener('click', () => controlSettings.open());
     }
 
     getCachedMuteState(key) {

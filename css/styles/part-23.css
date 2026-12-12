@@ -1509,6 +1509,7 @@ html body #vf-trading-post-shop.hs-tps.vf-iss {
     min-height: 0;
     flex: 1 1 auto;
 }
+.hs-tps .vf-iss-detail-sell { margin-top: auto; width: 100%; min-height: 36px; border-color: var(--iss-accent, #7ec8ff); }
 #vf-in-stage-shop .vf-iss-detail-rig-wrap{
     flex: 1 1 auto;
     min-height: 0;
@@ -3268,7 +3269,6 @@ html body .hs-upg-face::before {
 html body .hs-upg-node .hs-upg-icon .hs-pixel { width: 80px !important; height: 80px !important; image-rendering: pixelated; }
 html body .hs-upg-node .hs-upg-icon { height: 80px; }
 html body .hs-upg-node { padding-top: 6px; }
-html body .hs-upg-node .hs-upg-slots { left: 12px; right: 12px; bottom: 8px; height: 12px; }
 
 /* Focus from the legend: the other trees step back. */
 .hs-upg-tree[data-focus] .hs-upg-node:not([data-branch="focus-none"]) { transition: opacity 0.15s; }
@@ -3824,7 +3824,6 @@ html body .profile-selection-name-mode.is-name-step .profile-start-galaxy.has-si
 /* Upgrade tree: a node stays dark and locked until its parent is built; building a node opens the ones below it. */
 html body .hs-upg-node.locked .hs-upg-face { opacity: .55; filter: grayscale(1) brightness(.5); }
 html body .hs-upg-node.locked .hs-upg-icon { opacity: .35; filter: grayscale(1) brightness(.45); }
-html body .hs-upg-node.locked .hs-upg-slots { opacity: .4; filter: grayscale(1); }
 html body .hs-upg-node.locked { cursor: not-allowed; --edge: #3a3a44; }
 html body .hs-upg-node.locked::after {
     content: ''; position: absolute; left: 50%; top: 38%; width: 22px; height: 18px; transform: translate(-50%, 0);
@@ -5296,6 +5295,10 @@ html body #gameOver.is-defeat .game-over-pilot > canvas.gop-view { width: 100%; 
 html body #gameOver.is-defeat .game-over-pilot { width: clamp(0px, calc((100% - 700px) / 2 - 8px), 48%); max-height: 96%; bottom: 8%; }
 
 /* ==== Docked EDIT sidebar: editors fill the area beside it, in the sidebar's blue-grey style ==== */
+/* In the restored DevMode layout, editor windows must sit above the screen FX
+   plates. The stage body is transformed, so their own z-index only works after
+   viewport-fit moves them directly under <html>. */
+html .vf-fx-clear-editor { z-index: 10030 !important; }
 html.vf-edit-docked .vf-dock-editor {
     --color-primary: #4aa3e8; --color-background: #0d1520; --color-surface: #14202e; --color-text: #cfe6ff; --color-border: #2f4a63;
     --current-primary: #4aa3e8; --faction-accent: #4aa3e8;
@@ -5610,7 +5613,10 @@ html body .game-left-cluster .weapon-card-name { text-overflow: clip; }
 #vf-edit-dock.is-collapsed .vf-edit-dock-exit span { display: none; }
 
 /* Edit sidebar open: the small floating dev bar stays out of the way. */
-html.vf-edit-docked .vf-bezel-devbar:not(#vf-edit-dock .vf-bezel-devbar) { display: none !important; }
+html.vf-edit-docked:not(.vf-show-floating-devbar) .vf-bezel-devbar:not(#vf-edit-dock .vf-bezel-devbar) { display: none !important; }
+html #vf-edit-dock .vf-edit-dock-floatbar { position: absolute; top: calc(50% + 44px); right: -29px; z-index: 3; box-sizing: border-box; width: 28px; height: 34px; padding: 0; font: 700 8px/1 var(--font-pixel, monospace); background: #16283a; color: #cfe6ff; border: 1px solid #4f7ba6; border-left: 0; border-radius: 0 6px 6px 0; cursor: pointer; }
+html #vf-edit-dock.is-right .vf-edit-dock-floatbar { right: auto; left: -29px; border: 1px solid #4f7ba6; border-right: 0; border-radius: 6px 0 0 6px; }
+html .vf-edit-dock-floatbar[aria-pressed="true"] { color: #5dff8a; border-color: #5dff8a; }
 
 /* Shortcuts dialog: large type, big key caps, one clear accent frame. */
 .hs-keys-modal.hs-keys-modal { background: rgba(0,0,0,0.78); }
@@ -5886,9 +5892,17 @@ html body .profile-selection-content .pd-tiles .pd-tile-icon img.pd-gx-thumb { w
 /* Backdrop dev panel (lives on <html>): head, RES blue, PIXEL violet, one colour per object. */
 html > .start-station-dev-panel { width: 280px; max-width: none; padding: 0 0 12px; font-size: 14px; line-height: 1.4; box-sizing: border-box; border-color: #2f4a63; background: rgba(6, 10, 18, .94); }
 html > .start-station-dev-panel .start-station-dev-head { padding: 8px 12px; margin-bottom: 10px; background: #14263a; border-bottom: 2px solid #5ab4ff; color: #8fd0ff; font-weight: 700; letter-spacing: 3px; }
+html > .start-station-dev-panel .start-station-dev-head { display: flex; align-items: center; justify-content: space-between; }
+html > .start-station-dev-panel .ssd-window-actions { display: flex; align-items: center; gap: 6px; }
+html > .start-station-dev-panel :is(.ssd-window-toggle, .ssd-window-close) { font: inherit; color: #8fd0ff; background: transparent; border: 1px solid #5ab4ff; cursor: pointer; min-width: 24px; height: 24px; }
+#backdropEditorOverlay .bde-window-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 html > .start-station-dev-panel .start-station-dev-row { padding: 0 12px; margin-bottom: 10px; flex-wrap: nowrap; }
 html > .start-station-dev-panel .start-station-dev-row:last-child { margin: 0; justify-content: space-between; }
 html > .start-station-dev-panel .ssd-res label { flex: 1; color: #5ab4ff; font-weight: 700; }
+html body .vf-bezel-fx .vf-fx-body.vf-rmb-scrolling { background-color: #263c50; background-image: linear-gradient(to bottom, transparent, rgba(151, 196, 232, .11)); }
+html > .start-station-dev-panel .ssd-render-mode > span { margin-right: auto; color: #6ee878; font-weight: 700; }
+html > .start-station-dev-panel #ssdRenderMode { min-width: 90px; color: #6ee878; background: #10251c; border: 1px solid #45a95c; cursor: pointer; }
+html > .start-station-dev-panel #ssdRenderMode.is-active { color: #fff; background: #287044; }
 html > .start-station-dev-panel .ssd-res input { flex: 1; min-width: 0; accent-color: #5ab4ff; }
 html > .start-station-dev-panel .ssd-res span { width: 48px; text-align: right; color: #fff; }
 html > .start-station-dev-panel .start-station-dev-px > span { margin-right: auto; color: #c58cff; font-weight: 700; }
@@ -6228,8 +6242,14 @@ html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOv
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-body { display: flex !important; flex-direction: row; align-items: stretch; }
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-body > .difficulty-editor-nav { flex: 0 0 var(--ste-nav, 230px); width: auto; min-width: 0; }
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-body > .difficulty-editor-controls { flex: 1 1 0; min-width: 0; min-height: 0; }
-html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-controls.ste-columns { flex-direction: row; padding: 0; overflow: hidden; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-controls.ste-columns { flex-direction: row; padding: 0; overflow-x: auto; overflow-y: hidden; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-body:has(> .difficulty-editor-controls.ste-columns) { overflow-x: auto !important; overflow-y: hidden; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-body > .difficulty-editor-controls.ste-columns { flex: 1 0 840px !important; overflow-x: visible !important; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-body > .difficulty-editor-controls.ste-columns:has(> .ste-col:nth-child(4):last-child) { flex-basis: 560px !important; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-controls.ste-columns > .ste-col { min-width: min(280px, 42vw) !important; }
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-controls.ste-columns > .ste-col { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; max-width: none; padding: 12px 10px; overflow-x: hidden; overflow-y: auto; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .ste-col.vf-dev-column-panning { position: relative; background-color: #263c50 !important; background-image: linear-gradient(to bottom, transparent 0, rgba(151, 196, 232, .11) 100%); background-size: 100% 100%; }
+html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .ste-col.vf-dev-column-panning::after { content: ''; position: sticky; bottom: 0; flex: 0 0 0; height: 3px; margin-top: -3px; pointer-events: none; background: #91c9f3; box-shadow: 0 0 12px 3px rgba(145, 201, 243, .55); transform: translateY(calc(var(--vf-pan-shift, 0px) * (1))); }
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .difficulty-editor-controls.ste-columns > .ste-col[data-col="opt"] { flex: 0 1 36%; }
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .ste-colbar { display: flex; flex: 0 0 20px !important; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; width: 20px; padding: 8px 0; cursor: pointer; user-select: none; touch-action: none; font-size: 11px; letter-spacing: .1em; color: #b7cde8; background: #18232f; border: 1px solid #2c3f57; }
 html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .ste-colbar[data-col="opt"], html :is(#soundtrackEditorOverlay, #backdropEditorOverlay, #transmissionEditorOverlay, #difficultyEditorOverlay, #abilityEditorOverlay, #shotBehaviorEditorOverlay, #vf-bezel-editor, #ceCols) .ste-colbar[data-col="ed"] { cursor: col-resize; }
@@ -6644,8 +6664,12 @@ html #vf-bezel-editor .difficulty-editor-nav .de-section-title:has(+ #bzNavFac) 
 html #vf-bezel-editor .difficulty-editor-nav .ste-card[data-card="bzNavTabs"] { --agc: #f2c14e; }
 html #vf-bezel-editor .difficulty-editor-nav .de-section-title:has(+ #bzNavTabs) { --s: #f2c14e; --ico: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M2%202h5v5H2zm7%200h5v5H9zM2%209h5v5H2zm7%200h5v5H9z%27/%3E%3C/svg%3E"); }
 html #vf-bezel-editor.is-columns { display: flex; flex-direction: column; overflow: hidden; }
+html #vf-bezel-editor.is-columns:not(.is-max) { min-height: min(520px, calc(100dvh - 72px)); }
 html #vf-bezel-editor.is-columns[hidden] { display: none; }
 html #vf-bezel-editor .difficulty-editor-body { flex: 1 1 0; min-height: 0; }
+/* The ACTIONS column often contains only one button; let settings use the room. */
+html #vf-bezel-editor .difficulty-editor-controls.ste-columns > .ste-col[data-col="opt"] { flex: 1 1 0 !important; }
+html #vf-bezel-editor .difficulty-editor-controls.ste-columns > .ste-col[data-col="ed"] { flex: 0 0 clamp(240px, 24vw, 340px) !important; }
 html #vf-bezel-editor .difficulty-editor-nav { overflow-y: auto; }
 html #vf-bezel-editor #bzNavFac.vf-bz-ed-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; }
 html #vf-bezel-editor #bzNavFac.vf-bz-ed-tabs button { flex: 1 0 56px; }
@@ -6818,12 +6842,11 @@ html .vf-bezel-fx.vf-bezel-fx .vf-fx-row:has(input[type="range"]) { margin-botto
 
 /* Bezel: one art only. The tiled top strip under the rim art read as a second, doubled frame. */
 html #vf-bezel.vf-bezel[data-faction]::before { background-image: none !important; }
-html[data-vf-overhang] body { clip-path: none !important; overflow: visible !important; }
 
 /* EDGE CUT (bezel-light.js): ragged outer silhouette; what lies behind the frame shows through. */
 html #vf-bezel[data-vf-cut]::before,
 html #vf-bezel[data-vf-cut] > .vf-fr,
-html #vf-bezel[data-vf-cut] > :is(#vf-bezel-light, #vf-bezel-shadow, #vf-bezel-lift) {
+html #vf-bezel[data-vf-cut] > :is(#vf-bezel-light, #vf-bezel-tint, #vf-bezel-shadow, #vf-bezel-lift) {
     -webkit-mask-image: var(--vf-edge-mask); mask-image: var(--vf-edge-mask);
     -webkit-mask-size: var(--vf-edge-w) var(--vf-edge-h); mask-size: var(--vf-edge-w) var(--vf-edge-h);
     -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
@@ -6855,21 +6878,30 @@ html .vf-bezel-editor.vf-bezel-editor:not(.is-max) .vf-bz-ed-foot-msg { order: -
 html[data-vf-cut] :is(.vf-bg-parallax-base, .vf-bg-parallax-glow) { clip-path: inset(var(--vf-edge-in)) !important; }
 html[data-vf-cut]:has(#vf-bezel) #vf-bezel.vf-bezel { box-shadow: none !important; }
 
-/* OVERHANG: the rim itself sits further out and partly covers the backdrop. */
-html[data-vf-overhang] #vf-bezel.vf-bezel > .vf-fr { inset: 0 !important; }   /* the art box is not moved by OVERHANG */
-html[data-vf-overhang] #vf-bezel[data-vf-cut]::before { -webkit-mask-position: calc(-1 * var(--vf-over)) calc(-1 * var(--vf-over)); mask-position: calc(-1 * var(--vf-over)) calc(-1 * var(--vf-over)); }
-
-/* The rim grows by OVERHANG (inner edge stays put) plus SCREEN REACH (inner edge nearer the screen). */
-/* The band of the art is set ONLY by the three bezel-editor handles (OUTER / CUT / INNER): --fr-bk-* are its thickness per
-   side as a factor of the rim (top / left+right / bottom), so it scales with the viewport. OVERHANG / SCREEN REACH do not
-   change the art band any more. */
+/* Keep the corner and tile scale independent of the visible band. */
 html #vf-bezel.vf-bezel[data-faction] > .vf-fr::after {
     border-width: calc(var(--_art-th) * var(--fr-bk-t, 3)) calc(var(--_art-th) * var(--fr-bk-h, 3)) calc(var(--_art-th) * var(--fr-bk-b, 3)) calc(var(--_art-th) * var(--fr-bk-h, 3)) !important;
-    border-image-width: calc(var(--_art-th) * var(--fr-bk-t, 3)) calc(var(--_art-th) * var(--fr-bk-h, 3)) calc(var(--_art-th) * var(--fr-bk-b, 3)) calc(var(--_art-th) * var(--fr-bk-h, 3)) !important;
+    border-image-width: calc(var(--_art-th) * var(--fr-cut-t, 3)) calc(var(--_art-th) * var(--fr-cut-h, 3)) calc(var(--_art-th) * var(--fr-cut-b, 3)) calc(var(--_art-th) * var(--fr-cut-h, 3)) !important;
     inset: calc(-1 * var(--_art-th) * var(--fr-ok-t, 0)) calc(-1 * var(--_art-th) * var(--fr-ok-h, 0)) calc(-1 * var(--_art-th) * var(--fr-ok-b, 0)) calc(-1 * var(--_art-th) * var(--fr-ok-h, 0)) !important;
 }
+html #vf-bezel.vf-bezel[data-bz-band] > .vf-fr {
+    --fr-band-mask:
+        linear-gradient(#000 0 0) top / 100% calc(var(--_art-th) * var(--fr-bk-t)) no-repeat,
+        linear-gradient(#000 0 0) right / calc(var(--_art-th) * var(--fr-bk-h)) 100% no-repeat,
+        linear-gradient(#000 0 0) bottom / 100% calc(var(--_art-th) * var(--fr-bk-b)) no-repeat,
+        linear-gradient(#000 0 0) left / calc(var(--_art-th) * var(--fr-bk-h)) 100% no-repeat;
+}
+html #vf-bezel.vf-bezel[data-faction][data-bz-band] > .vf-fr::after {
+    border-width: 0 !important;
+    mask: var(--fr-band-mask);
+}
+html #vf-bezel.vf-bezel[data-faction][data-bz-band] > .vf-fr::before {
+    border-width: 0;
+    background-color: var(--fr-art-fallback);
+    mask: var(--fr-band-mask);
+}
 /* INNER LINE: off at 0. */
-html #vf-bezel.vf-bezel[data-faction][data-vf-cut] > .vf-fr::after {
+html #vf-bezel.vf-bezel[data-faction] > .vf-fr::after {
     box-shadow: inset 0 0 0 var(--vf-lip, 0px) color-mix(in srgb, var(--ph-tab-a, #888) 55%, #05060a) !important;
 }
 

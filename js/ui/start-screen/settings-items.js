@@ -5,13 +5,6 @@ extendClass(StartScreenManager, {
     settingsItemsPart1() {
         return [
             {
-                name: '2nd Base',
-                value: (typeof colorPaletteSystem !== 'undefined' && colorPaletteSystem.getSecondBaseColor)
-                    ? colorPaletteSystem.getSecondBaseColor()
-                    : '#FFFFFF',
-                type: 'secondBase'
-            },
-            {
                 name: 'Brightness',
                 value: this.getGlobalLookValue('brightness', 50),
                 type: 'globalLook',

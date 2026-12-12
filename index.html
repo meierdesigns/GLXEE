@@ -15,7 +15,7 @@ try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")
         window.vfShowBezel = function () { R.removeAttribute('data-vf-bz-boot'); };
         setTimeout(window.vfShowBezel, 1500);
     })();
-    try { var s = localStorage.getItem('vf-bezel-saved-v1'); if (s && s !== '{}') { document.documentElement.setAttribute('data-vf-bz-pending', '1'); setTimeout(function () { document.documentElement.removeAttribute('data-vf-bz-pending'); }, 2500); } } catch (e) { /* ignore */ }</script>
+    try { var s = localStorage.getItem('vf-bezel-saved-v1'); if (s && s !== '{}') { document.documentElement.setAttribute('data-vf-bz-pending', '1'); setTimeout(function () { document.documentElement.removeAttribute('data-vf-bz-pending'); }, 10000); } } catch (e) { /* ignore */ }</script>
     <script>/* vfBezelVis: the ONE place for the bezel's visibility switches (remote > FACTIONS, bezel editor > BG SETTINGS).
        Runs inline in <head> so every switch is on <html> before the first paint (a hidden layer never flashes in while the page boots).
        Layers: back/fx/tools/pilot/cables/light/crest/edbg + art (tone fill) + dark/hide (tone filters)  -> data-vf-bzbg-<key>
@@ -130,12 +130,12 @@ try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")
 
     </style>
     <!-- Critical first-paint: frame tokens + fonts. App CSS loads after paint (see vf-load-app-css). -->
-    <link rel="stylesheet" href="css/screen-frame.css?v=bz82">
+    <link rel="stylesheet" href="css/screen-frame.css?v=bz84">
     <link rel="stylesheet" href="css/optimized-variables.css?v=hud-2">
-    <link rel="stylesheet" href="css/pilot-hud.css?v=35">
+    <link rel="stylesheet" href="css/pilot-hud.css?v=36">
     <!-- Deferred app CSS: stamped by dev-server; media=print→all avoids render-block. -->
-    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=badge-ff-150" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=badge-ff-150"></noscript>
+    <link id="vf-app-css" rel="stylesheet" href="css/bundles/app.css?v=settings-groups" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="css/bundles/app.css?v=settings-groups"></noscript>
     <script>
     (function () {
         window.vfLoadAppCss = function () {
@@ -147,7 +147,7 @@ try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")
             var l = document.createElement('link');
             l.id = 'vf-editor-css';
             l.rel = 'stylesheet';
-            l.href = 'css/asset-gen-ui.css?v=env-8';
+            l.href = 'css/asset-gen-ui.css?v=env-9';
             (document.head || document.documentElement).appendChild(l);
         };
         // DevMode: fetch the editor styles right away, so an editor is not drawn before they arrive.
@@ -157,7 +157,7 @@ try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")
                 var p = document.createElement('link');
                 p.rel = 'preload';
                 p.as = 'style';
-                p.href = 'css/asset-gen-ui.css?v=env-8';
+                p.href = 'css/asset-gen-ui.css?v=env-9';
                 document.head.appendChild(p);
             }
         } catch (e) { /* storage blocked */ }
@@ -173,6 +173,30 @@ try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")
 <body>
     <div id="vf-bezel" class="vf-bezel" data-faction="terran"><div class="vf-bezel-back" aria-hidden="true"></div><div class="vf-fr" aria-hidden="true"><i class="vf-fr-p vf-fr-dark"><b class="vf-fr-hole"></b></i><i class="vf-fr-p vf-fr-lit"><b class="vf-fr-hole"></b></i><i class="vf-fr-p vf-fr-hullA"><i class="vf-fr-p vf-fr-hullB"><b class="vf-fr-hole"></b></i></i></div><div class="vf-bezel-tools" style="pointer-events:auto"><button type="button" data-tool="save" title="Save layout" aria-label="Save layout" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/><path d="M6 2v3h4V2"/><rect x="5" y="9" width="6" height="5"/></svg></button><button type="button" data-tool="reset" title="Reset layout" aria-label="Reset layout" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M0.7 2.7v4h4"/><path d="M2.3 10a6 6 0 1 0 1.4-6.2L0.7 6.7"/></svg></button><button type="button" data-tool="layout" title="Layout edit" aria-label="Layout edit" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="12" height="5"/></svg></button><button type="button" data-tool="hud" title="HUD remote" aria-label="HUD remote" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><rect x="2" y="3" width="12" height="10"/><circle cx="6" cy="7" r="2"/><path d="M10 5h2M10 8h2M10 11h2"/></svg></button><button type="button" data-tool="res" title="Resolution" aria-label="Resolution"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><rect x="2" y="3" width="12" height="8"/><path d="M8 11v3M5 14h6"/></svg></button><button type="button" data-tool="mute" title="Volume" aria-label="Volume"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 6h3l4-4v12l-4-4H2z"/><path d="M11 5c1.5 1 1.5 5 0 6M13 3c3 2.5 3 7.5 0 10"/></svg></button><button type="button" data-tool="fs" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M2 10v4h4M14 10v4h-4"/></svg></button><button type="button" data-tool="wiki" title="Wiki / README" aria-label="Wiki / README"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M5 5.5C5 3.5 6.5 3 8 3s3 1 3 2.5S9.5 7.5 8 9v1"/><path d="M8 13h.01"/></svg></button><button type="button" data-tool="logout" title="Logout" aria-label="Logout"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M4.5 4.5a5 5 0 1 0 7 0M8 2v6"/></svg></button><button type="button" data-tool="fx" title="Settings" aria-label="Settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><rect x="4" y="1" width="8" height="14"/><circle cx="8" cy="5" r="2"/><path d="M6 9h4M6 12h4"/></svg></button><button type="button" data-tool="dock" title="Move keys to the bottom" aria-label="Move keys to the bottom"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M8 3v9M4 8l4 4 4-4"/></svg></button></div></div>
     <script>try{var gs=window.vfGuiPreview||window.vfGuiState;if(gs&&gs.id){var bz=document.getElementById("vf-bezel");bz.setAttribute("data-faction",gs.id);if(window.vfGuiPreview)bz.setAttribute("data-preview","1")}}catch(e){}</script>
+    <script>/* Saved custom bezel: restore the last composed SVG before the first paint. */
+    try {
+      var bz=document.getElementById('vf-bezel'), fac=bz&&bz.getAttribute('data-faction');
+      var saved=JSON.parse(localStorage.getItem('vf-bezel-saved-v1')||'{}');
+      var ready=JSON.parse(localStorage.getItem('vf-bezel-ready-v3')||'{}');
+      var art=fac&&saved[fac]&&ready[fac];
+      if(art&&art.art&&art.top&&art.props){
+        bz.style.setProperty('--fr-art','url("data:image/svg+xml,'+encodeURIComponent(art.art)+'")');
+        bz.style.setProperty('--fr-topstrip','url("data:image/svg+xml,'+encodeURIComponent(art.top)+'")');
+        bz.style.setProperty('--fr-band-fill',art.dark);
+        bz.style.setProperty('--fr-art-fallback',art.dark);
+        Object.keys(art.props).forEach(function(k){if(art.props[k])bz.style.setProperty(k,art.props[k]);});
+        bz.setAttribute('data-bz-band','');
+        bz.toggleAttribute('data-bz-shape',!!art.shape);
+        bz.toggleAttribute('data-bz-out',!!art.out);
+        if(Number(art.rim)>=20&&Number(art.rim)!==56){
+          var rt=document.documentElement;
+          rt.style.setProperty('--fr-rim',String(art.rim));
+          rt.style.setProperty('--fr-open-side','calc('+art.rim+' * var(--bz-u))');
+          rt.style.setProperty('--fr-open-bottom','calc('+art.rim+' * var(--bz-u))');
+        }
+        document.documentElement.removeAttribute('data-vf-bz-pending');
+      }
+    } catch(e) { /* the async bezel editor will restore the saved art */ }</script>
     <script>
     /* Pixel-frame boot: the cached look is applied before the first paint (attributes, cell vars and the
        filter itself), so the frame never starts smooth and then jumps. ui-appearance.js reuses the builder. */
@@ -296,6 +320,7 @@ try{var L=localStorage,R=document.documentElement;if(L.getItem("vf_dev_mode_v1")
         <div id="settingsOverlay" class="settings-overlay hidden">
             <h2>SETTINGS</h2>
             <div class="settings-content">
+                <button id="controlSettingsButton" type="button" class="action-button">CONTROLS</button>
                 <div class="volume-controls">
                     <div class="volume-control">
                         <label for="masterVolume">MASTER:</label>

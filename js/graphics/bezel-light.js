@@ -3,7 +3,7 @@
 /**
  * Game events light up the screen bezel.
  * The normal map is derived from whatever art the bezel currently shows (faction art or a custom bezel):
- * Height = chamfered shapes of the art + brightness, one map cell per art pixel so it lies exactly on the art. A steady side light (RELIEF) keeps it plastic between flashes.
+ * Height = chamfered shapes of the art + brightness, one map cell per art pixel so it lies exactly on the art. An art relief filter remains independent of flashes and reflected bloom.
  * The light is blended as relief: edges facing it get brighter, edges facing away darker.
  *
  * vfBezelLight.flash(clientX, clientY, '#ffaa44', { power, radius, ms })
@@ -18,11 +18,16 @@
     let building = false;
     let raf = 0;
     let last = 0;
-    const artCache = {};
+    let lastSourceAt = 0;
+    const artCache = new Map();
+    const bloomSampleCanvas = document.createElement('canvas');
+    bloomSampleCanvas.width = 256;
+    bloomSampleCanvas.height = 144;
+    const bloomSampleCtx = bloomSampleCanvas.getContext('2d', { willReadFrequently: true });
     let showNormals = false;    // dev view: the normal map itself instead of the lighting
     // Percent values set in the remote (FX tab); 0 switches that part off.
     const KEY = "vf-bezel-light";
-    const settings = { strength: 100, range: 100, duration: 100, explosion: 100, shot: 100, hit: 100, depth: 100, relief: 70, shadows: 100, lift: 100, overhang: 14, cut: 60, reach: 36, lip: 0 };
+    const settings = { strength: 100, range: 100, duration: 100, explosion: 100, shot: 100, hit: 100, depth: 100, relief: 70, cut: 60, lip: 0, bloomStrength: 100, bloomRange: 100 };
     try {
         const saved = JSON.parse(localStorage.getItem(KEY) || "null");
         Object.keys(settings).forEach((k) => { if (saved && Number.isFinite(saved[k])) settings[k] = saved[k]; });
@@ -69,35 +74,45 @@
         const cs = getComputedStyle(fr, "::after");
         const url = /url\(["']?(.*?)["']?\)/.exec(cs.borderImageSource || "");
         const scale = r.width / (fr.offsetWidth || r.width);
-        const rim = Math.max(8, (parseFloat(cs.borderImageWidth) || parseFloat(cs.borderTopWidth) || 24) * scale);
-        const inset = Math.max(0, (parseFloat(cs.top) || 0) * scale);
-        // The band is set per side by the bezel editor (thickness, outset past the frame edge, slice): read what is really drawn.
         const px = (v) => parseFloat(v) || 0;
-        const b = { t: px(cs.borderTopWidth) * scale, r: px(cs.borderRightWidth) * scale, b: px(cs.borderBottomWidth) * scale, l: px(cs.borderLeftWidth) * scale };
-        const sv = (cs.borderImageSlice || "").split(/\s+/).map(parseFloat).filter((n) => Number.isFinite(n));
-        const sl = sv.length >= 4 ? { t: sv[0], r: sv[1], b: sv[2], l: sv[3] } : sv.length === 3 ? { t: sv[0], r: sv[1], b: sv[2], l: sv[1] } : sv.length === 2 ? { t: sv[0], r: sv[1], b: sv[0], l: sv[1] } : { t: sv[0] || 32, r: sv[0] || 32, b: sv[0] || 32, l: sv[0] || 32 };
+        const sides = (value, factor = 1) => {
+            const values = value.trim().split(/\s+/).map(parseFloat).filter(Number.isFinite);
+            const [t = 0, right = t, bottom = t, left = right] = values;
+            return { t: t * factor, r: right * factor, b: bottom * factor, l: left * factor };
+        };
+        const b = sides(cs.borderImageWidth, scale);
+        const sl = sides(cs.borderImageSlice);
+        const rim = Math.max(8, b.t, b.r, b.b, b.l);
+        const inset = Math.max(0, px(cs.top) * scale);
+        const band = { ...b };
+        if (bz.hasAttribute("data-bz-band")) {
+            for (const [side, axis] of [["t", "t"], ["r", "h"], ["b", "b"], ["l", "h"]]) {
+                const cut = px(cs.getPropertyValue("--fr-cut-" + axis));
+                if (cut > 0) band[side] = b[side] * px(cs.getPropertyValue("--fr-bk-" + axis)) / cut;
+            }
+        }
         const box = { l: px(cs.left), t: px(cs.top), w: px(cs.width) || fr.offsetWidth, h: px(cs.height) || fr.offsetHeight };
-        if (!(b.t > 0 && b.l > 0 && b.r > 0 && b.b > 0)) { b.t = b.r = b.b = b.l = rim; }
         // The top bar has its own tiled strip under the rim, taller than the rim itself.
         const bar = getComputedStyle(bz, "::before");
-        const band = bar.content !== "none" && bar.display !== "none";
-        const strip = band && /url\(["']?(.*?)["']?\)/.exec(bar.backgroundImage || "");
-        const stripH = band ? (parseFloat(bar.height) || 0) * scale : 0;
+        const showStrip = bar.content !== "none" && bar.display !== "none";
+        const strip = showStrip && /url\(["']?(.*?)["']?\)/.exec(bar.backgroundImage || "");
+        const stripH = showStrip ? (parseFloat(bar.height) || 0) * scale : 0;
         const still = (url ? url[1] : "");
-        return { fr, strip: strip ? strip[1] : "", stripH, rect: r, still, url: still, rim, inset, scale, slice: parseFloat(cs.borderImageSlice) || 32, b, sl, box };
+        return { fr, strip: strip ? strip[1] : "", stripH, rect: r, still, url: still, rim, inset, scale, b, sl, band, box };
     }
 
     function loadArt(url) {
         if (!url) return Promise.resolve(null);
-        if (!artCache[url]) {
-            artCache[url] = new Promise((resolve) => {
+        if (!artCache.has(url)) {
+            if (artCache.size >= 80) artCache.delete(artCache.keys().next().value);
+            artCache.set(url, new Promise((resolve) => {
                 const img = new Image();
                 img.onload = () => resolve(img);
                 img.onerror = () => resolve(null);
                 img.src = url;
-            });
+            }));
         }
-        return artCache[url];
+        return artCache.get(url);
     }
 
     /** The rim as the browser draws it: 9-slice with per side thickness T R B L and slice sT sR sB sL, edges repeated. */
@@ -112,6 +127,9 @@
             return;
         }
         sT = Math.min(sT, ih / 2); sB = Math.min(sB, ih / 2); sL = Math.min(sL, iw / 2); sR = Math.min(sR, iw / 2);
+        // CSS scales all destination widths together if the corner pairs would overlap.
+        const fit = Math.min(1, w / (L + R || 1), h / (T + B || 1));
+        T *= fit; R *= fit; B *= fit; L *= fit;
         const mw = iw - sL - sR;
         const mh = ih - sT - sB;
         const d = (sx, sy, sw, sh, x, y, dw, dh) => { if (sw > 0 && sh > 0 && dw > 0 && dh > 0) g.drawImage(art, sx, sy, sw, sh, x, y, dw, dh); };
@@ -131,7 +149,7 @@
 
     // ---- pure computation: no DOM, no closures over the page, so it can run in a worker --------------------------------
     function computeMap(job) {
-        const { w, h, tL, tR, tB, top, slope, steady, deep } = job;
+        const { w, h, tL, tR, tB, top, slope } = job;
         const data = new Uint8ClampedArray(job.data);
         const inBand = (x, y) => x >= 0 && y >= 0 && x < w && y < h && !(x >= tL && x < w - tR && y >= top && y < h - tB);
         const lum = new Float32Array(w * h);
@@ -166,8 +184,7 @@
         }
         const n = idxA.length;
         const idx = new Int32Array(idxA);
-        const nx = new Float32Array(n), ny = new Float32Array(n), nz = new Float32Array(n), alpha = new Float32Array(n), base = new Float32Array(n);
-        const rgba = new Uint8ClampedArray(w * h * 4);
+        const nx = new Float32Array(n), ny = new Float32Array(n), nz = new Float32Array(n), alpha = new Float32Array(n);
         for (let k = 0; k < n; k++) {
             const p = idx[k];
             const x = p % w;
@@ -178,36 +195,20 @@
             const len = Math.hypot(dx, dy, 1);
             nx[k] = -dx / len; ny[k] = -dy / len; nz[k] = 1 / len;
             alpha[k] = data[p * 4 + 3] / 255;
-            let b = nx[k] * -0.55 + ny[k] * -0.65 + (nz[k] - 1) * 0.52;
-            for (let step = 1; step <= 6; step++) {
-                const sx = x - step, sy = y - step;
-                if (!inBand(sx, sy)) break;
-                if ((height[sy * w + sx] - height[p]) * slope > step * 1.3) { b -= 0.35 * (1 - (step - 1) / 7); break; }
-            }
-            base[k] = b;
-            // baked steady light: overlay value (128 = unchanged, above lights, below darkens), transparent where nothing happens
-            const r = 128 + b * steady;
-            const v = r >= 128 ? r : 128 - (128 - r) * deep;
-            const o = p * 4;
-            rgba[o] = rgba[o + 1] = rgba[o + 2] = v;
-            rgba[o + 3] = 255 * alpha[k] * Math.min(1, Math.abs(r - 128) / 24);
         }
-        return { idx, nx, ny, nz, alpha, base, rgba };
+        return { idx, nx, ny, nz, alpha };
     }
     let worker = null, workerOk = typeof Worker !== "undefined" && typeof Blob !== "undefined";
     const pending = new Map();
     let jobId = 0;
     function runCompute(job) {
-        const finish = (res) => {
-            res.rgba = null;      // no baked image per frame any more: the steady relief is an SVG filter
-            res.steadyBmp = null;
-            return Promise.resolve(res);
-        };
         if (workerOk) {
             try {
                 if (!worker) {
-                    const src = "const computeMap=" + computeMap.toString() + ";onmessage=function(e){const r=computeMap(e.data.job);postMessage({id:e.data.id,res:r},[r.idx.buffer,r.nx.buffer,r.ny.buffer,r.nz.buffer,r.alpha.buffer,r.base.buffer,r.rgba.buffer]);};";
-                    worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+                    const src = "const computeMap=" + computeMap.toString() + ";onmessage=function(e){const r=computeMap(e.data.job);postMessage({id:e.data.id,res:r},[r.idx.buffer,r.nx.buffer,r.ny.buffer,r.nz.buffer,r.alpha.buffer]);};";
+                    const workerUrl = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+                    worker = new Worker(workerUrl);
+                    URL.revokeObjectURL(workerUrl);
                     worker.onmessage = (e) => { const p = pending.get(e.data.id); pending.delete(e.data.id); if (p) p(e.data.res); };
                     worker.onerror = () => { workerOk = false; worker = null; pending.forEach((f) => f(null)); pending.clear(); };
                 }
@@ -216,10 +217,10 @@
                     const copy = job.data.slice(0);
                     pending.set(id, (res) => resolve(res || computeMap(Object.assign({}, job, { data: copy }))));
                     worker.postMessage({ id, job }, [job.data]);
-                }).then(finish);
+                });
             } catch (e) { workerOk = false; worker = null; }
         }
-        return Promise.resolve(computeMap(job)).then(finish);
+        return Promise.resolve(computeMap(job));
     }
 
     function buildMap(info, art, strip) {
@@ -235,26 +236,20 @@
         src.width = w;
         src.height = h;
         const g = src.getContext("2d", { willReadFrequently: true });
-        const top = Math.max(tT, Math.round(info.stripH * ky));
+        const band = info.band;
+        const edgeL = Math.round(band.l * kx), edgeR = Math.round(band.r * kx);
+        const edgeT = Math.round(band.t * ky), edgeB = Math.round(band.b * ky);
+        const top = Math.max(edgeT, Math.round(info.stripH * ky));
         // Back to front, like the page: band fill (so no part of the band stays unlit), top strip, rim art.
         const paint = () => {
             g.imageSmoothingEnabled = false;
-            g.fillStyle = "#303030";
-            // Only as deep as the solid plate: wider rim art is see-through further in,
-            // and lighting that air paints bright bars over the glass.
-            const fs = (t, k) => (info.stripH ? Math.min(t, Math.round(info.stripH * k * 0.75)) : t);
-            const fT = fs(tT, ky), fB = fs(tB, ky), fL = fs(tL, kx), fR = fs(tR, kx);
-            // Not in the cut-out outer zone: nothing is behind it there (lit air = white spikes).
-            const cc = (t) => Math.round(t * 0.7 * settings.cut / 100);
-            const cT = cc(tT), cB = cc(tB), cL = cc(tL), cR = cc(tR);
-            const rr = (x, y, rw, rh) => { if (rw > 0 && rh > 0) g.fillRect(x, y, rw, rh); };
-            rr(cL, cT, w - cL - cR, fT - cT);
-            rr(cL, h - fB, w - cL - cR, fB - cB);
-            rr(cL, fT, fL - cL, h - fT - fB);
-            rr(w - fR, fT, fR - cR, h - fT - fB);
-        const sw = strip ? (strip.naturalWidth || strip.width) * top / (strip.naturalHeight || strip.height || 1) : 0;
+            // Do not synthesize rectangular backing plates in the mask: the lighting
+            // mask must follow pixels actually painted by the bezel strip and rim art.
+            // Synthetic fills created normals in the glass opening and outside cutouts.
+            const sw = strip ? (strip.naturalWidth || strip.width) * top / (strip.naturalHeight || strip.height || 1) : 0;
             for (let x = 0; sw >= 1 && x < w; x += sw) g.drawImage(strip, x, 0, sw, top);
             drawRim(g, art, w, h, tT, tR, tB, tL, sl.t, sl.r, sl.b, sl.l);
+            g.clearRect(edgeL, top, Math.max(0, w - edgeL - edgeR), Math.max(0, h - top - edgeB));
         };
         paint();
         let data;
@@ -266,23 +261,26 @@
             paint();
             data = g.getImageData(0, 0, w, h).data;
         }
-        // the heavy part (distance field, relief, normals, cast shadows, baked steady light) runs in a worker
-        const job = { data: data.buffer, w, h, tL, tR, tB, top, slope: settings.depth / 100, steady: settings.relief / 100 * 105, deep: settings.shadows / 100 * 1.2 };
-        return runCompute(job).then((res) => Object.assign(res, { w, h, box, fr: info.fr }));
+        // The distance field and normals are built in a worker.
+        const job = { data: data.buffer, w, h, tL: edgeL, tR: edgeR, tB: edgeB, top, slope: settings.depth / 100 };
+        return runCompute(job).then((res) => {
+            const px = new Uint16Array(res.idx.length), py = new Uint16Array(res.idx.length);
+            for (let k = 0; k < res.idx.length; k++) {
+                px[k] = res.idx[k] % w;
+                py[k] = (res.idx[k] / w) | 0;
+            }
+            return Object.assign(res, { w, h, box, fr: info.fr, url: info.url, px, py });
+        });
     }
 
-    // ONE overlay layer carries light (above 128) and shadow (below 128): a single blend pass.
-    // It sits inside the bezel, in its own coordinates: the page (body) is scaled and the plate sways.
-    function useMap(m) {
-        const fr = m.fr, box = m.box;
-        ["vf-bezel-shadow", "vf-bezel-lift"].forEach((id) => { const old = document.getElementById(id); if (old) old.remove(); });
-        let el = document.getElementById("vf-bezel-light");
+    // Both light passes share the normal map's placement and dimensions.
+    function attachLayer(m, slot, id, z, fr, box) {
+        let el = document.getElementById(id);
         if (!el) {
             el = document.createElement("canvas");
-            el.id = "vf-bezel-light";
+            el.id = id;
             el.setAttribute("aria-hidden", "true");
-            el.style.cssText = "position:absolute;pointer-events:none;z-index:6;image-rendering:pixelated;display:none";
-            el.style.mixBlendMode = "overlay";
+            el.style.cssText = "position:absolute;pointer-events:none;z-index:" + z + ";image-rendering:pixelated;display:none";
         }
         if (el.parentNode !== fr.parentNode) fr.parentNode.appendChild(el);
         if (el.width !== m.w || el.height !== m.h) { el.width = m.w; el.height = m.h; }
@@ -291,26 +289,47 @@
         el.style.width = box.w + "px";
         el.style.height = box.h + "px";
         const ctx = el.getContext("2d");
-        if (!m.light || m.light.el !== el || m.light.img.width !== m.w || m.light.img.height !== m.h) m.light = { el, ctx, img: ctx.createImageData(m.w, m.h) };
-        else m.light.ctx = ctx;
+        if (!m[slot] || m[slot].el !== el || m[slot].img.width !== m.w || m[slot].img.height !== m.h) {
+            m[slot] = { el, ctx, img: ctx.createImageData(m.w, m.h) };
+        } else m[slot].ctx = ctx;
+    }
+
+    let normalMapShown = null;
+    function useMap(m) {
+        const fr = m.fr, box = m.box;
+        normalMapShown = null;
+        ["vf-bezel-shadow", "vf-bezel-lift"].forEach((id) => { const old = document.getElementById(id); if (old) old.remove(); });
+        attachLayer(m, "light", "vf-bezel-light", 6, fr, box);
+        // Screen blending alone cannot colour a bright metal pixel. A separate,
+        // translucent pigment pass carries the source hue while preserving art detail.
+        attachLayer(m, "tint", "vf-bezel-tint", 7, fr, box);
         return m;
     }
 
     function hide(m) {
         m.light.el.style.display = "none";
+        if (m.tint) m.tint.el.style.display = "none";
     }
 
     function paintNormals(m) {
+        if (normalMapShown === m) return;
         const out = m.light.img.data;
+        out.fill(0);
         for (let k = 0; k < m.idx.length; k++) {
-            out.set([(m.nx[k] + 1) * 127.5, (m.ny[k] + 1) * 127.5, (m.nz[k] + 1) * 127.5, 255], m.idx[k] * 4);
+            const o = m.idx[k] * 4;
+            out[o] = (m.nx[k] + 1) * 127.5;
+            out[o + 1] = (m.ny[k] + 1) * 127.5;
+            out[o + 2] = (m.nz[k] + 1) * 127.5;
+            out[o + 3] = 255;
         }
         m.light.ctx.putImageData(m.light.img, 0, 0);
         m.light.el.style.mixBlendMode = "normal";
         m.light.el.style.display = "block";
+        if (m.tint) m.tint.el.style.display = "none";
+        normalMapShown = m;
     }
 
-    const sizeOf = (i) => [settings.depth, settings.cut, i.sl.t, i.sl.r, i.sl.b, i.sl.l, i.strip, Math.round(i.stripH), Math.round(i.b.t), Math.round(i.b.r), Math.round(i.b.b), Math.round(i.b.l), Math.round(i.box.l), Math.round(i.box.t), Math.round(i.box.w), Math.round(i.box.h), Math.round(i.rect.width), Math.round(i.rect.height)].join("|");
+    const sizeOf = (i) => [settings.depth, i.sl.t, i.sl.r, i.sl.b, i.sl.l, i.strip, Math.round(i.stripH), Math.round(i.b.t), Math.round(i.b.r), Math.round(i.b.b), Math.round(i.b.l), ...Object.values(i.band).map(Math.round), Math.round(i.box.l), Math.round(i.box.t), Math.round(i.box.w), Math.round(i.box.h), Math.round(i.rect.width), Math.round(i.rect.height)].join("|");
 
     /** Follow the frame shown right now: one cached map per frame image (built once, lazily), one shared layer. */
     const frameMaps = new Map();
@@ -327,6 +346,13 @@
         }
         const hit = frameMaps.get(info.url);
         if (hit) { if (map !== hit) { map = useMap(hit); steadyMap = null; } return Promise.resolve(); }
+        // A newly selected faction/art must never be illuminated through the
+        // previous image's geometry while its own normal map is being built.
+        if (map && map.url !== info.url) {
+            const anim = window.vfBezelAnim;
+            const sameAnimation = anim && anim.urls && anim.urls.includes(map.url) && anim.urls.includes(info.url);
+            if (!sameAnimation) { hide(map); map = null; steadyMap = null; }
+        }
         if (building) return Promise.resolve();
         building = true;
         return Promise.all([loadArt(info.url), loadArt(info.strip)])
@@ -336,8 +362,11 @@
                     if (g !== geoKey) return;
                     if (frameMaps.size >= 40) frameMaps.delete(frameMaps.keys().next().value);
                     frameMaps.set(info.url, m);
-                    map = useMap(m);
-                    steadyMap = null;
+                    const current = frameInfo();
+                    if (current && current.url === info.url) {
+                        map = useMap(m);
+                        steadyMap = null;
+                    }
                 });
             })
             .finally(() => { building = false; });
@@ -345,31 +374,43 @@
 
     function draw(now) {
         raf = 0;
-        if (!map) { if (lights.length) raf = requestAnimationFrame(draw); return; }
-        if (now - last < FRAME_MS) { raf = requestAnimationFrame(draw); return; }
+        const bloomOn = settings.bloomStrength > 0 && !!(typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel && uiAppearanceManager.fxLevel('bloom') > 0);
+        if (!map) {
+            if (!showNormals && (lights.length || bloomOn)) { ensureMap(); raf = requestAnimationFrame(draw); }
+            return;
+        }
+        if (now - last < FRAME_MS) { if (!showNormals) raf = requestAnimationFrame(draw); return; }
         last = now;
-        if (lights.length) ensureMap();
+        if (lights.length || bloomOn) ensureMap();
         for (let i = lights.length - 1; i >= 0; i--) {
             if (now - lights[i].t0 >= lights[i].ms) lights.splice(i, 1);
         }
         render(now);
-        if (lights.length) raf = requestAnimationFrame(draw);
+        if (!showNormals && (lights.length || bloomOn)) raf = requestAnimationFrame(draw);
+    }
+
+    function glassFalloff(m, glass) {
+        if (!glass) return null;
+        const key = [glass.left, glass.right, glass.top, glass.bottom, glass.fadeWidth].join('|');
+        if (m.glassFadeKey === key) return m.glassFade;
+        const fade = new Float32Array(m.idx.length);
+        for (let k = 0; k < fade.length; k++) {
+            const ox = Math.max(0, glass.left - m.px[k], m.px[k] - glass.right);
+            const oy = Math.max(0, glass.top - m.py[k], m.py[k] - glass.bottom);
+            fade[k] = Math.exp(-Math.hypot(ox, oy) / glass.fadeWidth);
+        }
+        m.glassFadeKey = key;
+        m.glassFade = fade;
+        return fade;
     }
 
     function render(now) {
         if (!map) return;      // being rebuilt for a new size
         const m = map;
-        const steady = 0;      // the steady relief is the SVG filter now; this layer only carries the flash
         if (showNormals) { paintNormals(m); return; }
-        if (!lights.length && !steady) { hide(m); return; }
-        if (!lights.length && m.steadyBmp) {
-            // no flash: the baked relief of this frame is just copied (no per-pixel work on the page's thread)
-            m.light.ctx.clearRect(0, 0, m.w, m.h);
-            m.light.ctx.drawImage(m.steadyBmp, 0, 0);
-            m.light.el.style.mixBlendMode = "overlay";
-            m.light.el.style.display = "block";
-            return;
-        }
+        const bloom = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel
+            ? uiAppearanceManager.fxLevel('bloom') : 0;
+        if (!lights.length && (bloom <= 0 || settings.bloomStrength <= 0)) { hide(m); return; }
         const at = m.light.el.getBoundingClientRect();
         const sx = m.w / (at.width || 1);
         const sy = m.h / (at.height || 1);
@@ -379,26 +420,156 @@
             // Low above the frame: grazing light is what makes the relief readable.
             return { x: (l.x - at.left) * sx, y: (l.y - at.top) * sy, r, z: 14, p: l.power * Math.min(1, k * 2) * k, c: l.rgb };
         });
+        let glass = null;
+        if (bloom > 0 && settings.bloomStrength > 0) {
+            const spread = typeof uiAppearanceManager.fxLevel === 'function' ? uiAppearanceManager.fxLevel('bloomSpread') : 0.2;
+            // The start menu paints into its own canvas. The game canvas can still
+            // exist underneath it, but contains none of the visible station light.
+            const station = document.querySelector('.start-station-canvas');
+            const stationVisible = station && station.width && station.height
+                && !station.classList.contains('is-swapping')
+                && station.getBoundingClientRect().width > 0
+                && getComputedStyle(station).visibility !== 'hidden';
+            const screen = stationVisible ? station : document.getElementById('gameCanvas');
+            const sr = screen && screen.getBoundingClientRect();
+            if (sr && sr.width && sr.height && screen.width && screen.height) {
+                glass = {
+                    left: (sr.left - at.left) * sx, right: (sr.right - at.left) * sx,
+                    top: (sr.top - at.top) * sy, bottom: (sr.bottom - at.top) * sy
+                };
+                glass.fadeWidth = Math.max(3, Math.min(glass.left, m.w - glass.right,
+                    glass.top, m.h - glass.bottom)) * 0.8;
+                // Sample the actual rendered picture at its perimeter. Bright pixels
+                // become local light sources that spill across the glass edge onto the
+                // physical frame; dim pixels contribute no light.
+                let pixels = null;
+                try {
+                    bloomSampleCtx.clearRect(0, 0, bloomSampleCanvas.width, bloomSampleCanvas.height);
+                    bloomSampleCtx.drawImage(screen, 0, 0, bloomSampleCanvas.width, bloomSampleCanvas.height);
+                    pixels = bloomSampleCtx.getImageData(0, 0, bloomSampleCanvas.width, bloomSampleCanvas.height).data;
+                } catch (e) { pixels = null; }
+                if (pixels) {
+                    // The SVG bloom filter thresholds each RGB channel, so a
+                    // saturated red or blue emitter must count as bright too.
+                    const threshold = 0.25 + 0.6 * (typeof uiAppearanceManager.fxLevel === 'function' ? uiAppearanceManager.fxLevel('bloomThreshold') : 0.5);
+                    const radius = (60 + 300 * spread) * settings.bloomRange / 100 * sx;
+                    // A low screen-bloom value still permits a strong bezel
+                    // reflection when INDIRECT STRENGTH is turned up.
+                    const reflection = 0.55 + 0.45 * bloom;
+                    const step = 3;
+                    const best = new Array(32).fill(null);
+                    const add = (x, y, inside) => {
+                        const i = (y * bloomSampleCanvas.width + x) * 4;
+                        const a = pixels[i + 3] / 255;
+                        const peak = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) / 255;
+                        const bright = Math.max(0, (peak - threshold) / Math.max(0.01, 1 - threshold)) * a;
+                        if (bright < 0.025) return;
+                        const sxScreen = sr.left + ((x + 0.5) / bloomSampleCanvas.width) * sr.width;
+                        const syScreen = sr.top + ((y + 0.5) / bloomSampleCanvas.height) * sr.height;
+                        const topDist = y, rightDist = bloomSampleCanvas.width - 1 - x;
+                        const bottomDist = bloomSampleCanvas.height - 1 - y, leftDist = x;
+                        let edge = 0, nearest = topDist;
+                        if (rightDist < nearest) { edge = 1; nearest = rightDist; }
+                        if (bottomDist < nearest) { edge = 2; nearest = bottomDist; }
+                        if (leftDist < nearest) edge = 3;
+                        const slot = Math.min(7, Math.floor((edge % 2 ? y / bloomSampleCanvas.height : x / bloomSampleCanvas.width) * 8));
+                        const distanceToEdge = Math.min(
+                            sxScreen - sr.left, sr.right - sxScreen,
+                            syScreen - sr.top, sr.bottom - syScreen);
+                        const source = {
+                            x: (sxScreen - at.left) * sx, y: (syScreen - at.top) * sy,
+                            r: inside ? Math.max(radius, (distanceToEdge + 60 + 300 * spread) * settings.bloomRange / 100 * sx) : radius,
+                            z: 14, p: bright * reflection * settings.bloomStrength / 100 * (1.2 + spread)
+                                / (1 + distanceToEdge / (200 + 300 * spread)),
+                            c: [pixels[i], pixels[i + 1], pixels[i + 2]], ambient: true,
+                        };
+                        if (source.p <= 0) return;
+                        const index = edge * 8 + slot;
+                        if (!best[index] || source.p > best[index].p) best[index] = source;
+                    };
+                    for (let band = 0; band <= 28; band += 4) {
+                        for (let x = 0; x < bloomSampleCanvas.width; x += step) {
+                            add(x, band, false);
+                            add(x, bloomSampleCanvas.height - 1 - band, false);
+                        }
+                        for (let y = step; y < bloomSampleCanvas.height - step; y += step) {
+                            add(band, y, false);
+                            add(bloomSampleCanvas.width - 1 - band, y, false);
+                        }
+                    }
+                    if (!best.some(Boolean)) {
+                        // Bright sources can sit well inside the glass while their
+                        // bloom still reaches the physical bezel. Its radius starts
+                        // at the nearest glass edge, so it cannot wash every side.
+                        for (let y = 0; y < bloomSampleCanvas.height; y += 6) {
+                            for (let x = 0; x < bloomSampleCanvas.width; x += 6) add(x, y, true);
+                        }
+                    }
+                    live.push(...best.filter(Boolean));
+                }
+            }
+        }
+        if (!live.length) {
+            // A canvas can be blank for one animation frame while it swaps its
+            // raster. Fade the previous reflection instead of flashing it off.
+            const age = now - lastSourceAt;
+            if (lastSourceAt && age < 1600) {
+                const opacity = Math.min(1, Math.max(0, (1600 - age) / 600));
+                m.light.el.style.opacity = String(opacity);
+                m.tint.el.style.opacity = String(opacity);
+                return;
+            }
+            if (lastSourceAt) {
+                m.light.el.style.opacity = '0';
+                m.tint.el.style.opacity = '0';
+            } else hide(m);
+            return;
+        }
+        lastSourceAt = now;
+        m.light.el.style.opacity = '1';
+        m.tint.el.style.opacity = '1';
+        for (const l of live) {
+            l.r2 = l.r * l.r;
+            l.invR = 1 / l.r;
+            l.z2 = l.z * l.z;
+            if (l.ambient) { l.cr = l.c[0] / 255; l.cg = l.c[1] / 255; l.cb = l.c[2] / 255; }
+        }
         const lit = m.light.img.data;
-        const deep = settings.shadows / 100 * 1.2;
+        const tint = m.tint.img.data;
+        const fade = glassFalloff(m, glass);
+        const colorShift = bloom > 0 ? 128 : 0;
+        let hasTint = false;
         for (let k = 0; k < m.idx.length; k++) {
             const p = m.idx[k];
-            const x = p % m.w;
-            const y = (p / m.w) | 0;
+            const x = m.px[k], y = m.py[k];
             // 128 = neutral; above goes to the light layer, below to the shadow layer.
-            let r = 128 + m.base[k] * steady;
+            let r = 128;
             let g = r;
             let b = r;
-            let hit = steady ? 1 : 0;
+            let hit = 0;
+            let ambientR = 0, ambientG = 0, ambientB = 0, ambientPower = 0;
             for (let j = 0; j < live.length; j++) {
                 const l = live[j];
                 const dx = l.x - x;
                 const dy = l.y - y;
                 const d2 = dx * dx + dy * dy;
-                if (d2 >= l.r * l.r) continue;
+                if (d2 >= l.r2) continue;
                 const d = Math.sqrt(d2);
-                const len = Math.sqrt(d2 + l.z * l.z) || 1;
-                const fall = (1 - d / l.r) * l.p;
+                const len = Math.sqrt(d2 + l.z2) || 1;
+                const fall = (1 - d * l.invR) * l.p;
+                if (l.ambient) {
+                    // Light travels from the actual emitting screen pixel toward
+                    // this bezel pixel. The normal faces that source, not a fixed
+                    // top-left lamp. Keep its RGB ratio when many sources overlap.
+                    const facing = Math.max(0, (m.nx[k] * dx + m.ny[k] * dy + m.nz[k] * l.z) / len);
+                    const indirect = fall * 240 * (0.25 + 0.75 * facing);
+                    ambientR += indirect * l.cr;
+                    ambientG += indirect * l.cg;
+                    ambientB += indirect * l.cb;
+                    ambientPower = Math.max(ambientPower, indirect);
+                    hit = 1;
+                    continue;
+                }
                 // Difference to a flat surface: positive on slopes facing the light, negative behind them.
                 const relief = (m.nx[k] * dx + m.ny[k] * dy + m.nz[k] * l.z) / len - l.z / len;
                 // Glint where the surface mirrors the light towards the viewer.
@@ -407,31 +578,59 @@
                 const mirror = Math.max(0, (m.nx[k] * dx / len + m.ny[k] * dy / len + m.nz[k] * hz) / hl);
                 const m4 = mirror * mirror * mirror * mirror;
                 const shade = (relief * 170 + m4 * m4 * m4 * 60) * fall;
-                const tint = fall * 0.1;
-                r += shade * (0.4 + l.c[0] / 425) + (l.c[0] - 128) * tint;
-                g += shade * (0.4 + l.c[1] / 425) + (l.c[1] - 128) * tint;
-                b += shade * (0.4 + l.c[2] / 425) + (l.c[2] - 128) * tint;
+                const colorBias = fall * 0.1;
+                r += shade * (0.4 + l.c[0] / 425) + (l.c[0] - 128) * colorBias;
+                g += shade * (0.4 + l.c[1] / 425) + (l.c[1] - 128) * colorBias;
+                b += shade * (0.4 + l.c[2] / 425) + (l.c[2] - 128) * colorBias;
                 hit = 1;
+            }
+            const ambientPeak = Math.max(ambientR, ambientG, ambientB);
+            let tintLevel = 0;
+            if (ambientPeak > 0) {
+                // Many nearby bright pixels describe one luminous patch. Their
+                // overlap sets the hue, while the strongest source sets the
+                // intensity, avoiding a saturated band across the entire rim.
+                // Smooth response across the full slider range; a hard cap made
+                // high INDIRECT STRENGTH values visually identical.
+                let level = 255 * (1 - Math.exp(-ambientPower / 250));
+                // Reflected screen light enters at the inner lip and fades
+                // toward the outer bezel. Geometry is cached until it moves.
+                if (fade) level *= fade[k];
+                tintLevel = level;
+                r += level * ambientR / ambientPeak;
+                g += level * ambientG / ambientPeak;
+                b += level * ambientB / ambientPeak;
             }
             const o = p * 4;
             const a = hit ? 255 * m.alpha[k] : 0;
-            // Overlay: 128 leaves the art as it is, above lights it, below darkens it.
-            const f = (v) => (v >= 128 ? v : 128 - (128 - v) * deep);
-            lit[o] = Math.max(0, Math.min(255, f(r)));
-            lit[o + 1] = Math.max(0, Math.min(255, f(g)));
-            lit[o + 2] = Math.max(0, Math.min(255, f(b)));
+            // Screen blending makes reflected bloom visible on dark bezel art.
+            // Encode only the light above neutral, so untouched art stays intact.
+            // Flashes without bloom retain their relief/shadow overlay treatment.
+            lit[o] = Math.max(0, Math.min(255, r - colorShift));
+            lit[o + 1] = Math.max(0, Math.min(255, g - colorShift));
+            lit[o + 2] = Math.max(0, Math.min(255, b - colorShift));
             // Neutral cells stay transparent: over a gap in the art a blend layer shows its own colour.
             const up = Math.min(1, Math.max(Math.abs(r - 128), Math.abs(g - 128), Math.abs(b - 128)) / 24);
             lit[o + 3] = a * up;
+            if (tintLevel > 0) {
+                tint[o] = 255 * ambientR / ambientPeak;
+                tint[o + 1] = 255 * ambientG / ambientPeak;
+                tint[o + 2] = 255 * ambientB / ambientPeak;
+                tint[o + 3] = 255 * m.alpha[k] * Math.min(0.58, tintLevel / 255 * 0.8);
+                hasTint = true;
+            } else tint[o + 3] = 0;
         }
         m.light.ctx.putImageData(m.light.img, 0, 0);
-        m.light.el.style.mixBlendMode = "overlay";
+        m.light.el.style.mixBlendMode = bloom > 0 ? "screen" : "overlay";
         m.light.el.style.display = "block";
+        if (hasTint) {
+            m.tint.ctx.putImageData(m.tint.img, 0, 0);
+            m.tint.el.style.display = "block";
+        } else m.tint.el.style.display = "none";
     }
 
     // Steady light: repaint when the art, its size or the setting changed (the frame animates a few variants).
     let steadyMap = null;
-    let normalsIv = 0;
     // STEADY RELIEF = one SVG lighting filter on the bezel's own art (GPU, no extra image or canvas per frame, follows every
     // animation frame by itself). The JS map / layer below is only built for a flash and for the normals view.
     const SVGNS = "http://www.w3.org/2000/svg";
@@ -448,29 +647,45 @@
                 '<feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.3 0.59 0.11 0 0" result="lum"/>' +
                 '<feComposite in="lum" in2="SourceAlpha" operator="in" result="h"/>' +
                 '<feGaussianBlur in="h" stdDeviation="0.7" result="hb"/>' +
-                '<feDiffuseLighting in="hb" surfaceScale="4" diffuseConstant="1" lighting-color="#9c9c9c" result="d"><feDistantLight azimuth="225" elevation="55"/></feDiffuseLighting>' +
+                '<feDiffuseLighting in="hb" surfaceScale="4" diffuseConstant="1" lighting-color="#9c9c9c" result="d"><fePointLight x="0" y="0" z="100"/></feDiffuseLighting>' +
                 '<feComposite in="d" in2="SourceAlpha" operator="in" result="dm"/>' +
                 '<feBlend in="dm" in2="SourceGraphic" mode="overlay"/></filter>';
             document.body.appendChild(holder);
             const st = document.createElement("style");
-            st.textContent = 'html[data-vf-relief] #vf-bezel[data-faction] .vf-fr::after { filter: url(#vf-bz-relief); }';
+            st.textContent = 'html[data-vf-relief] #vf-bezel[data-faction] .vf-fr::after { --vf-bz-base-filter: url(#vf-bz-relief); filter: url(#vf-bz-relief); }';
             document.head.appendChild(st);
             reliefEl = holder.querySelector("feDiffuseLighting");
         }
-        if (reliefEl) reliefEl.setAttribute("surfaceScale", String(Math.max(0.5, settings.relief / 100 * 5.5).toFixed(2)));
+        if (reliefEl && on) {
+            const setChanged = (element, name, value) => {
+                const text = String(value);
+                if (element.getAttribute(name) !== text) element.setAttribute(name, text);
+            };
+            setChanged(reliefEl, 'surfaceScale', Math.max(0.01, settings.relief / 100 * 5.5).toFixed(2));
+            const fr = document.querySelector('#vf-bezel .vf-fr');
+            const point = reliefEl.querySelector('fePointLight');
+            if (fr && point) {
+                // Filter coordinates follow the unscaled frame box.
+                const w = fr.offsetWidth, h = fr.offsetHeight;
+                setChanged(point, 'x', w / 2);
+                setChanged(point, 'y', h / 2);
+                setChanged(point, 'z', Math.max(50, Math.min(w, h) * 0.3));
+            }
+        }
         root.toggleAttribute("data-vf-relief", !!on);
     }
     function refreshSteady(force) {
-        const perfOff = document.documentElement.hasAttribute("data-vf-performance");
+        const root = document.documentElement;
+        const perfOff = root.hasAttribute("data-vf-performance") || root.getAttribute("data-vf-perf-heavy") === "off";
+        const bloomOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel
+            && uiAppearanceManager.fxLevel('bloom') > 0 && settings.bloomStrength > 0;
+        // The relief filter follows the art and is independent of reflected
+        // bloom; disabling it whenever Bloom was on made RELIEF look broken.
         reliefFilter(!showNormals && !perfOff && settings.relief > 0);
-        if (!showNormals) { if (!lights.length && map) hide(map); steadyMap = null; return; }
+        // Bloom illumination is continuous. Hiding the map here every 250 ms
+        // made the indirect light appear only briefly while a slider moved.
+        if (!showNormals) { if (!lights.length && !bloomOn && map) hide(map); steadyMap = null; return; }
         if (lights.length || raf || document.hidden) { steadyMap = null; return; }
-        const off = document.documentElement.hasAttribute("data-vf-performance");
-        if (!showNormals && (off || !settings.relief)) {
-            if (map) hide(map);
-            steadyMap = null;
-            return;
-        }
         ensureMap().then(() => {
             if (map && !lights.length && (force || map !== steadyMap)) {
                 render(performance.now());
@@ -482,7 +697,9 @@
     let prefetching = false;
     function prefetch() {
         const A = window.vfBezelAnim;
-        if (prefetching || building || !showNormals || !A || !A.urls || !geo) return;
+        const bloomOn = !showNormals && settings.bloomStrength > 0 && typeof uiAppearanceManager !== 'undefined'
+            && uiAppearanceManager.fxLevel && uiAppearanceManager.fxLevel('bloom') > 0;
+        if (prefetching || building || (!showNormals && !bloomOn) || !A || !A.urls || !geo) return;
         const url = A.urls.find((u) => !frameMaps.has(u));
         if (!url) return;
         prefetching = true;
@@ -499,17 +716,10 @@
         setTimeout(pollSteady, document.getElementById("vf-bz-anim-style") ? 50 : 250);
     })();
 
-    // OVERHANG: the whole rim moves outward over the page backdrop (CSS reads --vf-over).
-    function refreshOverhang() {
-        const root = document.documentElement;
-        const px = settings.overhang > 0 ? settings.overhang + "px" : "";
-        if (root.style.getPropertyValue("--vf-over") !== (px || "0px")) root.style.setProperty("--vf-over", px || "0px");
-        root.toggleAttribute("data-vf-overhang", !!px);
-        root.style.setProperty("--vf-reach", settings.reach + "px");
-        root.style.setProperty("--vf-lip", settings.lip + "px");
+    function refreshLip() {
+        document.documentElement.style.setProperty("--vf-lip", settings.lip + "px");
     }
-    refreshOverhang();
-    setInterval(refreshOverhang, 250);
+    refreshLip();
 
     // EDGE CUT: the frame gets a ragged outer silhouette, the page shows through. Within a band of uneven
     // depth along each edge only the art's shapes stay; further in, everything stays.
@@ -549,19 +759,23 @@
 
     /** The CSS custom properties for one art / size / strength, or null when the art cannot be read. */
     function buildCutMask(art, info) {
-        const k0 = Math.min(1, info.slice / info.rim);
-        const w = Math.round(info.rect.width * k0);
-        const h = Math.round(info.rect.height * k0);
-        const t = Math.max(3, Math.round(info.rim * k0));
+        const { b, sl, band, box, scale } = info;
+        const k0 = Math.min(1, info.sl.t / Math.max(1, b.t), sl.l / Math.max(1, b.l));
+        const w = Math.max(1, Math.round(info.rect.width * k0));
+        const h = Math.max(1, Math.round(info.rect.height * k0));
         const src = document.createElement("canvas");
         src.width = w;
         src.height = h;
         const g = src.getContext("2d", { willReadFrequently: true });
         g.imageSmoothingEnabled = false;
-        drawRim(g, art, w, h, t, t, t, t, info.slice, info.slice, info.slice, info.slice);
+        const bw = box.w * scale * k0, bh = box.h * scale * k0;
+        g.translate(box.l * scale * k0, box.t * scale * k0);
+        drawRim(g, art, bw, bh, b.t * k0, b.r * k0, b.b * k0, b.l * k0, sl.t, sl.r, sl.b, sl.l);
+        g.clearRect(band.l * k0, band.t * k0,
+            Math.max(0, bw - (band.l + band.r) * k0), Math.max(0, bh - (band.t + band.b) * k0));
         let img;
         try { img = g.getImageData(0, 0, w, h); } catch (e) { return null; }
-        const deep = t * 0.7 * settings.cut / 100;
+        const deep = Math.min(band.t, band.r, band.b, band.l) * k0 * 0.7 * settings.cut / 100;
         const keep = buildCutAlpha(img.data, w, h, deep);
         for (let n = 0; n < w * h; n++) img.data[n * 4 + 3] = keep[n] ? 255 : 0;
         g.putImageData(img, 0, 0);
@@ -589,10 +803,11 @@
         if (document.hidden) return;
         const bz = document.getElementById("vf-bezel");
         if (!bz) return;
-        // off at 0, and a bezel that reaches past the screen edge (set in the bezel editor) is never cut
-        const info = settings.cut > 0 && !bz.hasAttribute("data-bz-out") ? frameInfo() : null;
+        // The cut also applies to art that extends past the frame. Otherwise the
+        // slider was a no-op for the default bezel configuration.
+        const info = settings.cut > 0 ? frameInfo() : null;
         if (!info) { clearCut(bz); return; }
-        const key = [settings.cut, info.url, info.slice, Math.round(info.rim), Math.round(info.rect.width), Math.round(info.rect.height)].join("|");
+        const key = [settings.cut, info.url, sizeOf(info)].join("|");
         if (key === cutKey && bz.hasAttribute("data-vf-cut")) return;
         cutKey = key;
         if (cutCache.has(key)) { applyCut(bz, cutCache.get(key)); return; }
@@ -703,6 +918,17 @@
     }
     const timer = setInterval(() => { if (hook()) clearInterval(timer); }, 1000);
 
+    // Bloom spill is continuous ambient illumination, not a combat flash. Start the
+    // renderer even when no flash has previously kicked the RAF loop.
+    setInterval(() => {
+        const bloomOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel
+            && uiAppearanceManager.fxLevel('bloom') > 0;
+        if (bloomOn && settings.bloomStrength > 0 && !showNormals && !raf) {
+            ensureMap();
+            raf = requestAnimationFrame(draw);
+        }
+    }, 250);
+
     let previewAt = 0;
     window.vfBezelLight = {
         flash,
@@ -711,34 +937,48 @@
             showNormals = !!on;
             lights.length = 0;
             steadyMap = null;
+            normalMapShown = null;
+            if (showNormals && raf) { cancelAnimationFrame(raf); raf = 0; }
             // the normal view follows every frame of the animated bezel (checked often, the maps are cached per frame)
-            normalsIv = 0;
             refreshSteady(true);
         },
         get: (name) => settings[name],
         set(name, value) {
             if (!(name in settings) || !Number.isFinite(value)) return;
             settings[name] = value;
+            try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* storage blocked */ }
             if (name === "cut") {
-                try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* storage blocked */ }
                 refreshCut();
                 return;
             }
-            if (name === "overhang" || name === "reach" || name === "lip") {
-                try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* storage blocked */ }
-                refreshOverhang();
+            if (name === "lip") {
+                refreshLip();
                 return;
             }
-            if (name === "relief" || name === "depth" || name === "shadows" || name === "lift") {
-                try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* storage blocked */ }
-                steadyMap = null;
-                frameMaps.clear();      // baked relief depends on these
-                if (map) { hide(map); map = null; }
+            if (name === "relief") {
                 refreshSteady(true);
-                if (name !== "depth") return;
+                return;
             }
-            try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* storage blocked */ }
-            // Preview while dragging, not on every input event.
+            if (name === "depth") {
+                frameMaps.clear();
+                if (map) { hide(map); map = null; }
+                geoKey = "";
+                ensureMap();
+                // Normal depth needs a source to reveal its shape when Bloom is off.
+                if (performance.now() - previewAt > 250) {
+                    previewAt = performance.now();
+                    flash(window.innerWidth * 0.5, window.innerHeight * 0.5, "#ffd080",
+                        { power: 1.2, radius: 600, ms: 600 });
+                }
+                return;
+            }
+            if (name === "bloomStrength" || name === "bloomRange") {
+                // The live screen pixels already drive a continuous reflection.
+                // A fake flash here obscured the value being adjusted.
+                if (!showNormals && !raf) raf = requestAnimationFrame(draw);
+                return;
+            }
+            // Preview only the flash controls while dragging.
             if (performance.now() - previewAt > 250) {
                 previewAt = performance.now();
                 const colors = { explosion: "#ffa040", shot: "#60b0ff", hit: "#ff3030" };

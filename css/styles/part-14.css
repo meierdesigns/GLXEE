@@ -1331,7 +1331,25 @@ html .home-station-overlay .home-station-content .hs-body.hs-body-components {
     box-sizing: border-box;
 }
 
-/* Menu → LAYOUT editor (fill-embedded-layout.js). */
+/* Menu layout dev editor. */
+#menuLayoutEditorOverlay > .difficulty-editor-panel {
+    position: relative;
+    width: min(1320px, 100%);
+    height: min(820px, 100%);
+    min-width: 0;
+}
+#menuLayoutEditorOverlay :is(.hs-layout-icon-modal-back, .ecl-back) { position: absolute; }
+.hs-menu-layout-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px 18px;
+}
+@media (max-width: 640px) {
+    #menuLayoutEditorOverlay .hs-layout-layout-wrap { flex-direction: column; }
+    #menuLayoutEditorOverlay :is(.hs-layout-areas, .hs-layout-sidebar) { width: 100%; }
+    #menuLayoutEditorOverlay .hs-layout-sidebar { position: static; flex-basis: auto; max-height: none; }
+}
 .hs-layout-editor .hs-layout-layout-wrap {
     display: flex;
     align-items: flex-start;

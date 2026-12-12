@@ -228,34 +228,47 @@ extendClass(UIAppearanceManager, {
         ov.style.clipPath = '';
         const r = this.measureScreenOpening();
         const rad = r ? r.radius : 0;
-        if (this.fxArea === 'ALL' || !r || !r.width) {
+        if (!r || !r.width) {
             forFxLayers(resetLayerBox);
             return;
         }
-        const W = window.innerWidth, H = window.innerHeight;
-        const x1 = Math.round(r.left), y1 = Math.round(r.top);
-        const x2 = Math.round(r.right), y2 = Math.round(r.bottom);
-        if (this.fxArea === 'SCREEN') {
+        const stage = document.body;
+        const stageRect = stage.getBoundingClientRect();
+        const scaleX = stageRect.width / (stage.offsetWidth || 1) || 1;
+        const scaleY = stageRect.height / (stage.offsetHeight || 1) || 1;
+        const W = stage.offsetWidth, H = stage.offsetHeight;
+        const x1 = Math.round((r.left - stageRect.left) / scaleX);
+        const y1 = Math.round((r.top - stageRect.top) / scaleY);
+        const x2 = Math.round((r.right - stageRect.left) / scaleX);
+        const y2 = Math.round((r.bottom - stageRect.top) / scaleY);
+        const screenOnly = (el) => el.matches('.vf-fx-bloom, .vf-fx-crt, .vf-fx-chroma, .vf-fx-vignette, .vf-fx-noise, .vf-fx-flicker, .vf-fx-scanwarp, .vf-fx-hdr, .vf-fx-hdr-shadow');
+        const placeOnScreen = (el) => {
             // Size layers to the opening. Backdrop-filter cost tracks element size;
             // clip-path alone still filters the full fixed inset:0 box in some engines.
             // Scanlines keep +12px for the seamless drift loop (see vf-fx-scan-drift).
             const scanPad = Math.ceil(12 * (Number(this.fxScale) || 100) / 100
                 * (Number(this.scanSize) || 100) / 100);
-            forFxLayers((el) => {
-                const pad = el.classList.contains('vf-fx-scanlines') ? scanPad : 0;
-                el.style.clipPath = '';
-                el.style.top = y1 + 'px';
-                el.style.left = x1 + 'px';
-                el.style.right = 'auto';
-                el.style.bottom = 'auto';
-                el.style.width = (x2 - x1) + 'px';
-                el.style.height = (y2 - y1 + pad) + 'px';
-                el.style.borderRadius = rad > 0 ? rad + 'px' : '';
-                el.style.overflow = 'hidden';
-            });
+            const pad = el.classList.contains('vf-fx-scanlines') ? scanPad : 0;
+            el.style.clipPath = '';
+            el.style.top = y1 + 'px';
+            el.style.left = x1 + 'px';
+            el.style.right = 'auto';
+            el.style.bottom = 'auto';
+            el.style.width = (x2 - x1) + 'px';
+            el.style.height = (y2 - y1 + pad) + 'px';
+            el.style.borderRadius = rad > 0 ? (rad / scaleX) + 'px' : '';
+            el.style.overflow = 'hidden';
+        };
+        if (this.fxArea === 'ALL') {
+            forFxLayers((el) => { if (screenOnly(el)) placeOnScreen(el); else resetLayerBox(el); });
+            return;
+        }
+        if (this.fxArea === 'SCREEN') {
+            forFxLayers(placeOnScreen);
             return;
         }
         forFxLayers((el) => {
+            if (screenOnly(el)) { placeOnScreen(el); return; }
             resetLayerBox(el);
             el.style.clipPath = `polygon(evenodd, 0 0, ${W}px 0, ${W}px ${H}px, 0 ${H}px, 0 0, ${x1}px ${y1}px, ${x1}px ${y2}px, ${x2}px ${y2}px, ${x2}px ${y1}px, ${x1}px ${y1}px)`;
         });
@@ -356,107 +369,30 @@ extendClass(UIAppearanceManager, {
         if (typeof window.vfBuildFramePxFilter === 'function') window.vfBuildFramePxFilter(odd);
         this._framePxBuilt = odd;
     },
-    /**
-     * Global Pixel Size: SVG pixelate filter on #gmMapArea (live DOM — no canvas mirror).
-     * Canvas serialize/redraw flickered and corrupted the map; filter stays on the live layer.
-     */
-    ensureMapPxFilter(gp, el) {
-        const target = (el && el.id === 'gmMapArea') ? el
-            : (el && el.closest && el.closest('#gmMapArea')) || document.getElementById('gmMapArea') || el;
-        this._stopMapPxCanvas(target);
-        if (!(gp > 0)) {
-            if (target && target.style) target.style.removeProperty('filter');
-            this._mapPxBuilt = '';
+    /** Measure the map's pixel grid without filtering the entire SVG surface. */
+    updateMapPixelGrid(gp, el) {
+        const target = el && el.closest('#gmMapArea');
+        if (!(gp > 0) || !target || !target.clientWidth) {
+            this._mapPxCellCss = 0;
             return;
         }
-        let sa = 1;
-        if (target && target.clientWidth > 0) {
-            let probe = target.parentNode && target.parentNode.querySelector(':scope > .vf-px-probe');
-            if (!probe && target.parentNode) {
-                probe = document.createElement('div');
-                probe.className = 'vf-px-probe';
-                probe.style.cssText = 'position:absolute;left:0;top:0;width:1000px;height:0;visibility:hidden;pointer-events:none';
-                target.parentNode.appendChild(probe);
-            }
-            const w = probe ? probe.getBoundingClientRect().width / 1000
-                : target.getBoundingClientRect().width / Math.max(1, target.clientWidth);
-            if (w > 0.05 && w < 20) sa = w;
+        const parent = target.parentElement;
+        let probe = parent && parent.querySelector(':scope > .vf-px-probe');
+        if (!probe && parent) {
+            probe = document.createElement('div');
+            probe.className = 'vf-px-probe';
+            probe.style.cssText = 'position:absolute;left:0;top:0;width:1000px;height:0;visibility:hidden;pointer-events:none';
+            parent.appendChild(probe);
         }
+        const widthScale = probe ? probe.getBoundingClientRect().width / 1000
+            : target.getBoundingClientRect().width / target.clientWidth;
+        const sa = widthScale > 0.05 && widthScale < 20 ? widthScale : 1;
         const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
         // Local CSS px per cell: gp screen CSS px, snapped to whole device pixels.
         const deviceCell = Math.max(1, Math.round(gp * dpr));
         const cell = Math.max(1, Math.round(deviceCell / (sa * dpr)));
-        // Publish the exact cell the filter uses so the map lattice snaps to the same grid.
-        this._mapPxSa = sa;
-        this._mapPxCellLocal = cell;
         this._mapPxCellCss = cell * sa;
-        const rw = Math.max(1, Math.round((target && target.clientWidth) || 1));
-        const rh = Math.max(1, Math.round((target && target.clientHeight) || 1));
-        const key = gp + '|' + cell + '|' + rw + 'x' + rh;
-        // Lattice snap already aligns sprites to the Global Pixel grid. The SVG
-        // feTile+feMorphology pass over the whole #gmMapArea is a major GPU sink;
-        // only run it when PERF heavy is ON (CRT/chroma path).
-        const heavyOn = typeof document !== 'undefined'
-            && document.documentElement.getAttribute('data-vf-perf-heavy') === 'on';
-        if (!heavyOn) {
-            if (target && target.style) target.style.removeProperty('filter');
-            this._mapPxBuilt = 'lat|' + key;
-            if (!this._mapPxRo && target && typeof ResizeObserver !== 'undefined') {
-                this._mapPxRo = new ResizeObserver(() => {
-                    const g = this.getGlobalPixelPx ? this.getGlobalPixelPx() : 0;
-                    if (g > 0) this.ensureMapPxFilter(g, target);
-                });
-                this._mapPxRo.observe(target);
-            }
-            return;
-        }
-        if (this._mapPxBuilt === key && document.getElementById('vfMapPx')) {
-            if (target && target.style) target.style.setProperty('filter', 'url(#vfMapPx)', 'important');
-            return;
-        }
-        let svg = document.getElementById('vfMapPxSvg');
-        if (!svg) {
-            svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.id = 'vfMapPxSvg';
-            svg.setAttribute('width', '0');
-            svg.setAttribute('height', '0');
-            svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-            svg.setAttribute('aria-hidden', 'true');
-            document.body.appendChild(svg);
-        }
-        // Sample at cell origin (0,0) so lattice-snapped sprites sit on the filter grid.
-        const dilate = Math.max(0.5, Math.min(2, cell / 2));
-        let h = '<filter id="vfMapPx" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB" primitiveUnits="userSpaceOnUse">' +
-            '<feFlood x="0" y="0" width="1" height="1" flood-color="#fff" flood-opacity="1"/>' +
-            '<feComposite width="' + cell + '" height="' + cell + '"/><feTile result="t"/>' +
-            '<feComposite in="SourceGraphic" in2="t" operator="in" result="s"/>' +
-            '<feMorphology in="s" operator="dilate" radius="' + dilate + '"/>';
-        svg.innerHTML = h + '</filter>';
-        this._mapPxBuilt = key;
-        if (target && target.style) target.style.setProperty('filter', 'url(#vfMapPx)', 'important');
-        if (!this._mapPxRo && target && typeof ResizeObserver !== 'undefined') {
-            this._mapPxRo = new ResizeObserver(() => {
-                const g = this.getGlobalPixelPx ? this.getGlobalPixelPx() : 0;
-                if (g > 0) this.ensureMapPxFilter(g, target);
-            });
-            this._mapPxRo.observe(target);
-        }
     },
-    _stopMapPxCanvas(area) {
-        if (this._mapPxRaf) {
-            cancelAnimationFrame(this._mapPxRaf);
-            this._mapPxRaf = 0;
-        }
-        this._mapPxLoop = false;
-        const cv = area && area.querySelector(':scope > canvas.gm-px-canvas');
-        if (cv) cv.remove();
-        const raster = area && area.querySelector('.gm-px-raster');
-        if (raster) {
-            raster.style.opacity = '';
-            raster.style.visibility = '';
-        }
-    },
-    dirtyMapPxCanvas() { /* no-op: live SVG filter, no canvas mirror */ },
     applyScanWarp() {
         // The filter re-rasterises the whole backdrop per seed change, so it is throttled
         // (>= 100 ms), paused while hidden and skipped when the heavy/anim perf switches are off.
@@ -483,7 +419,10 @@ extendClass(UIAppearanceManager, {
     },
     ensureFxOverlay() {
         let el = document.getElementById('vfFxOverlay');
-        if (el) return el;
+        if (el) {
+            if (el.parentElement !== document.body) document.body.appendChild(el);
+            return el;
+        }
         el = document.createElement('div');
         el.id = 'vfFxOverlay';
         el.className = 'vf-fx-overlay';
@@ -531,8 +470,9 @@ extendClass(UIAppearanceManager, {
             '<div class="vf-fx-noise"></div>',
             '<div class="vf-fx-flicker"></div>'
         ].join('');
-        // On <html>, not <body>: the body is scaled/offset by the stage fit, which would skew the overlay and its clip.
-        document.documentElement.appendChild(el);
+        // Share the stage stacking context: screen FX must paint above the
+        // glass but below the physical bezel, including its inward pixels.
+        document.body.appendChild(el);
         return el;
     },
 });

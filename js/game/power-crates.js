@@ -50,6 +50,20 @@ const POWER_UPS = {
     stim:        { label: 'STIM PACK',   ms: 7000,  color: '#ff6b9d', light: '#ffd0e0', shape: 'circle', glyph: 'dots' }
 };
 const POWER_UP_IDS = Object.keys(POWER_UPS);
+const PERK_EFFECT_TEXT = {
+    power_shot: 'SCHUSS · Schaden +60%, Größe +30%', rapid_fire: 'WAFFE · Feuerrate +67%',
+    barrier: 'SCHILD · Schaden −50%', speed_boost: 'ANTRIEB · Tempo +45%',
+    magnet: 'PICKUPS · Radius +80%', double_loot: 'RESSOURCEN · Ertrag ×2',
+    repair: 'HÜLLE · +4%/s', overcharge: 'SCHUSS · Schaden ×2, Größe +15%',
+    focus: 'SCHUSS · Schaden +35%, Größe +55%', spray: 'WAFFE · Feuerrate +108%',
+    aegis: 'SCHILD · Schaden −30%', turbo: 'ANTRIEB · Tempo +25%',
+    scrapper: 'PICKUPS · Radius +35%, Ertrag +50%', stim: 'HÜLLE · +20% sofort, +2,5%/s',
+    freeze: 'ANTRIEB · Tempo −60%'
+};
+const ABILITY_EFFECT_TEXT = {
+    hull_patch: 'HÜLLE · +20% sofort', bullet_wipe: 'GEGNERISCHE SCHÜSSE · entfernen',
+    aegis_dome: 'SCHILD · 4s Schaden −30%', nova_blast: 'GEGNER · Schüsse weg, Boss −30%'
+};
 const AMMO_DROP_MS = [14000, 22000]; // while a weapon runs low, a box also drifts in on its own
 const AMMO_LOW_SHARE = 0.25;
 // Vector icons of the current UI style for the pickups in the field (power-ups and F abilities).
@@ -337,12 +351,8 @@ extendClass(PickupManager, {
             const pm = typeof playerManager !== 'undefined' ? playerManager : null;
             return pm && pm.maxEnergy > 0 ? pm.energy / pm.maxEnergy : 1;
         }
-        const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
-        if (!bm || !bm.ammo) return 1;
-        return Object.keys(bm.ammo).reduce((low, id) => {
-            const max = bm.weaponAmmoMax(id);
-            return max ? Math.min(low, bm.ammo[id] / max) : low;
-        }, 1);
+        const chamber = typeof profileManager !== 'undefined' && profileManager.ammoChamber ? profileManager.ammoChamber() : null;
+        return chamber && chamber.max ? chamber.rounds / chamber.max : 1;
     },
 
     /** Supply types the mounted weapons can use and the hold still has room for. */
@@ -353,7 +363,9 @@ extendClass(PickupManager, {
         const types = [];
         if (slots.some((s) => bm.weaponAmmoMax(s.id) > 0)) types.push('ammo');
         if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
-        return types.filter((t) => profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
+        return types.filter((t) => t === 'ammo'
+            ? (profileManager.ammoChamber() || { rounds: 0, max: 0 }).rounds < VF_AMMO_CHAMBER_MAX
+            : profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
     },
 
     supplyType() {
@@ -368,7 +380,9 @@ extendClass(PickupManager, {
     updateAmmoSupply(deltaTime) {
         // Extra boxes only when a gun is low and the hold has nothing left for it.
         const low = this.pickups.some((p) => p.ammoBox) ? null : this.supplyTypes()
-            .find((t) => this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
+            .find((t) => t === 'ammo'
+                ? (profileManager.ammoChamber() || { rounds: 0, max: 1 }).rounds / VF_AMMO_CHAMBER_MAX <= AMMO_LOW_SHARE
+                : this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
         if (!low) { this.ammoTimer = null; return; }
         if (this.ammoTimer == null) this.ammoTimer = 4000;   // first box soon after running low
         this.ammoTimer -= Math.max(0, Number(deltaTime) || 16.67);
@@ -387,7 +401,8 @@ extendClass(PickupManager, {
         const stored = profileManager.addShipSupply(type);
         if (!stored && typeof bulletManager !== 'undefined') bulletManager.applySupply(type);
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
-            levelInfoManager.showLootNotice(def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
+            levelInfoManager.showLootNotice(type === 'ammo' ? 'AMMO CHAMBER +' + Math.ceil(VF_AMMO_REFILL / 2)
+                : def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
         }
         if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
     },
@@ -921,11 +936,14 @@ extendClass(PickupManager, {
         const el = document.getElementById('pickupHud');
         if (!el) return;
         const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-        const row = (key, color, name, info, cls) =>
+        const row = (key, color, name, info, cls, effect, progress) =>
             '<div class="ph-row' + (cls ? ' ' + cls : '') + '" style="--ph:' + color + '">' +
-            '<span class="ph-key">' + esc(key) + '</span>' +
-            '<span class="ph-name">' + esc(name) + '</span>' +
-            '<span class="ph-info">' + esc(info) + '</span></div>';
+            '<span class="ph-key">' + esc(key) + '</span><span class="ph-body">' +
+            '<span class="ph-main"><span class="ph-name">' + esc(name) + '</span>' +
+            '<span class="ph-info">' + esc(info) + '</span></span>' +
+            (effect ? '<span class="ph-effect">' + esc(effect) + '</span>' : '') +
+            (progress == null ? '' : '<span class="ph-track"><span style="width:' + Math.round(progress * 100) + '%"></span></span>') +
+            '</span></div>';
         const bm = typeof bulletManager !== 'undefined' ? bulletManager : null;
         let html = '';
         // Temp weapons live in the weapon list, with their key.
@@ -933,19 +951,19 @@ extendClass(PickupManager, {
         // Q: positive perks
         this.getStoredPerks().forEach((perk, i) => {
             const def = POWER_UPS[perk.id] || { label: perk.id, color: '#ffffff' };
-            html += row(i === 0 ? 'Q' : '·', def.color, def.label, Math.round(perk.ms / 1000) + 's', i === 0 ? 'ph-ready' : 'ph-queued');
+            html += row(i === 0 ? 'Q' : '·', def.color, def.label, Math.round(perk.ms / 1000) + 's', i === 0 ? 'ph-ready' : 'ph-queued', PERK_EFFECT_TEXT[perk.id]);
         });
         // F: special abilities with limited charges
         this.getAbilityStock().forEach((a, i) => {
             const def = ABILITY_DEFS[a.id];
-            html += row(i === 0 ? 'F' : '·', def.color, def.label, 'x' + a.charges, i === 0 ? 'ph-ready' : 'ph-queued');
+            html += row(i === 0 ? 'F' : '·', def.color, def.label, 'x' + a.charges, i === 0 ? 'ph-ready' : 'ph-queued', ABILITY_EFFECT_TEXT[a.id]);
         });
         // Running effects
         POWER_UP_IDS.concat('freeze').forEach((id) => {
             const ps = this.getPowerUp(id);
             if (!ps) return;
             const def = POWER_UPS[id] || { label: 'FROZEN', color: '#9fdcff' };
-            html += row('ON', def.color, def.label, Math.ceil(ps.left / 1000) + 's', ps.left < 2500 ? 'ph-ending' : '');
+            html += row('ON', def.color, def.label, (ps.left / 1000).toFixed(1) + 's', ps.left < 2500 ? 'ph-ending' : '', PERK_EFFECT_TEXT[id], Math.max(0, Math.min(1, ps.left / ps.total)));
         });
         // Frame the boxes in the colours of the faction fought on this planet.
         try {

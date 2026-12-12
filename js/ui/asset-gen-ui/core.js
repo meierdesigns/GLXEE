@@ -328,33 +328,31 @@ class AssetGenUI {
             if (opts.selectedId) this.selectedId = opts.selectedId;
             if (opts.factionCategory) this.factionCategory = opts.factionCategory;
         }
-        if (this.visible) {
-            this.renderMainTabs();
-            this.renderTypes();
-            this.renderList();
-            this.renderDetail();
-            this.renderSettingsPanel();
-            this.syncPanelVisibility();
-            if (this.syncPortraitChrome) this.syncPortraitChrome();
-            else if (this.syncEditorTitle) this.syncEditorTitle();
-            if (!skipPersist) this.persistMenuState();
-            return;
+        const opening = !this.visible;
+        if (opening) {
+            this.visible = true;
+            if (this._switchOverlay) {
+                this.overlay = this._switchOverlay;
+                this._switchOverlay = null;
+                document.body.appendChild(this.overlay);
+                window.vfFitScope?.adoptDockEditor?.(this.overlay);
+            } else {
+                this.build();
+            }
+            if (this.applyCollapsedSections) this.applyCollapsedSections();
+            if (typeof this._bindPointerTracking === "function") this._bindPointerTracking();
+            document.addEventListener("keydown", this._keyHandler, true);
         }
-        this.visible = true;
-        this.build();
+        this.renderMainTabs();
         this.renderTypes();
-        if (this.applyCollapsedSections) this.applyCollapsedSections();
-        if (typeof this._bindPointerTracking === "function") this._bindPointerTracking();
-        document.addEventListener("keydown", this._keyHandler, true);
         this.renderList();
         this.renderDetail();
-        this.renderSettingsPanel();
         this.syncPanelVisibility();
         if (this.syncPortraitChrome) this.syncPortraitChrome();
         else if (this.syncEditorTitle) this.syncEditorTitle();
-        if (!opts || !(opts.type && opts.id)) this.refreshHealth();
+        if (opening && (!opts || !(opts.type && opts.id))) this.refreshHealth();
         if (!skipPersist) this.persistMenuState();
-        if (typeof VFBgMouseParallax !== "undefined" && VFBgMouseParallax.refresh) {
+        if (opening && typeof VFBgMouseParallax !== "undefined" && VFBgMouseParallax.refresh) {
             VFBgMouseParallax.refresh();
         }
     }

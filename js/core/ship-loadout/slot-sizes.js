@@ -12,6 +12,7 @@
 //   profile.shipUpgrades[shipId].slotLevels = { 'weapon:1': 1, ... }
 (function slotSizes() {
     const MAX = 2;
+    const STACK_MAX = 8;   // most slots one packed capsule stack can hold
     const key = (kind, index) => String(kind) + ':' + Math.max(0, Math.round(Number(index) || 0));
 
     const slm = ShipLoadoutManager.prototype;
@@ -140,14 +141,33 @@
     // ── Merge / split of empty slots (replaces resource slot upgrades) ──
     // entry.slotMerge = { 'weapon:1': [3, 5] }: host slot -> donor indices it
     // swallowed (stack; last merged is released first). Donors are hidden.
-    const mergeMap = (shipId, create) => {
+    /** The ship's shipUpgrades entry (null when there is none and `create` is off). */
+    const shipEntry = (shipId, create) => {
         if (typeof profileManager === 'undefined') return null;
         const p = profileManager.getActiveProfile && profileManager.getActiveProfile();
         if (!p) return null;
         if (!p.shipUpgrades) { if (!create) return null; p.shipUpgrades = {}; }
         const id = String(shipId || '');
         if (!p.shipUpgrades[id]) { if (!create) return null; p.shipUpgrades[id] = { frameLevel: 0 }; }
-        const e = p.shipUpgrades[id];
+        return p.shipUpgrades[id];
+    };
+
+    // entry.slotPacked[key] marks a packed (pill) slot: PACK_SINGLE = one slot, PACK_STACK = host of a stack.
+    const PACK_SINGLE = 1, PACK_STACK = 2;
+    const packFlag = (shipId, kind, index) => {
+        const e = shipEntry(shipId, false);
+        return (e && e.slotPacked && e.slotPacked[key(kind, index)]) || 0;
+    };
+    const setPackFlag = (shipId, kind, index, v) => {
+        const e = shipEntry(shipId, true);
+        if (!e) return;
+        if (v) (e.slotPacked = e.slotPacked || {})[key(kind, index)] = v;
+        else if (e.slotPacked) delete e.slotPacked[key(kind, index)];
+    };
+
+    const mergeMap = (shipId, create) => {
+        const e = shipEntry(shipId, create);
+        if (!e) return null;
         if (!e.slotMerge) { if (!create) return null; e.slotMerge = {}; }
         return e.slotMerge;
     };
@@ -161,22 +181,50 @@
     };
 
     const setLevel = (shipId, kind, index, level) => {
-        const p = profileManager.getActiveProfile();
-        const id = String(shipId || '');
-        if (!p.shipUpgrades[id]) p.shipUpgrades[id] = { frameLevel: 0 };
-        const e = p.shipUpgrades[id];
+        const e = shipEntry(shipId, true);
+        if (!e) return;
         if (e.slotSizeOverride) delete e.slotSizeOverride[key(kind, index)]; // merging/splitting works from the real level again
         if (!e.slotLevels) e.slotLevels = {};
         // slm is the prototype: its methods need the live manager as `this` (they read the profile's loadout).
         const baseLv = (typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : slm).getSlotBaseSizeLevel(shipId, kind, index);
         e.slotLevels[key(kind, index)] = Math.max(0, level - baseLv);
+        // A level BELOW the hull's base size (an M nose slot cut down to S) can only be expressed as an override;
+        // without it the slot stays M and every split/merge round trip hands out a new slot.
+        if (level < baseLv) (e.slotSizeOverride = e.slotSizeOverride || {})[key(kind, index)] = Math.max(0, level);
         // Below its base size (a cut-down nose slot): remember the exact level.
         if (level < baseLv) { e.slotSizeOverride = e.slotSizeOverride || {}; e.slotSizeOverride[key(kind, index)] = level; }
+    };
+
+    /** A slot that comes out of a capsule is always a plain S slot (never an M/L), whatever its hull base size is. */
+    slm.forceSmallSlot = function (shipId, kind, index) {
+        const e = shipEntry(shipId, true);
+        if (!e) return;
+        if (e.slotLevels) delete e.slotLevels[key(kind, index)];
+        if (this.getSlotBaseSizeLevel(shipId, kind, index) > 0) {
+            (e.slotSizeOverride = e.slotSizeOverride || {})[key(kind, index)] = 0;
+        }
+        profileManager.save();
+    };
+
+    /** A slot of a spread (unpacked) capsule leaves that capsule's record, e.g. when it is merged into a bigger slot.
+     *  The capsule then only lists the slots that are still plain members; an emptied record is dropped. */
+    slm.leaveCapsule = function (shipId, kind, index) {
+        const c = capsuleStore(shipId, false);
+        if (!c) return;
+        const pre = kind + ':';
+        Object.keys(c).forEach((hk) => {
+            if (hk.indexOf(pre) !== 0) return;
+            if (Number(hk.slice(pre.length)) === index) { delete c[hk]; return; }
+            const at = (c[hk] || []).indexOf(index);
+            if (at !== -1) { c[hk].splice(at, 1); if (!c[hk].length) delete c[hk]; }
+        });
     };
 
     /** Connect two empty same-kind slots of equal size: host grows one step, donor is absorbed. */
     slm.mergeEmptySlots = function (shipId, kind, hostIdx, donorIdx) {
         if (hostIdx === donorIdx) return { ok: false, reason: 'SAME SLOT' };
+        // Packed capsules are never merged into a bigger slot: they only stack.
+        if (this.isSlotPacked(shipId, kind, hostIdx) || this.isSlotPacked(shipId, kind, donorIdx)) return { ok: false, reason: 'PACKED CAPSULE' };
         const L = this.getLoadout(shipId);
         const list = this.getSlotList(L, kind); // positional (slotLists), same as the grid reads
         if (list[hostIdx] || list[donorIdx]) return { ok: false, reason: 'SLOT NOT EMPTY' };
@@ -187,12 +235,14 @@
         if (a >= MAX) return { ok: false, reason: 'MAX SIZE' };
         const m = mergeMap(shipId, true);
         if (!m) return { ok: false, reason: 'NO PROFILE' };
+        this.leaveCapsule(shipId, kind, hostIdx);
+        this.leaveCapsule(shipId, kind, donorIdx);
         const hk = key(kind, hostIdx);
         (m[hk] = m[hk] || []).push(donorIdx);
         setLevel(shipId, kind, hostIdx, a + 1);
         // Merged slots form a capsule stack: single-slot packing no longer applies to them.
-        const pe = profileManager.getActiveProfile().shipUpgrades[String(shipId || '')];
-        if (pe && pe.slotPacked) { delete pe.slotPacked[key(kind, hostIdx)]; delete pe.slotPacked[key(kind, donorIdx)]; }
+        setPackFlag(shipId, kind, hostIdx, 0);
+        setPackFlag(shipId, kind, donorIdx, 0);
         profileManager.save();
         return { ok: true, size: a + 1 };
     };
@@ -211,6 +261,7 @@
             const idx = Number(parts[1]);
             const donors = m[hk];
             if (!Array.isArray(donors)) { delete m[hk]; changed = true; return; }
+            if (this.isSlotPackedStack(shipId, kind, idx)) return;   // a packed stack holds up to STACK_MAX slots, independent of the size level
             const allowed = Math.max(0, this.getSlotSizeLevel(shipId, kind, idx) - this.getSlotBaseSizeLevel(shipId, kind, idx));
             while (donors.length > allowed) { donors.pop(); changed = true; }
             if (!donors.length) { delete m[hk]; changed = true; }
@@ -287,8 +338,7 @@
     // ── Capsules: a merged empty slot is a collapsed capsule of its member slots. Click spreads it
     // into its single slots, right-click folds them back. entry.slotCapsule = { 'weapon:1': [3, 5] }.
     const capsuleStore = (shipId, create) => {
-        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile && profileManager.getActiveProfile();
-        const e = p && p.shipUpgrades && p.shipUpgrades[String(shipId || '')];
+        const e = shipEntry(shipId, false);
         if (!e) return null;
         if (!e.slotCapsule) { if (!create) return null; e.slotCapsule = {}; }
         return e.slotCapsule;
@@ -317,7 +367,11 @@
         const donors = st.slice();
         const c = capsuleStore(shipId, true);
         if (!c) return false;
-        if (!this.releaseSlotsForPart(shipId, kind, hostIdx, 0)) return false;
+        // Spreading releases EVERY member: the host drops back to its own base size (a plain S slot for wings etc.).
+        m[key(kind, hostIdx)] = [];
+        delete m[key(kind, hostIdx)];
+        setLevel(shipId, kind, hostIdx, this.getSlotBaseSizeLevel(shipId, kind, hostIdx));
+        [hostIdx].concat(donors).forEach((i) => this.forceSmallSlot(shipId, kind, i));
         c[key(kind, hostIdx)] = donors;
         profileManager.save();
         return true;
@@ -365,7 +419,7 @@
         for (const h of hosts) {
             const hk = key(kind, h.idx);
             const donors = (m[hk] || []).length;
-            if (donors + 1 >= 3) continue; // stack is full (max ×3)
+            if (donors + 1 >= STACK_MAX) continue; // stack is full
             (m[hk] = m[hk] || []).push(index);
             setLevel(shipId, kind, h.idx, this.getSlotBaseSizeLevel(shipId, kind, h.idx) + m[hk].length);
             flagStack(shipId, kind, h.idx, index);
@@ -383,7 +437,10 @@
         if (!m) return { ok: false, reason: 'NO PROFILE' };
         const hk = key(kind, hostIdx), sk = key(kind, srcIdx);
         const hostN = (m[hk] || []).length + 1, srcN = (m[sk] || []).length + 1;
-        if (hostN + srcN > 3) return { ok: false, reason: 'STACK FULL (MAX ×3)' };
+        if (hostN + srcN > STACK_MAX) return { ok: false, reason: 'STACK FULL (MAX ×' + STACK_MAX + ')' };
+        // Slots of a spread capsule leave it: from now on they are part of this stack.
+        this.leaveCapsule(shipId, kind, hostIdx);
+        this.leaveCapsule(shipId, kind, srcIdx);
         const moved = [srcIdx].concat(m[sk] || []);
         m[hk] = (m[hk] || []).concat(moved);
         delete m[sk];
@@ -412,35 +469,27 @@
     };
 
     slm.isSlotPackedStack = function (shipId, kind, index) {
-        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile && profileManager.getActiveProfile();
-        const e = p && p.shipUpgrades && p.shipUpgrades[String(shipId || '')];
-        return !!(e && e.slotPacked && e.slotPacked[key(kind, index)] === 2);
+        return packFlag(shipId, kind, index) === PACK_STACK;
     };
     const flagStack = (shipId, kind, host, donor) => {
-        const pe = profileManager.getActiveProfile().shipUpgrades[String(shipId || '')];
-        pe.slotPacked = pe.slotPacked || {};
-        pe.slotPacked[key(kind, host)] = 2;
-        if (donor != null) delete pe.slotPacked[key(kind, donor)];
+        setPackFlag(shipId, kind, host, PACK_STACK);
+        if (donor != null) setPackFlag(shipId, kind, donor, 0);
     };
     /** A single empty slot can be packed into a one-cell capsule (UI only; the slot keeps its size). */
     slm.isSlotPacked = function (shipId, kind, index) {
-        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile && profileManager.getActiveProfile();
-        const e = p && p.shipUpgrades && p.shipUpgrades[String(shipId || '')];
-        return !!(e && e.slotPacked && e.slotPacked[key(kind, index)]);
+        return !!packFlag(shipId, kind, index);
     };
     slm.setSlotPacked = function (shipId, kind, index, on) {
-        const p = profileManager.getActiveProfile();
-        const id = String(shipId || '');
-        if (!p) return { ok: false, reason: 'NO PROFILE' };
-        if (!p.shipUpgrades[id]) p.shipUpgrades[id] = { frameLevel: 0 };
-        const e = p.shipUpgrades[id];
+        if (!shipEntry(shipId, true)) return { ok: false, reason: 'NO PROFILE' };
         if (on) {
             const sl = ((this.buildHangarSlots(shipId) || {}).slots || []).find((x) => x && x.kind === kind && x.index === index);
             if (!sl || !sl.empty) return { ok: false, reason: 'SLOT NOT EMPTY' };
             if (this.getCapsuleInfo(shipId, kind, index) || this.isSlotAbsorbed(shipId, kind, index)) return { ok: false, reason: 'ALREADY IN A CAPSULE' };
-            (e.slotPacked = e.slotPacked || {})[key(kind, index)] = 1;
-        } else if (e.slotPacked) {
-            delete e.slotPacked[key(kind, index)];
+            setPackFlag(shipId, kind, index, PACK_SINGLE);
+            this.forceSmallSlot(shipId, kind, index);   // a packed capsule is never M / L sized
+        } else {
+            setPackFlag(shipId, kind, index, 0);
+            this.forceSmallSlot(shipId, kind, index);   // unpacking never yields an M slot
         }
         profileManager.save();
         return { ok: true };
@@ -470,12 +519,40 @@
         return last;
     };
 
+    /**
+     * Equipping into a packed capsule / stack: it unpacks right away. A single packed slot just opens up; from a stack
+     * one S slot comes out (the rest stays packed). Returns the slot index the part has to go into.
+     */
+    slm.unpackForEquip = function (shipId, kind, index) {
+        if (this.isSlotPackedStack(shipId, kind, index)) {
+            const donor = this.splitLastSlot(shipId, kind, index);
+            if (donor == null) return index;
+            this.forceSmallSlot(shipId, kind, donor);
+            // One slot left in the stack: it stays a single packed capsule.
+            const info = this.getCapsuleInfo(shipId, kind, index);
+            if (!info || info.state !== 'closed') this.setSlotPacked(shipId, kind, index, true);
+            return donor;
+        }
+        if (this.isSlotPacked(shipId, kind, index)) {
+            this.setSlotPacked(shipId, kind, index, false);   // also makes it a plain S slot
+        }
+        return index;
+    };
+
     /** Release the most recently connected slot of an empty host; returns its index or null. */
     slm.splitLastSlot = function (shipId, kind, hostIdx) {
         const m = mergeMap(shipId, false);
         const st = m && m[key(kind, hostIdx)];
         if (!st || !st.length) return null;
         const donor = st[st.length - 1];
+        if (this.isSlotPackedStack(shipId, kind, hostIdx)) {
+            // Packed stack: one slot comes out, the size level (max M/L) plays no role.
+            st.pop();
+            if (!st.length) delete m[key(kind, hostIdx)];
+            setLevel(shipId, kind, hostIdx, this.getSlotBaseSizeLevel(shipId, kind, hostIdx) + st.length);
+            profileManager.save();
+            return donor;
+        }
         const lv = this.getSlotSizeLevel(shipId, kind, hostIdx);
         return this.releaseSlotsForPart(shipId, kind, hostIdx, lv - 1) ? donor : null;
     };
@@ -488,7 +565,10 @@
         let lv = this.getSlotSizeLevel(shipId, kind, hostIdx);
         let changed = false;
         while (lv > partLv && m[hk].length) {
-            m[hk].pop();
+            const freed = m[hk].pop();
+            // Remember where the freed slot belongs: right next to its host (the grid places it there, upper tile first).
+            const pe = shipEntry(shipId, true);
+            if (pe) (pe.slotNear = pe.slotNear || {})[key(kind, freed)] = hk;
             lv -= 1;
             setLevel(shipId, kind, hostIdx, lv);
             changed = true;

@@ -159,7 +159,6 @@ extendClass(HomeStationUI, {
                 if (this.isMenuRowTab()) {
                     const back = this._lastGameTab || 'station';
                     if (this.tab === 'menu') this.unmountMenuTab();
-                    else this.unmountComponentsTab();
                     this._menuOpts = null;
                     this._prevTab = null;
                     this._menuArmed = false;

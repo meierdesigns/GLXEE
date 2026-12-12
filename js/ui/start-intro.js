@@ -183,7 +183,7 @@ const VFStartIntro = {
 
             // Poll the gamepad directly: the GamepadManager bridge isn't
             // reliable this early (before the game/game-loop exists), so
-            // A/Start are checked here instead of relying on it.
+            // Check the configured confirm button and Start here.
             let gpWasPressed = false;
             const pollGamepad = () => {
                 if (finished) return;
@@ -191,7 +191,9 @@ const VFStartIntro = {
                     const pads = navigator.getGamepads();
                     for (const gp of pads) {
                         if (!gp) continue;
-                        const pressed = (gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[9] && gp.buttons[9].pressed);
+                        const pressed = gp.buttons[9]?.pressed || Array.from(gp.buttons).some((button, i) =>
+                            button?.pressed && (typeof controlBindings === 'undefined' ? i === 0
+                                : controlBindings.padAction('menu', i) === 'confirm'));
                         if (pressed && !gpWasPressed) { finish(); return; }
                         gpWasPressed = pressed;
                         break;

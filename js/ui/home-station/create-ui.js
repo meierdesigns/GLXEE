@@ -3,6 +3,9 @@
 // HomeStationUI methods, split from home-station.js.
 extendClass(HomeStationUI, {
     createUI() {
+        const previousTab = this._softBodyTab;
+        this._tabFade?.cancel();
+        this._tabFade = null;
         this._uiGen = (this._uiGen || 0) + 1;
         // Drop station column RO before any body park/wipe so a 0×0 callback
         // cannot rewrite grid-template-columns mid-Esc menu toggle.
@@ -25,7 +28,10 @@ extendClass(HomeStationUI, {
             document.removeEventListener('keydown', this._travelKey, true);
             this._travelKey = null;
         }
-        if (this.tab !== 'play') this._travelModal = false;
+        if (this.tab !== 'play') {
+            this._travelModal = false;
+            this._armPlayOnMount = false;
+        }
         // A rebuild replaces the body, so an embedded WIKI viewer ends here.
         if (this._embeddedViewer) this.closeEmbeddedViewer();
         // Trading-post modal owns overlay while open — restore HS shell first.
@@ -96,8 +102,6 @@ extendClass(HomeStationUI, {
 
         this.unmountMenuTab();
         this.unmountPlayTab();
-        this.unmountComponentsTab();
-        const isComp = this.tab === 'components';
         // Tabs with no separate "tabs vs content" browsing step land directly on
         // interactive content (mouse clicks work regardless of nav level), so they
         // must never sit dimmed at the default .hs-nav-tabs opacity like station.
@@ -105,7 +109,7 @@ extendClass(HomeStationUI, {
         const modeClass = undimmedTabs.indexOf(this.tab) !== -1 ? ` hs-mode-${this.tab}` : '';
         this.setOverlayHtml(`
             <div class="vf-browser-shell vf-glass">
-              <div class="profile-selection-content home-station-content hs-nav-tabs${this.tab === 'station' ? ' hs-mode-station' : ''}${isPlay ? ' hs-mode-play' : ''}${isMenu || this.isMenuRowTab() ? ' hs-mode-menu' : ''}${isComp ? ' hs-mode-components' : ''}${modeClass}">
+              <div class="profile-selection-content home-station-content hs-nav-tabs${this.tab === 'station' ? ' hs-mode-station' : ''}${isPlay ? ' hs-mode-play' : ''}${isMenu || this.isMenuRowTab() ? ' hs-mode-menu' : ''}${modeClass}">
                 <div class="hs-header hs-header-split">
                     <div class="hs-pilot-card">
                         <span class="hs-pilot-crest" aria-hidden="true">${this.factionCrestHtml(profile, 'card')}</span>
@@ -121,8 +125,6 @@ extendClass(HomeStationUI, {
                             </div>
                         </div>
                     </div>
-                    <!-- Planet-map progress (filled by the embedded galaxy map): own card left of the wallet. -->
-                    <div class="hs-progress-card" id="hsMapProgress" hidden></div>
                     <!-- Wallet card right of both navbars: resources + logout. -->
                     <div class="hs-wallet-card">
                         <div class="hs-wallet-res hs-pilot-res">${this.renderCreditsBar(profile.resources, profile)}</div>
@@ -150,6 +152,7 @@ extendClass(HomeStationUI, {
         this._softBodyCache = null;
         this._softBodyTab = null;
         this._finishTabMount(scrollState, { bindChrome: true });
+        if (reuse && previousTab && previousTab !== this.tab) this.fadeStationContent(this.overlay.querySelector('.hs-body'));
         this._hsShellReady = true;
         this._softBodyTab = this.tab;
         this._hsHubAreasUnlocked = (!!this.isHubAreasProgressUnlocked() ? '1' : '0')
@@ -385,8 +388,6 @@ extendClass(HomeStationUI, {
             body = this.renderCraftTab(profile);
         } else if (this.tab === 'hangar') {
             body = this.renderHangarTab(profile);
-        } else if (this.tab === 'components') {
-            body = this.renderComponentsTab(profile);
         } else if (this.tab === 'upgrade') {
             body = this.renderUpgradeTab(profile);
         } else if (this.tab === 'travel') {
@@ -424,6 +425,7 @@ extendClass(HomeStationUI, {
                         </section>
                         <section class="hs-station-section" data-station-section="ships">
                             ${this.panelTitle('hsShip', 'OWNED SHIPS · ' + slotsLabel, this._shipTabsHtml(owned))}
+                            ${profileManager.shopAmmoBarHtml('home-station', this._activeShipTab(owned))}
                             <div class="hs-row hs-ship-row">${ownedHtml}</div>
                         </section>
                     </div>
@@ -438,11 +440,7 @@ extendClass(HomeStationUI, {
         const hideTabsForTutorial = this.shouldHideTabsForTutorial(profile);
         const isPlay = this.tab === 'play';
         const isMenu = this.tab === 'menu';
-        const bodyClass = isPlay
-            ? 'hs-body hs-body-play'
-            : (isMenu
-                ? 'hs-body hs-body-menu'
-                : (this.tab === 'components' ? 'hs-body hs-body-components' : 'hs-body'));
+        const bodyClass = isPlay ? 'hs-body hs-body-play' : (isMenu ? 'hs-body hs-body-menu' : 'hs-body');
         return { body, bodyClass, isPlay, isMenu, hideTabsForTutorial };
     },
 
@@ -457,6 +455,7 @@ extendClass(HomeStationUI, {
             this.tab,
             profile.activeShipId || '',
             profile.credits != null ? profile.credits : (res.credits || 0),
+            ...['scrap', 'ore', 'crystal', 'voltex'].map((id) => res[id] || 0),
             (profile.ownedShipIds || []).length,
             this.upgradeSubTab || '',
             this.shopCategory || '',
@@ -472,8 +471,7 @@ extendClass(HomeStationUI, {
         // of STATION (appendChild of the parked frag) stacks under leftover
         // hangar DOM and the UI "stays in hangar".
         if (!bodyEl || !leavingTab) return;
-        if (leavingTab === 'play' || leavingTab === 'menu'
-            || leavingTab === 'components' || leavingTab === 'hangar') {
+        if (leavingTab === 'play' || leavingTab === 'menu' || leavingTab === 'hangar') {
             bodyEl.innerHTML = '';
             return;
         }
@@ -524,8 +522,7 @@ extendClass(HomeStationUI, {
             return false;
         }
         // Fingerprint uses this.tab — compute for the tab we are parking.
-        if (leavingTab && leavingTab !== 'play' && leavingTab !== 'menu'
-            && leavingTab !== 'components' && leavingTab !== 'hangar') {
+        if (leavingTab && leavingTab !== 'play' && leavingTab !== 'menu' && leavingTab !== 'hangar') {
             const cur = this.tab;
             this.tab = leavingTab;
             this._softBodyParkFp = this._softBodyFingerprint(profile);
@@ -547,7 +544,6 @@ extendClass(HomeStationUI, {
 
         this.unmountMenuTab();
         this.unmountPlayTab();
-        this.unmountComponentsTab();
         // Same-tab rerender (e.g. hangar SHIPS/PARTS/SLOTS): never restore the stale
         // parked DOM, rebuild the body so the new state shows.
         if (leavingTab === this.tab) {
@@ -562,7 +558,6 @@ extendClass(HomeStationUI, {
         let hideTabsForTutorial = this.shouldHideTabsForTutorial(profile);
         const isPlay = this.tab === 'play';
         const isMenu = this.tab === 'menu';
-        const isComp = this.tab === 'components';
         if (!cacheHit) {
             const built = this._buildTabBody(profile);
             const { body, bodyClass } = built;
@@ -576,7 +571,6 @@ extendClass(HomeStationUI, {
         if (this.tab === 'station') content.classList.add('hs-mode-station');
         if (isPlay) content.classList.add('hs-mode-play');
         if (isMenu || this.isMenuRowTab()) content.classList.add('hs-mode-menu');
-        if (isComp) content.classList.add('hs-mode-components');
         if (undimmedTabs.indexOf(this.tab) !== -1) content.classList.add('hs-mode-' + this.tab);
 
         const tabsWrap = content.querySelector('.hs-tabs');
@@ -596,9 +590,23 @@ extendClass(HomeStationUI, {
             if (sub) this._bindSoftTabButtons(sub);
         }
         this._finishTabMount(scrollState, { bindChrome: false, soft: true, bodyCached: cacheHit });
+        if (bodyEl.isConnected && leavingTab && leavingTab !== this.tab) this.fadeStationContent(bodyEl);
         this._softBodyTab = this.tab;
 
         return true;
+    },
+
+    /** Fade only the incoming content, including when a parked tab is restored. */
+    fadeStationContent(content) {
+        const root = document.documentElement;
+        if (!content?.animate || root.dataset.vfPerfAnim === 'off'
+            || root.hasAttribute('data-vf-performance')
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        this._tabFade?.cancel();
+        this._tabFade = content.animate([{ opacity: 0.86 }, { opacity: 1 }], {
+            duration: 110,
+            easing: 'ease-out'
+        });
     },
 
     /** Update area/subnav active state; rebuild subnav only when the area changes. */
@@ -747,6 +755,8 @@ extendClass(HomeStationUI, {
                 if (t === 'station') this.bindShipSlotDotHoverHighlight();
                 if (t === 'hangar') { this.bindHangarTabEvents(); this.bindStorageDragAndDrop(); }
                 this.bindCapsuleEvents();
+                // Touching empty slots connect on their own (re-renders itself once per merge).
+                if (t === 'station' || t === 'hangar') { try { if (typeof physicalItem !== 'undefined' && physicalItem.autoMergeGrid && physicalItem.autoMergeGrid(this)) return; } catch (e) { /* never block the render */ } }
                 // Storage grid is rebuilt on soft switch — reattach the 2-column resize grip.
                 if (t === 'station') {
                     this.bindStationColumnResize();
@@ -830,10 +840,23 @@ extendClass(HomeStationUI, {
         }
         if (this.tab === 'missions') this.bindMissionEvents();
         if (this.tab === 'play') {
-            this.mountPlayTab();
+            if (soft) {
+                // Paint the selected tab and loading state before building the map.
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                    if (gen === this._uiGen && this.tab === 'play' && this.overlay?.isConnected) this.mountPlayTab();
+                }));
+            } else {
+                this.mountPlayTab();
+            }
         }
         if (this.tab === 'menu') this.mountMenuTab(this._menuOpts);
-        if (this.tab === 'components') this.mountComponentsTab();
+        else if (this.isMenuRowTab() && typeof startScreenManager !== 'undefined') {
+            const slot = this.overlay.querySelector('.hs-subnav-menu > .hs-settings-menu-slot');
+            startScreenManager.mountSettingsMenuCategories(slot, null, (id) => {
+                startScreenManager.requestedSettingsMenuCategory = id;
+                this.openMainMenuOverlay({ tab: 'settings' });
+            });
+        }
         // Soft: defer ship thumbs + skip parallax (shell/bg unchanged) so the tab paints first.
         if (soft && this.tab === 'play') {
             /* play body has no ship thumbs */
@@ -974,11 +997,11 @@ extendClass(HomeStationUI, {
         this.focusIndex = 0;
         this.persistTab();
         this.createUI();
-        requestAnimationFrame(() => this.enterPlayMap());
+        if (!this.enterPlayMap()) this._armPlayOnMount = true;
     },
 
     renderPlayTab(profile) {
-        return `<div class="hs-play-shell" id="hsPlayMount" data-nav-section="play"></div>`;
+        return `<div class="hs-play-shell" id="hsPlayMount" data-nav-section="play"><div class="hs-play-loading" role="status">LOADING MAP…</div></div>`;
     },
 
     /**
@@ -1001,7 +1024,7 @@ extendClass(HomeStationUI, {
             const btn = root.querySelector('.hs-area-btn.active');
             let sub = root.querySelector('.hs-subnav');
             // No sub-nav (e.g. PROFILES): the card opens into the body box.
-            const bodyBox = sub ? null : (root.querySelector('.hs-body .start-screen-content-embedded, .hs-body .hs-components-root') || root.querySelector('.hs-body'));
+            const bodyBox = sub ? null : (root.querySelector('.hs-body .start-screen-content-embedded') || root.querySelector('.hs-body'));
             if (!sub && bodyBox) sub = bodyBox;
             if (!btn || !sub) {
                 if (bridge) bridge.remove();

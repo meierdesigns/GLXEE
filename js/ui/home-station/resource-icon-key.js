@@ -37,6 +37,7 @@ extendClass(HomeStationUI, {
         if (!this.overlay) return;
         if (!this.overlay._capsuleBound) {
             this.overlay._capsuleBound = true;
+            const afterDrag = () => this._storageDragEndT && performance.now() - this._storageDragEndT < 400;
             const slotInfo = (e) => {
                 const c = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot.is-empty[data-capsule]');
                 if (!c || typeof shipLoadoutManager === 'undefined') return null;
@@ -52,11 +53,19 @@ extendClass(HomeStationUI, {
             this.overlay.addEventListener('click', (e) => {
                 const c = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot[data-packed]');
                 if (!c || typeof shipLoadoutManager === 'undefined') return;
+                if (afterDrag()) { e.preventDefault(); e.stopPropagation(); return; }
                 e.preventDefault(); e.stopPropagation();
                 const g = c.closest('.hs-storage-grid');
                 const kind = c.getAttribute('data-part-kind'), idx = Number(c.getAttribute('data-slot-index'));
                 shipLoadoutManager.setSlotPacked(c.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship')), kind, idx, false);
-                if (this.showStatusToast) this.showStatusToast('CAPSULE UNPACKED');
+                // Check right away: the unpacked slot may touch another empty slot of its kind → they connect.
+                let am = null;
+                try {
+                    const r0 = c.getBoundingClientRect();
+                    const t0 = physicalItem.gridTarget(c, r0.left, r0.top);
+                    if (t0) { const [cc, rr] = t0.at(c); am = physicalItem.mergeAfterUnpack(this, t0, c.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship')), kind, idx, cc, rr); }
+                } catch (err) { /* never block the unpack itself */ }
+                if (this.showStatusToast) this.showStatusToast(am ? 'SLOTS CONNECTED → ' + 'SML'[am.size] : 'CAPSULE UNPACKED');
                 this._capFx = 'open'; this._capFxKey = 'slot:' + kind + ':' + idx; this.createUI(); setTimeout(() => { this._capFx = null; }, 700);
             }, true);
             // Click a closed capsule: spread it into its single slots (capture: beat the equip click).
@@ -64,8 +73,10 @@ extendClass(HomeStationUI, {
                 const i = slotInfo(e);
                 if (!i || i.cell.getAttribute('data-capsule') !== 'closed') return;
                 e.preventDefault(); e.stopPropagation();
+                if (afterDrag()) return;
                 physicalItem.unpackOneFromStack(this, i.cell);
             }, true);
+            // (No left-click packing on spread capsule slots: a click there equips an item. Packing is the right-click below.)
             // Right-click any slot of a spread capsule: fold it back.
             const fold = (e) => {
                 // Plain empty slot: pack JUST this slot into a one-cell capsule (nothing else is pulled in).
@@ -76,13 +87,30 @@ extendClass(HomeStationUI, {
                     this._capStackT = performance.now();
                     const g = plain.closest('.hs-storage-grid');
                     const kind = plain.getAttribute('data-part-kind'), idx = Number(plain.getAttribute('data-slot-index'));
-                    const r = shipLoadoutManager.packIntoStack(plain.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship')), kind, idx);
+                    // M slot (1×2): pack ONLY the clicked half as a single S capsule; the other half stays an open S slot.
+                    if (this._packHalfOfM && this._packHalfOfM(e, plain, g, kind, idx)) return;
+                    const shPlain = plain.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship'));
+                    let hereLay = null;
+                    try { const rc = plain.getBoundingClientRect(); const tg = physicalItem.gridTarget(plain, rc.left, rc.top); if (tg) { const [pc, pr] = tg.at(plain); hereLay = { tg, pc, pr }; } } catch (err) { /* ignore */ }
+                    const r = shipLoadoutManager.packIntoStack(shPlain, kind, idx);
+                    // Stacked onto an existing capsule: the stack moves to the tile that was just packed.
+                    if (r.ok && r.stacked && r.host != null && hereLay) {
+                        const keyOf = (c) => c.getAttribute('data-drag-key') || ((physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) + ':' + c.getAttribute('data-part-id'));
+                        const posAll = {};
+                        hereLay.tg.all.forEach((c) => { const [c0, r0] = hereLay.tg.at(c); posAll[keyOf(c)] = [c0, r0]; });
+                        posAll['slot:' + kind + ':' + r.host] = [hereLay.pc, hereLay.pr];
+                        profileManager.freezeStoragePositions(this.getProfile(), 'ship', shPlain, posAll);
+                    }
                     if (this.showStatusToast) this.showStatusToast(r.ok ? (r.stacked ? 'ADDED TO STACK ×' + r.n : 'SLOT PACKED INTO A CAPSULE') : r.reason);
                     if (r.ok) { this._capFx = 'close'; this._capFxKey = 'slot:' + kind + ':' + idx; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
                     return;
                 }
                 // Packed single slot: right-click does nothing (and must not hit the slot that shifts under the cursor).
-                if (e.target.closest && e.target.closest('.hs-storage-cell[data-packed]')) { e.preventDefault(); e.stopPropagation(); return; }
+                if (e.target.closest && e.target.closest('.hs-storage-cell[data-packed]')) {
+                    // Only the right button is swallowed: a left press must reach the drag handler.
+                    if (e.type === 'contextmenu' || e.button === 2) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
                 const i = slotInfo(e);
                 if (!i || i.cell.getAttribute('data-capsule') !== 'open') return;
                 if (e.type === 'pointerdown' && e.button !== 2) return;
@@ -100,6 +128,42 @@ extendClass(HomeStationUI, {
             this.overlay.addEventListener('pointerdown', fold, true);
             this.overlay.addEventListener('contextmenu', fold, true);
         }
+    },
+
+    /** Right-click on an empty M / L slot: split off ONLY the clicked S tile and pack it; the rest stays one open, smaller slot. */
+    _packHalfOfM(e, cell, g, kind, idx) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        if (!slm || typeof physicalItem === 'undefined') return false;
+        const rect = cell.getBoundingClientRect();
+        const t = physicalItem.gridTarget(cell, rect.left, rect.top);
+        if (!t) return false;
+        const [oc, or0, ow, oh] = t.at(cell);
+        // Only the tile that was clicked is packed (M = 2 S tiles, L = 4 S tiles): the rest stays an open, smaller slot.
+        if (!((ow === 1 && oh === 2) || (ow === 2 && oh === 2))) return false;
+        const sh = cell.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship'));
+        const clickedRow = or0 + ((e.clientY - rect.top) < rect.height / 2 ? 0 : 1);
+        const clickedCol = ow === 2 ? oc + ((e.clientX - rect.left) < rect.width / 2 ? 0 : 1) : oc;
+        const otherRow = clickedRow === or0 ? or0 + 1 : or0;
+        const hostCol = ow === 2 ? (clickedCol === oc ? oc + 1 : oc) : oc;
+        const hostRow = ow === 2 ? or0 : otherRow;
+        let donor = slm.splitLastSlot ? slm.splitLastSlot(sh, kind, idx) : null;
+        if (donor == null && slm.splitBaseSlot) donor = slm.splitBaseSlot(sh, kind, idx);
+        if (donor == null) return false;
+        // Packing stacks onto an existing capsule of this kind (×N); only without one it becomes a single capsule.
+        const r = slm.packIntoStack ? slm.packIntoStack(sh, kind, donor) : slm.setSlotPacked(sh, kind, donor, true);
+        const keyOf = (c) => c.getAttribute('data-drag-key') || (
+            (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) + ':' + c.getAttribute('data-part-id'));
+        const pos = {};
+        t.all.forEach((c) => { const [c0, r0] = t.at(c); pos[keyOf(c)] = [c0, r0]; });
+        pos['slot:' + kind + ':' + donor] = [clickedCol, clickedRow];
+        // Stacked onto an existing capsule: the stack comes to the tile that was just packed.
+        if (r && r.stacked && r.host != null) pos['slot:' + kind + ':' + r.host] = [clickedCol, clickedRow];
+        pos['slot:' + kind + ':' + idx] = [hostCol, hostRow];
+        profileManager.freezeStoragePositions(this.getProfile(), 'ship', sh, pos);
+        if (this.showStatusToast) this.showStatusToast(r.ok ? (r.stacked ? 'ADDED TO STACK ×' + r.n : 'HALF PACKED · OTHER STAYS OPEN') : r.reason);
+        this._capFx = 'close'; this._capFxKey = 'slot:' + kind + ':' + donor;
+        this.createUI(); setTimeout(() => { this._capFx = null; }, 700);
+        return true;
     },
 
     /** Binds the stacked/side-by-side layout switch on the station stack panel. */
@@ -310,7 +374,7 @@ extendClass(HomeStationUI, {
         const area = this.getTabArea(this.tab);
         const mainTabs = this._tabs.filter((id) => this._menuOnlyTabs.indexOf(id) === -1);
         // PLAY lives in the big launch button left of the navbars.
-        const tabs = area ? area.tabs.filter((id) => id !== 'play' && mainTabs.indexOf(id) !== -1 && this.isDevTabVisible(id)) : [];
+        const tabs = area ? area.tabs.filter((id) => id !== 'play' && mainTabs.indexOf(id) !== -1) : [];
         if (tabs.length < 2) {
             // WIKI: its archive categories are the sub-nav tabs.
             return this.tab === 'explorations' ? this.renderExploreSubnav() : '';

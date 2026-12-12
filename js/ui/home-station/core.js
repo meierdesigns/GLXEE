@@ -16,7 +16,7 @@ class HomeStationUI {
         this._escMenuCoolUntil = 0;
         this._escMenuCoolKeyUp = null;
         this.onClose = null;
-        this.tab = 'station'; // station | upgrade | hangar | components | shop | craft | travel | explorations | play
+        this.tab = 'station'; // station | upgrade | hangar | shop | craft | travel | explorations | play
         this.upgradeSubTab = 'station'; // station | ships | modules | factions | equipment
         this.shopCategory = 'resources'; // resources | ships | blueprints | parts | portals | styles
         this.shopFilter = 'all';
@@ -132,7 +132,6 @@ class HomeStationUI {
             station: { label: 'STATION', icon: 'hsStation' },
             upgrade: { label: 'UPGRADE', icon: 'hsUpgrade' },
             hangar: { label: 'HANGAR', icon: 'hsHangar' },
-            components: { label: 'COMPONENTS', icon: 'hsComponents' },
             shop: { label: 'SHOP', icon: 'hsShop' },
             missions: { label: 'MISSIONS', icon: 'hsExplore' },
             craft: { label: 'CRAFT', icon: 'hsCraft' },
@@ -168,8 +167,7 @@ class HomeStationUI {
                     { id: 'ABILITIES', icon: 'menuAbilities', open: 'abilities' },
                     { id: 'DEFENSE SYSTEMS', icon: 'menuDefense', open: 'defenses' },
                     { id: 'ENERGY SYSTEMS', icon: 'statEnergy', open: 'energy' },
-                    { id: 'EXPLOSIONS', icon: 'menuAbilities', open: 'explosions' },
-                    { id: 'COMPONENTS', icon: 'hsComponents', open: 'components' }
+                    { id: 'EXPLOSIONS', icon: 'menuAbilities', open: 'explosions' }
                 ]
             }
         ];
@@ -313,6 +311,7 @@ class HomeStationUI {
             ? startScreenManager.embeddedMenuTab
             : (this._menuOnlyTabs.indexOf(this.tab) !== -1 ? this.tab : null);
         return this.getMenuRowTabs().map((tab) => {
+            if (tab.id === 'settings') return '<span class="hs-settings-menu-slot"></span>';
             const active = activeTab === tab.id;
             const label = this.menuLabelFor(tab.id, tab.label);
             const iconKey = this.menuIconFor(tab.id, tab.icon);
@@ -327,7 +326,7 @@ class HomeStationUI {
 
     /** Build the tab rows from MENU_ORDER (js/ui/menu-order.js). */
     applyMenuOrder() {
-        const stationTabs = ['play', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts', 'upgrade', 'hangar', 'components', 'missions', 'craft', 'shop'];
+        const stationTabs = ['play', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts', 'upgrade', 'hangar', 'missions', 'craft', 'shop'];
         const order = (typeof MENU_ORDER !== 'undefined') ? MENU_ORDER : { main: stationTabs, esc: [] };
         const isStationTab = (id) => stationTabs.indexOf(id) !== -1;
         // Tabs reachable from the ESC/menu tab row instead of the main row.
@@ -344,16 +343,6 @@ class HomeStationUI {
         this._tabs = main.concat(this._menuOnlyTabs);
     }
 
-    /** Developer-only tabs (COMPONENTS, LAYOUT, PORTRAITS) show only in dev mode (Shift+C). */
-    isDevTabVisible(id) {
-        if (id !== 'components' && id !== 'layout' && id !== 'portraits') return true;
-        // The dev tab that is open right now stays visible until you leave it.
-        if (id === this.tab) return true;
-        if ((id === 'layout' || id === 'portraits') && this.tab === 'menu' && typeof startScreenManager !== 'undefined' &&
-            startScreenManager.embeddedMenuTab === id) return true;
-        return typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode;
-    }
-
     /** Menu tab row: embedded start-menu tabs plus station menu-only tabs. */
     getMenuRowTabs() {
         const base = (typeof startScreenManager !== 'undefined' && startScreenManager.embeddedMenuTabs) || [];
@@ -361,8 +350,7 @@ class HomeStationUI {
             const meta = this._tabMeta[id] || { label: id.toUpperCase(), icon: '' };
             return { id: id, label: meta.label, icon: meta.icon };
         });
-        // COMPONENTS and LAYOUT are developer tools: only with dev mode (Shift+C).
-        const all = base.concat(extra).filter((t) => t.id !== 'profiles' && this.isDevTabVisible(t.id));
+        const all = base.concat(extra).filter((t) => t.id !== 'profiles');
         if (typeof MENU_ORDER === 'undefined') return all;
         const rank = (t) => {
             const i = MENU_ORDER.esc.indexOf(t.id);

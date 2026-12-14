@@ -141,6 +141,40 @@ class BalanceConfigManager {
         return Math.round(power * 1000) / 1000;
     }
 
+    /** One comparable analysis row for the balance editor and other tooling. */
+    analyzeWeapon(cfg, weaponId, overrides) {
+        const id = String(weaponId || (cfg && cfg.id) || 'laser').toLowerCase();
+        const o = overrides || {};
+        const role = this.getWeaponRole(id);
+        const hit = o.ROLE_HIT_RATE && o.ROLE_HIT_RATE[role] != null ? Number(o.ROLE_HIT_RATE[role]) : this.getHitRate(id, cfg);
+        const dps = this.volleyDps(cfg) * Math.max(0, hit);
+        let power = dps / this.REF_EDPS;
+        if (cfg && cfg.pierce && role === 'pierce') power = Math.min(power * 1.15, 1.25);
+        power = Math.round(power * 1000) / 1000;
+        const target = Number((o.ROLE_POWER && o.ROLE_POWER[role]) || this.ROLE_POWER[role]) || 1;
+        const slack = role === 'coverage' ? 0.2 : 0.12;
+        const ttk = {};
+        Object.keys(this.TTK).forEach((targetRole) => {
+            const band = o.TTK && o.TTK[targetRole] ? o.TTK[targetRole] : this.TTK[targetRole];
+            const targetHp = Math.round(this.REF_EDPS * (Number(band.target) || 1));
+            ttk[targetRole] = Math.round((targetHp / Math.max(1, dps)) * 100) / 100;
+        });
+        return { id, role, dps: Math.round(dps * 100) / 100, power, target, delta: Math.round((power - target) * 1000) / 1000,
+            slack, withinBudget: Math.abs(power - target) <= slack, ttk };
+    }
+
+    /** Analyze the live registry or a draft map keyed by weapon id. */
+    analyzeWeaponRegistry(drafts, overrides) {
+        const configs = drafts || {};
+        const ids = typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getIds
+            ? weaponConfigManager.getIds() : Object.keys(configs);
+        return ids.map((id) => {
+            const cfg = configs[id] || (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeapon
+                ? weaponConfigManager.getWeapon(id) : null);
+            return cfg ? this.analyzeWeapon(cfg, id, overrides) : null;
+        }).filter(Boolean);
+    }
+
     suggestedEnergyCost(power, role) {
         const p = Math.max(0.5, Number(power) || 1);
         const mul = role === 'rapid' ? 1.8 : (role === 'heavy' || role === 'pierce' ? 1.25 : 1);

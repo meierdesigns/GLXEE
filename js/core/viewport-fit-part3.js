@@ -5,25 +5,292 @@
     const vfs = NS.vfs || (NS.vfs = {}); // shared mutable state (formerly closure lets)
     const { CTX_MENU_ICON, FRAME_EDIT_ICON, FS_OFF, FS_ON, FXOPEN_KEY, FX_ICON, HUD_ICON, LAYOUT_CANCEL_ICON, LAYOUT_ICON, MUSIC_ICON, MUTE_OFF, MUTE_ON, POWER, RESET_ICON, RES_ICON, ROOT, SAVE_ICON, applyFrameStyle, clamp, ensureVolPlate, getUi, perf, readCssNumber, reduceMotion, saveFrameStyles, setFxOpen } = NS; // from earlier parts
     // Question-mark icon for the WIKI / README key (same 16px pixel-stroke style as the other bezel keys).
-    const WIKI_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M5 5.5C5 3.5 6.5 3 8 3s3 1 3 2.5S9.5 7.5 8 9v1"/><path d="M8 13h.01"/></svg>';
+    const WIKI_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true"><path d="M9 9a3.2 3.2 0 1 1 5.3 2.4c-1.6 1.2-2.3 1.8-2.3 3.6"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg>';
     // Bezel key strip position: top (default) or bottom right, switched by the arrow key at its far right.
     const TOOLS_POS_KEY = 'vf-bezel-tools-pos';
-    const DOCK_DOWN_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M8 3v9M4 8l4 4 4-4"/></svg>';
-    const DOCK_UP_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true"><path d="M8 13V4M4 8l4-4 4 4"/></svg>';
+    const TOOL_LAYOUT_KEY = 'vf-bezel-tool-layout-v2';
+    const TOOL_LAYOUT_DEFAULT = { x: 79, y: 0, scale: 1, buttons: {} };
+    function clampToolLayout(value) {
+        const v = Object.assign({}, TOOL_LAYOUT_DEFAULT, value || {});
+        const buttons = {};
+        if (v.buttons && typeof v.buttons === 'object') {
+            Object.keys(v.buttons).forEach(function (key) {
+                const p = v.buttons[key];
+                if (!p || typeof p !== 'object') return;
+                buttons[key] = {
+                    x: Math.max(-10000, Math.min(10000, Number(p.x) || 0)),
+                    y: Math.max(-10000, Math.min(10000, Number(p.y) || 0))
+                };
+            });
+        }
+        return {
+            x: Math.max(0, Math.min(95, Number(v.x) || 0)),
+            y: Math.max(0, Math.min(15, Number(v.y) || 0)),
+            scale: Math.max(0.7, Math.min(1.5, Number(v.scale) || 1)),
+            buttons: buttons
+        };
+    }
+    let bezelToolLayout = TOOL_LAYOUT_DEFAULT;
+    try { bezelToolLayout = clampToolLayout(JSON.parse(localStorage.getItem(TOOL_LAYOUT_KEY) || 'null')); } catch (e) { /* defaults */ }
+    let bezelToolEditMode = false;
+    let activeToolDrag = null;
+    let editBasePositions = null;
+    function applyBezelToolLayout(frame) {
+        if (!frame) return;
+        frame.style.setProperty('--vf-tools-x', bezelToolLayout.x + '%');
+        frame.style.setProperty('--vf-tools-y', bezelToolLayout.y + '%');
+        frame.style.setProperty('--vf-tools-scale', String(bezelToolLayout.scale));
+        frame.style.setProperty('--vf-tools-key-w', String(52 * bezelToolLayout.scale));
+        frame.style.setProperty('--vf-tools-key-h', String(62 * bezelToolLayout.scale));
+        frame.style.setProperty('--vf-tools-icon-size', String(36 * bezelToolLayout.scale));
+        frame.classList.toggle('vf-bezel-tools-editing', bezelToolEditMode);
+        const frameRect = frame.getBoundingClientRect();
+        const frameScale = frame.offsetWidth ? frameRect.width / frame.offsetWidth : 1;
+        frame.style.setProperty('--vf-tools-frame-left', frameRect.left + 'px');
+        frame.style.setProperty('--vf-tools-frame-top', frameRect.top + 'px');
+        frame.style.setProperty('--vf-tools-ui-scale', String(frameScale || 1));
+        const tray = frame.querySelector('.vf-bezel-tools:not(.vf-bezel-devbar)');
+        if (tray) tray.querySelectorAll(':scope > button[data-tool]').forEach(function (button) {
+            const p = bezelToolLayout.buttons[button.dataset.tool];
+            const base = bezelToolEditMode && editBasePositions ? editBasePositions[button.dataset.tool] : null;
+            if (bezelToolEditMode) {
+                const pos = p || base || { x: 0, y: 0 };
+                button.style.setProperty('--vf-tool-button-x', pos.x + 'px');
+                button.style.setProperty('--vf-tool-button-y', pos.y + 'px');
+            } else if (p) {
+                // Measure the normal flex slot without the previous custom translation.
+                button.style.setProperty('--vf-tool-button-dx', '0px');
+                button.style.setProperty('--vf-tool-button-dy', '0px');
+                const fr = frame.getBoundingClientRect();
+                const br = button.getBoundingClientRect();
+                const sx = frame.offsetWidth ? fr.width / frame.offsetWidth : 1;
+                const sy = frame.offsetHeight ? fr.height / frame.offsetHeight : 1;
+                const baseX = (br.left - fr.left) / (sx || 1);
+                const baseY = (br.top - fr.top) / (sy || 1);
+                button.style.setProperty('--vf-tool-button-dx', (p.x - baseX) + 'px');
+                button.style.setProperty('--vf-tool-button-dy', (p.y - baseY) + 'px');
+            } else {
+                button.style.removeProperty('--vf-tool-button-dx');
+                button.style.removeProperty('--vf-tool-button-dy');
+            }
+            if (!bezelToolEditMode) {
+                button.style.removeProperty('--vf-tool-drag-x');
+                button.style.removeProperty('--vf-tool-drag-y');
+            }
+            button.classList.toggle('vf-tool-button-custom-position', !!p);
+        });
+    }
+    function setBezelToolLayout(patch) {
+        bezelToolLayout = clampToolLayout(Object.assign({}, bezelToolLayout, patch || {}));
+        try { localStorage.setItem(TOOL_LAYOUT_KEY, JSON.stringify(bezelToolLayout)); } catch (e) { /* optional */ }
+        applyBezelToolLayout(document.getElementById('vf-bezel'));
+        return Object.assign({}, bezelToolLayout);
+    }
+    function setBezelToolEditMode(on) {
+        const frame = document.getElementById('vf-bezel');
+        const tray = frame && frame.querySelector('.vf-bezel-tools:not(.vf-bezel-devbar)');
+        if (!!on && !bezelToolEditMode && frame && tray) {
+            // Seed positions only once. Saved positions remain authoritative on later entries.
+            const fr = frame.getBoundingClientRect();
+            const sx = frame.offsetWidth ? fr.width / frame.offsetWidth : 1;
+            const sy = frame.offsetHeight ? fr.height / frame.offsetHeight : 1;
+            editBasePositions = Object.assign({}, bezelToolLayout.buttons);
+            tray.querySelectorAll(':scope > button[data-tool]:not([hidden])').forEach(function (button) {
+                if (editBasePositions[button.dataset.tool]) return;
+                const r = button.getBoundingClientRect();
+                editBasePositions[button.dataset.tool] = { x: (r.left - fr.left) / (sx || 1), y: (r.top - fr.top) / (sy || 1) };
+            });
+            bezelToolLayout.buttons = Object.assign({}, editBasePositions);
+            try { localStorage.setItem(TOOL_LAYOUT_KEY, JSON.stringify(bezelToolLayout)); } catch (e) { /* optional */ }
+        } else if (!on) {
+            editBasePositions = null;
+        }
+        bezelToolEditMode = !!on;
+        applyBezelToolLayout(document.getElementById('vf-bezel'));
+        return bezelToolEditMode;
+    }
+    function setBezelToolButtonPosition(key, x, y) {
+        const buttons = Object.assign({}, bezelToolLayout.buttons);
+        buttons[key] = { x: x, y: y };
+        bezelToolLayout = clampToolLayout(Object.assign({}, bezelToolLayout, { buttons: buttons }));
+        try { localStorage.setItem(TOOL_LAYOUT_KEY, JSON.stringify(bezelToolLayout)); } catch (e) { /* optional */ }
+        applyBezelToolLayout(document.getElementById('vf-bezel'));
+        return Object.assign({}, bezelToolLayout);
+    }
+    function normalizeToolButtonPositions(tray) {
+        if (!tray) return;
+        const keys = Array.from(tray.querySelectorAll(':scope > button[data-tool]:not([hidden])')).map(function (b) { return b.dataset.tool; });
+        const buttons = Object.assign({}, bezelToolLayout.buttons);
+        const occupied = new Set();
+        const cell = Math.round(60 * bezelToolLayout.scale);
+        keys.forEach(function (key) {
+            const p = buttons[key];
+            if (!p) return;
+            let slot = Math.max(0, Math.round(p.x / cell));
+            while (occupied.has(slot)) slot++;
+            occupied.add(slot);
+            buttons[key] = { x: slot * cell, y: 0 };
+        });
+        bezelToolLayout = clampToolLayout(Object.assign({}, bezelToolLayout, { buttons: buttons }));
+        try { localStorage.setItem(TOOL_LAYOUT_KEY, JSON.stringify(bezelToolLayout)); } catch (e) { /* optional */ }
+        applyBezelToolLayout(tray.closest('.vf-bezel'));
+    }
+    function resetBezelToolButton(key) {
+        const buttons = Object.assign({}, bezelToolLayout.buttons);
+        delete buttons[key];
+        return setBezelToolLayout({ buttons: buttons });
+    }
+    function snapBezelToolButtons(tray, movedButton) {
+        if (!tray) return;
+        const trayRect = tray.getBoundingClientRect();
+        const frame = tray.closest('.vf-bezel');
+        const frameRect = frame && frame.getBoundingClientRect();
+        if (!trayRect.width || !trayRect.height || !frameRect || !frameRect.width || !frameRect.height) return;
+        const maxX = frameRect.right - trayRect.left;
+        const maxY = frameRect.bottom - trayRect.top;
+        const positions = {};
+        tray.querySelectorAll(':scope > button[data-tool]').forEach(function (button) {
+            if (button.hidden) return;
+            const key = button.dataset.tool;
+            const p = bezelToolLayout.buttons[key];
+            if (!p) return;
+            const buttonRect = button.getBoundingClientRect();
+            const buttonW = buttonRect.width;
+            const buttonH = buttonRect.height;
+            positions[key] = { x: Math.round(p.x / 2) * 2, y: Math.round(p.y / 2) * 2 };
+            // Keep each key's full rectangle within the bezel instead of clipping it at an edge.
+            const baseX = buttonRect.left - trayRect.left;
+            const baseY = buttonRect.top - trayRect.top;
+            positions[key].x = Math.max(-baseX, Math.min(maxX - baseX - buttonW, positions[key].x));
+            positions[key].y = Math.max(-baseY, Math.min(maxY - baseY - buttonH, positions[key].y));
+        });
+        const keys = Object.keys(positions);
+        for (let i = 0; i < keys.length; i++) {
+            for (let j = i + 1; j < keys.length; j++) {
+                const a = positions[keys[i]], b = positions[keys[j]];
+                const ai = tray.querySelector('[data-tool="' + keys[i] + '"]');
+                const bi = tray.querySelector('[data-tool="' + keys[j] + '"]');
+                const ar = ai.getBoundingClientRect(), br = bi.getBoundingClientRect();
+                const aw = ar.width, ah = ar.height;
+                const bw = br.width, bh = br.height;
+                const ax = ar.left - trayRect.left + a.x, ay = ar.top - trayRect.top + a.y;
+                const bx = br.left - trayRect.left + b.x, by = br.top - trayRect.top + b.y;
+                const overlapX = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
+                const overlapY = Math.min(ay + ah, by + bh) - Math.max(ay, by);
+                if (overlapX > 0 && overlapY > 0 && (keys[i] === movedButton || keys[j] === movedButton)) {
+                    const moving = keys[i] === movedButton ? a : b;
+                    const fixed = keys[i] === movedButton ? b : a;
+                    const movingEl = keys[i] === movedButton ? ai : bi;
+                    const fixedEl = keys[i] === movedButton ? bi : ai;
+                    const mr = movingEl.getBoundingClientRect(), fr = fixedEl.getBoundingClientRect();
+                    const mw = mr.width, mh = mr.height;
+                    const fw = fr.width;
+                    const fx = fr.left - trayRect.left + fixed.x;
+                    const fy = fr.top - trayRect.top + fixed.y;
+                    const mx0 = mr.left - trayRect.left + moving.x;
+                    const my0 = mr.top - trayRect.top + moving.y;
+                    const moveRight = Math.abs((mx0 + mw) - fx) <= Math.abs(mx0 - (fx + fw));
+                    moving.x = moveRight ? fx + fw - (mr.left - trayRect.left) : fx - mw - (mr.left - trayRect.left);
+                    moving.y = Math.max(-(mr.top - trayRect.top), Math.min(maxY - (mr.top - trayRect.top) - mh, my0 < fy ? fy - mh - (mr.top - trayRect.top) : fy + mh - (mr.top - trayRect.top)));
+                    moving.x = Math.max(-(mr.left - trayRect.left), Math.min(maxX - (mr.left - trayRect.left) - mw, moving.x));
+                    continue;
+                }
+            }
+        }
+        bezelToolLayout = clampToolLayout(Object.assign({}, bezelToolLayout, { buttons: Object.assign({}, bezelToolLayout.buttons, positions) }));
+        try { localStorage.setItem(TOOL_LAYOUT_KEY, JSON.stringify(bezelToolLayout)); } catch (e) { /* optional */ }
+        applyBezelToolLayout(frame);
+    }
+    window.vfBezelToolsLayout = {
+        get: function () { return Object.assign({}, bezelToolLayout); },
+        set: setBezelToolLayout,
+        setEditing: setBezelToolEditMode,
+        setButtonPosition: setBezelToolButtonPosition,
+        resetButton: resetBezelToolButton,
+        isEditing: function () { return bezelToolEditMode; },
+        reset: function () { return setBezelToolLayout(TOOL_LAYOUT_DEFAULT); },
+        resetButtons: function () { return setBezelToolLayout({ buttons: {} }); }
+    };
+    function bindBezelToolDrag(frame, tools) {
+        if (tools.dataset.vfLayoutDragBound === '1') return;
+        tools.dataset.vfLayoutDragBound = '1';
+        tools.addEventListener('pointerdown', function (e) {
+            if (!bezelToolEditMode || e.button !== 0) return;
+            const button = e.target.closest('button[data-tool]');
+            if (!button || !tools.contains(button)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const buttonRect = button.getBoundingClientRect();
+            const pointerOffsetX = e.clientX - buttonRect.left;
+            const pointerOffsetY = e.clientY - buttonRect.top;
+            let dragging = false, ended = false;
+            const startX = e.clientX, startY = e.clientY;
+            function capture() {
+                if (dragging) return;
+                dragging = true;
+                activeToolDrag = button;
+                button.classList.add('is-layout-dragging');
+                try { button.setPointerCapture(e.pointerId); } catch (err) { /* window listeners still track pointer */ }
+            }
+            function move(ev) {
+                if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+                capture();
+                // Convert pointer coordinates into the transformed bezel's local CSS pixels.
+                const tr = tools.getBoundingClientRect();
+                const sx = tools.offsetWidth ? tr.width / tools.offsetWidth : 1;
+                const sy = tools.offsetHeight ? tr.height / tools.offsetHeight : 1;
+                const dragX = (ev.clientX - pointerOffsetX - tr.left) / (sx || 1);
+                const dragY = (ev.clientY - pointerOffsetY - tr.top) / (sy || 1);
+                button.style.setProperty('--vf-tool-drag-x', dragX + 'px');
+                button.style.setProperty('--vf-tool-drag-y', dragY + 'px');
+            }
+            function stop(ev) {
+                if (ended) return;
+                ended = true;
+                if (ev && ev.type === 'pointerup' && dragging) {
+                    const tr = tools.getBoundingClientRect();
+                    const sx = tools.offsetWidth ? tr.width / tools.offsetWidth : 1;
+                    const sy = tools.offsetHeight ? tr.height / tools.offsetHeight : 1;
+                    const rawX = (ev.clientX - pointerOffsetX - tr.left) / (sx || 1);
+                    const rawY = (ev.clientY - pointerOffsetY - tr.top) / (sy || 1);
+                    const w = button.getBoundingClientRect().width / (sx || 1);
+                    const h = button.getBoundingClientRect().height / (sy || 1);
+                    const finalX = Math.max(0, Math.min(frame.offsetWidth - w, rawX));
+                    const finalY = Math.max(0, Math.min(frame.offsetHeight - h, rawY));
+                    if (editBasePositions) editBasePositions[button.dataset.tool] = { x: finalX, y: finalY };
+                    button.style.removeProperty('--vf-tool-drag-x');
+                    button.style.removeProperty('--vf-tool-drag-y');
+                    setBezelToolButtonPosition(button.dataset.tool, finalX, finalY);
+                }
+                button.classList.remove('is-layout-dragging');
+                activeToolDrag = null;
+                window.removeEventListener('pointermove', move, true);
+                window.removeEventListener('pointerup', stop, true);
+                window.removeEventListener('pointercancel', stop, true);
+                window.setTimeout(function () { button.removeEventListener('click', suppressClick, true); }, 0);
+            }
+            window.addEventListener('pointermove', move, true);
+            window.addEventListener('pointerup', stop, { capture: true });
+            window.addEventListener('pointercancel', stop, { capture: true });
+            // Suppress the subsequent click after an actual drag; a simple click remains inert in edit mode.
+            function suppressClick(ev) {
+                if (dragging) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+                button.removeEventListener('click', suppressClick, true);
+            }
+            button.addEventListener('click', suppressClick, true);
+        }, true);
+    }
     function loadToolsPos() {
         try { return localStorage.getItem(TOOLS_POS_KEY) === 'bottom' ? 'bottom' : 'top'; } catch (e) { return 'top'; }
     }
-    function applyToolsPos(pos, dockBtn) {
+    function applyToolsPos(pos) {
         const root = document.documentElement;
         if (pos === 'bottom') root.setAttribute('data-vf-tools-pos', 'bottom');
         else root.removeAttribute('data-vf-tools-pos');
-        if (dockBtn) {
-            dockBtn.innerHTML = pos === 'bottom' ? DOCK_UP_ICON : DOCK_DOWN_ICON;
-            dockBtn.title = pos === 'bottom' ? 'Move keys to the top' : 'Move keys to the bottom';
-            dockBtn.setAttribute('aria-label', dockBtn.title);
-        }
     }
-    applyToolsPos(loadToolsPos());
+    // The toolbar is now anchored in the upper-right bezel area; ignore the retired
+    // top/bottom toggle preference from older saves.
+    applyToolsPos('top');
     const CTX_MENU_KEY = 'vf_dev_ctx_menu_v1';
     function loadCtxMenuPref() {
         try { return localStorage.getItem(CTX_MENU_KEY) === 'true'; } catch (e) { return false; }
@@ -128,7 +395,7 @@
         }
         badge.hidden = !devOn;
         if (!devOn) { devBadgeKey = null; return; }
-        const tools = document.querySelector('.vf-bezel-tools');
+        const tools = document.querySelector('#vf-bezel .vf-bezel-tools:not(.vf-bezel-devbar)');
         if (!tools) return; // CSS fallback position (part-19.css) still applies
         const toolsRect = tools.getBoundingClientRect();
         if (!toolsRect.width) return;
@@ -141,8 +408,14 @@
         const saveVisible = !!(saveBtn && !saveBtn.hidden);
         // 2 slots (save + reset) reserved whenever they're not currently shown themselves.
         const reserve = (btnRect && !saveVisible) ? 2 * (btnRect.width + gap) : 0;
-        const leftPx = toolsRect.left - reserve;
-        const topPx = toolsRect.top + toolsRect.height / 2;
+        const editing = !!(document.getElementById('vf-bezel') && document.getElementById('vf-bezel').classList.contains('vf-bezel-tools-editing'));
+        const visibleButtons = Array.from(tools.querySelectorAll(':scope > button[data-tool]:not([hidden])'));
+        const leftPx = editing && visibleButtons.length
+            ? Math.min.apply(null, visibleButtons.map(function (b) { return b.getBoundingClientRect().left; })) - (badge.getBoundingClientRect().width || 70) - gap
+            : toolsRect.left - reserve;
+        const topPx = editing && visibleButtons.length
+            ? visibleButtons[0].getBoundingClientRect().top + visibleButtons[0].getBoundingClientRect().height / 2
+            : toolsRect.top + toolsRect.height / 2;
         const key = Math.round(leftPx) + ':' + Math.round(topPx);
         if (key === devBadgeKey) return;
         devBadgeKey = key;
@@ -286,6 +559,7 @@
     function syncBezelTools() {
         const frame = document.getElementById('vf-bezel');
         if (!frame) return;
+        applyBezelToolLayout(frame);
         let tools = frame.querySelector('.vf-bezel-tools');
         // All four keys exist from the first build on and are only updated in place, so
         // nothing pops in one after another. An unavailable key is an empty socket.
@@ -309,11 +583,6 @@
             },
             soundtrack: function () {
                 if (typeof soundtrackEditorUI !== 'undefined') soundtrackEditorUI.show();
-            },
-            dock: function (btn) {
-                const next = document.documentElement.getAttribute('data-vf-tools-pos') === 'bottom' ? 'top' : 'bottom';
-                try { localStorage.setItem(TOOLS_POS_KEY, next); } catch (e) { /* ignore */ }
-                applyToolsPos(next, btn);
             },
             wiki: function (btn) {
                 if (typeof readmeModal === 'undefined') return;
@@ -371,7 +640,7 @@
             hud: ['HUD remote', HUD_ICON], frameEdit: ['Frame edit', FRAME_EDIT_ICON],
             ctxMenu: ['Browser context menu', CTX_MENU_ICON],
             res: ['Resolution', RES_ICON], mute: ['Volume', MUTE_ON], soundtrack: ['Music settings', MUSIC_ICON],
-            fs: ['Fullscreen', FS_OFF], wiki: ['Wiki / README', WIKI_ICON], fx: ['Settings', FX_ICON], logout: ['Logout', POWER], dock: ['Move keys to the bottom', DOCK_DOWN_ICON]
+            fs: ['Fullscreen', FS_OFF], wiki: ['Wiki / README', WIKI_ICON], fx: ['Settings', FX_ICON], logout: ['Logout', POWER]
         };
         // The keys are static markup in index.html (painted with the first frame); this
         // only wires them. Built here as a fallback if the markup is missing.
@@ -403,6 +672,7 @@
             bindDevBarDrag(frame, devBar);
         }
         const tq = function (sel) { return tools.querySelector(sel) || devBar.querySelector(sel); };
+        bindBezelToolDrag(frame, tools);
         requestAnimationFrame(function () { refitDevBar(frame, devBar); });
         // Older saves / markup without the HUD key: inject it after layout.
         if (!tq('[data-tool="hud"]') && meta.hud) {
@@ -494,20 +764,8 @@
         if (fxSlot && tools.lastElementChild !== fxSlot) {
             tools.appendChild(fxSlot);
         }
-        // Dock arrow: very last key (far right). Injected for older markup.
-        if (!tq('[data-tool="dock"]') && meta.dock) {
-            const dockNew = document.createElement('button');
-            dockNew.type = 'button';
-            dockNew.dataset.tool = 'dock';
-            dockNew.innerHTML = meta.dock[1];
-            tools.appendChild(dockNew);
-            tools.dataset.wired = '0';
-        }
-        const dockKey = tq('[data-tool="dock"]');
-        if (dockKey) {
-            if (tools.lastElementChild !== dockKey) tools.appendChild(dockKey);
-            applyToolsPos(loadToolsPos(), dockKey);
-        }
+        // Retire the old top/bottom switch from existing saved markup.
+        frame.querySelectorAll('[data-tool="dock"]').forEach(function (btn) { btn.remove(); });
         if (fxSlot && fxSlot.dataset.icon !== 'remote') {
             fxSlot.dataset.icon = 'remote';
             fxSlot.innerHTML = FX_ICON;
@@ -670,7 +928,8 @@
                 menuLayoutEditor: edSvg('<rect x="2" y="3" width="12" height="10"/><path d="M2 7h12M6 7v6M10 7v6"/>'),
                 cardLayoutEditor: edSvg('<rect x="2" y="3" width="12" height="10"/><path d="M2 7h12M6 7v6"/>'),
                 saveDevDefaults: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 2v4h5V2M5 14v-5h6v5"/>'),
-                devLibraryEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 6h6M5 9h6M5 12h4"/>')
+                devLibraryEditor: edSvg('<path d="M3 2h8l3 3v9H3z"/><path d="M5 6h6M5 9h6M5 12h4"/>'),
+                balanceEditor: edSvg('<path d="M2 14h12"/><path d="M3 11V8h2v3zM7 11V4h2v7zM11 11V6h2v5z"/>')
             };
             const EDITOR_CLUSTERS = [
                 ['SHELL', [
@@ -705,6 +964,7 @@
                     ['faceEditor', 'PORTRAITS']
                 ]],
                 ['TOOLS', [
+                    ['balanceEditor', 'BALANCE'],
                     ['devLibraryEditor', 'LIBRARY']
                 ]]
             ];
@@ -719,9 +979,11 @@
                     }).join('') +
                     '</div></section>';
             }).join('');
+            const floatToggleHtml = '<button type="button" class="vf-bezel-dd-tile" role="menuitemcheckbox" data-devbar-toggle title="Toggle floating Devbar" aria-label="Toggle floating Devbar" aria-checked="false">' +
+                '<span>SHOW DEVBAR</span>' + edSvg('<path d="M2 3h12v8H2zM5 13h6M8 11v2"/><path d="M4 6h2M7 6h1M10 6h2M4 8h1M7 8h2M10 8h2"/>') + '</button>';
             const settingsHtml = '<button type="button" class="vf-bezel-dd-tile" role="menuitem" data-tools-action="devSettings" title="DEV SETTINGS" aria-label="DEV SETTINGS">' +
                 edSvg('<circle cx="8" cy="8" r="3"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3M3 3l2 2M11 11l2 2M13 3l-2 2M5 11l-2 2"/>') + '<span>DEV SETTINGS</span></button>';
-            const saveHtml = '<footer class="vf-bezel-dd-foot">' + settingsHtml + '<button type="button" class="vf-bezel-dd-tile" role="menuitem" data-tools-action="saveDevDefaults" title="SAVE" aria-label="SAVE">' +
+            const saveHtml = '<footer class="vf-bezel-dd-foot">' + floatToggleHtml + settingsHtml + '<button type="button" class="vf-bezel-dd-tile" role="menuitem" data-tools-action="saveDevDefaults" title="SAVE" aria-label="SAVE">' +
                 ED_ICONS.saveDevDefaults + '<span>SAVE</span></button>' +
                 '<button type="button" class="vf-bezel-dd-tile" role="menuitem" data-tools-action="deployZipDialog" title="EXPORT DEPLOY ZIP" aria-label="EXPORT DEPLOY ZIP">' +
                 edSvg('<path d="M8 2v8M5 7l3 3 3-3M3 12v2h10v-2"/>') + '<span>DEPLOY ZIP</span></button></footer>';
@@ -741,6 +1003,15 @@
             else devBar.appendChild(edLab);
             wireBezelDdToggle(edLab);
             edLab.querySelector('.vf-bezel-dd-menu').addEventListener('click', function (e) {
+                const floatToggle = e.target.closest('[data-devbar-toggle]');
+                if (floatToggle) {
+                    e.stopPropagation();
+                    const on = document.documentElement.classList.contains('vf-show-floating-devbar');
+                    try { localStorage.setItem('devBarFloatVisible', on ? '0' : '1'); } catch (err) { /* optional */ }
+                    syncFloatBar();
+                    floatToggle.setAttribute('aria-checked', on ? 'false' : 'true');
+                    return;
+                }
                 const item = e.target.closest('[data-tools-action]');
                 if (!item) return;
                 e.stopPropagation();
@@ -762,6 +1033,13 @@
                 document.documentElement.classList.toggle('vf-show-floating-devbar', on);
                 const button = document.querySelector('#vf-edit-dock .vf-edit-dock-floatbar');
                 if (button) { button.setAttribute('aria-pressed', on ? 'true' : 'false'); button.title = on ? 'Hide floating Devbar' : 'Show floating Devbar'; }
+                document.querySelectorAll('[data-devbar-toggle]').forEach(function (item) {
+                    item.setAttribute('aria-checked', on ? 'true' : 'false');
+                    item.classList.toggle('is-active', on);
+                    item.title = on ? 'Hide floating Devbar' : 'Show floating Devbar';
+                    const label = item.querySelector('span');
+                    if (label) label.textContent = on ? 'HIDE DEVBAR' : 'SHOW DEVBAR';
+                });
             };
             syncFloatBar();
             // Top / bottom is always the icon bar.
@@ -838,11 +1116,11 @@
                     '<span class="vf-edit-dock-btns"><button type="button" class="vf-edit-dock-coll" title="Collapse to icons" aria-label="Collapse">&#9664;</button><button type="button" class="vf-edit-dock-side" title="Switch side" aria-label="Switch side">&#8644;</button>' +
                     '<button type="button" class="vf-edit-dock-unpin" title="Unpin sidebar" aria-label="Unpin">UNPIN</button></span>' +
                     '<button type="button" class="vf-edit-dock-exit" title="Exit DevMode (Shift+C)" aria-label="Exit DevMode"><b>&#10005;</b><span>EXIT DEVMODE</span></button></header>' +
-                                        '<div class="vf-edit-dock-body">' + clusters.outerHTML + '</div>' +
+                    '<div class="vf-edit-dock-body">' + clusters.outerHTML + '</div>' +
                     (menu.querySelector('.vf-bezel-dd-foot') || { outerHTML: '' }).outerHTML +
                     '<div class="vf-edit-dock-scale" title="Drag: size of the icon column (double-click: full)"></div>' +
                     '<div class="vf-edit-dock-grip" title="Drag to resize"></div>' +
-                    '<button type="button" class="vf-edit-dock-floatbar" title="Show floating Devbar" aria-label="Toggle floating Devbar" aria-pressed="false">DEV</button>';
+                    '';
                 syncFloatBar();
                 // CARDS only works on the faction step of pilot creation: kept in the dropdown, not in the sidebar.
                 dock.querySelectorAll('[data-tools-action="cardLayoutEditor"]').forEach(function (t) { t.remove(); });
@@ -921,16 +1199,17 @@
                 });
                 dock.addEventListener('click', function (e) {
                     e.stopPropagation();
+                    if (e.target.closest('[data-devbar-toggle]')) {
+                        const on = document.documentElement.classList.contains('vf-show-floating-devbar');
+                        try { localStorage.setItem(FLOAT_BAR_KEY, on ? '0' : '1'); } catch (err) { /* optional */ }
+                        syncFloatBar();
+                        return;
+                    }
                     if (e.target.closest('.vf-edit-dock-exit')) {
                         if (devOnNow()) startScreenManager.toggleDevMode();
                         return;
                     }
                     if (e.target.closest('.vf-edit-dock-unpin')) { setDock(false); return; }
-                    if (e.target.closest('.vf-edit-dock-floatbar')) {
-                        localStorage.setItem(FLOAT_BAR_KEY, document.documentElement.classList.contains('vf-show-floating-devbar') ? '0' : '1');
-                        syncFloatBar();
-                        return;
-                    }
                     // Like the column strips: a click on free space folds / unfolds, not only the arrow.
                     if (!e.target.closest('button, a, input, select, label, [data-tools-action], .vf-edit-dock-grip, .vf-edit-dock-scale')) {
                         try { localStorage.setItem(COLL_KEY, isColl() ? '0' : '1'); } catch (err) { /* optional */ }
@@ -986,7 +1265,7 @@
             const OVERLAY_IDS = { soundtrackEditor: 'soundtrackEditorOverlay', startupSound: 'startupSoundOverlay',
                 transmissionEditor: 'transmissionEditorOverlay', storyPurposeEditor: 'storyPurposeOverlay', planetEditor: 'planetEditorOverlay',
                 shipEditor: 'shipEditorOverlay', enemyEditor: 'enemyEditorOverlay', difficultyEditor: 'difficultyEditorOverlay', abilityEditor: 'abilityEditorOverlay',
-                factionCommand: 'factionCommandOverlay', backdropEditor: 'backdropEditorOverlay', devLibraryEditor: 'devLibraryOverlay' };
+                factionCommand: 'factionCommandOverlay', backdropEditor: 'backdropEditorOverlay', devLibraryEditor: 'devLibraryOverlay', balanceEditor: 'balanceEditorOverlay' };
             const overlayShown = function (action) {
                 const el = OVERLAY_IDS[action] && document.getElementById(OVERLAY_IDS[action]);
                 if (!el || el.classList.contains('hidden') || el.hidden) return false;
@@ -1015,6 +1294,7 @@
                 add('componentEditor', typeof componentEditorUI !== 'undefined' ? componentEditorUI : null);
                 if (typeof cardLayoutEditor !== 'undefined' && cardLayoutEditor.isPanelOpen()) out.push('cardLayoutEditor');
                 if (overlayShown('devLibraryEditor')) out.push('devLibraryEditor');
+                if (overlayShown('balanceEditor')) out.push('balanceEditor');
                 const ag = typeof assetGenUI !== 'undefined' ? assetGenUI : window.assetGenUI;
                 if (ag && ag.visible) {
                     const t = ag.typeId;
@@ -1210,6 +1490,7 @@
                     ['menuLayoutEditor', typeof menuLayoutEditorUI !== 'undefined' ? menuLayoutEditorUI : null],
                     ['backdropEditor', typeof backdropEditorUI !== 'undefined' ? backdropEditorUI : null],
                     ['componentEditor', typeof componentEditorUI !== 'undefined' ? componentEditorUI : null],
+                    ['balanceEditor', window.balanceEditorUI || null],
                     ['assetGen', typeof assetGenUI !== 'undefined' ? assetGenUI : window.assetGenUI]
                 ];
                 if (exceptAction !== 'hudLayoutEditor' && typeof hudLayoutEditor !== 'undefined' && hudLayoutEditor.isOpen && hudLayoutEditor.isOpen()) {

@@ -233,6 +233,7 @@ class GameLoop {
             bulletManager.update(deltaTime, keys);
         }
         if (typeof enemyManager !== 'undefined') enemyManager.update(deltaTime, this.gameState);
+        if (window.vfShipAbilities) window.vfShipAbilities.tickGame(deltaTime);
         if (typeof soundManager !== 'undefined' && soundManager.setActiveEnemyTypes && typeof enemyManager !== 'undefined') {
             // Reuse buffer — setActiveEnemyTypes only copies when the key changes.
             const activeTypes = this._activeEnemyTypeBuf || (this._activeEnemyTypeBuf = []);

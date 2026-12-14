@@ -123,10 +123,10 @@ extendClass(EnemyManager, {
         }
         const mods = this.currentTierMods();
         // TTK target ~22s boss vs REF laser eDPS (balance-config). Was 0.6.
-        this.maxHealth = Math.round(this.maxHealth * mods.boss * 1.45);
+        this.maxHealth = Math.round(this.maxHealth * mods.boss * 1.15);
         this.health = this.maxHealth;
         if (this.shieldMax > 0) {
-            this.shieldMax = Math.round(this.shieldMax * mods.boss * 1.45);
+            this.shieldMax = Math.round(this.shieldMax * mods.boss * 1.15);
             this.shield = this.shieldMax;
         }
         e.bossTierMul = mods.boss;

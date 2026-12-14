@@ -28,6 +28,15 @@
         var tb = 'translate3d(' + snap(outX) + ',' + snap(outY) + ',0)';
         var tg = 'translate3d(' + snap(gx) + ',' + snap(gy) + ',0)';
 
+        // The faction backdrop lives on a page layer of its own: it moves outside the glass, behind the bezel.
+        var stageBackdrop = document.getElementById('vf-bg-stage-backdrop');
+        if (stageBackdrop && !stageBackdrop.hidden && stageBackdrop._vfTf !== tb) {
+            stageBackdrop._vfTf = tb;
+            stageBackdrop.style.transform = tb;
+        }
+
+        // Keep backgrounds inside screens stationary; only the outer page layer moves.
+        var still = 'translate3d(0px,0px,0)';
         for (var i = 0; i < parallax.hosts.length; i++) {
             var host = parallax.hosts[i];
             if (!isHostVisible(host)) continue;
@@ -42,9 +51,9 @@
             var bases = host._vfBgLayers.bases;
             var glow = host._vfBgLayers.glow;
             for (var b = 0; b < bases.length; b++) {
-                if (bases[b]._vfTf !== tb) { bases[b]._vfTf = tb; bases[b].style.transform = tb; }   // unchanged frames touch nothing
+                if (bases[b]._vfTf !== still) { bases[b]._vfTf = still; bases[b].style.transform = still; }
             }
-            if (glow && glow._vfTf !== tg) { glow._vfTf = tg; glow.style.transform = tg; }
+            if (glow && glow._vfTf !== still) { glow._vfTf = still; glow.style.transform = still; }
         }
     }
 

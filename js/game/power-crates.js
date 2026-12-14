@@ -261,6 +261,43 @@ extendClass(ObstacleManager, {
         return c;
     },
 
+    drawTrapMark(ctx, cx, cy, size, t) {
+        const blink = Math.floor(t / 180) % 2 === 0;
+        const r = size * 0.8;
+        ctx.save();
+        ctx.globalAlpha = blink ? 0.5 : 0.25;
+        ctx.fillStyle = TRAP_WARN;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = TRAP_WARN;
+        ctx.lineWidth = Math.max(1, size * 0.1);
+        ctx.beginPath();
+        for (let i = 0; i <= 16; i++) {                              // spikes
+            const a = i / 16 * Math.PI * 2 + t * 0.002, rr = r * (i % 2 ? 1.3 : 1);
+            ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+        }
+        ctx.stroke();
+        // Warning triangle over the crate.
+        const s = size * 0.62;
+        ctx.fillStyle = blink ? '#ffd21f' : TRAP_WARN;
+        ctx.strokeStyle = '#05060a';
+        ctx.lineWidth = Math.max(1, size * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s);
+        ctx.lineTo(cx + s, cy + s * 0.75);
+        ctx.lineTo(cx - s, cy + s * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        const bar = Math.max(1, Math.round(size * 0.14));
+        ctx.fillStyle = '#05060a';
+        ctx.fillRect(Math.round(cx - bar / 2), Math.round(cy - s * 0.45), bar, Math.round(s * 0.7));
+        ctx.fillRect(Math.round(cx - bar / 2), Math.round(cy + s * 0.4), bar, bar);
+        ctx.restore();
+    },
+
     drawCrate(ctx, o) {
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         ctx.save();
@@ -293,14 +330,11 @@ extendClass(ObstacleManager, {
         } else {
             ctx.drawImage(this.crateImage(), x, y, w, h);
         }
-        // Fake crate tell: a red pixel in the top-right corner flickers.
-        if (o.trap && Math.floor(t / 220) % 2) {
-            const px = cell || Math.max(1, Math.round(w / 10));
-            if (cv && cv.fill) cv.fill(ctx, x + w - 2 * px, y + px, px, px, TRAP_WARN, 1);
-            else {
-                ctx.fillStyle = TRAP_WARN;
-                ctx.fillRect(x + w - 2 * px, y + px, px, px);
-            }
+        // Fake crate: unmistakably dangerous — red wash, spiked ring and a big "!" sign.
+        if (o.trap) this.drawTrapMark(ctx, x + w / 2, y + h / 2, Math.max(w, h), t);
+        else if (typeof pickupManager !== 'undefined' && pickupManager.drawCollectMark) {
+            ctx.globalCompositeOperation = 'destination-over';      // behind the crate art
+            pickupManager.drawCollectMark(ctx, x + w / 2, y + h / 2, Math.max(w, h) * 0.75, this.crateAccent(), t);
         }
         ctx.restore();
     },
@@ -365,7 +399,7 @@ extendClass(PickupManager, {
         if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
         return types.filter((t) => t === 'ammo'
             ? (profileManager.ammoChamber() || { rounds: 0, max: 0 }).rounds < VF_AMMO_CHAMBER_MAX
-            : profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
+            : t === 'cell' || profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
     },
 
     supplyType() {
@@ -398,11 +432,12 @@ extendClass(PickupManager, {
     collectAmmo(p) {
         const type = (p && p.supply) || 'ammo';
         const def = VF_SUPPLY[type];
-        const stored = profileManager.addShipSupply(type);
+        // Energy cells charge the ship on the spot; ammo goes into the hold first.
+        const stored = type !== 'cell' && profileManager.addShipSupply(type);
         if (!stored && typeof bulletManager !== 'undefined') bulletManager.applySupply(type);
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(type === 'ammo' ? 'AMMO CHAMBER +' + Math.ceil(VF_AMMO_REFILL / 2)
-                : def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
+                : type === 'cell' ? 'ENERGY CHARGED' : def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
         }
         if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
     },

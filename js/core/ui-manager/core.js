@@ -156,6 +156,8 @@ class UIManager {
                     shield: enemyManager.shield || 0,
                     shieldMax: enemyManager.shieldMax || 0,
                     shieldRegen: enemyManager.shieldRegen || 0,
+                    armor: enemyManager.armor || 0,
+                    damageMul: e.damageMul != null ? e.damageMul : 1,
                     factionId: faction.id,
                     factionLabel: faction.label,
                     faction: e.faction || faction.id,
@@ -183,6 +185,8 @@ class UIManager {
                 shield: side.shield || 0,
                 shieldMax: side.shieldMax || 0,
                 shieldRegen: side.shieldRegen || 0,
+                armor: side.armor || 0,
+                damageMul: side.damageMul != null ? side.damageMul : 1,
                 factionId: faction.id,
                 factionLabel: faction.label,
                 faction: side.faction || faction.id,
@@ -265,7 +269,7 @@ class UIManager {
             const hullTag = card.querySelector('.enemy-vital-tag.is-hull');
             if (hullTag && hullTag._vfHpLabel !== hpLabel) {
                 hullTag._vfHpLabel = hpLabel;
-                hullTag.textContent = 'HULL ' + hpLabel;
+                hullTag.textContent = hpLabel;
             }
             const hpText = fill.querySelector('.enemy-hp-text');
             if (hpText && hpText._vfHpLabel !== hpLabel) {
@@ -277,7 +281,13 @@ class UIManager {
             const portrait = card.querySelector('.enemy-portrait');
             if (portrait) {
                 const shFill = portrait.querySelector('.enemy-shield-fill');
-                const shTag = portrait.querySelector('.enemy-vital-tag.is-shield');
+                const shTag = card.querySelector('.enemy-vital-tag.is-shield');
+                const shRow = card.querySelector('.enemy-vbar.is-shield');
+                if (shRow) {
+                    shRow.hidden = !(enemy.shieldMax > 0);
+                    const w = enemy.shieldMax > 0 ? Math.max(0, Math.min(100, (enemy.shield / enemy.shieldMax) * 100)) : 0;
+                    if (shRow._vfW !== w) { shRow._vfW = w; shRow.style.setProperty('--shield-width', w + '%'); }
+                }
                 if (!(enemy.shieldMax > 0)) {
                     portrait.classList.add('is-no-shield');
                     portrait.classList.remove('is-shield-down', 'is-shield-charging');
@@ -307,7 +317,7 @@ class UIManager {
                     const shLabel = sp <= 0 ? 'SHIELD DOWN' : 'SHIELD ' + shCur + '/' + shMax;
                     if (portrait._vfShLabel !== shLabel) {
                         portrait._vfShLabel = shLabel;
-                        if (shTag) shTag.textContent = shLabel;
+                        if (shTag) shTag.textContent = sp <= 0 ? 'DOWN' : shCur + '/' + shMax;
                         const tip = portrait.getAttribute('data-ui-tip') || '';
                         const base = tip.split(' · SH')[0].split(' · SHIELD')[0];
                         portrait.setAttribute('data-ui-tip', base + ' · ' + shLabel);
@@ -482,8 +492,7 @@ class UIManager {
         portrait.appendChild(shieldRing);
         const shieldTag = document.createElement('span');
         shieldTag.className = 'enemy-vital-tag is-shield';
-        shieldTag.textContent = 'SHIELD';
-        portrait.appendChild(shieldTag);
+        shieldTag.textContent = '';
         const crestHtml = (typeof profileSelectionManager !== 'undefined' && profileSelectionManager.getFactionEmblemHtml)
             ? profileSelectionManager.getFactionEmblemHtml(faction, 24) : '';
         if (crestHtml) {
@@ -514,16 +523,38 @@ class UIManager {
         hull.className = 'enemy-vbar is-hull';
         const hullTag = document.createElement('span');
         hullTag.className = 'enemy-vital-tag is-hull';
-        hullTag.textContent = 'HULL';
+        hullTag.textContent = '';
         const fill = document.createElement('div');
         fill.className = 'health-fill';
         fill.dataset.enemyKey = enemy.key;
         const hpText = document.createElement('span');
         hpText.className = 'enemy-hp-text';
         fill.appendChild(hpText);
-        hull.appendChild(hullTag);
         hull.appendChild(fill);
+        hull.appendChild(hullTag);
+        // Shield above hull, both as wide bars with their numbers on them.
+        const shieldBar = document.createElement('div');
+        shieldBar.className = 'enemy-vbar is-shield';
+        shieldBar.hidden = !(enemy.shieldMax > 0);
+        shieldBar.appendChild(shieldTag);
+        bars.appendChild(shieldBar);
         bars.appendChild(hull);
+        // Narrow halves: an icon names each bar, the text is only the numbers.
+        if (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml) {
+            shieldBar.insertAdjacentHTML('afterbegin', iconRenderer.imgHtml('statShield', 10, 'enemy-vbar-ico', '#ffffff', false));
+            hull.insertAdjacentHTML('beforeend', iconRenderer.imgHtml('statHealth', 10, 'enemy-vbar-ico', '#ffffff', false));
+        }
+        // What it takes and what it deals: armor and damage per shot.
+        const cfg = typeof enemyConfigManager !== 'undefined' && enemyConfigManager.getConfig
+            ? enemyConfigManager.getConfig(enemy.type) : null;
+        const ico = (name, color) => (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? iconRenderer.imgHtml(name, 12, 'hs-pixel', color, false) : '');
+        const stats = document.createElement('div');
+        stats.className = 'enemy-stats';
+        const dmg = Math.round(((cfg && cfg.weaponDamage) || 6) * (enemy.damageMul != null ? enemy.damageMul : 1));
+        stats.innerHTML = '<span class="is-armor" title="ARMOR">' + ico('statArmor', '#c9b28a') + '<b>' + Math.round(enemy.armor || 0) + '</b></span>' +
+            '<span class="is-damage" title="DAMAGE PER SHOT">' + ico('statWeapon', '#ff8a5a') + '<b>' + dmg + '</b></span>';
+        card.appendChild(stats);
         if (!(enemy.shieldMax > 0)) portrait.classList.add('is-no-shield');
         else {
             portrait.style.setProperty('--shield-pct', '100%');
@@ -532,8 +563,8 @@ class UIManager {
         }
 
         card.appendChild(portrait);
-        card.appendChild(nameEl);
         card.appendChild(bars);
+        card.appendChild(nameEl);
         return card;
     }
 

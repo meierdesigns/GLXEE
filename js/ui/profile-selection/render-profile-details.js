@@ -449,7 +449,9 @@ extendClass(ProfileSelectionManager, {
         if (!p.resources || typeof p.resources !== 'object') p.resources = {};
         const addRes = (id, n) => { p.resources[id] = (Number(p.resources[id]) || 0) + n; };
         const kit = this.currentKit();
-        const bonus = kit.bonus || {};
+        const bonus = Object.assign({}, kit.bonus);
+        if (o.parts) bonus.weapon2 = o.parts['weapon:1'] || null;           // the second weapon is picked in the PARTS step
+        p.profileStats = Object.assign({}, kit.stats);                          // stat points of the chosen profile
         if (bonus.credits) p.credits = (Number(p.credits) || 0) + bonus.credits;
         Object.keys(bonus.res || {}).forEach((r) => addRes(r, bonus.res[r]));
         if (bonus.weapon2) {
@@ -590,12 +592,20 @@ extendClass(ProfileSelectionManager, {
             p.shipUpgrades[p.activeShipId].invStart = [Math.max(3, Math.min(8, st[0] + (Number(bonus.invCols) || 0))), Math.max(1, st[1] + (Number(bonus.invRows) || 0))];
             p.shipUpgrades[p.activeShipId].invGrowth = Math.max(0.1, shipLoadoutManager.inventoryGrowth(p.activeShipId) + (Number(bonus.invGrowth) || 0));
         }
+        // PARTS step: the picked parts and moved areas replace the hull's stock loadout.
+        try { this.applyPickedParts(p); } catch (e) { console.warn('PARTS apply failed', e); }
         if (o.look) p.portrait = Object.assign({}, o.look);
         p.startKit = kit.id;
         profileManager.save();
     },
 
     saveName() {
+        // A changed profile or hull empties the slots; the ship must be armed before the pilot is created.
+        if (this.mode === 'create' && this._startOpts && this.partsStateKey && !this.partsArmed()) {
+            this.createStep = 'parts';
+            this.createUI();
+            return;
+        }
         const input = this.overlay.querySelector('#profileNameInput');
         const name = input ? input.value : (this.mode === 'create' ? (this._pilotName || '') : '');
         if (typeof profileManager === 'undefined') return;

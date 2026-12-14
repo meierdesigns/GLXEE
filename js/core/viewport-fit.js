@@ -486,12 +486,15 @@
     const svg16 = function (body) {
         return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true">' + body + '</svg>';
     };
+    const svg24 = function (body) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">' + body + '</svg>';
+    };
     const RES_ICON = svg16('<rect x="2" y="3" width="12" height="8"/><path d="M8 11v3M5 14h6"/>');
-    const FS_ON = svg16('<path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/>');
-    const FS_OFF = svg16('<path d="M2 6V2h4M10 2h4v4M2 10v4h4M14 10v4h-4"/>');
+    const FS_ON = svg24('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>');
+    const FS_OFF = svg24('<path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"/>');
     const POWER = svg16('<path d="M4.5 4.5a5 5 0 1 0 7 0M8 2v6"/>');
     // Settings remote (fernbedienung): tall handset body, dial, button rows.
-    const FX_ICON = svg16('<rect x="4" y="1" width="8" height="14"/><circle cx="8" cy="5" r="2"/><path d="M6 9h4M6 12h4"/>');
+    const FX_ICON = svg24('<rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="6" r="1" fill="currentColor" stroke="none"/><path d="M12 9v6M9 12h6"/><circle cx="12" cy="12" r="1.3"/><rect x="8.5" y="17" width="2.5" height="2" rx="0.5"/><rect x="13" y="17" width="2.5" height="2" rx="0.5"/>');
     // HUD remote: pilot plate + crest (second fernbedienung).
     const HUD_ICON = svg16('<rect x="2" y="3" width="12" height="10"/><circle cx="6" cy="7" r="2"/><path d="M10 5h2M10 8h2M10 11h2"/>');
     const LAYOUT_ICON = svg16('<rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="12" height="5"/>');
@@ -502,11 +505,11 @@
     // Frame edit: crosshair/target, for the on-screen BEZEL FILL / VINE INSET grips.
     const FRAME_EDIT_ICON = svg16('<circle cx="8" cy="8" r="5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/>');
     // DevMode: allow the native browser right-click menu (Inspect / Reload).
-    const CTX_MENU_ICON = svg16('<rect x="3" y="2" width="10" height="12"/><path d="M5 5h6M5 8h6M5 11h4"/>');
+    const CTX_MENU_ICON = svg24('<rect x="5" y="4.5" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM8.5 11h7M8.5 14.5h7M8.5 18h4"/>');
     const SAVE_ICON = svg16('<rect x="2" y="2" width="12" height="12"/><path d="M6 2v3h4V2"/><rect x="5" y="9" width="6" height="5"/>');
     const RESET_ICON = svg16('<path d="M0.7 2.7v4h4"/><path d="M2.3 10a6 6 0 1 0 1.4-6.2L0.7 6.7"/>');
-    const MUTE_ON = svg16('<path d="M2 6h3l4-4v12l-4-4H2z"/><path d="M11 5c1.5 1 1.5 5 0 6M13 3c3 2.5 3 7.5 0 10"/>');
-    const MUTE_OFF = svg16('<path d="M2 6h3l4-4v12l-4-4H2z"/><path d="M11 5l5 6M16 5l-5 6"/>');
+    const MUTE_ON = svg24('<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a8.5 8.5 0 0 1 0 11"/>');
+    const MUTE_OFF = svg24('<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="m16 9 5 6m0-6-5 6"/>');
     // Music settings (Soundtrack Editor): note glyph.
     const MUSIC_ICON = svg16('<circle cx="5" cy="12" r="2"/><circle cx="11" cy="10" r="2"/><path d="M7 12V3l6-1v8"/>');
     // Ship render style: flat slab vs voxel cube.

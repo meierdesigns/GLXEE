@@ -76,6 +76,16 @@ extendClass(ShipLoadoutManager, {
         return ModuleSprites[fallback] || ModuleSprites.mount_ability || null;
     },
 
+    /** Connection styles by element: { wing, spineFront, spineBack } → loadout fields. */
+    applyLinkStyles(loadout, styles) {
+        const st = styles || {};
+        if (st.wing) loadout.wingConnectionStyle = st.wing;
+        ['spineFront', 'spineBack'].filter((id) => st[id]).forEach((id) => {
+            const joint = Object.assign({}, window.resolveSpineJoint(loadout, id), { style: st[id] });
+            loadout.spineJoints = Object.assign({}, loadout.spineJoints, { [id]: joint });
+        });
+    },
+
     applyLayoutToModel(model, shipId) {
         if (!model) return model;
         const id = shipId || model.id;
@@ -100,6 +110,21 @@ extendClass(ShipLoadoutManager, {
             ws[0] = ws[0] || (loadout.weapons && loadout.weapons[0]) || 'laser';
             loadout.weaponSlots = ws;
         }
+        // Wizard PARTS step: the picked parts and moved areas, before any profile exists.
+        if (model.factionPreview && model.previewParts) {
+            const pp = model.previewParts;
+            loadout.weaponSlots = (pp.weapons || []).slice();
+            loadout.weapons = loadout.weaponSlots.filter(Boolean);
+            ['defenses', 'abilities', 'energy'].forEach((k) => { loadout[k] = (pp[k] || []).filter(Boolean); });
+        }
+        if (model.factionPreview && model.previewWeaponMounts) loadout.weaponMounts = Object.assign({}, loadout.weaponMounts, model.previewWeaponMounts);
+        if (model.factionPreview && model.previewStyles) this.applyLinkStyles(loadout, model.previewStyles);
+        if (model.factionPreview && model.previewWeaponSizes) loadout.previewWeaponSizes = model.previewWeaponSizes;
+        if (model.factionPreview && model.previewWingSpread != null) loadout.wingOffsetX = model.previewWingSpread;
+        if (model.factionPreview && model.previewWingRotation != null) loadout.wingRotation = model.previewWingRotation;
+        if (model.factionPreview && model.previewSegmentOffset) loadout.segmentOffset = model.previewSegmentOffset;
+        if (model.factionPreview && model.previewSegmentScale) loadout.segmentScale = model.previewSegmentScale;
+        if (model.factionPreview && model.previewModuleOffsets) loadout.moduleOffsets = model.previewModuleOffsets;
         if (model.segmentUv) loadout.segmentUv = model.segmentUv;
         const caps = this.getSlotCaps(id, model.modelClass);
         // DevMode combat cheat: fill every mount slot with one weapon id
@@ -146,7 +171,19 @@ extendClass(ShipLoadoutManager, {
             model.armor = (Number(model.armor) || 0) + hullBonus.armor;
         }
         // Speed / damage / fire rate / armor from equipped abilities (ability-stats.js).
-        if (this.applyAbilityStatsToModel) this.applyAbilityStatsToModel(model, layout.loadout.abilities);
+        // The faction armor plates sit in a defense slot and carry stat effects too.
+        const statDefs = (layout.loadout.defenses || []).filter((d) => window.vfFactionParts && window.vfFactionParts.defenses.indexOf(d) !== -1);
+        if (this.applyAbilityStatsToModel) this.applyAbilityStatsToModel(model, layout.loadout.abilities.concat(statDefs));
+
+        // Stat points of the pilot's profile: one point = +8% speed, +10% hull, +2 armor, +10% damage.
+        const active = !model.factionPreview && typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+        const points = model.factionPreview ? model.previewProfileStats : (active && active.profileStats);
+        if (points) {
+            if (points.speed) model.speed = Math.round((Number(model.speed) || 4) * (1 + 0.08 * points.speed) * 100) / 100;
+            if (points.hull) model.maxHealth = Math.round((Number(model.maxHealth) || 0) * (1 + 0.1 * points.hull));
+            if (points.armor) model.armor = (Number(model.armor) || 0) + 2 * points.armor;
+            if (points.damage) model.abilityDamageMul = (Number(model.abilityDamageMul) || 1) * (1 + 0.1 * points.damage);
+        }
 
         model.availableWeapons = layout.loadout.weapons.length
             ? layout.loadout.weapons.slice()
@@ -204,7 +241,11 @@ extendClass(ShipLoadoutManager, {
             const s = String(raw || '');
             if (!s) return;
             mechs.push(s);
-            if (s.indexOf('shield') !== -1) {
+            const props = typeof shieldPropsFor === 'function' ? shieldPropsFor(s) : null;
+            if (props) {
+                shieldMax += props.cap;
+                shieldRegen += props.regen;
+            } else if (s.indexOf('shield') !== -1) {
                 const own = { mirror_shield: 14, absorber_shield: 20, prism_shield: 16 }[s];
                 shieldMax += own || (s.indexOf('adaptive') !== -1 ? 18
                     : (s.indexOf('generator') !== -1 ? 22 : 12));

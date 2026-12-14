@@ -14,22 +14,22 @@ const ABILITY_STAT_EFFECTS = {
     high_speed:         { speedMul: 1.20 },
     agile_maneuver:     { speedMul: 1.10 },
     evasion_boost:      { speedMul: 1.05 },
-    rapid_fire:         { fireRateMul: 1.12 },
-    powerful_cannon:    { damageMul: 1.12 },
+    rapid_fire:         { fireRateMul: 1.12, speedMul: 0.98 },
+    powerful_cannon:    { damageMul: 1.12, speedMul: 0.96 },
     devastating_cannon: { damageMul: 1.28, fireRateMul: 0.90 },
     heavy_armor:        { armor: 2, speedMul: 0.95 },
     massive_armor:      { armor: 4, speedMul: 0.90 },
-    weapon_systems:     { damageMul: 1.04 },
+    weapon_systems:     { damageMul: 1.04, speedMul: 0.98 },
     balanced_combat:    { speedMul: 1.08 },
     // Dodge items: `dodge` = chance to evade a hit completely (stacks, capped at DODGE_CAP).
-    dodge_reflex:       { dodge: 0.06 },
+    dodge_reflex:       { dodge: 0.06, speedMul: 1.03 },
     dodge_sidestep:     { dodge: 0.05, speedMul: 1.04 },
     dodge_gyro_roll:    { dodge: 0.04, speedMul: 1.08 },
     dodge_phase_skin:   { dodge: 0.10, speedMul: 0.97 },
     dodge_ghost_drive:  { dodge: 0.08, speedMul: 1.06 },
-    dodge_afterimage:   { dodge: 0.12 },
+    dodge_afterimage:   { dodge: 0.12, speedMul: 1.02 },
     dodge_blink_jets:   { dodge: 0.14, speedMul: 1.05 },
-    dodge_predictive:   { dodge: 0.12, fireRateMul: 1.05 },
+    dodge_predictive:   { dodge: 0.12, fireRateMul: 1.05, speedMul: 1.02 },
     dodge_void_slip:    { dodge: 0.16, speedMul: 0.95 },
     dodge_mirage:       { dodge: 0.18, speedMul: 0.90 }
 };
@@ -47,10 +47,31 @@ const SHIELD_TYPES = {
 const SHIELD_TYPE_BY_ITEM = { mirror_shield: 'mirror', absorber_shield: 'absorber', prism_shield: 'prism' };
 const SHIELD_TYPE_BY_FACTION = { terran: 'deflector', kronax: 'absorber', voidborn: 'prism', pirate: 'deflector', machine: 'mirror' };
 
-/** Type from the installed items (special shields win over plain ones). */
+// Each start shield is its own thing: capacity, points per second, bounce / swallow chance, energy gain.
+const SHIELD_PROPS = {
+    shield_generator:   { cap: 22, regen: 1.5 },
+    picket_shield:      { cap: 14, regen: 2.5, reflect: 0.2 },
+    ember_shield:       { cap: 26, regen: 0.8, absorb: 0.3, energy: 0.5 },
+    leech_shield:       { cap: 14, regen: 1.5, absorb: 0.25, energy: 3 },
+    prism_bloom_shield: { cap: 18, regen: 2,   reflect: 0.18, absorb: 0.2, energy: 1 },
+    mirror_node_shield: { cap: 10, regen: 1.5, reflect: 0.45 }
+};
+/** Properties of one shield item, the MK2 (`_m`) version stronger; null for items not listed. */
+function shieldPropsFor(id) {
+    const key = String(id || ''), mk2 = /_m$/.test(key), p = SHIELD_PROPS[key.replace(/_m$/, '')];
+    if (!p) return null;
+    const up = (v, k) => (v || 0) * (mk2 ? k : 1);
+    return { cap: Math.round(up(p.cap, 1.8)), regen: up(p.regen, 1.4), reflect: up(p.reflect, 1.25), absorb: up(p.absorb, 1.25), energy: p.energy || 0 };
+}
+
+/** Type from the installed items (special shields win over plain ones), with the items' own values. */
 function shieldTypeFromItems(ids) {
     const hit = (ids || []).find((id) => SHIELD_TYPE_BY_ITEM[id]);
-    return SHIELD_TYPES[hit ? SHIELD_TYPE_BY_ITEM[hit] : 'deflector'];
+    const type = SHIELD_TYPES[hit ? SHIELD_TYPE_BY_ITEM[hit] : 'deflector'];
+    const own = (ids || []).map(shieldPropsFor).filter(Boolean);
+    if (!own.length) return type;
+    const best = (k) => Math.max(...own.map((p) => p[k]));
+    return Object.assign({}, type, { reflect: best('reflect'), absorb: best('absorb'), energy: best('energy') });
 }
 
 function shieldTypeForFaction(faction) {

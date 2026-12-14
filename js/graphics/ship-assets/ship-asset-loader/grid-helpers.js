@@ -218,7 +218,7 @@ extendClass(ShipAssetLoader, {
      */
     renderProceduralWing(
         ctx, seg, x, y, w, h, colorOverlay, overlayIntensity, factionStyle, shapeSeed,
-        variantOverride = null, crop = null, rotation = 0, voxelScale = 1, pixelZoom = 1
+        variantOverride = null, crop = null, rotation = 0, voxelScale = 1, pixelZoom = 1, stretch = null
     ) {
         const { resW, resH, cell } = this.hullPartResolution(w, h, voxelScale, pixelZoom);
         let shapeVariant;
@@ -247,10 +247,12 @@ extendClass(ShipAssetLoader, {
                 pivotX = originX + (isLeft ? bounds.x1 : bounds.x0) * size;
                 pivotY = originY + (bounds.y0 + bounds.y1) * 0.5 * size;
             }
+            // Turned first, sized after: the grid is already sized, so it is turned in its unsized frame.
+            const k = stretch || { x: 1, y: 1 };
             this.drawRotatedVoxelGrid(
                 ctx, grid, colors, x, y, w, h,
                 angle * (seg.id === 'wingLeft' ? -1 : 1),
-                pivotX, pivotY, cell
+                pivotX, pivotY, cell, k.x, k.y
             );
         }
     },

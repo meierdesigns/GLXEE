@@ -166,6 +166,25 @@
                 }).finally(function () { NS._libraryLoad = null; });
             }
             NS._libraryLoad.then(openLibrary);
+        } else if (action === 'balanceEditor') {
+            const openBalance = function () {
+                if (window.balanceEditorUI?.show) switchTo(function () { window.balanceEditorUI.show(); });
+            };
+            if (window.balanceEditorUI?.show) { openBalance(); return; }
+            if (!NS._balanceLoad) {
+                NS._balanceLoad = new Promise(function (resolve) {
+                    const script = document.createElement('script');
+                    script.src = 'js/ui/balance-editor.js?v=' + encodeURIComponent(window.vfBuildId || 'balance-workbench-2');
+                    script.onload = resolve;
+                    script.onerror = function () {
+                        console.error('[balance workbench] could not load editor');
+                        script.remove();
+                        resolve();
+                    };
+                    (document.head || document.documentElement).appendChild(script);
+                }).finally(function () { NS._balanceLoad = null; });
+            }
+            NS._balanceLoad.then(openBalance);
         } else if (action === 'menuLayoutEditor' && typeof startScreenManager !== 'undefined' && startScreenManager.devMode) {
             const open = function () {
                 if (startScreenManager.devMode && typeof homeStationUI !== 'undefined') switchTo(() => menuLayoutEditorUI.show());

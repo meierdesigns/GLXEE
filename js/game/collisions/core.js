@@ -344,7 +344,7 @@ class CollisionManager {
                 hitSide = 1;
                 e.x = walls.right - e.width - 1;
             }
-            if (hitSide < 0 || now - (e._terrainHitAt || 0) < 600) return 0;
+            if (hitSide < 0 || now < (e.wallImmuneUntil || 0) || now - (e._terrainHitAt || 0) < 600) return 0;
             const hy = e.y + e.height / 2;
             const cells = obstacleManager.terrainWallCells(obstacleManager.terrainRowAtY(hy), W);
             const thick = cells ? (hitSide ? cells.right : cells.left) : 2;
@@ -582,36 +582,11 @@ class CollisionManager {
     renderShieldFx(ctx) {
         if (!this.shieldFx || !this.shieldFx.length) return;
         const now = performance.now();
-        const stroke = (color, path) => {
-            ctx.beginPath();
-            path();
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = '#05060a';
-            ctx.stroke();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = color;
-            ctx.stroke();
-        };
-        ctx.save();
+        if (typeof renderManager === 'undefined' || !renderManager.drawShieldSplash) return;
         this.shieldFx.forEach((f) => {
-            const age = now - f.at;
-            const k = age / 300;
-            if (k < 1) {
-                const r = f.kind === 'absorb' ? 18 - 15 * k : 5 + 15 * k;
-                ctx.globalAlpha = 1 - k * 0.6;
-                stroke(f.color, () => ctx.arc(f.x, f.y, r, 0, Math.PI * 2));
-                if (f.kind === 'reflect') {
-                    stroke('#ffffff', () => {
-                        for (let i = 0; i < 6; i++) {
-                            const a = Math.PI / 3 * i;
-                            ctx.moveTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r);
-                            ctx.lineTo(f.x + Math.cos(a) * (r + 7), f.y + Math.sin(a) * (r + 7));
-                        }
-                    });
-                }
-            }
+            const k = (now - f.at) / 300;
+            if (k < 1) renderManager.drawShieldSplash(ctx, f.x, f.y, f.color, k, f.kind);
         });
-        ctx.restore();
     }
 
     /** Send a shot back to its sender: it moves to the other team's list with its course reversed. */

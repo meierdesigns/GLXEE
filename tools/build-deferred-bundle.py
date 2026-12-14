@@ -79,6 +79,7 @@ PROFILES_PREFIXES = (
 )
 
 COMBAT_PREFIXES = (
+    "js/game/ship-abilities.js",
     "js/game/enemies/",
     "js/game/enemies.js",
     "js/game/obstacles/",
@@ -248,7 +249,20 @@ def write_bundle(file_path, paths, label):
     return sum(os.path.getsize(os.path.join(ROOT, norm(p))) for p in paths if os.path.isfile(os.path.join(ROOT, norm(p))))
 
 
+def write_asset_list():
+    """Image files asset-cache.js warms at boot (faction packs come from their own manifests)."""
+    found = []
+    for folder in ("ui", "stations", "ships", "weapons", "shots", "icons", "heads", "modules", "obstacles"):
+        for d, _, names in os.walk(os.path.join(ROOT, "assets", folder)):
+            for n in names:
+                if n.lower().endswith((".png", ".svg", ".jpg", ".webp")) and not n.startswith("readme"):
+                    found.append(os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/"))
+    with open(os.path.join(ROOT, "assets", "asset-list.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(found), f, separators=(",", ":"))
+
+
 def main():
+    write_asset_list()
     with open(INDEX, "r", encoding="utf-8") as handle:
         html = handle.read()
 

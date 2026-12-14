@@ -4440,6 +4440,7 @@ extendClass(GalaxyMapManager, {
             const vcx = fcx + (cx - fcx) * k, vcy = fcy + (cy - fcy) * k;
             svg.setAttribute('viewBox', [vcx - vw / 2, vcy - vh / 2, vw, vh].map((v) => v.toFixed(2)).join(' '));
             this.updateSelectionFrames();
+            this.syncEdgeMarkers();
             if (t < 1) {
                 requestAnimationFrame(step);
                 return;
@@ -4480,6 +4481,7 @@ extendClass(GalaxyMapManager, {
                 const vcx = fcx + (tcx - fcx) * k, vcy = fcy + (tcy - fcy) * k;
                 svg.setAttribute('viewBox', [vcx - vw / 2, vcy - vh / 2, vw, vh].map((v) => v.toFixed(2)).join(' '));
                 this.updateSelectionFrames();
+                this.syncEdgeMarkers();
                 if (t < 1) {
                     requestAnimationFrame(step);
                     return;
@@ -4680,6 +4682,14 @@ extendClass(GalaxyMapManager, {
         btn.setAttribute('aria-hidden', show ? 'false' : 'true');
 
         this.syncShipEdgeMarker(show);
+        this.syncMissionEdgeMarker();
+        this.syncMainQuestGuide();
+    },
+
+    /** Keep edge arrows locked to the live camera during pan/zoom animation frames. */
+    syncEdgeMarkers() {
+        if (!this.overlay || !this.overlay.isConnected || this._flight) return;
+        this.syncShipEdgeMarker(!this.isShipOnScreen());
         this.syncMissionEdgeMarker();
         this.syncMainQuestGuide();
     },
@@ -5141,6 +5151,7 @@ extendClass(GalaxyMapManager, {
             if (!cur) return;
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
+            this.syncEdgeMarkers();
         };
         // Pointer events can arrive faster than the display refresh. Coalesce
         // them so map bounds, viewBox math, and SVG writes happen at most once
@@ -5163,6 +5174,7 @@ extendClass(GalaxyMapManager, {
             if (this._reuseQuietUntil && performance.now() < this._reuseQuietUntil) {
                 const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
                 cur.setAttribute('viewBox', v.join(' '));
+                this.syncEdgeMarkers();
                 const dFloat = this.getMapDetailFloat ? this.getMapDetailFloat() : this.getMapDetail();
                 cur.style.setProperty('--gm-px', String(1 / Math.max(0.5, dFloat)));
                 this._mapArtSKey = this.getMapScaleKey();
@@ -5180,6 +5192,7 @@ extendClass(GalaxyMapManager, {
             }
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
+            this.syncEdgeMarkers();
             const dFloat = this.getMapDetailFloat ? this.getMapDetailFloat() : this.getMapDetail();
             cur.style.setProperty('--gm-px', String(1 / Math.max(0.5, dFloat)));
             this.updateSelectionFrames();

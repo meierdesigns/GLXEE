@@ -52,7 +52,7 @@
         geom: null
     };
 
-    const UI_TABS = ['contract', 'frame', 'palette', 'tile', 'organic', 'live', 'bg', 'crop', 'flux', 'export', 'atlas'];
+    const UI_TABS = ['contract', 'frame', 'tools', 'palette', 'tile', 'organic', 'live', 'bg', 'crop', 'flux', 'export', 'atlas'];
     const UI_REGIONS = ['full', 'tl', 'tr', 'bl', 'br', 'top', 'bottom', 'left', 'right', 'topstrip'];
     (function loadUi() {
         try {
@@ -94,18 +94,47 @@
     // CUT partitions the source. BAND START / END position and clip that
     // art on screen. All three sides use the same size per source cell.
     const BAND_K = 3;
+    // The game screen is the same for every bezel: fixed distances (in --bz-u) from the stage edge to the glass.
+    // Each bezel is scaled as a whole (never stretched) to fit into that margin, its inner edge flush with the glass.
+    const SCREEN_OPEN = { h: 64, t: 72, b: 72 };
     function applySliceVars(bz, p) {
         if (!bz) return;
         const d = sidesOf(p);
         const q = BAND_K / Math.max(1, p.slice);
         const set = function (k, v) { bz.style.setProperty(k, String(Math.round(v * 10000) / 10000)); };
-        bz.style.setProperty('--fr-slice', [d.cT, d.cH, d.cB, d.cH].join(' '));
-        set('--fr-cut-h', d.cH * q); set('--fr-cut-t', d.cT * q); set('--fr-cut-b', d.cB * q);
+        // Old animation frames cut for other lines would put corner pieces into the sides: stop them at once.
+        if (state.animLayoutKey && state.animLayoutKey !== animLayoutKey(p)) revokeAnim();
+        const fit = fittedArt(p.cells, p);
+        bz.style.setProperty('--fr-slice', [fit.t, fit.h2, fit.b, fit.h2].join(' '));
+        // INNER stays where it is (source cell k sits k cells in from the stage edge), OUTER is the other end of the
+        // band: the side art is scaled to fill exactly this width.
         const th = function (o, i) { return Math.max(1, i - o) * q; };
-        set('--fr-bk-h', th(d.oH, d.iH)); set('--fr-bk-t', th(d.oT, d.iT)); set('--fr-bk-b', th(d.oB, d.iB));
-        set('--fr-ok-h', -d.oH * q); set('--fr-ok-t', -d.oT * q); set('--fr-ok-b', -d.oB * q);
+        const rim = p.rim || RIM_U;
+        const band = { h: th(d.oH, d.iH), t: th(d.oT, d.iT), b: th(d.oB, d.iB) };
+        const k = Math.min(SCREEN_OPEN.h / (band.h * rim), SCREEN_OPEN.t / (band.t * rim), SCREEN_OPEN.b / (band.b * rim));
+        ['h', 't', 'b'].forEach(function (s) {
+            set('--fr-cut-' + s, band[s] * k);
+            set('--fr-bk-' + s, band[s] * k);
+            set('--fr-ok-' + s, band[s] * k - SCREEN_OPEN[s] / rim);
+        });
         bz.setAttribute('data-bz-band', '');
-        bz.toggleAttribute('data-bz-out', d.oH < 0 || d.oT < 0 || d.oB < 0);
+        bz.toggleAttribute('data-bz-out', false);
+        applyOpening(bz);
+    }
+    // The game screen is exactly what lies inside the INNER line (purple in the editor): band thickness minus the
+    // outward offset, per side. Same formula as the head script (index.html) and .vf-bezel-glass.
+    function applyOpening(bz) {
+        const root = document.documentElement;
+        let changed = false;
+        [['side', 'h'], ['top', 't'], ['bottom', 'b']].forEach(function (s) {
+            const n = bz ? (parseFloat(bz.style.getPropertyValue('--fr-bk-' + s[1])) || 0) - (parseFloat(bz.style.getPropertyValue('--fr-ok-' + s[1])) || 0) : 0;
+            const value = n > 0 ? 'calc(' + Math.round(n * 10000) / 10000 + ' * var(--fr-rim) * var(--bz-u))' : '';
+            if (root.style.getPropertyValue('--fr-open-' + s[0]) === value) return;
+            changed = true;
+            if (value) root.style.setProperty('--fr-open-' + s[0], value);
+            else root.style.removeProperty('--fr-open-' + s[0]);
+        });
+        if (changed) window.dispatchEvent(new Event('resize'));
     }
     function cropInner(cells) { return cells; }      // the art is never cell-cropped any more: the screen band is set separately
     // WALL TILE: only the part [START .. END] of every wall (between the corners) is the repeating piece. The image the bezel
@@ -180,6 +209,134 @@
         }
         return { cells: art, g: g };
     }
+    // FIT TO BAND: each side of the bezel fills the whole band from the INNER line out to the OUTER line. The art of
+    // a side is what lies between its first drawn cell and INNER; it becomes the border-image slice as it is (no
+    // resampling), so CSS scales it evenly to the band width and see-through holes stay see-through. Corners that start
+    // elsewhere than their walls are sampled (nearest cell) into the corner box. The result is w x h, not square.
+    function fitBand(cells, g, p) {
+        const d = sidesOf(p);
+        const still = composeWalls0(p.cells, p);
+        const base = healSeams(still.cells, still.g, d).cells.slice();      // same size as `cells`; all frames fit alike
+        for (let y = 0; y < g; y++) for (let x = 0; x < d.cH; x++) base[y * g + g - 1 - x] = base[y * g + x];
+        const cH = d.cH, cT = d.cT, cB = d.cB, mw = g - 2 * cH, mh = g - cT - cB;
+        // first drawn cell from the outer edge (never outside a positive OUTER), within [from, to) along the edge
+        const margin = function (o, inner, from, to, at) {
+            for (let m = Math.max(0, o); m < inner; m++) for (let j = from; j < to; j++) if (base[at(m, j)]) return m;
+            return Math.max(0, o);
+        };
+        const atL = function (m, y) { return y * g + m; };
+        const atT = function (m, x) { return m * g + x; };
+        const atB = function (m, x) { return (g - 1 - m) * g + x; };
+        const iH = Math.min(d.iH, cH), iT = Math.min(d.iT, cT), iB = Math.min(d.iB, cB);
+        const sL = margin(d.oH, iH, cT, g - cB, atL), sT = margin(d.oT, iT, cH, g - cH, atT), sB = margin(d.oB, iB, cH, g - cH, atB);
+        const D = { h: Math.max(1, iH - sL), t: Math.max(1, iT - sT), b: Math.max(1, iB - sB) };
+        const w = 2 * D.h + mw, h = D.t + D.b + mh;
+        const pick = function (k, size, start, end) { return start + Math.floor(k * (end - start) / size); };
+        // A corner box is as wide as the side band and as high as the top / bottom band, which scale differently. The
+        // corner art (everything drawn in the corner, nothing cut off) gets ONE scale for both directions and sits in
+        // the outer corner; what stays free of the box is filled by the adjoining walls.
+        const fitCorner = function (bottom, o, inner, size) {
+            const at = function (x, y) { return base[(bottom ? g - 1 - y : y) * g + x]; };
+            const ch = bottom ? cB : cT;
+            let x0 = cH, y0 = ch, x1 = 0, y1 = 0;
+            for (let y = 0; y < ch; y++) for (let x = 0; x < cH; x++) if (at(x, y)) {
+                x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
+            }
+            if (x1 <= x0 || y1 <= y0) return null;
+            const wide = d.iH - d.oH, high = inner - o;                  // box in screen units
+            const u = Math.min(wide / (x1 - x0), high / (y1 - y0));
+            return function (kx, ky) {                                  // source cell for box cell, or what runs over
+                const sx = x0 + Math.floor((kx + 0.5) * wide / D.h / u);
+                const sy = y0 + Math.floor((ky + 0.5) * high / size / u);
+                return sx < x1 && sy < y1 ? [sx, sy] : { overX: sx >= x1, overY: sy >= y1 };
+            };
+        };
+        const ct = fitCorner(false, d.oT, d.iT, D.t);
+        const cbm = fitCorner(true, d.oB, d.iB, D.b);
+        const out = new Uint8Array(w * h);
+        for (let Y = 0; Y < h; Y++) {
+            const top = Y < D.t, bot = Y >= h - D.b;
+            for (let X = 0; X < w; X++) {
+                const left = X < D.h, right = X >= w - D.h;
+                const kx = left ? X : w - 1 - X, ky = top ? Y : h - 1 - Y;
+                let sx, sy;
+                if (!left && !right) sx = cH + X - D.h;
+                else sx = pick(kx, D.h, sL, iH);
+                if (!top && !bot) sy = cT + Y - D.t;
+                else sy = pick(ky, top ? D.t : D.b, top ? sT : sB, top ? iT : iB);
+                const corner = (left || right) && (top ? ct : bot ? cbm : null);
+                if (corner) {
+                    const at = corner(kx, ky);
+                    if (Array.isArray(at)) { sx = at[0]; sy = at[1]; }
+                    else if (at.overX && at.overY) continue;                 // inner notch of the corner: see-through
+                    else if (at.overX) sx = cH + (kx % Math.max(1, mw));     // the top / bottom wall runs on
+                    else sy = cT + (ky % Math.max(1, mh));                   // the side wall runs on
+                }
+                if (right) sx = g - 1 - sx;
+                if (bot) sy = g - 1 - sy;
+                out[Y * w + X] = cells[sy * g + sx];
+            }
+        }
+        return { cells: out, w: w, h: h, t: D.t, h2: D.h, b: D.b };
+    }
+    // Loose bits of a few cells that touch nothing: at the large scale of a wide side they read as pixel dirt.
+    const SPECK = 8;
+    function dropSpecks(a) {
+        const cells = a.cells, w = a.w, h = a.h, seen = new Uint8Array(w * h);
+        for (let s = 0; s < w * h; s++) {
+            if (!cells[s] || seen[s]) continue;
+            const island = [s];
+            seen[s] = 1;
+            for (let k = 0; k < island.length; k++) {
+                const i = island[k], x = i % w;
+                [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w].forEach(function (j) {
+                    if (j >= 0 && j < w * h && cells[j] && !seen[j]) { seen[j] = 1; island.push(j); }
+                });
+            }
+            if (island.length < SPECK) island.forEach(function (i) { cells[i] = 0; });
+        }
+        return a;
+    }
+    // Kronax, Pirate, Voidborn and Machine are drawn on a coarser grid with loose single pixels. They are cleaned
+    // (a pixel no neighbour shares takes the tone around it) and doubled with EPX, which turns stair steps into
+    // clean diagonals: the same fineness as Terran.
+    const FINE = 360;
+    function despeckle(a) {
+        const w = a.w, h = a.h, src = a.cells.slice();
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+            const i = y * w + x, t = src[i];
+            const n = [src[i - 1], src[i + 1], src[i - w], src[i + w]];
+            if (n.indexOf(t) >= 0) continue;
+            let best = t, most = 1;
+            n.forEach(function (v) {
+                const c = n.filter(function (x2) { return x2 === v; }).length;
+                if (c > most) { most = c; best = v; }
+            });
+            a.cells[i] = best;
+        }
+        return a;
+    }
+    function epx(a) {
+        const w = a.w, h = a.h, s = a.cells, out = new Uint8Array(4 * w * h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = y * w + x, p0 = s[i];
+            const up = y ? s[i - w] : p0, dn = y < h - 1 ? s[i + w] : p0, lf = x ? s[i - 1] : p0, rt = x < w - 1 ? s[i + 1] : p0;
+            const o = 2 * y * 2 * w + 2 * x;
+            out[o] = lf === up && lf !== dn && up !== rt ? up : p0;
+            out[o + 1] = up === rt && up !== lf && rt !== dn ? rt : p0;
+            out[o + 2 * w] = dn === lf && dn !== rt && lf !== up ? lf : p0;
+            out[o + 2 * w + 1] = rt === dn && rt !== up && dn !== lf ? dn : p0;
+        }
+        return { cells: out, w: 2 * w, h: 2 * h, t: 2 * a.t, h2: 2 * a.h2, b: 2 * a.b };
+    }
+    function fittedArt(cells, p) {
+        const c = composeWalls(cells, p);
+        let a = dropSpecks(fitBand(c.cells, c.g, p));
+        if (p.id === 'terran') return a;
+        a = despeckle(despeckle(a));
+        return a.w < FINE ? epx(a) : a;
+    }
+
     // Length (cells) of the wall piece that really repeats, per axis: the piece between the corners, minus the cross-fade overlap that
     // healSeams cuts off. A generator that makes its stems periodic over exactly this length tiles without any visible seam.
     function wallPeriods(p) {
@@ -1578,7 +1735,7 @@
     ];
     // 1 line, 4 recess, 2 shadow, 5 mid, 3 base, 8 shine, 6/7 lava, 9 white heat, 10-12 bone dark/mid/light, 13/14 steel.
     const KRONAX_PAL = { 0: null, 1: '#080303', 2: '#24100c', 3: '#3b1b15', 4: '#110605', 5: '#2b1410', 6: '#8a2410', 7: '#d4551a', 8: '#6a3a2c', 9: '#e8b060', 10: '#5e554a', 11: '#948a78', 12: '#c2b9a4', 13: '#5d5a60', 14: '#b9b5b8' };
-    const KRONAX_STYLE_VER = 3;
+    const KRONAX_STYLE_VER = 6;
     function genKronax(cells, o, region) {
         const c = styleSetup(cells, o, region, DEFS_KRONAX), sc = c.sc, B = c.B, s = c.s, g = c.g, R = c.R, P = c.P;
         const K = s / DEF_SLICE, L = g - 2 * s;
@@ -1901,18 +2058,33 @@
         stampCorners(sc);
     }
 
+    // Kronax, Pirate and Voidborn are drawn by bezel-styles.js, into exactly the band the lines leave visible.
+    function genFaction(id) {
+        return function (cells, opts) {
+            const p = state.pack, g = G(), d = sidesOf(p);
+            cells.fill(0);
+            const K = window.vfBezelStyles;
+            if (!K) return;
+            const inner = function (i, c) { return Math.min(i, c); };
+            const phase = {};
+            ['glow', 'sway', 'bite'].forEach(function (k) { phase[k] = curAnim.mv && curAnim.mv[k] ? (((mvP(k) % 1) + 1) % 1) : null; });
+            K.draw(id, function (x, y, t) { if (x >= 0 && y >= 0 && x < g && y < g) cells[y * g + x] = t; }, {
+                g: g, cH: d.cH, cT: d.cT, cB: d.cB,
+                d0H: Math.max(0, d.oH), d0T: Math.max(0, d.oT), d0B: Math.max(0, d.oB),
+                iH: inner(d.iH, d.cH), iT: inner(d.iT, d.cT), iB: inner(d.iB, d.cB),
+                perH: wallPer ? wallPer.h : 0, perV: wallPer ? wallPer.v : 0
+            }, phase, opts);
+        };
+    }
+
+    function factionDefs(id) { return (window.vfBezelStyles && window.vfBezelStyles.DEFS[id]) || [['seed', 'SEED', 1, 99, 1]]; }
+
     const STYLES = {
         terran: { moves: [['pistons', 'PISTONS · form'], ['vents', 'VENTS · form'], ['rotor', 'CORNER ROTORS · form'], ['charge', 'ENERGY CHARGE'], ['pulse', 'CORE PULSE']], tab: 'ARMOR', note: 'Terran: white space armor with pistons, vents and energy lamps.', defs: DEFS_TERRAN.concat([FX_BULGE, FX_RELIEF]), gen: genTerran },
-        kronax: { moves: [['jaw', 'SKULL JAWS · form'], ['eyes', 'SKULL EYES'], ['chain', 'DRIVE CHAIN · form'], ['grow', 'SPIKES GROW · form'], ['blades', 'SPIKES SWAY · form'], ['rimpulse', 'RIM PULSE · form'], ['lava', 'LAVA PULSE']], tab: 'FORGE', note: 'Kronax: space biker gang with skulls, crossed bones, drive chain and spikes.', defs: DEFS_KRONAX.concat([FX_BULGE, FX_RELIEF]), gen: genKronax },
-        pirate: { moves: [['shift', 'PATCHES SHIFT · form'], ['chain', 'SWINGING CHAIN · form'], ['sparks', 'SPARKS']], tab: 'SCRAP', note: 'Pirate: scavenged patchwork, chains and rust.', defs: DEFS_PIRATE.concat([FX_BULGE, FX_RELIEF]), gen: genPirate },
+        kronax: { moves: [['glow', 'FURNACE BREATHE']], tab: 'FORGE', note: 'Kronax: forged black iron, blade plates and furnace slits.', defs: factionDefs('kronax'), gen: genFaction('kronax') },
+        pirate: { moves: [['glow', 'ENERGY FLOW']], tab: 'NECRO', note: 'Pirate: undead black metal, green energy rods and glyphs.', defs: factionDefs('pirate'), gen: genFaction('pirate') },
         machine: { moves: [['wiggle', 'CONDUIT RIPPLE · form'], ['throb', 'CABLE THROB · form'], ['pulse', 'DATA PULSE FLOW'], ['leds', 'CHIP LEDS']], tab: 'CIRCUIT', note: 'Machine: conduits, circuit traces and data pulses.', defs: DEFS_MACHINE.concat([FX_BULGE, FX_RELIEF]), gen: genMachine },
-        voidborn: {
-            moves: [['sway', 'VINE SWAY · form'], ['breathe', 'VINE BREATHE · form'], ['grow', 'TENDRIL GROW · form'], ['curl', 'TENDRIL CURL · form'], ['glow', 'BUD GLOW']],
-            tab: 'ORGANIC', note: 'Voidborn: living vines, leaves, buds and thorns.',
-            defs: [['amount', 'AMOUNT', 0, 100, 85], ['wave', 'WAVE', 0, 20, 10], ['buds', 'BUDS', 0, 40, 20],
-                ['lush', 'LUSH', 0, 100, 60], ['thorns', 'THORNS', 0, 20, 10], FX_RELIEF],
-            gen: function (cells, o, region) { generateVines(cells, o, region); }
-        }
+        voidborn: { moves: [['sway', 'STALKS SWAY'], ['bite', 'MAWS BITE'], ['glow', 'EYES LOOK']], tab: 'ORGANIC', note: 'Voidborn: mutant plant with maws, eye pods and tendrils.', defs: factionDefs('voidborn'), gen: genFaction('voidborn') }
     };
 
     // TILE RANGE: the art is generated INSIDE the range START (pad, from the outer edge) .. END (the cut = 9-slice line):
@@ -2001,16 +2173,16 @@
     function defaultAnim(id) {
         const mv = {};
         ((STYLES[id] || STYLES.voidborn).moves || []).forEach(function (m) { mv[m[0]] = true; });
-        return { on: true, frames: 12, fps: 8, ms: 1500, flicker: 0, amount: 70, moves: mv };
+        return { on: true, frames: 16, fps: 8, ms: 1500, flicker: 0, amount: 70, moves: mv };
     }
 
     function defaultPack(id, slice, grid) {
         const res = clampRes(slice || DEF_SLICE, grid || DEF_GRID);
         const tok = TOKENS[id] || TOKENS.terran;
         const prev = state.pack;
-        state.pack = { id: id, slice: res.slice, grid: res.grid, cells: emptyCells(res.grid), palette: id === 'terran' ? Object.assign({}, TERRAN_PAL) : id === 'kronax' ? Object.assign({}, KRONAX_PAL) : buildPalette(tok), frames: [], liveMs: 60000, organic: defaultOrganic(id), anim: defaultAnim(id), rim: RIM_U };
+        state.pack = { id: id, slice: res.slice, grid: res.grid, cells: emptyCells(res.grid), palette: id === 'terran' ? Object.assign({}, TERRAN_PAL) : (window.vfBezelStyles && window.vfBezelStyles.PALETTES[id]) ? Object.assign({}, window.vfBezelStyles.PALETTES[id]) : buildPalette(tok), frames: [], liveMs: 60000, organic: defaultOrganic(id), anim: defaultAnim(id), rim: RIM_U };
         const organic = state.pack.organic;
-        if (id === 'voidborn' || id === 'terran' || id === 'kronax') generateOrganic(state.pack.cells, organic, 'full');
+        if (STYLES[id] && id !== 'machine') generateOrganic(state.pack.cells, organic, 'full');
         else bandFill(state.pack.cells, 2, 'full');
         const pack = state.pack;
         state.pack = prev;
@@ -2036,7 +2208,7 @@
     function saveDraft(pack) {
         const all = loadDrafts();
         all[pack.id] = {
-            styleVer: pack.id === 'terran' ? TERRAN_STYLE_VER : pack.id === 'kronax' ? KRONAX_STYLE_VER : undefined,
+            styleVer: pack.id === 'terran' ? TERRAN_STYLE_VER : FACTION_VER[pack.id],
             id: pack.id,
             slice: pack.slice,
             cut: pack.cut || 0,
@@ -2080,28 +2252,61 @@
         return pack;
     }
 
-    // The old kronax settings do not fit the biker style: start from its defaults once, keep the old draft aside.
-    function upgradeKronax(raw) {
-        try { if (!localStorage.getItem('bezelKronaxBackup')) localStorage.setItem('bezelKronaxBackup', JSON.stringify(raw)); } catch (e) { /* no room: still upgrade */ }
-        const pack = defaultPack('kronax', 40, 320);
-        pack.rim = 48;
-        Object.assign(pack.anim, { frames: 12, ms: 1600, amount: 70 });
+    // Drafts of the former style keep their geometry (grid, lines, rim); art and colours are drawn anew, once.
+    // The old draft stays aside in bezel<Faction>Backup-v<n>.
+    const FACTION_VER = { kronax: KRONAX_STYLE_VER, pirate: 4, voidborn: 4 };
+    function upgradeFaction(id, raw) {
+        const key = 'bezel' + id.charAt(0).toUpperCase() + id.slice(1) + 'Backup-v' + FACTION_VER[id];
+        try { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(raw)); } catch (e) { /* no room: still upgrade */ }
+        const up = Object.assign({}, raw, { styleVer: FACTION_VER[id], cells: null, frames: [], palette: null, organic: null, anim: null, genBg: false });
+        // Coarse drafts get twice the cells (same proportions on screen), so the art has room for detail.
+        if (up.grid && up.grid <= 256) {
+            ['grid', 'slice', 'cut', 'cutT', 'cutB', 'inner', 'innT', 'innB', 'outer', 'outT', 'outB', 'pad', 'wallA', 'wallB'].forEach(function (k) { if (Number(up[k])) up[k] = Number(up[k]) * 2; });
+        }
+        const all = loadDrafts();
+        all[id] = up;
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(all)); } catch (e) { /* not kept */ }
+        const pack = loadPack(id);
+        const prev = state.pack;
+        state.pack = pack;
+        generateOrganic(pack.cells, pack.organic, 'full');
+        state.pack = prev;
         saveDraft(pack);
         return pack;
     }
 
+    // Once: the brightness flicker stored in older drafts is switched off (the editor slider still sets it).
+    (function calmDrafts() {
+        try {
+            if (localStorage.getItem('vf-bezel-calm-v1')) return;
+            const all = loadDrafts();
+            Object.keys(all).forEach(function (id) { if (all[id] && all[id].anim) all[id].anim.flicker = 0; });
+            localStorage.setItem(STORE_KEY, JSON.stringify(all));
+            localStorage.setItem('vf-bezel-calm-v1', '1');
+        } catch (e) { /* storage unavailable: nothing to calm */ }
+    })();
+    // Once: the new faction art has moves of its own; older drafts have them switched off.
+    (function wakeDrafts() {
+        try {
+            if (localStorage.getItem('vf-bezel-moves-v1')) return;
+            const all = loadDrafts();
+            ['kronax', 'pirate', 'voidborn'].forEach(function (id) { if (all[id]) all[id].anim = null; });
+            localStorage.setItem(STORE_KEY, JSON.stringify(all));
+            localStorage.setItem('vf-bezel-moves-v1', '1');
+        } catch (e) { /* storage unavailable */ }
+    })();
     function loadPack(id) {
         const all = loadDrafts();
         const raw = all[id];
         if (!raw) return defaultPack(id);
         if (id === 'terran' && raw.styleVer !== TERRAN_STYLE_VER) return upgradeTerran(raw);
-        if (id === 'kronax' && raw.styleVer !== KRONAX_STYLE_VER) return upgradeKronax(raw);
+        if (FACTION_VER[id] && raw.styleVer !== FACTION_VER[id]) return upgradeFaction(id, raw);
         const grid = Number(raw.grid) || inferGrid(raw.cells, DEF_GRID);
         const slice = Number(raw.slice) || Math.round(grid / 6) || DEF_SLICE;
         const res = clampRes(slice, grid);
         const pack = defaultPack(id, res.slice, res.grid);
-        pack.cells = jsonToCells(raw.cells, res.grid);
-        if (inferGrid(raw.cells, res.grid) !== res.grid) {
+        if (raw.cells) pack.cells = jsonToCells(raw.cells, res.grid);
+        if (raw.cells && inferGrid(raw.cells, res.grid) !== res.grid) {
             pack.cells = scaleCells(jsonToCells(raw.cells, inferGrid(raw.cells, res.grid)), inferGrid(raw.cells, res.grid), res.grid);
         }
         pack.frames = (raw.frames || []).map(function (f) {
@@ -2774,6 +2979,7 @@
             const m = writeCrop(q.pk, q.key, q.v);
             if (!m) return;
             applySliceVars(document.getElementById('vf-bezel'), q.pk);
+            lightArt(q.pk);            // the side art is fitted to the lines: redraw it while dragging
             syncCropOverlay();
         });
     }
@@ -3070,8 +3276,23 @@
         const p = state.pack;
         const o = org();
         const g = G(), s = S();
+        const toolLayout = window.vfBezelToolsLayout ? window.vfBezelToolsLayout.get() : { x: 79, y: 0, scale: 1 };
         let h = '';
-        if (tab === 'tile' || tab === 'organic' || tab === 'flux') {
+        if (tab === 'tools') {
+            const editing = !!(window.vfBezelToolsLayout && window.vfBezelToolsLayout.isEditing());
+            h += '<div class="vf-bz-ed-section"><h3>TOOL BUTTON LAYOUT</h3>' +
+                '<p class="vf-bz-ed-note">Position and scale are stored proportionally on the bezel frame and shared by every faction bezel.</p>' +
+                '<div class="vf-bz-ed-row"><span>HORIZONTAL</span><input type="range" data-bz="toolX" min="0" max="95" step="1" value="' + toolLayout.x + '"><output>' + Math.round(toolLayout.x) + '%</output></div>' +
+                '<div class="vf-bz-ed-row"><span>VERTICAL</span><input type="range" data-bz="toolY" min="0" max="15" step="0.5" value="' + toolLayout.y + '"><output>' + Math.round(toolLayout.y * 10) / 10 + '%</output></div>' +
+                '<div class="vf-bz-ed-row"><span>BUTTON SIZE</span><input type="range" data-bz="toolScale" min="0.7" max="1.5" step="0.05" value="' + toolLayout.scale + '"><output>' + Math.round(toolLayout.scale * 100) + '%</output></div>' +
+                '<div class="vf-bz-ed-actions"><button type="button" data-bz="toolsEdit" class="vf-bz-ed-toggle' + (editing ? ' is-on' : '') + '">' + (editing ? 'FINISH PLACING' : 'DRAG BUTTON TRAY') + '</button>' +
+                '<button type="button" data-bz="toolsReset">RESET PLACEMENT</button></div>' +
+                '<p class="vf-bz-ed-note">Drag each key separately. Keys snap to the tray grid; small offsets snap back into the row. The layout is shared across faction bezels.</p>' +
+                '<div class="vf-bz-ed-actions"><button type="button" data-bz="toolsResetButtons">RESET ALL KEYS</button>' +
+                '<select data-bz="toolResetKey" aria-label="Reset one key"><option value="">RESET ONE KEY…</option>' +
+                ['res','mute','fs','wiki','fx','logout','soundtrack','hud','frameEdit','ctxMenu','layout','save','reset'].map(function (key) { return '<option value="' + key + '">' + key.toUpperCase() + '</option>'; }).join('') +
+                '</select></div></div>';
+        } else if (tab === 'tile' || tab === 'organic' || tab === 'flux') {
             const rl = (REGIONS.filter(function (r) { return r[0] === state.region; })[0] || ['full', 'FULL'])[1];
             h += '<div class="vf-bz-ed-region-info"><div>REGION <b>' + rl + '</b><br><span>' +
                 (tab === 'tile' ? 'Right-click the preview to pick' : 'Click the preview to pick') +
@@ -3949,6 +4170,7 @@
         const tabs = [
             ['contract', 'CONTRACT'],
             ['frame', 'FRAME'],
+            ['tools', 'BUTTONS'],
             ['palette', 'PALETTE'],
             ['tile', 'TILE'],
             ['organic', (STYLES[p.id] || STYLES.voidborn).tab],
@@ -4375,10 +4597,36 @@
         const st = vfs && vfs.frameStyles && vfs.frameStyles[id];
         return st && (st.hull || st.lit || st.dark) ? st : null;
     }
-    function tintSig(id) { const st = frameStyleOf(id); return (st ? [st.hull, st.lit, st.dark].join('|') : '') + (bgState.art === false ? '|nobg' : '') + ((bgState.hide && bgState.hide.length) ? '|hide' + bgState.hide.join(',') : '') + (bgState.dark ? '|dark' : ''); }
+    function tintSig(id) { const st = frameStyleOf(id); return mainColor(id) + (st ? [st.hull, st.lit, st.dark].join('|') : '') + (bgState.art === false ? '|nobg' : '') + ((bgState.hide && bgState.hide.length) ? '|hide' + bgState.hide.join(',') : '') + (bgState.dark ? '|dark' : ''); }
+    // FACTION PRIMARY: every tone takes on the faction's main colour at its own brightness, the glow tones fully.
+    // Only the near-black outlines stay.
+    function mainColor(id) {
+        const pm = typeof planetConfigManager !== 'undefined' && planetConfigManager.getFactionMainColor ? planetConfigManager.getFactionMainColor(id) : null;
+        const fs = typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionStyle ? factionShipStyles.getFactionStyle(id) : null;
+        const c = pm || (fs && fs.accent) || '';
+        return /^#[0-9a-f]{6}$/i.test(c) ? c : '';
+    }
+    const PRIMARY_MIX = 0.65;
+    function withPrimary(id, pal) {
+        const main = mainColor(id);
+        if (!main || !pal) return pal;
+        const rgb = function (h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+        const lum = function (c) { return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; };
+        const m = rgb(main), lm = Math.min(0.9, Math.max(0.1, lum(m)));
+        const out = Object.assign({}, pal);
+        Object.keys(pal).forEach(function (t) {
+            if (!/^#[0-9a-f]{6}$/i.test(pal[t] || '')) return;
+            const c = rgb(pal[t]), l = lum(c);
+            if (l < 0.07) return;
+            const at = m.map(function (v) { return l < lm ? v * l / lm : v + (255 - v) * (l - lm) / (1 - lm); });
+            const k = (t === '6' || t === '7') ? 1 : PRIMARY_MIX;
+            out[t] = '#' + c.map(function (v, i) { return ('0' + Math.max(0, Math.min(255, Math.round(v + (at[i] - v) * k))).toString(16)).slice(-2); }).join('');
+        });
+        return out;
+    }
     // ART BG OFF: the tone the art uses as its background (first of 4 / 2 / 1) is not painted, so only the drawn elements stay.
     function artPalette(p) {
-        const pal = artPalette0(p);
+        const pal = p && withPrimary(p.id, artPalette0(p));
         if (!pal) return pal;
         const hide = (bgState.hide || []).slice();
         if (bgState.dark) {
@@ -4419,21 +4667,22 @@
         return out;
     }
     function blobOf(cells, p) {
-        const c = composeWalls(cells, p);
-        return URL.createObjectURL(new Blob([gridToSvg(c.cells, artPalette(p), c.g)], { type: 'image/svg+xml' }));
+        const c = fittedArt(cells, p);
+        return URL.createObjectURL(new Blob([gridToSvg(c.cells, artPalette(p), c.w, c.h)], { type: 'image/svg+xml' }));
     }
     // Frames are PNGs, not SVGs: a raster image is decoded once and then only swapped. An SVG border-image is
     // re-rasterised whenever it comes into use, which showed up as black / half-drawn frames between the steps.
     function pngOf(cells, p) {
         const raw = cells;
-        const c = composeWalls(cells, p);
-        const n = c.g;
+        const c = fittedArt(cells, p);
+        const n = c.w, rows = c.h;
         cells = c.cells;
         const cv = document.createElement('canvas');
-        cv.width = cv.height = n;
+        cv.width = n;
+        cv.height = rows;
         const ctx = cv.getContext('2d');
         const pal = artPalette(p);
-        for (let y = 0; y < n; y++) {
+        for (let y = 0; y < rows; y++) {
             for (let x = 0; x < n; ) {
                 const t = cells[y * n + x];
                 const col = t && pal[t];
@@ -4545,9 +4794,35 @@
     }
 
     function animLayoutKey(p) {
-        const { cH, cT, cB } = sidesOf(p);
+        const d = sidesOf(p);
         const { a, b } = wallsOf(p);
-        return [p.id, p.grid, cH, cT, cB, a, b].join('|');
+        return [p.id, p.grid, d.cH, d.cT, d.cB, d.iH, d.iT, d.iB, d.oH, d.oT, d.oB, a, b].join('|');
+    }
+
+    // Finished animation frames of the last build, per faction (IndexedDB): the next load reads them instead of
+    // generating them again (~90 ms per frame). Raise FRAME_CACHE_VER when the frame generator or pngOf changes.
+    const FRAME_CACHE_VER = 15;
+    function frameStore(mode, run) {
+        return new Promise(function (resolve) {
+            try {
+                const open = indexedDB.open('vf-bezel-frames', 1);
+                open.onupgradeneeded = function () { open.result.createObjectStore('f'); };
+                open.onerror = function () { resolve(null); };
+                open.onsuccess = function () {
+                    const db = open.result;
+                    const req = run(db.transaction('f', mode).objectStore('f'));
+                    req.onsuccess = function () { db.close(); resolve(req.result || null); };
+                    req.onerror = function () { db.close(); resolve(null); };
+                };
+            } catch (e) { resolve(null); }         // no storage: frames are generated as before
+        });
+    }
+    /** Everything a frame depends on, as one short hash. */
+    function frameKey(p, N) {
+        const s = JSON.stringify([FRAME_CACHE_VER, N, p, artPalette(p), bgState]);
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+        return s.length + ':' + (h >>> 0);
     }
 
     function buildAnim(p, tok, cropOnly) {
@@ -4563,9 +4838,18 @@
         // frames (the expensive part: ~90 ms per frame) and only re-encodes them.
         const rawKey = JSON.stringify([p.id, p.grid, p.slice, p.anim, p.organic, N]);
         function abort() { urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }); }
-        function finish() {
+        const cacheKey = anyMove ? frameKey(p, N) : '';
+        function finish(cached) {
             const srcs = anyMove ? cellFrames : [p.cells];
-            Promise.all(srcs.map(function (c) { return pngOf(c, p); })).then(function (made) {
+            const source = cached
+                ? Promise.resolve(cached.map(function (b) { return URL.createObjectURL(b); }))
+                : Promise.all(srcs.map(function (c) { return pngOf(c, p); }));
+            source.then(function (made) {
+                if (anyMove && !cached) {
+                    Promise.all(made.map(function (u) { return fetch(u).then(function (r) { return r.blob(); }); })).then(function (blobs) {
+                        frameStore('readwrite', function (st2) { return st2.put({ key: cacheKey, cells: srcs, blobs: blobs }, p.id); });
+                    }).catch(function () { /* not kept */ });
+                }
                 made.forEach(function (u) { urls.push(u); });
                 return Promise.all(made.map(loadImg)).then(function (imgs) { return imgs; });
             }).then(function (imgs) {
@@ -4596,6 +4880,7 @@
             });
         }
         if (!anyMove) { finish(); return; }
+        function generate() {
         if (cropOnly && state.animRaw && state.animRaw.key === rawKey) { cellFrames = state.animRaw.frames; finish(); return; }
         let k = 0;
         (function step() {
@@ -4612,6 +4897,14 @@
             // a short pause between frames: the page keeps painting and answering the pointer while the frames are made
             if (k < N) setTimeout(step, 24); else { state.animRaw = { key: rawKey, frames: cellFrames }; finish(); }
         })();
+        }
+        frameStore('readonly', function (st2) { return st2.get(p.id); }).then(function (hit) {
+            if (tok !== state.applyTok) return;
+            if (!hit || hit.key !== cacheKey) { generate(); return; }
+            cellFrames = hit.cells;
+            state.animRaw = { key: rawKey, frames: cellFrames };
+            finish(hit.blobs);
+        });
     }
 
     function applyPackArt(p, cropOnly) {
@@ -4620,12 +4913,14 @@
         state.appliedFac = p.id;
         state.appliedEl = document.getElementById('vf-bezel');
         const tok = bumpApply();
-        const shapeFill = bgState.art !== false ? ((artPalette(p) && artPalette(p)[1]) || '#05060a') : null;
-        const composed = composeWalls(p.cells, p);
-        const artSvg = gridToSvg(composed.cells, artPalette(p), composed.g, null, shapeFill ? { color: shapeFill } : null);
+        // These frames have real see-through openings: nothing is filled in behind them.
+        const open = !!(window.vfBezelStyles && window.vfBezelStyles.has(p.id));
+        const shapeFill = !open && bgState.art !== false ? ((artPalette(p) && artPalette(p)[1]) || '#05060a') : null;
+        const composed = fittedArt(p.cells, p);
+        const artSvg = gridToSvg(composed.cells, artPalette(p), composed.w, composed.h, shapeFill ? { color: shapeFill } : null);
         const url = URL.createObjectURL(new Blob([artSvg], { type: 'image/svg+xml' }));
         // Header strip (taller than the rim) is cut from the top band of the new art, so the stock strip doesn't show.
-        const topSvg = gridToSvg(composed.cells, artPalette(p), composed.g, Math.min(p.slice, composed.g), shapeFill ? { color: shapeFill, strip: true } : null);
+        const topSvg = gridToSvg(composed.cells, artPalette(p), composed.w, composed.t, shapeFill ? { color: shapeFill, strip: true } : null);
         const topUrl = URL.createObjectURL(new Blob([topSvg], { type: 'image/svg+xml' }));
         Promise.all([decodeUrl(url), decodeUrl(topUrl)]).then(function () {
             if (tok !== state.applyTok) { URL.revokeObjectURL(url); URL.revokeObjectURL(topUrl); return; }
@@ -4639,10 +4934,10 @@
                 state.tintSig = tintSig(p.id);
                 applyRimVars(p.rim);
                 bz.style.setProperty('--fr-topstrip', 'url("' + topUrl + '")');
-                bz.style.setProperty('--fr-band-fill', dark);       // ART BG off: screen-frame.css overrides both with transparent
-                bz.style.setProperty('--fr-art-fallback', dark);
+                bz.style.setProperty('--fr-band-fill', open ? 'transparent' : dark);       // ART BG off: screen-frame.css overrides both with transparent
+                bz.style.setProperty('--fr-art-fallback', open ? 'transparent' : dark);
                 bz.style.setProperty('--fr-art', 'url("' + url + '")');
-                bz.toggleAttribute('data-bz-shape', !!shapeFill);
+                bz.toggleAttribute('data-bz-shape', !!shapeFill || open);
                 applySliceVars(bz, p);
                 const ms = (p.anim && p.anim.on) ? animMs(p.anim) : p.liveMs;
                 if (ms) bz.style.setProperty('--fr-live-dur', ms + 'ms');
@@ -4651,14 +4946,19 @@
                 // stock art never appears and then switches to the saved bezel.
                 try {
                     const key = 'vf-bezel-ready-v3';
-                    const all = JSON.parse(localStorage.getItem(key) || '{}');
+                    const stored = localStorage.getItem(key) || '{}';
                     const props = {};
                     ['--fr-slice', '--fr-cut-h', '--fr-cut-t', '--fr-cut-b', '--fr-bk-h', '--fr-bk-t', '--fr-bk-b', '--fr-ok-h', '--fr-ok-t', '--fr-ok-b', '--fr-live-dur'].forEach(function (name) {
                         props[name] = bz.style.getPropertyValue(name);
                     });
-                    all[p.id] = { art: artSvg, top: topSvg, props: props, dark: dark,
-                        shape: !!shapeFill, out: bz.hasAttribute('data-bz-out'), rim: p.rim || RIM_U };
-                    localStorage.setItem(key, JSON.stringify(all));
+                    const entry = { art: artSvg, top: topSvg, props: props, dark: dark,
+                        shape: !!shapeFill || open, out: bz.hasAttribute('data-bz-out'), rim: p.rim || RIM_U };
+                    // Unchanged since the last load: no need to parse and rewrite ~1 MB.
+                    if (stored.indexOf(JSON.stringify(p.id) + ':' + JSON.stringify(entry)) < 0) {
+                        const all = JSON.parse(stored);
+                        all[p.id] = entry;
+                        localStorage.setItem(key, JSON.stringify(all));
+                    }
                 } catch (e) { /* storage may be full; normal async apply still works */ }
             }
             if (old) setTimeout(function () { try { URL.revokeObjectURL(old); } catch (e) { /* ignore */ } }, 800);
@@ -4856,6 +5156,7 @@
         bz.removeAttribute('data-bz-shape');
         bz.removeAttribute('data-bz-band');
         bz.removeAttribute('data-bz-out');
+        applyOpening(null);
     }
     function clearApplyInline(bz) {
         state.appliedFac = null;
@@ -5114,6 +5415,26 @@
         if (t.dataset.bzRegion) { state.region = t.dataset.bzRegion; render(); return; }
         const act = t.dataset.bz;
         if (act === 'atlasGen' || act === 'atlasUse' || act === 'atlasDrop') { atlasAction(act, t.dataset.el); return; }
+        if (act === 'toolsEdit') {
+            if (window.vfBezelToolsLayout) window.vfBezelToolsLayout.setEditing(!window.vfBezelToolsLayout.isEditing());
+            render();
+            return;
+        }
+        if (act === 'toolsReset') {
+            if (window.vfBezelToolsLayout) window.vfBezelToolsLayout.reset();
+            render();
+            return;
+        }
+        if (act === 'toolsResetButtons') {
+            if (window.vfBezelToolsLayout) window.vfBezelToolsLayout.resetButtons();
+            render();
+            return;
+        }
+        if (act === 'toolResetKey') {
+            if (t.value && window.vfBezelToolsLayout) window.vfBezelToolsLayout.resetButton(t.value);
+            render();
+            return;
+        }
         if (act === 'applyRes') {
             applyResolution(state.draftSlice, state.draftGrid);
             applyLive();
@@ -5239,6 +5560,16 @@
 
     function onInput(e) {
         const el = e.target;
+        if (el.dataset && (el.dataset.bz === 'toolX' || el.dataset.bz === 'toolY' || el.dataset.bz === 'toolScale')) {
+            const api = window.vfBezelToolsLayout;
+            if (!api) return;
+            const key = el.dataset.bz === 'toolX' ? 'x' : (el.dataset.bz === 'toolY' ? 'y' : 'scale');
+            const value = Number(el.value);
+            api.set({ [key]: value });
+            const output = el.parentElement && el.parentElement.querySelector('output');
+            if (output) output.textContent = key === 'scale' ? Math.round(value * 100) + '%' : (Math.round(value * 10) / 10) + '%';
+            return;
+        }
         if (el.dataset && el.dataset.bzTrait) {
             const tp = el.dataset.bzTrait.split(':');
             syncPair(el, Number(el.value) || 0);

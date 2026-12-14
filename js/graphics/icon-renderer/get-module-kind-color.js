@@ -33,7 +33,7 @@ window.VF_VECTOR_ICONS = {
     v_wrench: '<path d="M14 3 C10 4 9 8 10.5 10.5 L3 18 L6 21 L13.500 13.500 C16 15 20 14 21 10 L17 12 L12 7 Z" fill="currentColor" fill-opacity=".4"/>',
     v_sword: '<path d="M4 20 L19 5 V3 H21 V5 L7 20 M6 13 L11 18 M3 21 L7 17"/>',
     v_navshield: '<path d="M12 3 L20 6 V12 C20 17 16.5 20 12 22 C7.5 20 4 17 4 12 V6 Z" fill="currentColor" fill-opacity=".4"/>',
-    v_coin: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".4"/><path d="M15.5 9 C12 5.500 7.500 8 7.500 12 S12 18.500 15.500 15"/>',
+    v_coin: '<path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" fill="currentColor" fill-opacity=".4"/><path d="M12 7 L16 12 L12 17 L8 12 Z" fill="currentColor"/><path d="M7 3 L8.5 6 M17 3 L15.5 6 M7 21 L8.5 18 M17 21 L15.5 18"/>',
     v_chart: '<path d="M3 3 V21 H21"/><rect x="6" y="13" width="3" height="5" fill="currentColor" fill-opacity=".4"/><rect x="11" y="8" width="3" height="10" fill="currentColor" fill-opacity=".4"/><rect x="16" y="5" width="3" height="13" fill="currentColor" fill-opacity=".4"/>',
     v_user: '<circle cx="12" cy="8" r="4" fill="currentColor" fill-opacity=".4"/><path d="M4 21 C4 11 20 11 20 21 Z" fill="currentColor" fill-opacity=".4"/>',
     v_users: '<circle cx="9" cy="8" r="3.5" fill="currentColor" fill-opacity=".4"/><path d="M2 20 C2 12 16 12 16 20 Z" fill="currentColor" fill-opacity=".4"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14 C21 14 22 17 22 20"/>',
@@ -130,7 +130,7 @@ window.VF_VECTOR_ICONS = {
     ships: '<path d="M12 2 L16 10 L22 15 V18 L15 16 L14 21 H10 L9 16 L2 18 V15 L8 10 Z" fill="currentColor" fill-opacity=".4"/>',
     resources: '<path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="currentColor" fill-opacity=".4"/><path d="M3 7 L12 12 L21 7 M12 12 V22"/>',
     upgrades: '<path d="M12 3 L19 11 H14.5 V21 H9.5 V11 H5 Z" fill="currentColor" fill-opacity=".45"/><path d="M6 21 H18"/>',
-    credits: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".4"/><path d="M15.5 9 A4.5 4.5 0 1 0 15.5 15"/>',
+    credits: '<path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" fill="currentColor" fill-opacity=".4"/><path d="M12 7 L16 12 L12 17 L8 12 Z" fill="currentColor"/><path d="M7 3 L8.5 6 M17 3 L15.5 6 M7 21 L8.5 18 M17 21 L15.5 18"/>',
     scrap: '<path d="M4 8 L12 4 L20 8 L18 17 L9 20 L5 15 Z" fill="currentColor" fill-opacity=".4"/><path d="M9 10 L15 12 M8 15 L14 14"/>',
     ore: '<path d="M3 17 L7 8 L13 5 L20 10 L21 17 L12 20 Z" fill="currentColor" fill-opacity=".4"/><path d="M7 8 L12 12 L20 10 M12 12 V20"/>',
     crystal: '<path d="M12 2 L19 9 L12 22 L5 9 Z" fill="currentColor" fill-opacity=".4"/><path d="M5 9 H19 M9 9 L12 2 L15 9 L12 22 Z"/>',
@@ -255,6 +255,20 @@ Object.assign(window.VF_VECTOR_ICONS.map, {
     factionVoidbornHi: 'vx_factionVoidborn',
     factionPirateHi: 'vx_factionPirate',
     factionMachineHi: 'vx_factionMachine',
+});
+
+/* The four pilot profiles of the create wizard. */
+Object.assign(window.VF_VECTOR_ICONS.body, {
+    vx_kitOffensive: '<path d="M4 4 L17 17 M20 4 L7 17 M14 20 L20 14 M4 14 L10 20 M17 17 L20 20 M7 17 L4 20"/>',
+    vx_kitDefensive: '<path d="M12 2 L20 5 V12 C20 17 16.5 20 12 22 C7.5 20 4 17 4 12 V5 Z" fill="currentColor" fill-opacity=".4"/><path d="M8 10 L12 7.5 L16 10 M8 14.5 L12 12 L16 14.5"/>',
+    vx_kitTactical: '<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".4"/><path d="M12 12 L18 6 M12 7 A5 5 0 1 0 17 12"/><circle cx="8" cy="15" r="1" fill="currentColor" fill-opacity=".4"/>',
+    vx_kitTechnician: '<path d="M15 3 C18 2 20 3 21 4 L17.5 7.5 L18.5 9.5 L21.5 7 C22.5 11 19 14 15 12.5 L7 21 L3 17 L11.5 9 C10 6 12 3 15 3 Z" fill="currentColor" fill-opacity=".4"/>',
+});
+Object.assign(window.VF_VECTOR_ICONS.map, {
+    kitOffensive: 'vx_kitOffensive',
+    kitDefensive: 'vx_kitDefensive',
+    kitTactical: 'vx_kitTactical',
+    kitTechnician: 'vx_kitTechnician',
 });
 
 

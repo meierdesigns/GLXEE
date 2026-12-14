@@ -2,6 +2,14 @@
 
 // ShipConfigManager methods, split from ship-config.js.
 extendClass(ShipConfigManager, {
+    /** Fire rate and shot speed come from the balanced weapon table, not from a hull's old presets. */
+    balancedPace(entry) {
+        const out = {};
+        if (entry && entry.cooldown != null) out.cooldown = entry.cooldown;
+        if (entry && entry.speed != null) out.speed = entry.speed;
+        return out;
+    },
+
     createShip(partial) {
         const baseId = (partial && partial.baseId) || 'player';
         const base = this.getConfig(baseId);
@@ -193,13 +201,15 @@ extendClass(ShipConfigManager, {
                 {},
                 fromRegistry,
                 (baseModel.weaponConfig && baseModel.weaponConfig[w]) || {},
-                w === weaponKey ? weaponEntry : {}
+                w === weaponKey ? weaponEntry : {},
+                this.balancedPace(fromRegistry)
             );
         });
         merged.weaponConfig[weaponKey] = Object.assign(
             {},
             merged.weaponConfig[weaponKey] || {},
-            weaponEntry
+            weaponEntry,
+            this.balancedPace(typeof weaponConfigManager !== 'undefined' ? weaponConfigManager.getDefaultsForShip(weaponKey) : null)
         );
 
         // Hull is core-only; weapons / defenses / abilities attach and grow the ship.
@@ -230,6 +240,7 @@ extendClass(ShipConfigManager, {
                     (baseModel.weaponConfig && baseModel.weaponConfig[w]) || {},
                     merged.weaponConfig[w] || {},
                     w === weaponKey ? weaponEntry : {},
+                    this.balancedPace(fromRegistry),
                     // Always keep shot footprint from the shared weapon registry.
                     {
                         width: fromRegistry.width != null ? fromRegistry.width : 2,

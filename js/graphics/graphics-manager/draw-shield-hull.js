@@ -3,6 +3,41 @@
 // GraphicsManager methods, split from graphics-manager.js.
 extendClass(GraphicsManager, {
     /**
+     * A shield that can break: `st` = { broken, at (ms) }. Broken it bursts into shards and is gone;
+     * back again it builds up from the stern. `now` in the same clock as `st.at`.
+     */
+    drawShieldLife(ctx, box, ratio, model, st, now, opts) {
+        const k = st && st.at != null ? (now - st.at) / 600 : 1;
+        if (st && st.broken) {
+            if (k >= 1) return;
+            const pad = 16, w = Math.ceil(box.width) + pad * 2, h = Math.ceil(box.height) + pad * 2;
+            const cv = this._shieldShardCanvas || (this._shieldShardCanvas = document.createElement('canvas'));
+            cv.width = w; cv.height = h;
+            this.drawShieldHull(cv.getContext('2d'), Object.assign({}, box, { x: pad, y: pad }), 1, false, model);
+            const n = 4, tw = w / n, th = h / n;
+            ctx.save();
+            ctx.globalAlpha *= 1 - k;
+            for (let i = 0; i < n; i++) {
+                for (let j = 0; j < n; j++) {
+                    const dx = (i - (n - 1) / 2) * 9 * k, dy = (j - (n - 1) / 2) * 9 * k + 10 * k * k;   // apart, then falling
+                    ctx.drawImage(cv, i * tw, j * th, tw, th, Math.round(box.x - pad + i * tw + dx), Math.round(box.y - pad + j * th + dy), tw, th);
+                }
+            }
+            ctx.restore();
+            return;
+        }
+        ctx.save();
+        if (k < 1) {
+            const reach = box.height + 20;
+            ctx.beginPath();
+            ctx.rect(box.x - 20, box.y + box.height + 10 - reach * k, box.width + 40, reach * k);
+            ctx.clip();
+            ctx.globalAlpha *= (Math.floor(k * 14) % 2) ? 0.55 : 1;       // flickers while it forms
+        }
+        this.drawShieldHull(ctx, box, k < 1 ? 1 : ratio, false, model, opts || null);
+        ctx.restore();
+    },
+    /**
      * Draw an energy-shield outline that follows the ship silhouette.
      * Built on the ship's own voxel grid (detected from its silhouette): one
      * voxel of gap, rim one voxel thick, so it has the ship's resolution.
@@ -25,7 +60,8 @@ extendClass(GraphicsManager, {
         // Whole px only: detectShieldVoxelGrid sizes an array with it (a fractional or NaN cell threw RangeError).
         const MAX_CELL = sharedCell > 0 && isFinite(sharedCell) ? Math.max(1, Math.ceil(sharedCell)) : 8;
         const gapCells = 1;  // freiraum between hull and shield rim
-        const thickCells = Math.max(2, Math.round(((opts && opts.thick) || 2) / 2) + 1);
+        // One voxel thin, hugging the hull; only a charge shot swells it.
+        const thickCells = opts && opts.thick ? Math.max(2, Math.round(opts.thick / 2) + 1) : 1;
         const pulse = (opts && opts.pulse != null) ? opts.pulse : 1;
         // Euclidean dilation wraps the silhouette; Chebyshev looked like a padded box.
         const DIST_MODE = 'eu';
@@ -53,8 +89,12 @@ extendClass(GraphicsManager, {
         const layoutSig = this.getShieldLayoutSignature(shipModel);
         const silhouette = opts && opts.silhouette;
         if (silhouette && !silhouette._shieldId) silhouette._shieldId = (this._shieldSilhouetteSeq = (this._shieldSilhouetteSeq || 0) + 1);
-        const cacheKey = (silhouette ? 's' + silhouette._shieldId + (opts.silhouetteFlip ? 'f|' : '|') : '') + modelId + '|' + ew + 'x' + eh + '|g' + gapCells + 't' + thickCells
-            + '|p' + padX + 'x' + padY + '|' + (flip ? 1 : 0) + '|' + layoutSig + '|' + DIST_MODE;
+        // Voidborn grow their shield: a living membrane that breathes in eight frames.
+        const organic = String((flip ? entity.faction : (shipModel && shipModel.faction) || entity.faction) || '').toLowerCase() === 'voidborn';
+        const thin = !(opts && opts.thick);
+        const frame = organic ? Math.floor(Date.now() / 150) % 8 : 0;
+        const cacheKey = (organic ? 'org' + frame + '|' : '') + (silhouette ? 's' + silhouette._shieldId + (opts.silhouetteFlip ? 'f|' : '|') : '') + modelId + '|' + ew + 'x' + eh + '|g' + gapCells + 't' + thickCells
+            + '|p' + padX + 'x' + padY + '|' + (flip ? 1 : 0) + '|' + layoutSig + '|' + String((shipModel && shipModel.previewSig) || '') + '|' + DIST_MODE;
 
         let rim = this._shieldHullCache[cacheKey];
         if (!rim) {
@@ -130,7 +170,50 @@ extendClass(GraphicsManager, {
             const R = gapFine + thickCells;
             const gap2 = gapFine * gapFine;
             const R2 = R * R;
-            const search = Math.ceil(R);
+            const search = organic ? 6 : Math.ceil(R);
+            // Middle of the hull, for the angle the membrane's lobes and pods are placed by.
+            let sx = 0, sy = 0, n = 0;
+            for (let i = 0; i < occ.length; i++) if (occ[i]) { sx += i % cols; sy += (i / cols) | 0; n++; }
+            const mx = sx / Math.max(1, n), my = sy / Math.max(1, n), turn = frame * Math.PI / 4;
+            const put = (q, r, alpha) => {
+                for (let y = Math.max(0, gy0 + r * c); y < Math.min(h, gy0 + (r + 1) * c); y++) {
+                    for (let x = Math.max(0, gx0 + q * c); x < Math.min(w, gx0 + (q + 1) * c); x++) {
+                        const i = (y * w + x) * 4;
+                        od[i] = od[i + 1] = od[i + 2] = 255;
+                        od[i + 3] = Math.max(od[i + 3], alpha);
+                    }
+                }
+            };
+            // Cells to the nearest hull cell, counted in straight steps: an exact, unbroken contour.
+            const steps = (q, r) => {
+                let best = 99;
+                for (let dy = -search; dy <= search; dy++) {
+                    const rr = r + dy;
+                    if (rr < 0 || rr >= rows) continue;
+                    for (let dx = -search; dx <= search; dx++) {
+                        const qq = q + dx;
+                        if (qq >= 0 && qq < cols && occ[rr * cols + qq]) best = Math.min(best, Math.abs(dx) + Math.abs(dy));
+                    }
+                }
+                return best;
+            };
+            if (thin || organic) {
+                for (let r = 0; r < rows; r++) {
+                    for (let q = 0; q < cols; q++) {
+                        if (occ[r * cols + q]) continue;
+                        const d = steps(q, r);
+                        if (!organic) { if (d === 2) put(q, r, 235); continue; }
+                        const a = Math.atan2(r - my, q - mx);
+                        const skin = 2 + (Math.sin(a * 7 + turn) + 0.6 * Math.sin(a * 3 - turn) > 0.45 ? 1 : 0);
+                        const pod = Math.sin(a * 5 - turn / 2) > 0.93;
+                        const vein = ((q * 7 + r * 13 + frame) % 11) === 0;
+                        if (d === skin) put(q, r, pod ? 255 : 220);
+                        else if (d > 1 && d < skin) put(q, r, vein ? 190 : 110);        // membrane with veins
+                        else if (d === 1 && vein) put(q, r, 90);                        // roots on the hull
+                        else if (pod && d <= skin + 2 && d > skin) put(q, r, d === skin + 1 ? 255 : 130);   // spore pods
+                    }
+                }
+            } else
             for (let r = 0; r < rows; r++) {
                 for (let q = 0; q < cols; q++) {
                     if (occ[r * cols + q]) continue;
@@ -171,7 +254,7 @@ extendClass(GraphicsManager, {
             octx.putImageData(out, 0, 0);
             rim = off;
             const sk = Object.keys(this._shieldHullCache);
-            if (sk.length > 32) {
+            if (sk.length > 96) {
                 for (let i = 0; i < 8; i++) delete this._shieldHullCache[sk[i]];
             }
             this._shieldHullCache[cacheKey] = rim;
@@ -197,8 +280,15 @@ extendClass(GraphicsManager, {
 
         // A raised shield is always clearly visible; proximity / strength only add to it.
         const vis = Math.max(0, Math.min(1, ratio)) * Math.max(0.2, Math.min(1.2, pulse));
-        const x = Math.round(entity.x) - padX;
-        const y = Math.round(entity.y) - padY;
+        // The ship is centred on its box and rounded to whole pixels: round the rim the same way.
+        let x = Math.round(entity.x) - padX;
+        let y = Math.round(entity.y) - padY;
+        if (!flip && !silhouette && shipModel && shipModel.width && shipModel.height) {
+            const ds = Math.max(0.25, Math.min(entity.width / shipModel.width, entity.height / shipModel.height));
+            const offX = (shipModel.width * ds - entity.width) / 2, offY = (shipModel.height * ds - entity.height) / 2;
+            x = Math.round(entity.x - offX) - Math.round(padX - offX);
+            y = Math.round(entity.y - offY) - Math.round(padY - offY);
+        }
         if (!this._shieldEdgeCanvas) this._shieldEdgeCanvas = document.createElement('canvas');
         const edgeCv = this._shieldEdgeCanvas;
         if (edgeCv.width !== w) edgeCv.width = w;
@@ -216,7 +306,7 @@ extendClass(GraphicsManager, {
         // Dark outline first, then the coloured rim with its glow.
         [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => ctx.drawImage(edgeCv, x + dx, y + dy));
         ctx.shadowColor = themeColor;
-        ctx.shadowBlur = 6 + 8 * Math.min(1, vis);
+        ctx.shadowBlur = 2 + 2 * Math.min(1, vis);                   // a hint of glow, not a halo
         ctx.drawImage(tint, x, y);
         ctx.restore();
     },

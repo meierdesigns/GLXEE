@@ -587,6 +587,55 @@ class PickupManager {
         ctx.restore();
     }
 
+    /**
+     * "Fly into me": dark backing, a turning dashed ring in the item colour and a white glint. Rocks and
+     * crystals never have it, so loot cannot be mistaken for an obstacle.
+     */
+    drawCollectMark(ctx, x, y, r, color, t, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = 0.72 * alpha;
+        ctx.fillStyle = '#05060a';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        const pulse = 1 + 0.12 * Math.sin(t * 0.007);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1, r * 0.18);
+        ctx.setLineDash([r * 0.7, r * 0.45]);
+        ctx.lineDashOffset = -t * 0.012;
+        ctx.beginPath();
+        ctx.arc(x, y, r * pulse + 1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Glint: a small white cross that blinks at the upper right.
+        if (Math.floor(t / 260) % 3 === 0) {
+            const gx = Math.round(x + r * 0.75), gy = Math.round(y - r * 0.75);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(gx - 2, gy, 5, 1);
+            ctx.fillRect(gx, gy - 2, 1, 5);
+        }
+        ctx.restore();
+    }
+
+    /** Resources: a few bright crumbs that gently swell and shrink — rocks never pulse. */
+    drawCrumbs(ctx, x, y, size, color, t, alpha = 1) {
+        const k = (1 + 0.25 * Math.sin(t * 0.006)) * size / 8;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        ctx.scale(k, k);
+        const crumbs = [[-3, -1, 4], [1, -3, 3], [1, 1, 3], [-2, 3, 2]];
+        ctx.fillStyle = '#05060a';
+        crumbs.forEach(([cx, cy, w]) => ctx.fillRect(cx - 1, cy - 1, w + 2, w + 2));
+        ctx.fillStyle = color;
+        crumbs.forEach(([cx, cy, w]) => ctx.fillRect(cx, cy, w, w));
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = alpha * 0.8;
+        crumbs.forEach(([cx, cy]) => ctx.fillRect(cx, cy, 1, 1));
+        ctx.restore();
+    }
+
     render(ctx) {
         if (!ctx || !this.pickups.length) return;
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -607,6 +656,7 @@ class PickupManager {
                 y = Math.round(y);
             }
             if (p.ammoBox && this.drawAmmoBox) {
+                this.drawCollectMark(ctx, x, y, size * 0.95, '#8dffb0', t + p.age);
                 this.drawAmmoBox(ctx, x, y, p.supply);
                 return;
             }
@@ -619,6 +669,11 @@ class PickupManager {
             const key = this.pickupIconKey(p);
             const tint = this.pickupTint(p);
             const fade = p.age > p.life - 2000 ? Math.max(0.25, (p.life - p.age) / 2000) : 1;
+            const kind = this.pickupLootKind(p);
+            if (kind !== 'blueprint' && kind !== 'tempWeapon' && kind !== 'part') {
+                this.drawCrumbs(ctx, x, y, size, tint, t + p.age, fade);
+                return;
+            }
             ctx.save();
             ctx.imageSmoothingEnabled = false;
             // Dark outline then coloured glow halo so drops read against busy backgrounds.
@@ -636,6 +691,7 @@ class PickupManager {
                 ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
                 ctx.fill();
             }
+            if (p.lootKind !== 'tempWeapon') this.drawCollectMark(ctx, x, y, size * 0.85, tint, t + p.age, fade);
             ctx.globalAlpha = fade;
             if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
                 iconRenderer.drawKey(ctx, key, x - size / 2, y - size / 2, size, tint);

@@ -239,6 +239,7 @@ extendClass(ShipLoadoutManager, {
         const { segments, wingPanels } = this.buildLayoutSegments(ctx);
         this.dockLayoutParts(ctx, segments);
         this.applyWeaponSlotScales(ctx.parts, loadout && loadout.weaponSlotScales);
+        this.applyPreviewGunSizes(ctx.parts, loadout && loadout.previewWeaponSizes);
         this.applyLayoutModuleScales(ctx.parts, segments);
         this.centerAxisParts(ctx.parts, segments);
         return this.finalizeLayout(ctx, segments, wingPanels);

@@ -35,9 +35,15 @@ extendClass(ProfileSelectionManager, {
         o.look = heroPortrait.normalize(o.look);
         const keys = this.pilotLookKeys();
         if (keys.indexOf(o.lookKey) < 0) o.lookKey = keys[0];
-        const pick = () => `<div class="pp-picks" role="listbox" aria-label="Portrait">` + [13, 10, 0, 15, 5, 2, 8, 6, 7, 12, 11, 1, 14, 4, 3, 9].map((i) =>
+        // 6 x 3 = 18 places. Portraits 17 / 18 (Asset-Gen, ADD AS NEW) fill the last two as soon as they exist.
+        const faces = [13, 10, 0, 15, 5, 2, 8, 6, 7, 12, 11, 1, 14, 4, 3, 9];
+        [16, 17].forEach((i) => {
+            if (typeof factionPacks !== 'undefined' && factionPacks.has && factionPacks.has(o.look.faction, 'portraits/' + (i + 1) + '.png')) faces.push(i);
+        });
+        const empty = '<div class="pp-empty" aria-hidden="true" title="Portrait not rendered yet"></div>'.repeat(18 - faces.length);
+        const pick = () => `<div class="pp-picks" role="listbox" aria-label="Portrait">` + faces.map((i) =>
             `<button type="button" class="pp-pick${i === o.look.v ? ' selected' : ''}" data-pp-pick="${i}" data-build="${typeof VXP !== 'undefined' ? VXP.preset(o.look.faction, i).build : 0}" tabindex="-1" aria-label="Portrait ${i + 1}" aria-selected="${i === o.look.v}">` +
-            (typeof voxelPortrait !== 'undefined' ? voxelPortrait.canvasHtml({ faction: o.look.faction, v: i, bgv: o.look.bgv, bga: o.look.bga }, this.pilotAccent(), { coarse: true, nobg: true }) : '') + '</button>').join('') + '</div>';
+            (typeof voxelPortrait !== 'undefined' ? voxelPortrait.canvasHtml({ faction: o.look.faction, v: i, bgv: o.look.bgv, bga: o.look.bga }, this.pilotAccent(), { coarse: true, nobg: true }) : '') + '</button>').join('') + empty + '</div>';
         const ctlSlider = (k) => `<div class="pp-ctl${k === o.lookKey ? ' active' : ''}" data-pp-key="${k}">` +
             `<span class="pp-name">${this.pilotLookIconHtml(k)}<span>${heroPortrait.labelFor(k, o.look)}</span></span>` +
             `<input type="range" class="pp-slider" data-pp-slider min="0" max="${heroPortrait.OPTIONS[k] - 1}" step="1" value="${o.look[k]}" tabindex="-1" aria-label="${heroPortrait.labelFor(k, o.look)}">` +
@@ -80,17 +86,27 @@ extendClass(ProfileSelectionManager, {
         const picks = ov.querySelector('.pp-picks');
         if (!host || !picks) return;
         const gap = 4;
-        const cols = 6;
-        const rows = 3;
         // Reserve room for BACKDROP / ANIMATION so the face grid never eats them.
         const motion = host.querySelector('.pp-motion');
-        const motionH = motion ? Math.ceil(motion.getBoundingClientRect().height) : 0;
-        const availH = Math.max(80, host.clientHeight - motionH - (motionH ? 10 : 0));
-        const tw = (host.clientWidth - gap * (cols - 1)) / cols;
-        const th = (availH - gap * (rows - 1)) / rows;
-        if (!(tw > 0) || !(th > 0)) return;
-        // Portrait-shaped tiles (48:54) as wide as the column allows, as tall as the free height allows.
-        const tile = Math.max(28, Math.floor(Math.min(tw, th * 48 / 54)));
+        const motionH = motion ? motion.offsetHeight : 0;          // layout px like clientHeight (the stage is scaled)
+        // the panel's own padding is not room for tiles
+        const cs = getComputedStyle(host);
+        const availW = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+        const availH = Math.max(80, host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+            - motionH - (motionH ? 14 : 0) - 8);
+        // Columns that fit the number of faces and the free area: full rows (no empty slots) win unless the
+        // tiles would get clearly smaller. Portrait-shaped tiles (48:54).
+        const n = picks.children.length || 16;
+        const layout = (c) => {
+            const r = Math.ceil(n / c);
+            const tile = Math.floor(Math.min((availW - gap * (c - 1)) / c, (availH - gap * (r - 1)) / r * 48 / 54));
+            return { cols: c, rows: r, tile, full: n % c === 0 };
+        };
+        const best = layout(6);                       // always 6 columns: 18 places in three rows
+        if (!(best.tile > 0)) return;
+        const tile = Math.max(28, best.tile);
+        picks.style.setProperty('--pp-cols', best.cols);
+        picks.style.setProperty('--pp-rows', best.rows);
         picks.style.setProperty('--pp-tile', tile + 'px');
         picks.style.setProperty('--pp-tile-h', Math.floor(tile * 54 / 48) + 'px');
         picks.style.setProperty('--pp-gap', gap + 'px');
@@ -108,9 +124,10 @@ extendClass(ProfileSelectionManager, {
         const portrait = ov.querySelector('.profile-pilot-portrait');
         if (!card || !portrait) return;
         const ratio = 48 / 54;
-        const availH = card.clientHeight;
+        const nameRow = card.querySelector('.profile-pilot-side > .profile-name-row');
+        const availH = card.clientHeight - (nameRow ? nameRow.offsetHeight + 10 : 0) - 20;      // minus the column's frame
         if (!(availH > 0)) return;
-        const maxW = Math.min(card.clientWidth * 0.55, 640);
+        const maxW = Math.min(card.clientWidth * 0.55, 640) - 20;          // the column's frame stays around the portrait
         let w = Math.floor(availH * ratio);
         if (w > maxW) w = Math.floor(maxW);
         const h = Math.floor(w / ratio);

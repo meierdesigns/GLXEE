@@ -6,11 +6,11 @@
 extendClass(ProfileSelectionManager, {
     // Playstyle ratings 1-5, read off each faction's playstyle text (see planet-config/get-faction-meta.js).
     FACTION_RATINGS: {
-        terran:   { damage: 3, defense: 3, speed: 3, evasion: 3, economy: 3, level: 'EASY · FORGIVING' },
-        kronax:   { damage: 5, defense: 3, speed: 4, evasion: 2, economy: 2, level: 'HARD · HIGH RISK' },
-        voidborn: { damage: 3, defense: 2, speed: 4, evasion: 5, economy: 2, level: 'TRICKY · TACTICAL' },
-        pirate:   { damage: 3, defense: 2, speed: 3, evasion: 3, economy: 5, level: 'MEDIUM · OPPORTUNIST' },
-        machine:  { damage: 3, defense: 5, speed: 2, evasion: 2, economy: 4, level: 'MEDIUM · GRINDER' }
+        terran:   { damage: 3, defense: 5, speed: 2, evasion: 1, economy: 2, level: 'EASY · FORGIVING' },
+        kronax:   { damage: 5, defense: 2, speed: 4, evasion: 1, economy: 1, level: 'HARD · HIGH RISK' },
+        voidborn: { damage: 2, defense: 1, speed: 4, evasion: 5, economy: 2, level: 'TRICKY · TACTICAL' },
+        pirate:   { damage: 2, defense: 1, speed: 5, evasion: 2, economy: 4, level: 'MEDIUM · OPPORTUNIST' },
+        machine:  { damage: 2, defense: 4, speed: 1, evasion: 1, economy: 5, level: 'MEDIUM · GRINDER' }
     },
     /** HTML for the focus strip under lore: top stats + preferred / affinity weapons. */
     buildFactionFocusHtml(id, meta, ratings) {
@@ -18,13 +18,20 @@ extendClass(ProfileSelectionManager, {
         const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
         const R = ratings || (this.FACTION_RATINGS && this.FACTION_RATINGS[id]) || (this.FACTION_RATINGS && this.FACTION_RATINGS.terran) || null;
         // Colours and icons as in the hangar stat lines (hangarStatColor) and the credits display.
+        // Column order follows the faction buttons above: each stat sits under the faction it stands for
+        // (Terran defense, Kronax damage, Voidborn evasion, Pirate speed, Machine economy).
         const statDefs = [
-            ['damage', 'DAMAGE', 'statDamage', '#ff6a4a'],
             ['defense', 'DEFENSE', 'statArmor', '#7aa8ff'],
-            ['speed', 'SPEED', 'statSpeed', '#6dff8a'],
+            ['damage', 'DAMAGE', 'statDamage', '#ff6a4a'],
             ['evasion', 'EVASION', 'ability_evasion_boost', '#c9a0ff'],
-            ['economy', 'ECONOMY', 'resCredits', '#ffd24a']
+            ['speed', 'SPEED', 'statSpeed', '#6dff8a'],
+            ['economy', 'ECONOMY', 'navCoin', '#ffd24a']
         ];
+        // Each column takes the colour of the faction it sits under.
+        ['terran', 'kronax', 'voidborn', 'pirate', 'machine'].forEach((f, i) => {
+            const c = /^#([0-9a-f]{6})$/i.exec(this.getFactionColor(f) || '');       // brightened: the raw colours are too dark for text on the card
+            if (c) statDefs[i][3] = '#' + [0, 2, 4].map((o) => Math.round(parseInt(c[1].substr(o, 2), 16) * 0.65 + 255 * 0.35).toString(16).padStart(2, '0')).join('');
+        });
         const statColor = (label) => (statDefs.find((d) => d[1] === label) || [])[3];
         const tipAttrs = (head, lines) => {
             const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -61,8 +68,8 @@ extendClass(ProfileSelectionManager, {
                 .map(([k, label]) => ({ k, label, n: Number(R[k]) || 0 }))
                 .sort((a, b) => b.n - a.n);
             const top = ranked[0] && ranked[0].n;
-            // Highlight from 3/5 up — mid ratings should already read as a strength.
-            const focused = ranked.filter((s) => s.n >= 3 || (top < 3 && s.n >= top)).slice(0, 3);
+            // A focus is a real strength: 4/5 and up (else the best rating there is).
+            const focused = ranked.filter((s) => s.n >= 4 || (top < 4 && s.n >= top)).slice(0, 3);
             if (ranked.every((s) => s.n === ranked[0].n)) {
                 focusLabels = ['BALANCED'];
                 focusKeys = [];
@@ -71,18 +78,59 @@ extendClass(ProfileSelectionManager, {
                 focusKeys = focused.map((s) => s.k);
             }
         }
+        // Why each faction is rated the way it is: story only, the columns already show the numbers.
+        const statWhy = {
+            terran: {
+                defense: 'Fleet doctrine brings every crew home: layered plating and shields come before anything else.',
+                damage: 'Standard navy guns. Reliable and well made, but built to hold a line, not to break one.',
+                evasion: 'Heavy hulls do not dance. Terran pilots are trained to take the hit and keep formation.',
+                speed: 'All that armor has to be carried, and the engines were never made to race.',
+                economy: 'The navy supplies what regulations allow, and little beyond that.'
+            },
+            kronax: {
+                defense: 'Kronax see thick armor as doubt. Their shells are there to get them into range.',
+                damage: 'A war caste raised on the kill: every ship is designed around its guns.',
+                evasion: 'Turning aside is shameful. A Kronax pilot flies straight at the enemy.',
+                speed: 'Oversized drives throw them at the prey before it can answer.',
+                economy: 'They take what they need after the battle and save nothing for later.'
+            },
+            voidborn: {
+                defense: 'Living hulls are thin and soft. A solid hit goes deep.',
+                damage: 'Their organs grew to disrupt and wear down, not to deliver a single crushing blow.',
+                evasion: 'The ships sense a shot before it lands and slip out of its way.',
+                speed: 'With no metal to drag around, they drift through the void with ease.',
+                economy: 'They grow their ships and have little use for trade.'
+            },
+            pirate: {
+                defense: 'Patched scrap over old freighters. It holds until it does not.',
+                damage: 'Salvaged guns of every make, none of them in perfect shape.',
+                evasion: 'Crews jink and weave by instinct, though the old frames cannot always follow.',
+                speed: 'Stripped down and overtuned: a raider that cannot outrun the patrol does not last.',
+                economy: 'Plunder is the whole point. Holds are roomy and buyers ask no questions.'
+            },
+            machine: {
+                defense: 'Redundant lattice frames: a broken part is simply bypassed.',
+                damage: 'Fire is rationed to what the calculation requires, never more.',
+                evasion: 'The units do not fear damage, so they spend nothing on avoiding it.',
+                speed: 'Dense frames and power-hungry cores make them slow to move.',
+                economy: 'Self-running foundries recycle every scrap and waste nothing.'
+            }
+        };
         const bars = R ? statDefs.map(([k, label, iconKey, color]) => {
             const n = Math.max(0, Math.min(5, Number(R[k]) || 0));
-            const isFocus = focusKeys.indexOf(k) >= 0 || n >= 3;
+            const isFocus = focusKeys.indexOf(k) >= 0;                    // highlighted = the faction's focus
             const cells = Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
             const ico = ir && iconKey
                 ? String(ir.imgHtml(iconKey, 24, 'pff-stat-ico', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : '';
-            return `<span class="pff-stat${isFocus ? ' is-focus' : ''}" style="--stat:${color}" ${tipAttrs(label, [statHelp[k][0], `RATING: ${n}/5`, statHelp[k][1]])}>` +
+            const tip = [(statWhy[id] || {})[k] || statHelp[k][0]];
+            return `<span class="pff-stat${isFocus ? ' is-focus' : ''}" style="--stat:${color}" tabindex="-1">` +
                 `<span class="pff-stat-ico-wrap" aria-hidden="true">${ico}</span>` +
                 `<b class="pff-stat-name">${label}</b>` +
                 `<span class="pff-cells">${cells}</span>` +
-                `<em class="pff-stat-val">${n}/5</em></span>`;
+                `<em class="pff-stat-val">${n}/5</em>` +
+                // Hover: the column widens over its neighbours and explains itself (no separate tooltip).
+                `<span class="pff-more"><span class="pff-more-body"><strong>${isFocus ? 'FOCUS: ' : ''}${label}</strong>${tip.filter(Boolean).map((l) => `<span>${String(l).replace(/[+\-−×]?\d+(?:\.\d+)?(?:\/\d+)?%?/g, '<b class="vf-num">$&</b>')}</span>`).join('')}</span></span></span>`;
         }).join('') : '';
         const preferred = (typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionDefaultWeapons)
             ? factionShipStyles.getFactionDefaultWeapons(id) : [];
@@ -99,20 +147,16 @@ extendClass(ProfileSelectionManager, {
             const dmg = Number(cfg.damage) || 0;
             const cd = Number(cfg.cooldown) || 0;
             const shotCount = Number(cfg.bulletCount) > 1 ? Number(cfg.bulletCount) : help[2];
-            const type = wcm && wcm.getWeaponTypeInfo ? wcm.getWeaponTypeInfo(wid) : null;
             const mul = bonus ? 1.2 : (weak ? 0.8 : 1);
+            const lv = this.weaponLevels(dmg * mul, shotCount, cd);
             const lines = [
                 help[0],
-                type ? `TYPE: ${String(type.id).toUpperCase()}` : '',
-                dmg ? `DAMAGE / SHOT: ${Math.round(dmg * mul * 10) / 10}` : '',
-                `SHOTS / VOLLEY: ${shotCount}`,
-                cd ? `VOLLEYS / SEC: ${Math.round(10000 / cd) / 10}` : '',
-                dmg && cd ? `MAX DPS: ${Math.round(dmg * mul * shotCount * 1000 / cd)}` : '',
+                `DAMAGE: ${lv.damage}/5`,
+                `FIRE RATE: ${lv.rate}/5`,
                 help[1] ? `GOOD AGAINST: ${help[1]}` : '',
-                bonus ? 'FACTION: +20% damage' : (weak ? 'FACTION: −20% damage' : 'FACTION: standard weapon'),
-                dmg && cd ? 'Max DPS counts every shot of a volley hitting.' : ''
+                bonus ? 'FACTION: +20% damage' : (weak ? 'FACTION: −20% damage' : '')
             ];
-            return `<span class="pff-weapon${bonus ? ' is-bonus' : ''}${weak ? ' is-weak' : ''}" ${tipAttrs(label, lines)}>${ico}<b>${label}</b>${bonus ? '<em>+20%</em>' : ''}${weak ? '<em>−20%</em>' : ''}</span>`;
+            return `<span class="pff-weapon${bonus ? ' is-bonus' : ''}${weak ? ' is-weak' : ''}" ${tipAttrs(label, lines)} aria-label="${label}">${ico}${bonus ? '<em>+20%</em>' : ''}${weak ? '<em>−20%</em>' : ''}</span>`;
         };
         // Preferred stays preferred (no +20% badge here); affinity extras fill BONUS.
         // Same two-row cluster for every faction so the block height never jumps.
@@ -161,20 +205,31 @@ extendClass(ProfileSelectionManager, {
             const ico = ir && a.icon
                 ? String(ir.imgHtml(a.icon, 28, '', '#c08cff', false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : '';
-            return `<span class="pff-weapon pff-ability" ${tipAttrs(name, lines)}>${ico}<b>${name}</b></span>`;
+            // The ability's main number sits on the icon; the rest is in the tooltip.
+            const badge = fx.dodge ? `${Math.round(fx.dodge * 100)}%` : fx.damageMul ? pct(fx.damageMul) : fx.fireRateMul ? pct(fx.fireRateMul)
+                : fx.speedMul ? pct(fx.speedMul) : fx.armor ? `+${fx.armor}` : (aid === 'charge_shot' ? '2.75×' : '');
+            return `<span class="pff-weapon pff-ability" ${tipAttrs(name, lines)} aria-label="${name}">${ico}${badge ? `<em>${badge}</em>` : ''}</span>`;
         }).join('') || '<span class="pff-empty">—</span>';
-        const styleLine = (meta && meta.playstyle) ? `<p class="pff-style">${meta.playstyle}</p>` : '';
+        // On the faction step the playstyle is explained on the right, under the faction name.
+        const onStage = this.overlay && this.overlay.querySelector('.onboarding-homeworld-label');
+        const styleLine = (!onStage && meta && meta.playstyle) ? `<p class="pff-style">${meta.playstyle}</p>` : '';
         const levelColor = R && R.level
             ? ({ EASY: '#6dff8a', MEDIUM: '#ffd24a', TRICKY: '#c9a0ff', HARD: '#ff6a4a' })[R.level.split(' ')[0]] : null;
         const level = R && R.level ? `<span class="pff-level"${levelColor ? ` style="--stat:${levelColor}"` : ''}>${R.level}</span>` : '';
+        const glyph = (d) => `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`;
+        // Difficulty: one pip per step, the words are in the tooltip.
+        const rank = R && R.level ? ({ EASY: 1, MEDIUM: 2, TRICKY: 3, HARD: 4 })[R.level.split(' ')[0]] || 2 : 0;
+        const levelEmblem = rank ? `<span class="pff-emblem pff-emblem-level" style="--stat:${levelColor || '#9fd8ff'}" ${tipAttrs('DIFFICULTY', [R.level])} aria-label="${R.level}">` +
+            `<i class="pff-emblem-back">${glyph('M2 1h8v6H9v1H8v1H7v2H5V9H4V8H3V7H2z')}</i><span class="pff-pips">${[1, 2, 3, 4].map((i) => `<i class="${i <= rank ? 'on' : ''}"></i>`).join('')}</span></span>` : '';
+        const emblems = `<span class="pff-level-label">DIFFICULTY</span>${levelEmblem}`;
         return `${styleLine}` +
-            `<div class="pff-row"><span class="pff-label">FOCUS</span><span class="pff-chips">${focusLabels.map((t) => `<span class="pff-chip"${statColor(t) ? ` style="--stat:${statColor(t)}"` : ''}>${t}</span>`).join('')}${level}</span></div>` +
+            `<div class="pff-row pff-focus-row">${emblems}</div>` +
             `<div class="pff-bars">${bars}</div>` +
             `<div class="pff-weapons-cluster">` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">PREFERRED</span><span class="pff-weapons">${preferredHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">BONUS</span><span class="pff-weapons">${bonusHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">WEAK</span><span class="pff-weapons">${weakHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row pff-unlock-row"><span class="pff-label">SKILLS</span><span class="pff-weapons pff-unlocks">${abilityHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label pff-head-pref"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5 1h2v3l4 1-3 3 1 4-3-2-3 2 1-4-3-3 4-1z"/></svg>PREFERRED</span><span class="pff-weapons">${preferredHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label pff-head-bonus"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5 1h2v1h1v1h1v1h1v2H8v5H4V6H2V4h1V3h1V2h1z"/></svg>BONUS</span><span class="pff-weapons">${bonusHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label pff-head-weak"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 1h4v5h2v2H9v1H8v1H7v1H5v-1H4V9H3V8H2V6h2z"/></svg>WEAK</span><span class="pff-weapons">${weakHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row pff-unlock-row"><span class="pff-label pff-head-skills"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M6 0h3L7 5h4L4 12l2-5H2z"/></svg>SKILLS</span><span class="pff-weapons pff-unlocks">${abilityHtml}</span></div>` +
             `</div>`;
     },
     /** Segmented pixel bar: `n` of `max` cells lit, icon + label on the left, value text on the right. */

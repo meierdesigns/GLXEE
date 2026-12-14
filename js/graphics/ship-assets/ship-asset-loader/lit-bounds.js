@@ -66,7 +66,7 @@ extendClass(ShipAssetLoader, {
         return { grid: out, colors: palette };
     },
 
-    drawRotatedVoxelGrid(ctx, grid, colors, x, y, width, height, angle, pivotX, pivotY, cellPx) {
+    drawRotatedVoxelGrid(ctx, grid, colors, x, y, width, height, angle, pivotX, pivotY, cellPx, sx = 1, sy = 1) {
         const rows = grid.length;
         const cols = grid[0].length;
         const size = cellPx || Math.max(1, Math.min(width / cols, height / rows));
@@ -92,8 +92,8 @@ extendClass(ShipAssetLoader, {
         [[0, 0], [cols, 0], [0, rows], [cols, rows]].forEach(([c, r]) => {
             const dx = originX + c * size - cx;
             const dy = originY + r * size - cy;
-            const rx = cx + dx * cos - dy * sin;
-            const ry = cy + dx * sin + dy * cos;
+            const rx = cx + (dx / sx * cos - dy / sy * sin) * sx;
+            const ry = cy + (dx / sx * sin + dy / sy * cos) * sy;
             const gc = (rx - originX) / size;
             const gr = (ry - originY) / size;
             colStart = Math.min(colStart, Math.floor(gc) - 1);
@@ -108,10 +108,11 @@ extendClass(ShipAssetLoader, {
                 // Nearest-neighbour: one sample at the voxel centre. The old
                 // any-of-four supersample dilated every diagonal edge by a
                 // voxel, so rotated wings grew ragged, uneven stair steps.
-                const dx = px - cx;
-                const dy = py - cy;
-                const sourceCol = Math.floor((dx * cos + dy * sin + cx - originX) / size);
-                const sourceRow = Math.floor((-dx * sin + dy * cos + cy - originY) / size);
+                // turned first, then widened / heightened along the screen axes
+                const dx = (px - cx) / sx;
+                const dy = (py - cy) / sy;
+                const sourceCol = Math.floor(((dx * cos + dy * sin) * sx + cx - originX) / size);
+                const sourceRow = Math.floor(((-dx * sin + dy * cos) * sy + cy - originY) / size);
                 if (sourceCol < 0 || sourceCol >= cols || sourceRow < 0 || sourceRow >= rows) continue;
                 const pixel = grid[sourceRow][sourceCol];
                 if (!pixel) continue;
@@ -330,7 +331,8 @@ extendClass(ShipAssetLoader, {
         lit.pts.forEach((q) => {
             const dx = q[0] - pivot.x;
             const dy = q[1] - pivot.y;
-            const p = [pivot.x + dx * cos - dy * sin, pivot.y + dx * sin + dy * cos];
+            const k = this.wingStretch(loadout);
+            const p = [pivot.x + (dx / k.x * cos - dy / k.y * sin) * k.x, pivot.y + (dx / k.x * sin + dy / k.y * cos) * k.y];
             cells.push(p);
             sx += p[0];
             sy += p[1];
@@ -587,5 +589,11 @@ extendClass(ShipAssetLoader, {
             return { widthMul: notch, offsetMul: 0 };
         }
         return { widthMul: 1, offsetMul: 0 };
+    },
+    /** The wing's WIDTH / HEIGHT factors; they apply to the already turned wing. */
+    wingStretch(loadout) {
+        const w = (loadout && loadout.segmentScale && loadout.segmentScale.wing) || {};
+        const k = (v) => Math.max(0.5, Math.min(2, Number(v) || 1));
+        return { x: k(w.x), y: k(w.y) };
     },
 });

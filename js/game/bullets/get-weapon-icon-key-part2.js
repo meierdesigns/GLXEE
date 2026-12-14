@@ -166,9 +166,10 @@ extendClass(BulletManager, {
         return firedAny;
     },
     fireWeaponByType(weaponId, position, config, isEnemy) {
-        const id = String(weaponId || 'laser');
+        const full = String(weaponId || 'laser');
+        const id = full.replace(/_[ml]$/, '');          // an MK2 gun fires like its base weapon, with its own numbers
         let cfg = config || (typeof weaponConfigManager !== 'undefined'
-            ? weaponConfigManager.getDefaultsForShip(id)
+            ? weaponConfigManager.getDefaultsForShip(full)
             : {});
         if (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.clampWeaponShot) {
             cfg = weaponConfigManager.clampWeaponShot(Object.assign({}, cfg));

@@ -889,6 +889,7 @@ body:has(#hsFullscreen) .vf-fullscreen-btn { display: none; }
     overflow: hidden;
 }
 .launch-cutscene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: 1; }
+.launch-cutscene-stars { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; image-rendering: pixelated; }
 .launch-cutscene-planet.hero-planet-canvas {
     position: absolute !important;
     inset: 0;

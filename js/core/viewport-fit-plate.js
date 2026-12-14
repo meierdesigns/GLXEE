@@ -277,10 +277,12 @@
         ['BEZEL', [['show', 'SHOW BEZEL']]],
         ['STAGE', [['stage', 'STAGE BG']]],
         ['BEZEL BACKGROUND', [['solid', 'SOLID PIXELS (NO HALF-ALPHA)'], ['back', 'PLATES + FILL'], ['art', 'ART BG'], ['fx', 'FACTION FX'], ['dark', 'ART DARK TONES', true]]],
-        ['BEZEL PARTS', [['tools', 'TOOL TRAY'], ['pilot', 'PILOT SCREENS'], ['cables', 'CABLES'], ['light', 'LIGHT FLASH'], ['crest', 'CREST']]]
+        ['BEZEL PARTS', [['tools', 'TOOL TRAY'], ['pilot', 'PILOT SCREENS'], ['cables', 'CABLES'], ['light', 'LIGHT FLASH'], ['crest', 'CREST']]],
+        ['MONITOR', [['mshadow', 'FRAME SHADOW'], ['mglass', 'GLASS GLARE'], ['mtop', 'TOP LIGHT (HEAVY FX)'], ['mscreen', 'SCREEN LIGHT'], ['mglow', 'FACTION GLOW']]]
     ];
     // Rim geometry is controlled by the bezel editor's OUTER / CUT / INNER handles.
-    const EDGE_CUT = [['cut', 'EDGE CUT', 0, 100, 5, '%'], ['lip', 'INNER LINE', 0, 4, 1, 'PX']];
+    const EDGE_CUT = [['cut', 'EDGE CUT', 0, 100, 5, '%'], ['lip', 'INNER LINE', 0, 4, 1, 'PX'],
+        ['shadow', 'SHADOW STRENGTH', 0, 200, 5, '%'], ['glare', 'GLARE STRENGTH', 0, 200, 5, '%']];
     function edgeCutHtml() {
         const L = window.vfBezelLight;
         if (!L) return '';
@@ -339,6 +341,7 @@
             h += '<div class="vf-fx-title">BLOOM</div>';
             fxR([['bloom', 'BLOOM'], ['bloomSpread', 'B. SPREAD'], ['bloomThreshold', 'B. CUTOFF'], ['hdr', 'HDR']]);
             h += '<div class="vf-fx-title">SCREEN</div>';
+            if (window.vfBezelVis) h += '<div class="vf-fx-row"><span>GLASS REFLECTION</span>' + fxSeg([['mglass:OFF', 'OFF'], ['mglass:ON', 'ON']], 'mglass:' + (window.vfBezelVis.get('mglass') ? 'ON' : 'OFF'), 'bz-vis') + '</div>';
             fxR([['glow', 'GLOW'], ['crt', 'CRT'], ['chroma', 'CHROMA'], ['vignette', 'VIGNETTE'], ['noise', 'NOISE'], ['flicker', 'FLICKER']]);
             h += '<div class="vf-fx-row"><span>SEL. PULSE</span>' + fxSeg([['OFF', 'OFF'], ['ON', 'ON']], ui.arcade, 'fx-arcade') + '</div>';
             if (window.vfBezelLight) {

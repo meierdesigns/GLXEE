@@ -37,7 +37,9 @@ extendClass(ShipLoadoutManager, {
         // nose-gun size, a mirrored pair (wing pair / split) always half of
         // it — moving a gun onto a bigger or smaller area never resizes it.
         const weaponMs = noseMs;
-        const weaponPairMs = fixed && fixed.weaponPair ? fixed.weaponPair : wingMs;
+        // A split gun (nose/core pair or wing pair) is never bigger than half the single gun.
+        const halfGunMs = Math.max(2, Math.floor(weaponMs / 4) * 2);
+        const weaponPairMs = Math.min(halfGunMs, fixed && fixed.weaponPair ? fixed.weaponPair : wingMs);
         const aftCount = Math.max(1, systemPods.length, drives.length);
         const aftRows = (systemPods.length ? 1 : 0) + (drives.length ? 1 : 0) || 1;
         const aftMs = fixed ? fixed.back : fitBase((ctx.scaledBackW * 0.8) / aftCount, (backH * 0.9) / aftRows, 'back');

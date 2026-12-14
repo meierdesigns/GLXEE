@@ -2020,8 +2020,24 @@ html body .settings-panel-tabs .settings-group-body .settings-row-label {
     font-size: clamp(14px, 1.15vw, 18px);
     color: var(--color-text, #fff);
     overflow-wrap: anywhere;
+    white-space: normal;
 }
 .settings-panel-tabs .settings-group-body .settings-row-controls { margin-inline-start: auto; }
+html body .settings-panel-tabs .settings-group-body .settings-look-controls {
+    flex: 1 1 160px;
+    width: auto;
+    max-width: 240px;
+    min-width: 0;
+}
+html body .settings-panel-tabs .settings-look-controls .settings-look-slider {
+    width: 0;
+    min-width: 0;
+}
+html body .settings-panel-tabs .settings-look-controls .settings-row-value {
+    flex: 0 0 5ch;
+    min-width: 0;
+    text-align: right;
+}
 .settings-panel-tabs .settings-group.is-drop-before { box-shadow: -3px 0 var(--color-primary); }
 .settings-panel-tabs .settings-group.is-drop-after { box-shadow: 3px 0 var(--color-primary); }
 

@@ -11,6 +11,7 @@ extendClass(ShipAssetLoader, {
      * Falls back to the ship's faction palette when the weapon has no affinity.
      */
     getWeaponShadeRamp(factionStyle, weaponId) {
+        weaponId = weaponId && String(weaponId).replace(/_[ml]$/, '');   // MK2 / MK3 look like their base gun
         const toRgb = (h) => {
             const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
             if (!m) return null;
@@ -50,6 +51,7 @@ extendClass(ShipAssetLoader, {
      * are housing, 14–15 glow in the weapon colour.
      */
     generateWeaponGrid(weaponId, cols, rows) {
+        weaponId = weaponId && String(weaponId).replace(/_[ml]$/, '');
         const key = String(weaponId || '') + '|' + cols + 'x' + rows;
         if (!this._weaponGridCache) this._weaponGridCache = new Map();
         const hit = this._weaponGridCache.get(key);

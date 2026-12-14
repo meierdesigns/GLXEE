@@ -11,6 +11,55 @@
     var FADE_MS = 420;
     /** Last fully painted BG — used to crossfade across screen handoffs (no black gap). */
     var lastPaintedBg = { img: '', bgColor: '#000' };
+    var stageBackdrop = null;
+
+    function ensureStageBackdrop() {
+        if (stageBackdrop && stageBackdrop.isConnected) return stageBackdrop;
+        stageBackdrop = document.getElementById('vf-bg-stage-backdrop');
+        if (!stageBackdrop) {
+            stageBackdrop = document.createElement('div');
+            stageBackdrop.id = 'vf-bg-stage-backdrop';
+            stageBackdrop.setAttribute('aria-hidden', 'true');
+            document.documentElement.appendChild(stageBackdrop);
+        }
+        return stageBackdrop;
+    }
+
+    // The page layer behind the bezel shows the FACTION backdrop (the background of <html>, assets/factions/<id>/gui.css),
+    // moved by the mouse parallax. The screens' own backgrounds stay inside their screens.
+    var COPY = ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundColor'];
+    var copied = '';
+    function setStageBackdrop() {
+        var layer = ensureStageBackdrop();
+        var cs = getComputedStyle(document.documentElement);
+        var sig = COPY.map(function (k) { return cs[k]; }).join('|');
+        if (sig === copied && !layer.hidden) return;
+        copied = sig;
+        var next = {};
+        COPY.forEach(function (k) { next[k] = cs[k]; });
+        // Swap only once the new art is decoded, then fade the old picture out over it.
+        preloadBg(next.backgroundImage, 2000).then(function () {
+            if (copied !== sig) return;                     // a newer faction replaced this one while it loaded
+            if (!layer.hidden && layer.style.backgroundImage) fadeOutOld(layer);
+            COPY.forEach(function (k) { layer.style[k] = next[k]; });
+            layer.hidden = !next.backgroundImage || next.backgroundImage === 'none';
+            document.documentElement.toggleAttribute('data-vf-stage-backdrop', !layer.hidden);
+        });
+    }
+    /** The picture shown so far, laid over the layer (it moves with it) and faded away. */
+    function fadeOutOld(layer) {
+        var old = document.createElement('div');
+        old.style.cssText = 'position:absolute;inset:0;transition:opacity ' + FADE_MS + 'ms ease';
+        COPY.forEach(function (k) { old.style[k] = layer.style[k]; });
+        layer.appendChild(old);
+        void old.offsetWidth;
+        old.style.opacity = '0';
+        setTimeout(function () { old.remove(); }, FADE_MS + 60);
+    }
+    // Follows a faction change at once, and the stylesheet that arrives after the first paint.
+    new MutationObserver(setStageBackdrop).observe(document.documentElement, { attributes: true, attributeFilter: ['data-faction', 'data-vf-faction', 'data-pf'] });
+    window.addEventListener('load', setStageBackdrop);
+    setInterval(function () { if (!document.hidden) setStageBackdrop(); }, 1000);
 
     function getPrimaryBase(host) {
         return host.querySelector(':scope > .vf-bg-parallax-base:not(.is-incoming)')
@@ -247,7 +296,10 @@
         return best;
     }
 
+    setStageBackdrop();      // first paint: everything it needs (image cache) is set up by now
+
     BG.lastPaintedBg = lastPaintedBg;
+    BG.setStageBackdrop = setStageBackdrop;
     BG.getPrimaryBase = getPrimaryBase;
     BG.clearIncoming = clearIncoming;
     BG.rememberBg = rememberBg;

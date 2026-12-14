@@ -165,9 +165,9 @@ extendClass(ShipLoadoutManager, {
                 const fy = wm ? wm.ny : (i - 0.5) / pairs;
                 // Follow the wing when it is rotated.
                 const pl = this.rotateOnWing(wingL, loadout.wingRotation,
-                    wingL.x + wingL.width * fx, wingL.y + wingL.height * fy);
+                    wingL.x + wingL.width * fx, wingL.y + wingL.height * fy, loadout.segmentScale && loadout.segmentScale.wing);
                 const pr = this.rotateOnWing(wingR, loadout.wingRotation,
-                    wingR.x + wingR.width * (1 - fx), wingR.y + wingR.height * fy);
+                    wingR.x + wingR.width * (1 - fx), wingR.y + wingR.height * fy, loadout.segmentScale && loadout.segmentScale.wing);
                 weaponSpotFor[i] = {
                     nx: pl.x / lw,
                     ny: pl.y / lh,
@@ -181,9 +181,9 @@ extendClass(ShipLoadoutManager, {
             const wm0 = this.getWingWeaponMount ? this.getWingWeaponMount(loadout, 0) : null;
             if (wm0 && wingL && wingR) {
                 const pl = this.rotateOnWing(wingL, loadout.wingRotation,
-                    wingL.x + wingL.width * wm0.fx, wingL.y + wingL.height * wm0.ny);
+                    wingL.x + wingL.width * wm0.fx, wingL.y + wingL.height * wm0.ny, loadout.segmentScale && loadout.segmentScale.wing);
                 const pr = this.rotateOnWing(wingR, loadout.wingRotation,
-                    wingR.x + wingR.width * (1 - wm0.fx), wingR.y + wingR.height * wm0.ny);
+                    wingR.x + wingR.width * (1 - wm0.fx), wingR.y + wingR.height * wm0.ny, loadout.segmentScale && loadout.segmentScale.wing);
                 weaponSpotFor[0] = {
                     nx: pl.x / lw, ny: pl.y / lh, mirrorNx: pr.x / lw, mirrorNy: pr.y / lh,
                     area: 'wingLeft', stored: true

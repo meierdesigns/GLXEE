@@ -262,7 +262,9 @@
             const donors = m[hk];
             if (!Array.isArray(donors)) { delete m[hk]; changed = true; return; }
             if (this.isSlotPackedStack(shipId, kind, idx)) return;   // a packed stack holds up to STACK_MAX slots, independent of the size level
-            const allowed = Math.max(0, this.getSlotSizeLevel(shipId, kind, idx) - this.getSlotBaseSizeLevel(shipId, kind, idx));
+            const entry = shipEntry(shipId, false);
+            const floor = Number(((entry && entry.slotDonorFloor) || {})[hk]) || 0;   // connected at profile creation
+            const allowed = Math.max(floor, this.getSlotSizeLevel(shipId, kind, idx) - this.getSlotBaseSizeLevel(shipId, kind, idx));
             while (donors.length > allowed) { donors.pop(); changed = true; }
             if (!donors.length) { delete m[hk]; changed = true; }
         });

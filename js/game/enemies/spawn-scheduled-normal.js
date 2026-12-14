@@ -3,7 +3,7 @@
 /** Health of light-class side craft relative to their normal value: the lower the rank, the quicker it goes down. */
 const LIGHT_CLASS_HP_MUL = { scout: 0.32, assault: 0.42, heavy: 0.52 };
 /** Elite / capital side craft keep a kit, but still melt faster than a champion. */
-const ELITE_SIDE_HP_MUL = 0.65;
+const ELITE_SIDE_HP_MUL = 0.45;
 
 // EnemyManager methods, split from enemies.js.
 extendClass(EnemyManager, {
@@ -100,7 +100,7 @@ extendClass(EnemyManager, {
         side.verticalSpeed = (Math.random() - 0.5) * 0.15;
         side.entering = true;
         // Shot out of the hangar by compressed air: fast kick, bleeds off to cruise.
-        side.launchV = 4.2 + Math.random() * 1.4;
+        side.launchV = 9 + Math.random() * 2.5;
         if (typeof obstacleManager !== 'undefined' && obstacleManager.spawnWallBurst) {
             const env = obstacleManager.getEnvironment ? obstacleManager.getEnvironment() : {};
             obstacleManager.spawnWallBurst(gap.side ? W - 1 : 1, side.y + side.height * 0.5, gap.side ? -1 : 1,

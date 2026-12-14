@@ -121,6 +121,11 @@ class GameCore {
         }
         if (veil.dataset.vfDismissed === '1') return;
         veil.dataset.vfDismissed = '1';
+        // Give the image cache a short head start, then show the screen; asset-cache.js goes on in the background.
+        Promise.race([Promise.resolve(window.vfAssetsReady), new Promise((r) => setTimeout(r, 500))]).then(() => this.dropBootVeil(veil));
+    }
+
+    dropBootVeil(veil) {
         document.querySelectorAll('.vf-menu-enter').forEach((el) => el.classList.remove('vf-menu-enter'));
         if (window.vfBootLoader && !window.vfBootLoader.isFinished()) {
             window.vfBootLoader.setPhase('ready', 1);

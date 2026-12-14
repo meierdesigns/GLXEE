@@ -2693,3 +2693,108 @@ body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::befo
 .pickup-hud .ph-track { display: block; height: 4px; background: #222b35; border: 1px solid #536474; }
 .pickup-hud .ph-track > span { display: block; height: 100%; background: var(--ph); box-shadow: 0 0 5px var(--ph); }
 .pickup-hud .ph-queued { opacity: 0.8; }
+
+/* Card vitals: shield and hull as two wide bars with readable numbers under the portrait. */
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "portrait" "bars" "name";
+}
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbars {
+    flex-direction: column;
+    padding-top: 0;
+    gap: 3px;
+    min-width: 0;
+}
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbar { width: 100%; height: 20px; }
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbar[hidden] { display: none; }
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbar.is-hull { --vital-color: #e8503c; }
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .health-fill::before {
+    top: 0;
+    width: var(--health-width, 100%);
+    height: 100%;
+    background-image: repeating-linear-gradient(to right, transparent 0 6px, rgba(0, 0, 0, 0.35) 6px 8px);
+    transition: width 0.12s steps(8, end);
+}
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbar.is-shield {
+    box-sizing: border-box;
+    border: 2px solid #4fd8ff;
+    background: linear-gradient(#4fd8ff, #4fd8ff) left / var(--shield-width, 100%) 100% no-repeat, #05202a;
+}
+.enemy-vitals-side .enemy-card-v .enemy-hp-text { display: none; }
+body .enemy-vitals-side .enemy-card-v .enemy-vbar .enemy-vital-tag {
+    position: absolute;
+    inset: 0;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    transform: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap;
+    text-shadow: 1px 0 0 #05060a, -1px 0 0 #05060a, 0 1px 0 #05060a, 0 -1px 0 #05060a, 0 0 3px #05060a;
+}
+
+.enemy-vitals-side .enemy-card-v .enemy-stats { display: flex; justify-content: space-around; gap: 6px; font-size: 12px; line-height: 1; }
+.enemy-vitals-side .enemy-card-v .enemy-stats span { display: flex; align-items: center; gap: 4px; }
+.enemy-vitals-side .enemy-card-v .enemy-stats img, .enemy-vitals-side .enemy-card-v .enemy-stats svg { width: 12px; height: 12px; }
+.enemy-vitals-side .enemy-card-v .enemy-stats .is-armor { color: #c9b28a; }
+.enemy-vitals-side .enemy-card-v .enemy-stats .is-damage { color: #ff8a5a; }
+
+/* Use the width: portrait left, name and values beside it, shield and hull side by side below. */
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v {
+    width: 100%;
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas: "portrait name" "portrait stats" "bars bars";
+    column-gap: 6px;
+    row-gap: 4px;
+}
+body .enemy-vitals-side .enemy-card-v .enemy-name {
+    align-self: end;
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    font-size: 11px;
+}
+body .enemy-vitals-side .enemy-card-v .enemy-stats { grid-area: stats; align-self: start; flex-direction: column; align-items: flex-start; gap: 4px; }
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbars { flex-direction: row; gap: 3px; }
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v .enemy-vbar { flex: 1 1 0; width: auto; min-width: 0; height: 22px; }
+body .enemy-vitals-side .enemy-card-v .enemy-vbar .enemy-vital-tag { padding-left: 11px; font-size: 11px; letter-spacing: 0; }
+.enemy-vitals-side .enemy-card-v .enemy-vbar-ico {
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 10px !important;
+    height: 10px !important;
+    z-index: 4;
+    pointer-events: none;
+    filter: drop-shadow(0 0 1px #05060a) drop-shadow(0 0 1px #05060a);
+}
+
+/* Narrow sidebar: name across the top, square portrait with the values beside it, then both bars. */
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-rows: auto 64px auto;
+    grid-template-areas: "name name" "portrait stats" "bars bars";
+    column-gap: 8px;
+}
+body .enemy-vitals-side .enemy-card-v .enemy-portrait { width: 64px; height: 64px; }
+body .enemy-vitals-side .enemy-card-v .enemy-name {
+    align-self: auto;
+    text-align: center;
+    overflow-wrap: normal;
+    word-break: keep-all;
+    letter-spacing: 0;
+}
+body .enemy-vitals-side .enemy-card-v .enemy-stats { align-self: stretch; justify-content: center; align-items: stretch; gap: 6px; font-size: 14px; }
+body .enemy-vitals-side .enemy-card-v .enemy-stats span { justify-content: center; gap: 6px; flex: 1 1 0; background: rgba(255, 255, 255, 0.06); }
+body .enemy-vitals-side .enemy-card-v .enemy-stats img, body .enemy-vitals-side .enemy-card-v .enemy-stats svg { width: 16px; height: 16px; }

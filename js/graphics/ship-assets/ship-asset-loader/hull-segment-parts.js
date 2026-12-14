@@ -29,26 +29,23 @@ extendClass(ShipAssetLoader, {
                 const centerEdge = x + geo.x0 * scale;
                 const wingEdge = x + geo.attach.x * scale;
                 const style = layout.loadout && layout.loadout.wingConnectionStyle || 'strut';
-                if (!this.wingConnectionVisible(layout, isLeft, centerEdge, wingEdge, scale)) return;
                 // Bridges use the ship-wide voxel size like every hull part.
                 const voxelSize = this.hullPartResolution(
                     1, 1, Number(layout.loadout && layout.loadout.voxelScale) || 0.5, scale
                 ).cell;
                 // Layout units only — never divide a canvas-x pixel by scale
                 // (that used to double the origin and shoot the strut past the tip).
+                // Wings never fly free: the strut starts on the ship axis (hidden under the body, which
+                // may taper well inside its box) and ends inside the wing art.
                 const rootOverlap = (voxelSize * 2) / scale;
-                const hullOverlap = Math.max(rootOverlap, centerSeg.width * 0.36);
-                let x0 = isLeft ? geo.x0 + hullOverlap : geo.x0 - hullOverlap;
-                let x1 = geo.x1;
-                if (isLeft) {
-                    if (x1 > x0) x1 = x0;
-                } else if (x1 < x0) {
-                    x1 = x0;
-                }
+                const x0 = centerSeg.x + centerSeg.width / 2;
+                const x1 = isLeft ? Math.min(geo.x1 - rootOverlap, x0) : Math.max(geo.x1 + rootOverlap, x0);
+                const y0 = Math.max(centerSeg.y + centerSeg.height * 0.2,
+                    Math.min(centerSeg.y + centerSeg.height * 0.8, geo.y0));
                 const bridgeStartPx = x + x0 * scale;
                 const pxGeo = {
                     x0: x0,
-                    y0: geo.y0,
+                    y0: y0,
                     x1: x1,
                     y1: geo.y1,
                     nX: geo.nX, nY: geo.nY,
@@ -118,9 +115,26 @@ extendClass(ShipAssetLoader, {
                             mark(col0 + 1, row0 + r, 3);
                         }
                     };
-                    cap(bridgeStartPx, y + geo.y0 * scale, centerHalf);
+                    cap(centerEdge, y + y0 * scale, centerHalf);
                     cap(x + x1 * scale, y + geo.y1 * scale, wingHalf);
                 }
+                // Backbone from the axis to the wing's pivot and on to its nearest pixels: whatever
+                // the style's outline does, these cells hold the two parts together.
+                const spine = (ax, ay, bx, by) => {
+                    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (voxelSize * 0.5)));
+                    for (let k = 0; k <= n; k++) {
+                        const col = Math.floor((ax + (bx - ax) * k / n - ox) / voxelSize);
+                        const row = Math.floor((ay + (by - ay) * k / n - oy) / voxelSize);
+                        mark(col, row, 2); mark(col, row + 1, 2);
+                    }
+                };
+                const axisX = x + x0 * scale, hullY = y + y0 * scale;
+                spine(axisX, hullY, x + geo.x1 * scale, y + geo.y1 * scale);
+                spine(x + geo.x1 * scale, y + geo.y1 * scale, x + geo.attach.x * scale, y + geo.attach.y * scale);
+                this.decorateWingBridge(factionStyle && factionStyle.silhouette, shapeSeed,
+                    [centerEdge, hullY], [x + geo.x1 * scale, y + geo.y1 * scale],
+                    (up0 + down0) / 2, (up1 + down1) / 2, voxelSize,
+                    (px, py, val) => mark(Math.floor((px - ox) / voxelSize), Math.floor((py - oy) / voxelSize), val));
                 this.drawJointCells(ctx, cells, wingPalette, ox, oy, voxelSize, factionStyle, isLeft ? 0 : 1, 'x', [{
                     x: x + centerSeg.x * scale,
                     y: y + centerSeg.y * scale,
@@ -252,7 +266,7 @@ extendClass(ShipAssetLoader, {
                     variantOverride, null,
                     shipModel.layout && shipModel.layout.loadout && shipModel.layout.loadout.wingRotation,
                     shipModel.layout && shipModel.layout.loadout && shipModel.layout.loadout.voxelScale,
-                    scale
+                    scale, this.wingStretch(shipModel.layout && shipModel.layout.loadout)
                 );
             } else {
                 this.renderProceduralBodyBand(
@@ -269,6 +283,83 @@ extendClass(ShipAssetLoader, {
 
         if (showGuides) {
             this.drawSegmentConnectors(ctx, layout, x, y, scale, colorOverlay, overlayIntensity);
+        }
+    },
+
+    /**
+     * Faction build of the wing strut, grown from the ship's shape seed. `from`/`to` = visible ends
+     * (hull edge → wing), halves = strength there, plot(x, y, value) sets one voxel (3 = accent).
+     * Both wings pass the same seed and run hull → wing, so they stay mirror images.
+     */
+    decorateWingBridge(silhouette, shapeSeed, from, to, half0, half1, v, plot) {
+        let state = 0;
+        [...String(shapeSeed) + silhouette].forEach((c) => { state = (state * 31 + c.charCodeAt(0)) >>> 0; });
+        const rnd = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
+        const len = Math.max(v, Math.abs(to[0] - from[0]));
+        // Ornaments only dress a real gap; on a wing that sits against the hull they stuck out as noise.
+        const outward = (to[0] - from[0]) * (to[0] < from[0] ? -1 : 1);
+        if (outward < v * 4 && silhouette !== 'rings') return;
+        const at = (t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+        const half = (t) => half0 + (half1 - half0) * t;
+        const line = (a, b, val) => {
+            const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (v * 0.5)));
+            for (let k = 0; k <= n; k++) plot(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, val);
+        };
+        const up = (pt, d) => [pt[0], pt[1] - d];
+        const count = Math.max(2, Math.min(6, Math.round(len / (v * 3)) + Math.floor(rnd() * 2)));
+        if (silhouette === 'spikes') {
+            // Bone thorns, swept aft, on both edges.
+            for (let k = 0; k < count; k++) {
+                const t = (k + 0.5) / count, p = at(t), h = half(t), reach = v * (2 + Math.floor(rnd() * 3));
+                line(up(p, h), [p[0], p[1] - h - reach], 2);
+                line(up(p, -h), [p[0] + (to[0] - from[0]) / count * 0.4, p[1] + h + reach * 0.6], 2);
+                plot(p[0], p[1], 3);
+            }
+        } else if (silhouette === 'rings') {
+            // Two living tendrils bowing around the strut, with nodes where they swell.
+            const bow = half0 + v * (1 + Math.floor(rnd() * 2)), waves = 1 + Math.floor(rnd() * 2);
+            [1, -1].forEach((side) => {
+                let last = at(0);
+                for (let k = 1; k <= 12; k++) {
+                    const t = k / 12, p = up(at(t), side * bow * Math.sin(Math.PI * t * waves));
+                    line(last, p, 2);
+                    last = p;
+                }
+            });
+            for (let k = 1; k <= count; k++) {
+                const p = at(k / (count + 1));
+                [[0, 0], [v, 0], [0, v], [-v, 0], [0, -v]].forEach(([dx, dy], i) => plot(p[0] + dx, p[1] + dy, i ? 2 : 3));
+            }
+        } else if (silhouette === 'scrap') {
+            // A second rod bolted on somewhere, braced crosswise with whatever was lying around.
+            const side = rnd() < 0.5 ? -1 : 1, off = half0 + v * (2 + Math.floor(rnd() * 2));
+            line(up(at(0), side * off), up(at(1), side * off * 0.6), 2);
+            for (let k = 0; k < count; k++) {
+                const t = (k + rnd() * 0.6) / count, u = Math.min(1, t + 1 / count);
+                line(at(t), up(at(u), side * off * (1 - 0.4 * u)), 2);
+                const p = at(t);
+                plot(p[0], p[1], 3); plot(p[0] + v, p[1], 3);
+            }
+        } else if (silhouette === 'circuit') {
+            // Two conductor rails tied by rungs, lit contacts on the rungs.
+            const off = half0 + v * (1 + Math.floor(rnd() * 2));
+            line(up(at(0), off), up(at(1), off), 2);
+            line(up(at(0), -off), up(at(1), -off), 2);
+            for (let k = 0; k <= count; k++) {
+                const p = at(k / count);
+                line(up(p, off), up(p, -off), 2);
+                plot(p[0], p[1] - off, 3); plot(p[0], p[1] + off, 3);
+            }
+        } else {
+            // Service truss: an upper spar on posts with diagonals.
+            const off = half0 + v * (2 + Math.floor(rnd() * 2));
+            line(up(at(0), off), up(at(1), half1 + v), 2);
+            for (let k = 0; k < count; k++) {
+                const t = k / count, u = (k + 1) / count, height = (s) => off + (half1 + v - off) * s;
+                line(at(t), up(at(t), height(t)), 2);
+                line(at(t), up(at(u), height(u)), 2);
+                plot(at(u)[0], at(u)[1], 3);
+            }
         }
     },
 });

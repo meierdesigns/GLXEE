@@ -68,7 +68,15 @@ class LaunchCutsceneManager {
             this._planet.setFaction(this._faction);
             this._planet.mount(this.overlay);
             this._planet.el.classList.add('launch-cutscene-planet');
+            // Homeworld as a horizon under the ship: the card sits on top, the scene below it.
+            const planet = this._planet;
+            planet._stageRect = () => ({
+                x: 0, y: 0, w: planet.W, h: planet.H,
+                cx: planet.W * 0.5, cy: planet.H * 1.04, r: Math.min(planet.W, planet.H) * 0.42
+            });
+            planet.draw(false);
         }
+        this._mountStars();
         this._startIntroMusic();
         this._startT = 0;
         this._phaseStartT = 0;
@@ -80,6 +88,37 @@ class LaunchCutsceneManager {
             this._raf = requestAnimationFrame(loop);
         };
         this._raf = requestAnimationFrame(loop);
+    }
+
+    /** Star field behind the planet (own canvas, so the stars never paint over it). */
+    _mountStars() {
+        const cv = document.createElement('canvas');
+        cv.className = 'launch-cutscene-stars';
+        this.overlay.insertBefore(cv, this.overlay.firstChild);
+        let s = 7;
+        const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+        this._stars = Array.from({ length: 220 }, () => ({ x: rnd(), y: rnd(), d: rnd(), tint: rnd() }));
+        this._starCanvas = cv;
+    }
+
+    _drawStars() {
+        const cv = this._starCanvas;
+        if (!cv || !this.W) return;
+        if (cv.width !== this.W || cv.height !== this.H) { cv.width = this.W; cv.height = this.H; }
+        const c = cv.getContext('2d');
+        const time = performance.now() / 1000;
+        const accent = this._accent();
+        c.clearRect(0, 0, cv.width, cv.height);
+        for (let i = 0; i < this._stars.length; i++) {
+            const st = this._stars[i];
+            // Near stars are bigger, brighter and drift faster.
+            const size = st.d > 0.93 ? 3 : (st.d > 0.65 ? 2 : 1);
+            const y = (st.y * cv.height + time * (2 + st.d * 12)) % cv.height;
+            c.globalAlpha = (0.3 + st.d * 0.6) * (0.8 + 0.2 * Math.sin(time * 2 + i));
+            c.fillStyle = st.tint > 0.88 ? accent : (st.tint > 0.6 ? '#bcd4ff' : '#ffffff');
+            c.fillRect((st.x * cv.width) | 0, y | 0, size, size);
+        }
+        c.globalAlpha = 1;
     }
 
     setPhase(phase) {
@@ -617,6 +656,7 @@ class LaunchCutsceneManager {
     _draw(p) {
         const c = this.ctx;
         if (!c || !this.W) return;
+        this._drawStars();
         c.clearRect(0, 0, this.W, this.H);
         const accent = this._accent();
         const st = this._style;
@@ -814,6 +854,18 @@ class LaunchCutsceneManager {
         full route with none active yet. */
     _drawWaypoints(c, accent, p) {
         const cx = this.W * 0.5, cy = this.H * 0.56;
+        c.save();
+        c.strokeStyle = accent;
+        c.globalAlpha = 0.35;
+        c.lineWidth = 2;
+        c.setLineDash([4, 8]);
+        c.beginPath();
+        for (let n = 0; n <= 24; n++) {
+            const t = n / 24;
+            c.lineTo(cx + (t - 0.5) * this.W * 0.55, cy - Math.sin(t * Math.PI) * 40);
+        }
+        c.stroke();
+        c.restore();
         for (let i = 0; i < 3; i++) {
             const t = i / 2;
             const x = cx + (t - 0.5) * this.W * 0.55;

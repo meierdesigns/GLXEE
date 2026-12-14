@@ -177,6 +177,14 @@ class PlayerManager {
         return this.player;
     }
 
+    /** Empty = broken; it stays down until recharged to a quarter. */
+    updateShieldBreak() {
+        const st = this.shieldState || (this.shieldState = { broken: false, at: null });
+        const broken = st.broken ? this.shield < this.shieldMax * 0.25 : this.shield < 0.5;
+        if (broken !== st.broken) { st.broken = broken; st.at = Date.now(); }
+        return st;
+    }
+
     takeDamage(damage) {
         if (typeof game !== 'undefined' && game.cheatSystem && game.cheatSystem.cheats && game.cheatSystem.cheats.godMode) {
             return false;
@@ -194,7 +202,8 @@ class PlayerManager {
         const online = this.isSystemsOnline();
         const costPer = Math.max(0.01, Number(this.shieldAbsorbEnergyPerDmg) || 0.5);
         const maxAbsByEnergy = online ? (this.energy / costPer) : 0;
-        const usableShield = online ? Math.min(this.shield, maxAbsByEnergy) : 0;
+        this.updateShieldBreak();
+        const usableShield = online && !this.shieldState.broken ? Math.min(this.shield, maxAbsByEnergy) : 0;
         const savedShield = this.shield;
 
         let shieldUsed = 0;
@@ -234,6 +243,8 @@ class PlayerManager {
             }
         }
 
+        if (hpDamage > 0 && this.armor > 0) this.armorHitAt = Date.now();   // plates flash (render/core.js)
+        this.updateShieldBreak();
         this.health -= hpDamage;
         if (this.health <= 0) {
             this.health = 0;

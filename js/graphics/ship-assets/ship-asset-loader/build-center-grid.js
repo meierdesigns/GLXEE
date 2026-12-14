@@ -268,6 +268,16 @@ extendClass(ShipAssetLoader, {
         const voxel = this.isVoxelStyle && this.isVoxelStyle();
         if (!voxel && colors && colors[6] && colors[7]) sprite = this.shadeAccentBlocks(sprite);
         ({ grid: sprite, colors } = this.reliefLightGrid(ctx, sprite, colors));
+        // Parts sitting on the ship axis get an even number of columns, so they widen by the same
+        // pixel on both sides. An odd grid cannot be centred on the axis and leaned one pixel aside.
+        const anchor = this._shipVoxelAnchor;
+        const onAxis = !!(cellPx && anchor && Math.abs(x + width / 2 - anchor.x) < cellPx);
+        if (onAxis && sprite[0].length % 2) {
+            const mid = sprite[0].length >> 1;
+            sprite = sprite.map((row) => (typeof row === 'string'
+                ? row.slice(0, mid + 1) + row.slice(mid)
+                : [...row.slice(0, mid + 1), ...row.slice(mid)]));
+        }
         const cols = sprite[0].length;
         const rows = sprite.length;
         // Rasterize every generated hull part into equal square 2D voxels.
@@ -283,7 +293,7 @@ extendClass(ShipAssetLoader, {
         // the voxel raster depend on where the ship sat, so panning the view
         // reshuffled every cell boundary by a pixel.
         const originX = cellPx
-            ? this.snapToVoxelLattice(x + (width - gridWidth) * 0.5, cell, 'x')
+            ? (onAxis ? anchor.x - gridWidth / 2 : this.snapToVoxelLattice(x + (width - gridWidth) * 0.5, cell, 'x'))
             : Math.round(x + (width - gridWidth) * 0.5);
         const originY = cellPx
             ? this.snapToVoxelLattice(y + (height - gridHeight) * 0.5, cell, 'y')

@@ -76,7 +76,7 @@ extendClass(ShipAssetLoader, {
                         variantOverride, null,
                         shipModel.layout && shipModel.layout.loadout && shipModel.layout.loadout.wingRotation,
                         shipModel.layout && shipModel.layout.loadout && shipModel.layout.loadout.voxelScale,
-                        scale
+                        scale, this.wingStretch(shipModel.layout && shipModel.layout.loadout)
                     );
                     ctx.restore();
                 } else {

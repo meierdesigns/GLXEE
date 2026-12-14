@@ -367,7 +367,22 @@ extendClass(ProfileSelectionManager, {
     renderFactionFocus(id, meta) {
         const el = this.overlay && this.overlay.querySelector('[data-faction-focus]');
         if (!el || !this.buildFactionFocusHtml) return;
+        // Rating bars run from the level shown before (empty on the first render) to the new one.
+        const count = (root) => Array.from(root.querySelectorAll('.pff-cells'), (c) => c.querySelectorAll('i.on').length);
+        if (el.firstElementChild) this._focusLevels = count(el);
+        const from = this._focusLevels || [];
         el.innerHTML = this.buildFactionFocusHtml(id, meta);
+        const to = count(el);
+        this._focusLevels = to;
+        const bars = el.querySelectorAll('.pff-cells');
+        const fill = (bar, n) => Array.from(bar.children).forEach((c, i) => c.classList.toggle('on', i < n));
+        bars.forEach((bar, b) => fill(bar, from[b] || 0));
+        void el.offsetWidth;                                    // the old level is painted state, so the change below animates
+        bars.forEach((bar, b) => {
+            const a = from[b] || 0, z = to[b] || 0;
+            Array.from(bar.children).forEach((c, i) => { c.style.transitionDelay = (z > a ? Math.max(0, i - a) : Math.max(0, a - 1 - i)) * 70 + 'ms'; });
+            fill(bar, z);
+        });
     },
     /** Keep each faction's title and homeworld line inside the crest card at any stage width. */
     fitHomeworldLabel() {
@@ -405,6 +420,7 @@ extendClass(ProfileSelectionManager, {
             `<span class="onboarding-homeworld-title">` +
             `<b class="onboarding-homeworld-name">${name}</b>` +
             `<small class="onboarding-homeworld-sub">${sub}</small>` +
+            (meta && meta.playstyle ? `<p class="onboarding-homeworld-style">${meta.playstyle}</p>` : '') +
             `<p class="onboarding-homeworld-lore">${lore}</p>` +
             `</span>`;
         const fit = () => this.fitHomeworldLabel();

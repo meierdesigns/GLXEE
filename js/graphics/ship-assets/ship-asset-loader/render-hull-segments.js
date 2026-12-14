@@ -13,8 +13,59 @@ extendClass(ShipAssetLoader, {
      */
     renderHullSegments(ctx, shipModel, x, y, scale, colorOverlay, overlayIntensity, renderOptions) {
         this.withShipVoxelRaster(shipModel, x, y, scale, () => {
-            this.renderHullSegmentParts(ctx, shipModel, x, y, scale, colorOverlay, overlayIntensity, renderOptions);
+            this.drawMirrored(ctx, this.hullDrawBox(shipModel, x, y, scale),
+                (c) => this.renderHullSegmentParts(c, shipModel, x, y, scale, colorOverlay, overlayIntensity, renderOptions));
         });
+    },
+
+    /** The room a hull can paint into, with a margin for turned wings and strut ornaments. */
+    hullDrawBox(shipModel, x, y, scale) {
+        const segs = (shipModel && shipModel.layout && shipModel.layout.segments) || [];
+        if (!segs.length) return null;
+        const x0 = Math.min(...segs.map((s) => s.x)), x1 = Math.max(...segs.map((s) => s.x + s.width));
+        const y0 = Math.min(...segs.map((s) => s.y)), y1 = Math.max(...segs.map((s) => s.y + s.height));
+        const m = Math.max(x1 - x0, y1 - y0) * 0.6;
+        return { x0: x + (x0 - m) * scale, x1: x + (x1 + m) * scale, y0: y + (y0 - m) * scale, y1: y + (y1 + m) * scale };
+    },
+
+    /**
+     * Draw the hull and widen it to mirror symmetry about the ship axis: whatever one side has and the
+     * other lacks (joints and odd-width parts round a pixel apart) is filled in from the mirror image.
+     */
+    drawMirrored(ctx, area, draw) {
+        const t = ctx.getTransform ? ctx.getTransform() : null;
+        const anchor = this._shipVoxelAnchor, cv = ctx.canvas;
+        if (!t || !anchor || !area || !cv || !cv.width || !cv.height || t.b || t.c || !(t.a > 0)) return draw(ctx);
+        // Only as big as the ship (both mirror halves): full-canvas layers cost a screen's worth per frame.
+        const axis = Math.round(t.a * anchor.x + t.e);
+        const reach = Math.ceil(Math.max(Math.abs(axis - (t.a * area.x0 + t.e)), Math.abs(t.a * area.x1 + t.e - axis)));
+        const bx = Math.max(0, axis - reach), by = Math.max(0, Math.floor(t.d * area.y0 + t.f));
+        const bw = Math.min(cv.width, axis + reach) - bx, bh = Math.min(cv.height, Math.ceil(t.d * area.y1 + t.f)) - by;
+        if (bw < 1 || bh < 1) return draw(ctx);
+        const layer = (key) => {
+            const el = this[key] || (this[key] = document.createElement('canvas'));
+            if (el.width !== bw || el.height !== bh) { el.width = bw; el.height = bh; }
+            const c = el.getContext('2d');
+            c.setTransform(1, 0, 0, 1, 0, 0);
+            c.globalCompositeOperation = 'source-over';
+            c.clearRect(0, 0, el.width, el.height);
+            c.imageSmoothingEnabled = false;
+            return c;
+        };
+        const own = layer('_mirrorSrc');
+        own.setTransform(t.a, 0, 0, t.d, t.e - bx, t.f - by);
+        draw(own);
+        const out = layer('_mirrorOut');
+        out.drawImage(this._mirrorSrc, 0, 0);
+        out.globalCompositeOperation = 'destination-over';
+        this._mirrorAxis = axis;
+        out.translate(2 * (axis - bx), 0);
+        out.scale(-1, 1);
+        out.drawImage(this._mirrorSrc, 0, 0);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(this._mirrorOut, bx, by);
+        ctx.restore();
     },
 
     /**
@@ -50,6 +101,38 @@ extendClass(ShipAssetLoader, {
      * Lay out collected joint voxels ("col,row" on the ship lattice) as one
      * outlined, faction-plated part — same treatment as every hull piece.
      */
+    /**
+     * Faction dressing of one joint row, painted inside the filled area (mirrored by `put`).
+     * `from`..`to` = columns from the outer edge to the axis, `n` = row within the joint. Deterministic.
+     */
+    jointDetail(silhouette, n, from, to, seed, put) {
+        const hash = (k) => { const v = Math.sin((k + 1) * 12.9898 + seed * 78.233) * 43758.5453; return v - Math.floor(v); };
+        const width = to - from + 1;
+        const accent = (col) => { if (col >= from && col <= to) put(col, 3); };
+        if (silhouette === 'spikes') {
+            // Chevron thorns running from the edge towards the axis.
+            for (let k = 0; k < width; k++) if ((n + width - k) % 5 === 0) accent(from + k);
+        } else if (silhouette === 'rings') {
+            // Stacked rings: every fourth row lit across.
+            if (n % 4 === 1) for (let col = from; col <= to; col++) accent(col);
+        } else if (silhouette === 'scrap') {
+            // Welded patch plates of uneven width plus the odd cross brace.
+            const patch = Math.floor(hash(n >> 2) * width);
+            for (let k = 0; k < 2; k++) accent(from + patch + k);
+            if (n % 6 === 2) for (let col = from; col <= to; col++) accent(col);
+        } else if (silhouette === 'circuit') {
+            // Two conductor runs tied by rungs.
+            const rail = from + Math.max(1, Math.round(width * 0.3));
+            accent(rail);
+            if (n % 4 === 1) for (let col = from; col <= rail; col++) accent(col);
+            if (n % 3 === 0) accent(to - 1);
+        } else {
+            // Modular: bulkhead seams and a centre channel.
+            if (n % 4 === 0) for (let col = from + 1; col <= to; col++) accent(col);
+            else accent(to);
+        }
+    },
+
     drawJointCells(ctx, cells, palette, ox, oy, voxelSize, factionStyle, seedIndex, openAxis = null, insideRects = null) {
         if (!cells.size) return;
         let c0 = Infinity, c1 = -Infinity, r0 = Infinity, r1 = -Infinity;
@@ -163,7 +246,7 @@ extendClass(ShipAssetLoader, {
             if (style === 'plate') return 1;
             if (style === 'hinge') return 0.4 + 0.6 * pinch;
             if (style === 'double') return 0.9 + 0.1 * pinch;
-            return 0.75 + 0.25 * pinch;
+            return 1;
         };
         paths.forEach((path, index) => {
             const style = path.style;
@@ -185,7 +268,8 @@ extendClass(ShipAssetLoader, {
             // halves always get the same count. Rounding each strut edge
             // separately left one side a voxel wider than the other.
             for (let row = firstRow; row <= lastRow; row++) {
-                const t = Math.max(0, Math.min(1, (row * voxelSize + voxelSize / 2 - topY) / span));
+                // Corner to corner: interpolate across the gap itself, not the seated overlap.
+                const t = Math.max(0, Math.min(1, (row * voxelSize + voxelSize / 2 - path.y0 * scale) / Math.max(1, (path.y1 - path.y0) * scale)));
                 const half = halfTop + (halfBot - halfTop) * t;
                 // Same seam the parts' even-column grids are centred on
                 // (their lattice is anchored at the rounded ship origin ox).
@@ -199,10 +283,12 @@ extendClass(ShipAssetLoader, {
                     to = from + Math.max(1, Math.round(outer * 0.7)) - 1;
                     if (to >= axis - 1 && outer > 1) to = axis - 2;
                 }
-                for (let col = from; col <= to; col++) {
-                    cells.set(col + ',' + row, 2);
-                    cells.set((2 * axis - 1 - col) + ',' + row, 2);
-                }
+                const put = (col, val) => {
+                    cells.set(col + ',' + row, val);
+                    cells.set((2 * axis - 1 - col) + ',' + row, val);
+                };
+                for (let col = from; col <= to; col++) put(col, 2);
+                this.jointDetail(factionStyle && factionStyle.silhouette, row - firstRow, from, to, index, put);
             }
             if (style === 'hinge') {
                 // Accent collars where the joint meets each part.
@@ -234,9 +320,7 @@ extendClass(ShipAssetLoader, {
         const byId = {};
         segs.forEach((seg) => { byId[seg.id] = seg; });
         const loadout = (layout && layout.loadout) || {};
-        // Strength alone sets the joint's outer width; styles only change
-        // how that width is filled, so switching style never resizes it.
-        const plateMul = 1;
+        // A joint fills the whole gap, corner to corner; its style only changes how it is filled.
         return [['front', 'center'], ['center', 'back']]
             .map(([a, b]) => [byId[a], byId[b]])
             .filter(([upper, lower]) => upper && lower)
@@ -244,25 +328,19 @@ extendClass(ShipAssetLoader, {
                 // Nose↔core and core↔aft are tuned independently.
                 const id = upper.id === 'front' ? 'spineFront' : 'spineBack';
                 const joint = window.resolveSpineJoint(loadout, id);
-                const startFrac = joint.width;
-                const endFrac = joint.widthEnd || startFrac;
-                const offsetX = joint.x;
-                const narrow = Math.min(upper.width, lower.width);
-                // Offset slides the joint sideways within the narrower part.
-                const shift = offsetX * narrow * 0.4;
                 return {
                     id: id,
                     style: joint.style,
                     upperId: upper.id,
                     lowerId: lower.id,
-                    x0: upper.x + upper.width / 2 + shift,
-                    x1: lower.x + lower.width / 2 + shift,
+                    x0: upper.x + upper.width / 2,
+                    x1: lower.x + lower.width / 2,
                     y0: upper.y + upper.height,
                     y1: lower.y,
                     seatY0: upper.y + upper.height * 0.75,
                     seatY1: lower.y + lower.height * 0.25,
-                    half0: narrow * startFrac * plateMul,
-                    half1: narrow * endFrac * plateMul
+                    half0: upper.width / 2,
+                    half1: lower.width / 2
                 };
             })
             // Touching parts need no joint, and the outer part can hide it.
@@ -270,25 +348,9 @@ extendClass(ShipAssetLoader, {
                 && !(path.id === 'spineFront' ? loadout.hideSpineFront : loadout.hideSpineBack));
     },
 
-    /**
-     * A wing bridge is drawn as long as it still has length once both ends
-     * are tucked under the parts they join — i.e. until the wing root really
-     * sits inside the hull. Measuring against the hull's bounding box alone
-     * hid it too early: faction hulls taper inward, so a visible air gap
-     * opens well before the wing clears the box edge. Hidden also when the
-     * wing panel switched the joint off.
-     */
-    wingConnectionVisible(layout, isLeft, centerEdge, wingEdge, scale) {
-        if (layout.loadout && layout.loadout.hideWingConnection) return false;
-        const gap = isLeft ? centerEdge - wingEdge : wingEdge - centerEdge;
-        const center = (layout.segments || []).find((seg) => seg.id === 'center');
-        const voxel = this.hullPartResolution
-            ? this.hullPartResolution(1, 1, Number(layout.loadout && layout.loadout.voxelScale) || 0.5, scale).cell
-            : Math.max(1, scale);
-        const rootOverlap = voxel * 2;
-        // Same reach into the hull as the bridge itself (see renderHullSegmentParts).
-        const hullOverlap = Math.max(rootOverlap, center ? center.width * scale * 0.2 : rootOverlap);
-        return gap + hullOverlap - rootOverlap > voxel;
+    /** Every wing is joined to the body, always — there is no free-flying wing. */
+    wingConnectionVisible(layout) {
+        return ((layout && layout.segments) || []).some((seg) => seg.id === 'wingLeft' || seg.id === 'wingRight');
     },
 
     /**

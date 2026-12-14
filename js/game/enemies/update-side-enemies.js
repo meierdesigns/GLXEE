@@ -152,10 +152,11 @@ extendClass(EnemyManager, {
                 const tx = e.entryTargetX != null ? e.entryTargetX : clampX(e.x);
                 const ty = e.entryTargetY != null ? e.entryTargetY : e.y;
                 const dir = e.entryFromSide === 1 ? -1 : 1;
-                let spd = Math.max(0.75, Math.abs(e.speed) || 1);
+                // Out of a wall hole: never slower than a brisk dart.
+                let spd = Math.max(e.entryFromSide != null ? 2.2 : 0.75, Math.abs(e.speed) || 1);
                 if (e.launchV > spd) {
                     spd = e.launchV;
-                    e.launchV *= Math.pow(0.9, speedMul);
+                    e.launchV *= Math.pow(0.93, speedMul);
                 }
                 e.x += dir * spd * speedMul;
                 // Nudge toward the gap row / formation Y while sliding in.
@@ -173,6 +174,7 @@ extendClass(EnemyManager, {
                     // may have shifted the gap out from under it while it slid
                     // in, so the wall it now reads against shouldn't bite at once.
                     e._terrainHitAt = Date.now();
+                    e.wallImmuneUntil = Date.now() + 1500;          // time to clear the hole and nearby rock
                     if (e.isEscort && (teamWithMain || teamPending)) {
                         e.speed = 0;
                         e.verticalSpeed = 0;
@@ -478,6 +480,7 @@ extendClass(EnemyManager, {
 
     notifyKill(info) {
         if (this.directorOnKill) this.directorOnKill(info);
+        if (window.vfStoryGoals) window.vfStoryGoals.add('kills');
         if (typeof objectiveManager !== 'undefined') {
             objectiveManager.onEnemyKilled(info);
         }

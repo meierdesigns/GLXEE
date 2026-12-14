@@ -31085,7 +31085,7 @@ var BackdropEditorUI = class BackdropEditorUI {
         try {
             const sel = JSON.parse(localStorage.getItem('vf_bde_sel_v1') || '{}') || {};
             if (['base', 'terran', 'kronax', 'pirate', 'machine', 'voidborn'].indexOf(sel.previewAs) >= 0) this.previewAs = sel.previewAs;
-            if (/^(vista|menu|station|hangar|shop|craft|upgrade|travel|explorations|profiles)$/.test(sel.bgKind || '')) this.bgKind = sel.bgKind;
+            if (/^(vista|menu|station|hangar|workshop|shop|craft|upgrade|travel|explorations|profiles)$/.test(sel.bgKind || '')) this.bgKind = sel.bgKind;
         } catch (e) { /* defaults */ }
         this._home = null;
         this.ensureOverlay();
@@ -31466,7 +31466,7 @@ var BackdropEditorUI = class BackdropEditorUI {
         {
             const bs = this.batchState();
             const kindsRow = el('div', 'bde-batch-kinds');
-            ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'].forEach((k) => {
+            ['main', 'menu', 'station', 'hangar', 'workshop', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'].forEach((k) => {
                 const lab = document.createElement('label');
                 lab.className = 'bde-batch-chk';
                 const cb = document.createElement('input');
@@ -31543,6 +31543,7 @@ var BackdropEditorUI = class BackdropEditorUI {
             menu: { desc: 'grand main hall, the first impression of the faction, imposing and welcoming', mood: 'proud, cinematic, calm', light: 'dramatic key light from tall windows, long shadows', feats: 'monumental central doorway, banners, a huge viewport, polished floor reflections', cams: ['corridor', 'wide', 'low'], height: 30, lens: 15, focus: 'deep' },
             station: { desc: 'main concourse of a space station, a living crossroads', mood: 'busy, lively, open', light: 'bright mixed light from shop signs and skylights', feats: 'galleries on several levels, escalators, hanging signs, crowds of silhouettes, a big window to space', cams: ['balcony', 'high', 'wide'], height: 75, lens: 30, focus: 'center' },
             hangar: { desc: 'enormous ship hangar bay with parked spacecraft', mood: 'industrial, echoing, tense', light: 'hard floodlights, hazard stripes, steam in the beams', feats: 'landing pads, gantry cranes, fuel hoses, a large bay door open to space, docked ships', cams: ['low', 'worm', 'wide'], height: 15, lens: 10, focus: 'deep' },
+            workshop: { desc: 'top-down ship repair workshop floor', mood: 'industrial, focused', light: 'even overhead lamp light', feats: 'floor plates, workbenches with tools, toolboxes, fuel drums, crates, spare hull plates, cables', cams: ['high'], height: 100, lens: 60, focus: 'center' },
             shop: { desc: 'cramped trading shop interior, a cosy market stall', mood: 'warm, intimate, mysterious', light: 'warm pools of light from lamps and glowing wares, dark corners', feats: 'shelves full of goods, a counter with a shopkeeper silhouette, hanging cables, price signs, crates', cams: ['detail', 'door', 'corner'], height: 45, lens: 55, focus: 'left' },
             craft: { desc: 'crafting workshop full of tools and half-built machines', mood: 'focused, hot, creative', light: 'sparks and welding glare, orange workbench lamps', feats: 'workbenches, anvil or fabricator, tool walls, robotic arm, scattered parts, a half-built module', cams: ['corner', 'iso', 'side'], height: 60, lens: 45, focus: 'right' },
             upgrade: { desc: 'upgrade bay where a ship is dismantled and rebuilt in a gantry', mood: 'technical, expectant, clean', light: 'cold white scanning beams from above, projected blueprints', feats: 'a ship held in a gantry, holographic schematics, lifting rails, parts racks', cams: ['towering', 'high', 'low'], height: 55, lens: 20, focus: 'center' },
@@ -31953,6 +31954,16 @@ var BackdropEditorUI = class BackdropEditorUI {
             if (st.extra && st.extra.trim()) P.push(st.extra.trim());
             return P.filter(Boolean).join('. ');
         }
+        // WORKSHOP: the work area under the ship in the wizard, strictly seen from straight above (no perspective controls)
+        if (kind === 'workshop') {
+            P.push((LOOK[st.look] || LOOK.pixel) + ', top-down game background, 16:9, orthographic bird\'s-eye view from directly above, camera pointing straight down at the floor, flat 2D layout, no perspective, no horizon, no walls seen from the side');
+            P.push(room.desc + (idn && st.factionPower >= 20 ? ', built in the ' + fac + ' style: ' + idn.id : ', ' + fac + ' faction'));
+            P.push(room.feats + ', all seen from above, placed along the edges');
+            P.push('large empty clear floor area in the middle, no ships, no vehicles, no characters, no text, no UI');
+            P.push('dominant colours: ' + [nm(st.colHull, pal.hull) + ' floor', nm(st.colAccent, pal.accent) + ' accents', nm(st.colShadow, pal.edge) + ' shadows'].join(', '));
+            if (st.extra && st.extra.trim()) P.push(st.extra.trim());
+            return P.filter(Boolean).join('. ');
+        }
         // 1 style + frame
         const captives = fac === 'voidborn' && st.cocoons >= 15;
         const endo = fac === 'machine' && st.endo >= 15;
@@ -32329,7 +32340,7 @@ var BackdropEditorUI = class BackdropEditorUI {
         bgList.id = 'bdBgList';
         bgList.className = 'bde-bg-grid';
         const thumbFac = (this.previewAs && this.previewAs !== 'base') ? this.previewAs : (document.documentElement.getAttribute('data-vf-faction') || 'terran');
-        [['vista', 'STATION VISTA (LIVE)'], ['main', 'MAIN BG (BEHIND SCREEN)'], ['menu', 'MENU'], ['station', 'STATION'], ['hangar', 'HANGAR'], ['shop', 'SHOP'], ['craft', 'CRAFT'], ['upgrade', 'UPGRADE'], ['travel', 'TRAVEL'], ['explorations', 'EXPLORATIONS'], ['profiles', 'PROFILES']].forEach(([id, label]) => {
+        [['vista', 'STATION VISTA (LIVE)'], ['main', 'MAIN BG (BEHIND SCREEN)'], ['menu', 'MENU'], ['station', 'STATION'], ['hangar', 'HANGAR'], ['workshop', 'WORKSHOP (TOP-DOWN)'], ['shop', 'SHOP'], ['craft', 'CRAFT'], ['upgrade', 'UPGRADE'], ['travel', 'TRAVEL'], ['explorations', 'EXPLORATIONS'], ['profiles', 'PROFILES']].forEach(([id, label]) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'bde-bg-card' + ((this.bgKind || 'vista') === id ? ' ag-on' : '') + (id !== 'vista' && this.batchState().kinds.indexOf(id) >= 0 ? ' is-picked' : '');
@@ -32349,7 +32360,7 @@ var BackdropEditorUI = class BackdropEditorUI {
                 let shift = false;
                 pick.addEventListener('click', (e) => { e.stopPropagation(); shift = e.shiftKey; });
                 pick.addEventListener('change', () => {
-                    const ORDER = ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
+                    const ORDER = ['main', 'menu', 'station', 'hangar', 'workshop', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
                     let k = this.batchState().kinds.filter((x) => x !== id);
                     if (shift && pick.checked && this._anchor && ORDER.indexOf(this._anchor) >= 0) {
                         const a = Math.min(ORDER.indexOf(this._anchor), ORDER.indexOf(id)), z = Math.max(ORDER.indexOf(this._anchor), ORDER.indexOf(id));
@@ -32362,7 +32373,7 @@ var BackdropEditorUI = class BackdropEditorUI {
             }
             b.addEventListener('click', (e) => {
                 // Shift = range from the last clicked card, Ctrl / Cmd = add or remove one; neither switches the preview.
-                const ORDER = ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
+                const ORDER = ['main', 'menu', 'station', 'hangar', 'workshop', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
                 if ((e.shiftKey || e.ctrlKey || e.metaKey) && id !== 'vista') {
                     const bs = this.batchState();
                     if (e.shiftKey) {
@@ -32384,7 +32395,7 @@ var BackdropEditorUI = class BackdropEditorUI {
         });
         const bulk = document.createElement('div');
         bulk.className = 'bde-bulk';
-        const ALLK = ['main', 'menu', 'station', 'hangar', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
+        const ALLK = ['main', 'menu', 'station', 'hangar', 'workshop', 'shop', 'craft', 'upgrade', 'travel', 'explorations', 'profiles'];
         const mk = (label, fn, cls) => { const b = this._button(label, fn, cls); return b; };
         const runB = mk('RENDER SELECTED (' + this.batchState().kinds.length + ')', () => this.runBatch(), 'pe-primary bde-bulk-run');
         bulk.append(mk('ALL (NO VISTA)', () => this.setSelected(ALLK)), mk('NONE', () => this.setSelected([])), runB, mk('CANCEL', () => { const bs = this.batchState(); bs.cancel = true; try { assetGenClient.interrupt(); } catch (e) { /* ignore */ } }));

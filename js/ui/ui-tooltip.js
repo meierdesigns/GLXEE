@@ -422,6 +422,7 @@ class UiTooltipManager {
         } else {
             tip.textContent = text;
         }
+        window.vfMarkNumbers(tip);
         if (this._raf) cancelAnimationFrame(this._raf);
         this._raf = requestAnimationFrame(() => {
             this._raf = 0;
@@ -621,3 +622,27 @@ if (document.readyState === 'loading') {
 } else {
     uiTooltip.init();
 }
+
+/** Wraps every number (with its sign and unit) inside root in <b class="vf-num">, so values stand out. */
+window.vfMarkNumbers = function (root) {
+    const num = /[+\-−×]?\d+(?:[.,]\d+)?(?:\s?\/\s?\d+(?:[.,]\d+)?)?(?:%|×|\/S\b|S\b)?/g;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach((node) => {
+        const text = node.nodeValue;
+        const found = [...text.matchAll(num)];
+        if (!found.length || node.parentNode.closest('.vf-num, svg, style')) return;
+        const frag = document.createDocumentFragment();
+        let last = 0;
+        found.forEach((m) => {
+            const b = document.createElement('b');
+            b.className = 'vf-num';
+            b.textContent = m[0];
+            frag.append(text.slice(last, m.index), b);
+            last = m.index + m[0].length;
+        });
+        frag.append(text.slice(last));
+        node.replaceWith(frag);
+    });
+};

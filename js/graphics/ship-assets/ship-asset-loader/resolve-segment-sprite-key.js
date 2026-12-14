@@ -39,6 +39,12 @@ extendClass(ShipAssetLoader, {
      * Returns null if no override is set for this segment.
      */
     resolveSegmentVariantOverride(shipModel, segmentId) {
+        // Wizard PARTS step: shapes picked before any profile exists.
+        const preview = shipModel && shipModel.previewSegmentShapes;
+        if (preview) {
+            const v = preview[segmentId === 'wingLeft' || segmentId === 'wingRight' ? 'wing' : segmentId];
+            if (v != null) return v;
+        }
         if (!shipModel || !segmentId || typeof profileManager === 'undefined') {
             return null;
         }

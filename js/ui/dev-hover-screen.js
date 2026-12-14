@@ -7,6 +7,7 @@
 (function () {
     const SKIP = /^(vf-hover-screen|vf-hover-k|vf-hover-v|vf-hover-hi|vf-bezel-devmode|vf-hover-hl)$/;
     const HI_KEY = 'vf_dev_hover_hi';
+    const ON_KEY = 'vf_dev_hover_on';        // the readout's own switch (the HOVER key in the bar)
     let screen = null;
     let label = null;
     let hiBtn = null;
@@ -20,6 +21,26 @@
     let hiMode = false;
     try { hiMode = localStorage.getItem(HI_KEY) === '1'; } catch (e) { /* ignore */ }
 
+    let readOn = true;
+    try { readOn = localStorage.getItem(ON_KEY) !== '0'; } catch (e) { /* ignore */ }
+
+    function setReadOn(on) {
+        readOn = !!on;
+        try { localStorage.setItem(ON_KEY, readOn ? '1' : '0'); } catch (e) { /* ignore */ }
+        lastKey = '';
+        syncRead();
+        paint();
+    }
+
+    /** Off: only the HOVER key stays, so it can be switched on again. */
+    function syncRead() {
+        if (!screen) return;
+        screen.classList.toggle('is-off', !readOn);
+        const k = screen.querySelector('.vf-hover-k');
+        if (k) k.setAttribute('aria-pressed', readOn ? 'true' : 'false');
+        if (!readOn && label) label.textContent = '—';
+    }
+
     function ensure() {
         const frame = document.getElementById('vf-bezel');
         if (!frame) return null;
@@ -30,10 +51,15 @@
             screen.setAttribute('aria-live', 'polite');
             screen.hidden = true;
             screen.innerHTML = ''
-                + '<span class="vf-hover-k">HOVER</span>'
+                + '<button type="button" class="vf-hover-k" title="Hover readout on / off" aria-label="Toggle hover readout">HOVER</button>'
                 + '<button type="button" class="vf-hover-hi" title="Highlight mode: hold Shift to tint the element under the pointer" aria-label="Toggle hover highlight mode">HI</button>'
                 + '<span class="vf-hover-v">—</span>';
             frame.appendChild(screen);
+            screen.querySelector('.vf-hover-k').addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                setReadOn(!readOn);
+            });
             screen.querySelector('.vf-hover-hi').addEventListener('click', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -43,6 +69,7 @@
         label = screen.querySelector('.vf-hover-v');
         hiBtn = screen.querySelector('.vf-hover-hi');
         syncHiBtn();
+        syncRead();
         if (!hl) {
             hl = document.createElement('div');
             hl.className = 'vf-hover-hl';
@@ -170,7 +197,7 @@
 
     function placeHighlight(el) {
         if (!hl) return;
-        const show = !!(devOn() && hiMode && shiftDown && el && el.isConnected);
+        const show = !!(devOn() && readOn && hiMode && shiftDown && el && el.isConnected);
         if (!show) {
             hl.hidden = true;
             lastTarget = null;
@@ -204,6 +231,7 @@
             placeHighlight(null);
             return;
         }
+        if (!readOn) { placeHighlight(null); return; }
         const prev = screen.style.visibility;
         const hlPrev = hl ? hl.style.visibility : '';
         screen.style.visibility = 'hidden';

@@ -1878,7 +1878,22 @@ extendClass(ProfileSelectionManager, {
     renderFactionFocus(id, meta) {
         const el = this.overlay && this.overlay.querySelector('[data-faction-focus]');
         if (!el || !this.buildFactionFocusHtml) return;
+        // Rating bars run from the level shown before (empty on the first render) to the new one.
+        const count = (root) => Array.from(root.querySelectorAll('.pff-cells'), (c) => c.querySelectorAll('i.on').length);
+        if (el.firstElementChild) this._focusLevels = count(el);
+        const from = this._focusLevels || [];
         el.innerHTML = this.buildFactionFocusHtml(id, meta);
+        const to = count(el);
+        this._focusLevels = to;
+        const bars = el.querySelectorAll('.pff-cells');
+        const fill = (bar, n) => Array.from(bar.children).forEach((c, i) => c.classList.toggle('on', i < n));
+        bars.forEach((bar, b) => fill(bar, from[b] || 0));
+        void el.offsetWidth;                                    // the old level is painted state, so the change below animates
+        bars.forEach((bar, b) => {
+            const a = from[b] || 0, z = to[b] || 0;
+            Array.from(bar.children).forEach((c, i) => { c.style.transitionDelay = (z > a ? Math.max(0, i - a) : Math.max(0, a - 1 - i)) * 70 + 'ms'; });
+            fill(bar, z);
+        });
     },
     /** Keep each faction's title and homeworld line inside the crest card at any stage width. */
     fitHomeworldLabel() {
@@ -1916,6 +1931,7 @@ extendClass(ProfileSelectionManager, {
             `<span class="onboarding-homeworld-title">` +
             `<b class="onboarding-homeworld-name">${name}</b>` +
             `<small class="onboarding-homeworld-sub">${sub}</small>` +
+            (meta && meta.playstyle ? `<p class="onboarding-homeworld-style">${meta.playstyle}</p>` : '') +
             `<p class="onboarding-homeworld-lore">${lore}</p>` +
             `</span>`;
         const fit = () => this.fitHomeworldLabel();
@@ -2537,6 +2553,19 @@ extendClass(ProfileSelectionManager, {
                 K('combat_protocol', 'COMBAT PROTOCOL', 'War routine loaded: assault frame, +1 weapon slot', 'kitCombatProtocol', 'player_assault', { slot: 1 })
             ]
         };
+        // The four profiles every faction offers: same hull, same traits. The faction's own name, stories and doctrine stay.
+        const PROFILES = [
+            ['player_assault', 'OFFENSIVE', 'Assault frame with a spare gun mount', 'kitOffensive', { slot: 1 }, { speed: 1, damage: 2 }],
+            ['player_heavy', 'DEFENSIVE', 'Heavy hull and a store of armor ore', 'kitDefensive', { res: { ore: 80 } }, { hull: 2, armor: 2 }],
+            ['player_interceptor', 'TACTICAL', 'Fast interceptor and a credit reserve', 'kitTactical', { credits: 200 }, { speed: 2, damage: 1 }],
+            ['player_scrap', 'TECHNICIAN', 'Workshop frame with spare parts', 'kitTechnician', { res: { scrap: 100, crystal: 10 } }, { hull: 1, armor: 1 }]
+        ];
+        Object.keys(defs).forEach((f) => {
+            defs[f] = PROFILES.map(([ship, label, text, icon, bonus, stats]) => {
+                const kit = defs[f].find((k) => k.ship === ship);
+                return Object.assign(kit, { role: label, text, icon, stats, bonus: Object.assign({ areas: Object.assign({}, roleAreas[ship]) }, JSON.parse(JSON.stringify(bonus))) });
+            });
+        });
         Object.keys(defs).forEach((f) => {
             const d = DOCTRINE[f] || {};
             defs[f].forEach((kit) => {
@@ -2557,6 +2586,8 @@ extendClass(ProfileSelectionManager, {
     },
     /** Start kits open at most nose + 1 wing row (a wing row is a mirrored pair, so that is 3 guns). More has to be earned. */
     START_MAX_WEAPON_SLOTS: 3,
+    /** TEST ONLY: extra weapon slots on the PARTS step, on top of what the kit opens. Set to 0 to remove. */
+    PARTS_TEST_WEAPON_SLOTS: 0,
     /** Wing slot rows of the start ship: the kit's wing level (a pair per row), its bought slots, and room for the second weapon. */
     startWingRows(kit) {
         const k = kit || this.currentKit();
@@ -2676,7 +2707,7 @@ extendClass(ProfileSelectionManager, {
     startKits() {
         const rk = (id) => (typeof homeStationUI !== 'undefined' && homeStationUI.resourceIconKey) ? homeStationUI.resourceIconKey(id) : null;
         const ik = (k) => (['credits', 'scrap', 'ore', 'crystal'].indexOf(k.icon) >= 0 ? rk(k.icon) : k.icon);
-        return this.factionKits().map((k) => [k.id, k.label, k.text, ik(k)]);
+        return this.factionKits().map((k) => [k.id, k.label, k.text, ik(k), k.role]);
     },
     /** Every start profile launches in its own hull. */
     kitShipId(kit) {
@@ -2697,7 +2728,12 @@ extendClass(ProfileSelectionManager, {
         const dis = {};
         (kit.off || []).forEach((a) => { dis[a] = true; });
         const rows = this.startWingRows ? this.startWingRows() : null;
+        const o = this._startOpts || {};
+        const picked = o.parts && this.partsStateKey && o.partsKey === this.partsStateKey() ? this.pickedLoadout() : null;
         return {
+            previewProfileStats: kit.stats,
+            previewParts: picked,
+            previewSegmentOffset: picked ? o.segmentOffset : null,
             faction: this.pendingFaction,
             factionPreview: true,
             previewDisabledAreas: dis,
@@ -2705,7 +2741,7 @@ extendClass(ProfileSelectionManager, {
             previewSingleGun: true,
             previewWeapon2: (kit.bonus || {}).weapon2 || null,
             previewWingRows: rows,
-            previewSig: [this.pendingFaction, kit.id, JSON.stringify(dis), kit.coreGun || '', (kit.bonus || {}).weapon2 || '', JSON.stringify(rows)].join('|')
+            previewSig: [this.pendingFaction, kit.id, JSON.stringify(dis), kit.coreGun || '', (kit.bonus || {}).weapon2 || '', JSON.stringify(rows), JSON.stringify(picked), JSON.stringify(picked ? o.segmentOffset : null)].join('|')
         };
     },
     /** Ship name + key stats under the preview (start step). */
@@ -2727,38 +2763,43 @@ extendClass(ProfileSelectionManager, {
         if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }   // untouched when unchanged: no icon reload flicker
         if (this.updateShipScan) this.updateShipScan();
     },
-    /** START PROFILE list (left column of the start step): one selectable row per kit with what it grants. */
+    /** PROFILE list (left column of the start step): one selectable card per profile; the hovered one shows its role. */
     renderKitListHtml() {
         const sel = this.currentKit().id;
         return `<div class="profile-start-col"><div class="profile-start-row profile-kit-list" data-start-row="kit">
-            <span class="profile-start-label">START PROFILE</span>
-            ${this.startKits().map(([v, l, t, k]) => `<button type="button" class="profile-start-chip profile-kit-item${sel === v ? ' selected' : ''}"` +
-                ` data-start-opt="kit" data-value="${v}" aria-pressed="${sel === v}" tabindex="-1" title="${t}">` +
-                `<span class="profile-kit-icon">${(() => { const m = k && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? /src="([^"]+)"/.exec(iconRenderer.imgHtml(k, 64, 'hs-pixel') || '') : null; return m ? `<i class="pk-kit-ico" style="--pk-img:url('${m[1]}')"></i>` : ''; })()}</span>` +
-                `<span class="profile-kit-text"><b>${l}</b></span></button>`).join('')}
+            <span class="profile-start-label">PROFILE</span>
+            ${this.startKits().map(([v, l, t, k, role]) => `<button type="button" class="profile-start-chip profile-kit-item${sel === v ? ' selected' : ''}"` +
+                ` data-start-opt="kit" data-value="${v}" aria-pressed="${sel === v}" tabindex="-1">` +
+                `<span class="profile-kit-icon">${this.kitIconHtml(k)}</span>` +
+                `<span class="profile-kit-text"><b>${l}</b></span><span class="profile-kit-more"><span><strong>${role}</strong>${t}</span></span></button>`).join('')}
         </div>
         <div class="profile-ship-scan" aria-label="Hull scan"><canvas class="pss-canvas"></canvas></div>
+        <button type="button" class="profile-test-btn pss-config" id="psConfigShip" tabindex="-1" title="Pick parts and arrange the hull">CONFIG</button>
         </div>`;
+    },
+    /** Profile icon: the vector drawing in a lightened faction colour, with its own dark outline; else the masked sprite. */
+    kitIconHtml(key) {
+        if (!key || typeof iconRenderer === 'undefined' || !iconRenderer.imgHtml) return '';
+        const hex = /^#([0-9a-f]{6})$/i.exec(String(this.getFactionColor(this.pendingFaction) || ''));
+        const tint = hex ? '#' + [0, 2, 4].map((i) => { const v = parseInt(hex[1].substr(i, 2), 16); return Math.round(v + (255 - v) * 0.35).toString(16).padStart(2, '0'); }).join('') : null;
+        const vec = iconRenderer.vectorIconUrl ? iconRenderer.vectorIconUrl(key, 64, tint) : null;
+        if (vec) return `<img class="pk-kit-vec" src="${vec.url}" alt="">`;
+        const m = /src="([^"]+)"/.exec(iconRenderer.imgHtml(key, 64, 'hs-pixel') || '');
+        return m ? `<i class="pk-kit-ico" style="--pk-img:url('${m[1]}')"></i>` : '';
     },
     /** Free hull-area levels a new pilot may hand out in the start step. */
     startAreaBudget() { return 2; },
-    /** Read-only hull overview under the ship: size and slots per area, plus the weapon the hull starts with. */
-    renderLoadoutHtml() {
-        const kitObj = this.currentKit();
+    /** Weapon numbers on the same 1-5 scale as the faction ratings: damage per volley and volleys per second. */
+    weaponLevels(damage, count, cooldown) {
+        const level = (v, steps) => 1 + steps.filter((s) => v > s).length;
+        return {
+            damage: level((Number(damage) || 0) * Math.max(1, Number(count) || 1), [6, 10, 14, 20]),
+            rate: level(1000 / (Number(cooldown) || 300), [1.2, 2, 3, 4.5])
+        };
+    },
+    /** Plain stat lines of a part (description first), joined with line-break entities. */
+    partTip(kind, id) {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
-        const list = slm && slm.getShipAreas ? slm.getShipAreas() : [{ id: 'front', label: 'NOSE' }, { id: 'center', label: 'CORE' }, { id: 'back', label: 'AFT' }, { id: 'wing', label: 'WINGS' }];
-        const max = slm && slm.getMaxAreaLevel ? slm.getMaxAreaLevel() : 2;
-        const size = (l) => (slm && slm.slotSizeLabel ? slm.slotSizeLabel(l) : 'SML'[l]);
-        const base = (kitObj.bonus && kitObj.bonus.areas) || {};
-        const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(this.startShipId())) || {};
-        const weapon = String(cfg.defaultWeapon || cfg.weapon || 'laser').replace(/_/g, ' ').toUpperCase();
-        const startWeaponId = String(cfg.defaultWeapon || cfg.weapon || 'laser');
-        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
-        const kindColor = { weapon: '#ff6a4a', defense: '#7aa8ff', energy: '#ffd24a', ability: '#6dff8a' };
-        const kindIcon = { weapon: 'statWeapon', defense: 'statArmor', energy: 'statEnergy', ability: 'statAbilities' };
-        // One slot box: the installed part's icon, or the slot type's icon dimmed when empty.
-        // Hover text of a part: name plus its stats from the weapon / ability configs.
-        const tipOf = (kind, id) => {
             const lines = [];
             const e = slm && slm.getModuleConfigEntry ? slm.getModuleConfigEntry(kind, id) : null;
             const num = (label, v, unit) => { if (v != null && v !== '' && isFinite(v) && Number(v) !== 0) lines.push(label + ': ' + (Math.round(Number(v) * 100) / 100) + (unit || '')); };
@@ -2766,9 +2807,8 @@ extendClass(ProfileSelectionManager, {
                 const desc = e.uiDescription || e.description;
                 if (desc) lines.push(String(desc).toUpperCase());
                 if (kind === 'weapon') {
-                    num('DAMAGE', e.damage); num('BULLETS', e.bulletCount > 1 ? e.bulletCount : 0);
-                    if (e.cooldown) lines.push('FIRE RATE: ' + (Math.round(1000 / e.cooldown * 10) / 10) + '/S');
-                    num('SHOT SPEED', e.speed); num('ENERGY COST', e.energyCost);
+                    const lv = this.weaponLevels(e.damage, e.bulletCount, e.cooldown);
+                    lines.push('DAMAGE: ' + lv.damage + '/5', 'FIRE RATE: ' + lv.rate + '/5');
                 } else {
                     num('COOLDOWN', e.cooldown ? e.cooldown / 1000 : 0, 'S'); num('DURATION', e.duration ? e.duration / 1000 : 0, 'S');
                     num('ENERGY COST', e.energyCost); num('ENERGY', e.maxEnergy || e.energy); num('REGEN', e.regen || e.energyRegen, '/S');
@@ -2806,7 +2846,24 @@ extendClass(ProfileSelectionManager, {
                 if (fx.armor) lines.push('ARMOR: ' + (fx.armor > 0 ? '+' : '') + fx.armor);
             }
             return lines.join('&#10;').replace(/"/g, '&quot;') || 'NO STATS';
-        };
+    },
+    /** Read-only hull overview under the ship: size and slots per area, plus the weapon the hull starts with. */
+    renderLoadoutHtml() {
+        const kitObj = this.currentKit();
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const list = slm && slm.getShipAreas ? slm.getShipAreas() : [{ id: 'front', label: 'NOSE' }, { id: 'center', label: 'CORE' }, { id: 'back', label: 'AFT' }, { id: 'wing', label: 'WINGS' }];
+        const max = slm && slm.getMaxAreaLevel ? slm.getMaxAreaLevel() : 2;
+        const size = (l) => (slm && slm.slotSizeLabel ? slm.slotSizeLabel(l) : 'SML'[l]);
+        const base = (kitObj.bonus && kitObj.bonus.areas) || {};
+        const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(this.startShipId())) || {};
+        const weapon = String(cfg.defaultWeapon || cfg.weapon || 'laser').replace(/_/g, ' ').toUpperCase();
+        const startWeaponId = String(cfg.defaultWeapon || cfg.weapon || 'laser');
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        const kindColor = { weapon: '#ff6a4a', defense: '#7aa8ff', energy: '#ffd24a', ability: '#6dff8a' };
+        const kindIcon = { weapon: 'statWeapon', defense: 'statArmor', energy: 'statEnergy', ability: 'statAbilities' };
+        // One slot box: the installed part's icon, or the slot type's icon dimmed when empty.
+        // Hover text of a part: name plus its stats from the weapon / ability configs.
+        const tipOf = (kind, id) => this.partTip(kind, id);
         const slot = (kind, id, lvl, hoverKey) => {
             let key = kindIcon[kind];
             if (id && slm && slm.resolveModuleIcon) { try { key = slm.resolveModuleIcon({ kind, id }) || key; } catch (e) { /* keep type icon */ } }
@@ -2876,23 +2933,32 @@ extendClass(ProfileSelectionManager, {
         const many = (kind, n, list) => Array.from({ length: n }, (_, i) => filled(kind, (list || [])[i] || null, 0)).join('') || '<em>–</em>';
         const parts = `<div class="pl-parts">` +
             [['defense', caps.defenses, dl.defenses], ['energy', caps.energy, dl.energy], ['ability', caps.abilities, dl.abilities]].map(([k, n, l]) => `<div class="pl-row">${kindIco(k, k.toUpperCase())}<span class="pl-slots">${many(k, n || 0, l)}</span></div>`).join('') + `</div>`;
-        const invHtml = this.renderStartInvHtml(kitObj, [['weapon', (dl.weaponSlots || []).find(Boolean) || (dl.weapons && dl.weapons[0]) || startWeaponId],
-            ['defense', dl.defenses[0]], ['energy', dl.energy[0]], ['ability', dl.abilities[0]], ['weapon', w2]], kindColor, tipOf);
+        const invHtml = this.renderStartInvHtml(kitObj, kindColor);
         // Ship stats take the sidebar's top (the inventory below already shows every part).
         const ir2 = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
-        const stat = (l, v, key, cls) => {
+        // Each stat tile also carries the hull's slots of the kind that feeds it.
+        const plan = this.startSlotPlan();
+        const slotChip = (kind, icon) => {
+            const n = plan.filter((sl) => sl.kind === kind).length;
+            const ico = ir2 ? String(ir2.imgHtml(icon, 16, 'hs-pixel', kindColor[kind], false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+            return `<span class="pk-slots" style="--pk-c:${kindColor[kind]}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${kind.toUpperCase()} ${n === 1 ? 'SLOT' : 'SLOTS'}" data-ui-tip="EQUIPPED IN THE PARTS STEP">${ico}<em>×${n}</em></span>`;
+        };
+        const stat = (l, n, key, cls, kind, icon) => {
             const m = ir2 ? /src="([^"]+)"/.exec(ir2.imgHtml(key, 28, 'hs-pixel') || '') : null;
             // Layout inline: older start-step rules restyle .pk-stat.
-            return `<span class="pk-stat pk-${cls}" style="display:grid;grid-template-columns:32px 1fr;grid-template-areas:'i v' 'i l';column-gap:10px;align-items:center;padding:8px 10px">` +
+            return `<span class="pk-stat pk-${cls}${n ? ' is-boost' : ' is-zero'}" style="--pk-c:${kindColor[kind]};display:grid;grid-template-columns:32px 1fr;grid-template-areas:'i v' 'i l';column-gap:10px;align-items:center;padding:8px 10px">` +
                 `<i class="pk-ico" style="grid-area:i;display:block;width:32px;height:32px${m ? `;--pk-img:url('${m[1]}')` : ''}"></i>` +
-                `<b style="grid-area:v;font-size:20px;line-height:1.1">${v != null ? v : '–'}</b><small style="grid-area:l;font-size:12px;letter-spacing:2px">${l}</small></span>`;
+                `<b style="grid-area:v;font-size:20px;line-height:1.1">${n ? '+' + n : '0'}</b><small style="grid-area:l;font-size:12px;letter-spacing:2px">${l}</small>${slotChip(kind, icon)}</span>`;
         };
-        const stats = stat('SPEED', cfg.speed, 'statSpeed', 'speed') + stat('HULL', cfg.maxHealth, 'statHealth', 'hull') +
-            stat('ARMOR', cfg.armor, 'statArmor', 'armor') + stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', 'damage');
+        // Only what the profile adds, in points (0 to 2).
+        const boost = kitObj.stats || {};
+        // Same order as the slot kinds everywhere else: weapon, defense, energy, ability.
+        const stats = stat('DAMAGE', boost.damage, 'statDamage', 'damage', 'weapon', 'statWeapon') + stat('ARMOR', boost.armor, 'statArmor', 'armor', 'defense', 'statArmor') +
+            stat('HULL', boost.hull, 'statHealth', 'hull', 'energy', 'statEnergy') + stat('SPEED', boost.speed, 'statSpeed', 'speed', 'ability', 'statAbilities');
         // Equipped weapons in slot order, each with a slot / fire-key badge (several guns: A / S / D, one gun: SPACE).
         const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
         const gunId = (dl.weaponSlots || []).find(Boolean) || (dl.weapons && dl.weapons[0]) || startWeaponId;
-        const fam = this.startWeaponSlots(gunId);
+        const fam = this.startWeaponSlots(gunId).map(() => null);   // parts are chosen in the PARTS step
         const keyOf = (i) => (fam.length > 1 ? ['A', 'S', 'D'][i] || 'SPACE' : 'SPACE');
         // Start weapon mounts are all M (max 3: A / S / D); part size still shown for fit.
         const partLv = (id) => (id && slm && slm.getPartSizeLevel ? slm.getPartSizeLevel('weapon', id) : 0);
@@ -2912,89 +2978,51 @@ extendClass(ProfileSelectionManager, {
             const col = wcm && wcm.getWeaponUiColor ? wcm.getWeaponUiColor(wid) : '#ff6a4a';
             return `<span class="pk-weapon${wi === 0 ? ' is-focus' : ''}" data-slot="${wi}" style="--pk-c:${col}" data-ui-tip-instant data-ui-tip-head="${wname}" data-ui-tip="${tip}">${ico}<span class="pk-wslot">${wi + 1}</span><span class="pk-wkey">${keyOf(wi) === 'SPACE' ? 'SPC' : keyOf(wi)}</span></span>`;
         }).join('');
-        return `<div class="profile-loadout-title">WEAPONS</div>
-            <div class="profile-side-weapons" data-tip-side="left">${weapons}</div>
-            <div class="profile-loadout-title">STATS</div>
+        return `<div class="profile-loadout-title">STATS</div>
             <div class="profile-side-stats" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${stats}</div>
             <div class="profile-start-inv" data-tip-side="left">${invHtml}</div>`;
     },
     /**
-     * Start inventory grid: every hull equipment slot the ship offers (filled +
-     * empty), then free cargo cells — same idea as the hangar SHIP inventory.
+     * Equipment slots of the chosen start hull: [{kind, index, area}]. Weapon mounts are nose / core gun
+     * plus wing rows; the other kinds are one each plus what the kit's area levels open.
      */
-    renderStartInvHtml(kitObj, parts, kindColor, tipOf) {
+    startSlotPlan() {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
-        const ship = this.startShipId();
-        const st = slm && slm.inventoryStart ? slm.inventoryStart(ship) : [4, 2];
+        const kitObj = this.currentKit();
+        const caps = { defenses: 1, abilities: 1, energy: 1 };
+        const lvOf = (id) => Math.min(2, Number(((kitObj.bonus || {}).areas || {})[id]) || 0);
+        (slm && slm.getShipAreas ? slm.getShipAreas() : []).forEach((a) => {
+            if (a.id === 'wing') return;
+            (slm.getAreaSlotBonus ? slm.getAreaSlotBonus(a.id, lvOf(a.id)) : []).forEach((key) => { caps[key] = (caps[key] || 0) + 1; });
+        });
+        const out = [];
+        const n = Math.min(this.START_MAX_WEAPON_SLOTS, 1 + 2 * this.startWingRows(kitObj)) + this.PARTS_TEST_WEAPON_SLOTS;
+        for (let i = 0; i < n; i++) out.push({ kind: 'weapon', index: i });
+        [['defense', 'defenses'], ['energy', 'energy'], ['ability', 'abilities']].forEach(([kind, key]) => {
+            for (let i = 0; i < caps[key]; i++) out.push({ kind, index: i });
+        });
+        return out;
+    },
+    /** Start inventory: the slots are not spread yet — one packed capsule per part kind, then cargo cells. */
+    renderStartInvHtml(kitObj, kindColor) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const st = slm && slm.inventoryStart ? slm.inventoryStart(this.startShipId()) : [4, 2];
         const cols = Math.max(3, Math.min(8, st[0] + (Number((kitObj.bonus || {}).invCols) || 0)));
         let rows = Math.max(1, st[1] + (Number((kitObj.bonus || {}).invRows) || 0));
         const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
-        // Start profiles: small base (1 per kind); kit area / weapon2 bonuses open more.
-        // Weapon mounts: nose + wing rows, hard-capped at START_MAX_WEAPON_SLOTS (all M).
-        const caps = { weapons: 1, defenses: 1, abilities: 1, energy: 1 };
-        const lvOf = (id) => Math.min(2, Number(((kitObj.bonus || {}).areas || {})[id]) || 0);
-        (slm && slm.getShipAreas ? slm.getShipAreas() : []).forEach((a) => {
-            if (a.id === 'wing') return; // weapon count comes from startWeaponSlots, not raw area caps
-            (slm.getAreaSlotBonus ? slm.getAreaSlotBonus(a.id, lvOf(a.id)) : []).forEach((key) => {
-                caps[key] = (caps[key] || 0) + 1;
-            });
-        });
-        caps.weapons = Math.min(this.START_MAX_WEAPON_SLOTS, this.startWeaponSlots(null).length);
-
-        // Parts queued per kind (start loadout), consumed into slots in order.
-        const queue = { weapon: [], defense: [], energy: [], ability: [] };
-        (parts || []).forEach(([kind, id]) => {
-            if (id && queue[kind]) queue[kind].push(id);
-        });
-        const spanOf = (lv) => [[1, 1], [1, 2], [2, 2]][Math.max(0, Math.min(2, lv | 0))];
-        const sizeLab = (lv) => (slm && slm.slotSizeLabel ? slm.slotSizeLabel(lv) : 'SML'[lv]);
-        const glyph = (kind) => `<span class="hs-slot-glyph" data-slot-kind="${kind}" aria-hidden="true"></span>`;
+        const kindIcon = { weapon: 'statWeapon', defense: 'statArmor', energy: 'statEnergy', ability: 'statAbilities' };
+        const plan = this.startSlotPlan();
         const cells = [];
-        let used = 0;
-        const pushSlot = (kind, index, id) => {
-            // Start weapon mounts are always M; other kinds stay S until hangar upgrades.
-            let slotLv = kind === 'weapon' ? this.startWeaponSlotSizeLevel(index) : 0;
-            slotLv = Math.max(0, Math.min(2, slotLv));
-            const span = spanOf(slotLv);
-            const pk = kindColor[kind] || '#8a84a8';
-            used += span[0] * span[1];
-            if (id) {
-                const name = String(id).replace(/_/g, ' ').toUpperCase();
-                const tip = (tipOf ? tipOf(kind, id) + '&#10;' : '') +
-                    'SLOT ' + (index + 1) + ' · SIZE ' + sizeLab(slotLv) + '&#10;STATUS: INSTALLED';
-                let key = kind === 'weapon' ? null : (slm && slm.resolveModuleIcon ? slm.resolveModuleIcon({ kind, id }) : null);
-                const raw = !ir ? '' : (kind === 'weapon' && ir.weaponImgHtml
-                    ? ir.weaponImgHtml(id, 32, 'hs-pixel', false)
-                    : ir.imgHtml(key || 'statArmor', 32, 'hs-pixel', pk, false));
-                const ico = String(raw || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '');
-                const partLv = slm && slm.getPartSizeLevel
-                    ? Math.max(0, Math.min(slotLv, slm.getPartSizeLevel(kind, id) | 0)) : slotLv;
-                const partSpan = spanOf(partLv);
-                const pw = partSpan[0] * 48 + (partSpan[0] - 1) * 4 - 8;
-                const ph = partSpan[1] * 48 + (partSpan[1] - 1) * 4 - 8;
-                const body = typeof physicalItem !== 'undefined'
-                    ? `<span class="hs-storage-slot-part" style="width:${100 * partSpan[0] / span[0]}%;height:${100 * partSpan[1] / span[1]}%">${physicalItem.wrap(kind, id, pw, ph, pk, '', { plain: true })}</span>`
-                    : '';
-                cells.push(`<span class="hs-pick-cell is-ship-slot is-equipped" style="grid-column:span ${span[0]};grid-row:span ${span[1]};--pk-c:${pk}" data-part-kind="${kind}" data-slot-index="${index}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="${tip}">${body}<span class="hs-pick-ico">${ico}</span><span class="hs-pick-size">${sizeLab(slotLv)}</span></span>`);
-                return;
-            }
-            const name = 'EMPTY ' + String(kind).toUpperCase() + ' SLOT';
-            const tip = 'SLOT ' + (index + 1) + ' · SIZE ' + sizeLab(slotLv) + '&#10;NO PART INSTALLED';
-            cells.push(`<span class="hs-pick-cell is-ship-slot is-empty" style="grid-column:span ${span[0]};grid-row:span ${span[1]};--pk-c:${pk}" data-part-kind="${kind}" data-slot-index="${index}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="${tip}">${glyph(kind)}<span class="hs-pick-size">${sizeLab(slotLv)}</span></span>`);
-        };
-        // Mount order matches hangar: weapons, defenses, energy, abilities.
-        [['weapon', 'weapons'], ['defense', 'defenses'], ['energy', 'energy'], ['ability', 'abilities']].forEach(([kind, capKey]) => {
-            const n = Math.max(0, Number(caps[capKey]) || 0);
-            for (let i = 0; i < n; i++) pushSlot(kind, i, queue[kind].shift() || null);
+        // The parts arrive packed: one pill stack per kind with its number of slots, as on the PARTS step.
+        Object.keys(this.PART_KINDS).forEach((kind) => {
+            const n = plan.filter((sl) => sl.kind === kind).length;
+            const K = this.PART_KINDS[kind];
+            if (n) cells.push(`<span class="hs-pick-cell ps-capsule" data-cap="${kind}" style="--pk-c:${K.color}" aria-label="${K.label} CAPSULE ×${n}" data-ui-tip="${K.label} CAPSULE ×${n}"><span class="ps-cap-pill" aria-hidden="true"></span><b>×${n}</b></span>`);
         });
-        // Grow the grid if ship slots need more room than the cargo start size.
-        while (used > cols * rows) rows += 1;
-        const emptyN = Math.max(0, cols * rows - used);
-        for (let i = 0; i < emptyN; i++) {
-            cells.push('<span class="hs-pick-cell hs-pick-cell-empty" aria-hidden="true"></span>');
-        }
+        while (cells.length > cols * rows) rows += 1;
+        while (cells.length < cols * rows) cells.push('<span class="hs-pick-cell hs-pick-cell-empty" aria-hidden="true"></span>');
         const gap = 4;
-        const cs = `clamp(14px, min((100cqw - 20px - ${(cols - 1) * gap}px) / ${cols}, (100cqh - 44px - ${(rows - 1) * gap}px) / ${rows}), 48px)`;
+        const cs = `clamp(14px, min((100cqw - 20px - ${(cols - 1) * gap}px) / ${cols}, (100cqh - 44px - ${(rows - 1) * gap}px) / ${rows}), 60px)`;
         return `<div class="profile-start-inv-title">INVENTORY <b>${cols} × ${rows}</b></div>` +
             `<div class="hs-slot-picker hs-bay-inv" style="--cs:${cs};--inv-cols:${cols};--inv-rows:${rows}">` +
             `<div class="hs-pick-grid" style="grid-template-columns:repeat(${cols},minmax(0,var(--cs)));grid-template-rows:repeat(${rows},var(--cs));grid-auto-flow:dense;width:min(100%,calc(${cols} * var(--cs) + ${(cols - 1) * gap}px));max-width:100%;height:calc(${rows} * var(--cs) + ${(rows - 1) * gap}px)">${cells.join('')}</div></div>`;
@@ -3007,7 +3035,7 @@ extendClass(ProfileSelectionManager, {
         // One chip per bonus: icon + short value, the full text as tooltip; drawbacks (cargo cuts, missing hull areas) greyed.
         const chips = this.kitBonusItems(kitObj).map((it) => `<span class="pkb-chip${it.minus ? ' is-minus' : ''}" data-ui-tip-instant data-ui-tip="${it.text}" aria-label="${it.text}">` +
             `<span class="pkb-ico">${it.ico}</span><b>${it.val}</b></span>`).join('');
-        return `<div class="pkb-head"><span class="pkb-label">${kitIcon}KIT BONUS</span><p class="profile-kit-desc">${kitObj.desc || (kitRow && kitRow[2]) || ''}</p></div>
+        return `<div class="pkb-head"><span class="pkb-label">${kitIcon}PROFILE BONUS</span><p class="profile-kit-desc">${kitObj.desc || (kitRow && kitRow[2]) || ''}</p></div>
             <div class="pkb-chips">${chips}</div>`;
     },
     /** Accent colour of the pending faction (portrait glow). */
@@ -3044,7 +3072,7 @@ extendClass(ProfileSelectionManager, {
         const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
         if (!loader || (loader.isLoaded && !loader.isLoaded()) || typeof shipConfigManager === 'undefined' || !shipConfigManager.getMergedModel) return null;
         const kit = this.currentKit();
-        const model = Object.assign({}, shipConfigManager.getMergedModel(st.shipId), { id: st.shipId, faction: st.faction, factionPreview: true });
+        const model = Object.assign({}, shipConfigManager.getMergedModel(st.shipId), { id: st.shipId, faction: st.faction, factionPreview: true, previewProfileStats: this.currentKit().stats });
         const dis = {};
         (kit.off || []).forEach((a) => { dis[a] = true; });
         model.previewDisabledAreas = dis;
@@ -3073,7 +3101,11 @@ extendClass(ProfileSelectionManager, {
         c.imageSmoothingEnabled = false;
         const T = (now - st.t0) / 1000;
         const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(st.shipId)) || {};
-        const R = '#a8362c', RL = '#c9776a';
+        // Scan colours follow the active faction: R = line colour, RL = highlight, rgb(k, a) = shade k of it.
+        const hex = /^#([0-9a-f]{6})$/i.exec(String(this.getFactionColor(st.faction) || '')) || [0, 'c4503c'];
+        const base = [0, 2, 4].map((n) => parseInt(hex[1].substr(n, 2), 16));
+        const rgb = (k, a) => 'rgba(' + base.map((v) => Math.round(k <= 1 ? v * k : v + (255 - v) * (k - 1))).join(',') + ',' + a + ')';
+        const R = rgb(1, 1), RL = rgb(1.45, 1);
         const mm = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel) ? shipConfigManager.getMergedModel(st.shipId) : null;
         const mw = Math.max(1, (mm && mm.width) || 20), mh = Math.max(1, (mm && mm.height) || 16);
 
@@ -3112,9 +3144,9 @@ extendClass(ProfileSelectionManager, {
 
         c.clearRect(0, 0, bw, bh);
         const g = c.createRadialGradient(bw / 2, bh / 2, 10, bw / 2, bh / 2, Math.max(bw, bh) * 0.7);
-        g.addColorStop(0, 'rgba(48,10,8,0.5)'); g.addColorStop(1, 'rgba(10,3,3,0.9)');
+        g.addColorStop(0, rgb(0.22, 0.5)); g.addColorStop(1, rgb(0.07, 0.9));
         c.fillStyle = g; c.fillRect(0, 0, bw, bh);
-        c.strokeStyle = 'rgba(200,70,60,0.05)'; c.lineWidth = 1;
+        c.strokeStyle = rgb(1.1, 0.05); c.lineWidth = 1;
         for (let x = 0; x < bw; x += 16) { c.beginPath(); c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, bh); c.stroke(); }
         for (let y = 0; y < bh; y += 16) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(bw, y + 0.5); c.stroke(); }
 
@@ -3129,14 +3161,14 @@ extendClass(ProfileSelectionManager, {
         c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.3;
         c.drawImage(spr, sx + jit, sy);
         c.restore();
-        c.fillStyle = 'rgba(200,80,66,0.55)'; c.fillRect(sx - 14, Math.round(by), spr.width + 28, 1);
-        c.fillStyle = 'rgba(200,80,66,0.08)'; c.fillRect(sx - 14, Math.round(by) - 6, spr.width + 28, 6);
+        c.fillStyle = rgb(1.15, 0.55); c.fillRect(sx - 14, Math.round(by), spr.width + 28, 1);
+        c.fillStyle = rgb(1.15, 0.08); c.fillRect(sx - 14, Math.round(by) - 6, spr.width + 28, 6);
         const pad = 8, bx = sx - pad, byy = sy - pad, bww = spr.width + pad * 2, bhh = spr.height + pad * 2, arm = 12;
-        c.strokeStyle = 'rgba(168,54,44,0.7)'; c.lineWidth = 1;
+        c.strokeStyle = rgb(1, 0.7); c.lineWidth = 1;
         [[bx, byy, 1, 1], [bx + bww, byy, -1, 1], [bx, byy + bhh, 1, -1], [bx + bww, byy + bhh, -1, -1]].forEach(([x, y, dx, dy]) => {
             c.beginPath(); c.moveTo(x, y + dy * arm); c.lineTo(x, y); c.lineTo(x + dx * arm, y); c.stroke();
         });
-        c.lineWidth = 1; c.strokeStyle = 'rgba(168,54,44,0.3)';
+        c.lineWidth = 1; c.strokeStyle = rgb(1, 0.3);
         c.beginPath(); c.moveTo(bx + arm, byy + bhh + 0.5); c.lineTo(bx + bww - arm, byy + bhh + 0.5); c.stroke();
         for (let i = 0; i <= 10; i++) { const x = bx + arm + ((bww - arm * 2) * i) / 10; c.beginPath(); c.moveTo(x + 0.5, byy + bhh - 3); c.lineTo(x + 0.5, byy + bhh + 3); c.stroke(); }
 
@@ -3189,7 +3221,7 @@ extendClass(ProfileSelectionManager, {
 
         // Spectrometer + sine wave in the bottom strip.
         const sy0 = by0 + lh + 6, sh = bh - sy0 - 6, sw = bw - 16, sxo = 8;
-        c.strokeStyle = 'rgba(168,54,44,0.25)'; c.lineWidth = 1;
+        c.strokeStyle = rgb(1, 0.25); c.lineWidth = 1;
         c.strokeRect(sxo + 0.5, sy0 + 0.5, sw - 1, sh - 1);
         const bars = Math.max(12, Math.floor(sw / 7)), bwid = sw / bars;
         const energy = 0.55 + 0.45 * Math.sin(T * 0.9);                      // slow breathing of the whole spectrum
@@ -3198,13 +3230,13 @@ extendClass(ProfileSelectionManager, {
             const v = (0.5 + 0.5 * Math.sin(T * 5.2 + i * 0.7)) * (0.55 + 0.45 * Math.sin(T * 2.3 + i * 1.9)) * (1 - f * 0.45) * energy
                 + hash(i, Math.floor(T * 14)) * 0.18;
             const h = Math.max(1, Math.round(Math.min(1, v) * (sh - 4)));
-            c.fillStyle = 'rgba(168,54,44,0.3)';
+            c.fillStyle = rgb(1, 0.3);
             c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), h);
             c.fillStyle = RL;                                                   // peak cap
             c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), 1);
         }
         // Sine wave over the bars (two harmonics, scrolling).
-        c.strokeStyle = 'rgba(201,119,106,0.7)'; c.lineWidth = 1; c.beginPath();
+        c.strokeStyle = rgb(1.45, 0.7); c.lineWidth = 1; c.beginPath();
         for (let x = 0; x <= sw; x += 2) {
             const ph = x / sw * Math.PI * 6 - T * 4;
             const y = sy0 + sh / 2 + Math.sin(ph) * (sh * 0.28) * (0.6 + 0.4 * Math.sin(T * 1.3)) + Math.sin(ph * 2.6 + T) * (sh * 0.07);
@@ -3215,7 +3247,7 @@ extendClass(ProfileSelectionManager, {
         // Scanlines + faint flicker.
         c.fillStyle = 'rgba(0,0,0,0.18)';
         for (let y = 0; y < bh; y += 3) c.fillRect(0, y, bw, 1);
-        c.fillStyle = 'rgba(200,50,40,' + (0.01 + 0.01 * Math.sin(T * 9)) + ')';
+        c.fillStyle = rgb(1.1, 0.01 + 0.01 * Math.sin(T * 9));
         c.fillRect(0, 0, bw, bh);
     }
 });
@@ -3259,9 +3291,15 @@ extendClass(ProfileSelectionManager, {
         o.look = heroPortrait.normalize(o.look);
         const keys = this.pilotLookKeys();
         if (keys.indexOf(o.lookKey) < 0) o.lookKey = keys[0];
-        const pick = () => `<div class="pp-picks" role="listbox" aria-label="Portrait">` + [13, 10, 0, 15, 5, 2, 8, 6, 7, 12, 11, 1, 14, 4, 3, 9].map((i) =>
+        // 6 x 3 = 18 places. Portraits 17 / 18 (Asset-Gen, ADD AS NEW) fill the last two as soon as they exist.
+        const faces = [13, 10, 0, 15, 5, 2, 8, 6, 7, 12, 11, 1, 14, 4, 3, 9];
+        [16, 17].forEach((i) => {
+            if (typeof factionPacks !== 'undefined' && factionPacks.has && factionPacks.has(o.look.faction, 'portraits/' + (i + 1) + '.png')) faces.push(i);
+        });
+        const empty = '<div class="pp-empty" aria-hidden="true" title="Portrait not rendered yet"></div>'.repeat(18 - faces.length);
+        const pick = () => `<div class="pp-picks" role="listbox" aria-label="Portrait">` + faces.map((i) =>
             `<button type="button" class="pp-pick${i === o.look.v ? ' selected' : ''}" data-pp-pick="${i}" data-build="${typeof VXP !== 'undefined' ? VXP.preset(o.look.faction, i).build : 0}" tabindex="-1" aria-label="Portrait ${i + 1}" aria-selected="${i === o.look.v}">` +
-            (typeof voxelPortrait !== 'undefined' ? voxelPortrait.canvasHtml({ faction: o.look.faction, v: i, bgv: o.look.bgv, bga: o.look.bga }, this.pilotAccent(), { coarse: true, nobg: true }) : '') + '</button>').join('') + '</div>';
+            (typeof voxelPortrait !== 'undefined' ? voxelPortrait.canvasHtml({ faction: o.look.faction, v: i, bgv: o.look.bgv, bga: o.look.bga }, this.pilotAccent(), { coarse: true, nobg: true }) : '') + '</button>').join('') + empty + '</div>';
         const ctlSlider = (k) => `<div class="pp-ctl${k === o.lookKey ? ' active' : ''}" data-pp-key="${k}">` +
             `<span class="pp-name">${this.pilotLookIconHtml(k)}<span>${heroPortrait.labelFor(k, o.look)}</span></span>` +
             `<input type="range" class="pp-slider" data-pp-slider min="0" max="${heroPortrait.OPTIONS[k] - 1}" step="1" value="${o.look[k]}" tabindex="-1" aria-label="${heroPortrait.labelFor(k, o.look)}">` +
@@ -3304,17 +3342,27 @@ extendClass(ProfileSelectionManager, {
         const picks = ov.querySelector('.pp-picks');
         if (!host || !picks) return;
         const gap = 4;
-        const cols = 6;
-        const rows = 3;
         // Reserve room for BACKDROP / ANIMATION so the face grid never eats them.
         const motion = host.querySelector('.pp-motion');
-        const motionH = motion ? Math.ceil(motion.getBoundingClientRect().height) : 0;
-        const availH = Math.max(80, host.clientHeight - motionH - (motionH ? 10 : 0));
-        const tw = (host.clientWidth - gap * (cols - 1)) / cols;
-        const th = (availH - gap * (rows - 1)) / rows;
-        if (!(tw > 0) || !(th > 0)) return;
-        // Portrait-shaped tiles (48:54) as wide as the column allows, as tall as the free height allows.
-        const tile = Math.max(28, Math.floor(Math.min(tw, th * 48 / 54)));
+        const motionH = motion ? motion.offsetHeight : 0;          // layout px like clientHeight (the stage is scaled)
+        // the panel's own padding is not room for tiles
+        const cs = getComputedStyle(host);
+        const availW = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+        const availH = Math.max(80, host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+            - motionH - (motionH ? 14 : 0) - 8);
+        // Columns that fit the number of faces and the free area: full rows (no empty slots) win unless the
+        // tiles would get clearly smaller. Portrait-shaped tiles (48:54).
+        const n = picks.children.length || 16;
+        const layout = (c) => {
+            const r = Math.ceil(n / c);
+            const tile = Math.floor(Math.min((availW - gap * (c - 1)) / c, (availH - gap * (r - 1)) / r * 48 / 54));
+            return { cols: c, rows: r, tile, full: n % c === 0 };
+        };
+        const best = layout(6);                       // always 6 columns: 18 places in three rows
+        if (!(best.tile > 0)) return;
+        const tile = Math.max(28, best.tile);
+        picks.style.setProperty('--pp-cols', best.cols);
+        picks.style.setProperty('--pp-rows', best.rows);
         picks.style.setProperty('--pp-tile', tile + 'px');
         picks.style.setProperty('--pp-tile-h', Math.floor(tile * 54 / 48) + 'px');
         picks.style.setProperty('--pp-gap', gap + 'px');
@@ -3332,9 +3380,10 @@ extendClass(ProfileSelectionManager, {
         const portrait = ov.querySelector('.profile-pilot-portrait');
         if (!card || !portrait) return;
         const ratio = 48 / 54;
-        const availH = card.clientHeight;
+        const nameRow = card.querySelector('.profile-pilot-side > .profile-name-row');
+        const availH = card.clientHeight - (nameRow ? nameRow.offsetHeight + 10 : 0) - 20;      // minus the column's frame
         if (!(availH > 0)) return;
-        const maxW = Math.min(card.clientWidth * 0.55, 640);
+        const maxW = Math.min(card.clientWidth * 0.55, 640) - 20;          // the column's frame stays around the portrait
         let w = Math.floor(availH * ratio);
         if (w > maxW) w = Math.floor(maxW);
         const h = Math.floor(w / ratio);
@@ -4089,6 +4138,37 @@ extendClass(ProfileSelectionManager, {
             window.addEventListener('resize', this._bleedResize);
         }
     },
+    /** A picked face opens the SETUP tab, without rebuilding the step. */
+    enableSetupStep() {
+        const o = this._startOpts;
+        const li = this.overlay && this.overlay.querySelectorAll('.profile-stepper-step')[2];
+        const span = li && li.querySelector('span.profile-stepper-btn');
+        if (!o || !span || li.classList.contains('is-current')) return;
+        o.reached = Math.max(2, Number(o.reached) || 0);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'profile-stepper-btn';
+        btn.tabIndex = -1;
+        btn.title = 'Go to SETUP';
+        btn.setAttribute('data-step-go', 'name');
+        btn.innerHTML = span.innerHTML;
+        btn.addEventListener('click', () => { this.createStep = 'name'; this.createUI(); });
+        span.replaceWith(btn);
+        li.classList.add('is-done');
+        if (this.savePilotState) this.savePilotState();
+    },
+    /** A new wizard step fades and slides in (from the right going on, from the left going back). Re-renders of the same step stay still. */
+    animateStepChange(from, to) {
+        if (from === to || !this.overlay) return;
+        const order = ['faction', 'pilot', 'name', 'parts', 'galaxy', 'mission'];
+        const shift = from && order.indexOf(to) < order.indexOf(from) ? -28 : 28;
+        this.overlay.querySelectorAll('.profile-selection-content').forEach((el) => {
+            if (!el.animate) return;
+            // "translate" leaves any transform of the element itself alone.
+            el.animate([{ opacity: 0, translate: `${shift}px 0` }, { opacity: 1, translate: '0 0' }],
+                { duration: 380, easing: 'cubic-bezier(0.25, 0.7, 0.25, 1)' });
+        });
+    },
     renderNameMode(setHtml, reuse, profiles) {
         const create = this.mode === 'create';
         const step = create ? (this.createStep || 'faction') : 'name';
@@ -4096,18 +4176,23 @@ extendClass(ProfileSelectionManager, {
         const pilotStep = create && step === 'pilot';
         const galaxyStep = create && step === 'galaxy';
         const missionStep = create && step === 'mission';                    // last step: pick a story path offered by the start profile
-        const startStep = create && !pickFaction && !pilotStep && !galaxyStep && !missionStep;
-        const title = !create ? 'RENAME PROFILE' : (pickFaction ? 'CHOOSE FACTION' : (pilotStep ? 'CREATE YOUR PILOT' : (galaxyStep ? 'CHOOSE YOUR GALAXY' : (missionStep ? 'CHOOSE YOUR STORY' : 'START SETUP'))));
-        // Wizard progress: faction -> pilot -> setup -> galaxy -> story (same order the NEXT/BACK buttons walk).
-        const stepIdx = pickFaction ? 0 : (pilotStep ? 1 : (galaxyStep ? 3 : (missionStep ? 4 : 2)));
-        const stepperHtml = create ? `<ol class="profile-stepper onboarding-stepper" aria-label="Step ${stepIdx + 1} of 5">${[['faction', 'FACTION'], ['pilot', 'PILOT'], ['name', 'SETUP'], ['galaxy', 'GALAXY'], ['mission', 'STORY']].map(([key, label], i) => `
-            <li class="profile-stepper-step${i < stepIdx ? ' is-done' : ''}${i === stepIdx ? ' is-current' : ''}"${i === stepIdx ? ' aria-current="step"' : ''}>
-                ${i < stepIdx ? `<button type="button" class="profile-stepper-btn" data-step-go="${key}" tabindex="-1" title="Back to ${label}">` : '<span class="profile-stepper-btn">'}
+        const partsStep = create && step === 'parts';                        // pick parts with a point budget, move hull areas
+        const startStep = create && !pickFaction && !pilotStep && !partsStep && !galaxyStep && !missionStep;
+        const title = !create ? 'RENAME PROFILE' : (pickFaction ? 'CHOOSE FACTION' : (pilotStep ? 'CREATE YOUR PILOT' : (galaxyStep ? 'CHOOSE YOUR GALAXY' : (missionStep ? 'CHOOSE YOUR STORY' : (partsStep ? 'CHOOSE YOUR PARTS' : 'START SETUP')))));
+        // Wizard progress: faction -> pilot -> setup -> parts -> galaxy -> story (same order the NEXT/BACK buttons walk).
+        const stepIdx = pickFaction ? 0 : (pilotStep ? 1 : (partsStep ? 3 : (galaxyStep ? 4 : (missionStep ? 5 : 2))));
+        // Steps already visited stay reachable after going back; they belong to the faction they were chosen for.
+        const so = this._startOpts;
+        const reached = Math.max(stepIdx, so && so.faction === this.pendingFaction ? Number(so.reached) || 0 : 0);
+        const open = (i) => i !== stepIdx && i <= reached;
+        const stepperHtml = create ? `<ol class="profile-stepper onboarding-stepper" aria-label="Step ${stepIdx + 1} of 6">${[['faction', 'FACTION'], ['pilot', 'PILOT'], ['name', 'SETUP'], ['parts', 'PARTS'], ['galaxy', 'GALAXY'], ['mission', 'STORY']].map(([key, label], i) => `
+            <li class="profile-stepper-step${open(i) ? ' is-done' : ''}${i === stepIdx ? ' is-current' : ''}"${i === stepIdx ? ' aria-current="step"' : ''}>
+                ${open(i) ? `<button type="button" class="profile-stepper-btn" data-step-go="${key}" tabindex="-1" title="Go to ${label}">` : '<span class="profile-stepper-btn">'}
                 <span class="profile-stepper-dot">${ProfileSelectionManager.stepIconHtml(key)}</span><span class="profile-stepper-label">${label}</span>
-                ${i < stepIdx ? '</button>' : '</span>'}
+                ${open(i) ? '</button>' : '</span>'}
             </li>`).join('')}</ol>` : '';
-        // The faction bar belongs to the faction step; later steps only keep it for dev mode (quick faction switching).
-        const showSwatches = create && (pickFaction || (typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode));
+        // The faction bar stays on top for the faction and pilot steps; from SETUP on the faction is settled.
+        const showSwatches = create && (pickFaction || pilotStep);
         const swatchesHtml = showSwatches ? `
             <div class="profile-faction-picker${pickFaction ? '' : ' is-compact'}">
                 <div class="profile-faction-swatches">
@@ -4121,7 +4206,7 @@ extendClass(ProfileSelectionManager, {
                     `).join('')}
                 </div>
             </div>` : '';
-        const previewHtml = create && !galaxyStep ? `
+        const previewHtml = create && !galaxyStep && !partsStep ? `
             <div class="profile-faction-info-row">
             <div class="profile-faction-preview">
                 ${startStep
@@ -4168,15 +4253,16 @@ extendClass(ProfileSelectionManager, {
             </div>
             <div class="profile-faction-focus" data-faction-focus aria-label="Faction focus"></div>
             </div>` : '';
-        const inputHtml = (pickFaction || startStep || galaxyStep || missionStep) ? ''
+        const inputHtml = (pickFaction || startStep || partsStep || galaxyStep || missionStep) ? ''
             : '<div class="profile-name-row">' + (pilotStep ? '<span class="profile-name-crest"></span>' : '') + '<input type="text" class="profile-name-input" id="profileNameInput" maxlength="16" placeholder="NAME" autocomplete="off" spellcheck="false"/>'
                 + '<div class="profile-selection-actions profile-name-gen-wrap"><button type="button" class="action-button profile-name-gen" id="psGenName" title="Generate a name">GENERATE NAME</button></div></div>';
         const btnIcon = (kind) => ProfileSelectionManager.btnIconHtml(kind);
-        const primary = (pickFaction || pilotStep || startStep || galaxyStep) ? 'NEXT' : (missionStep ? 'START' : 'SAVE');
+        const primary = (pickFaction || pilotStep || startStep || partsStep || galaxyStep) ? 'NEXT' : (missionStep ? 'START' : 'SAVE');
         const secondary = create && !pickFaction ? 'BACK' : 'CANCEL';
         const hint = pickFaction ? '← → Faction | ENTER Confirm | ESC Cancel'
             : pilotStep ? '↑ ↓ Row | ← → Change | R Randomize | ENTER Next | ESC Back'
             : startStep ? '↑ ↓ Row | ← → Change | ENTER Next | ESC Back'
+            : partsStep ? '↑ ↓ Slot | ← → Part | ENTER Next | ESC Back'
             : galaxyStep ? '← → Galaxy | N New galaxy | ENTER Next | ESC Back'
             : missionStep ? '↑ ↓ ← → Story | ENTER Start | ESC Back'
             : (create ? '↑ ↓ Row | ← → Change | ENTER Save | ESC Back' : 'ENTER Save | ESC Cancel');
@@ -4204,23 +4290,37 @@ extendClass(ProfileSelectionManager, {
             ${stepperHtml}
             ${pickFaction ? factionHomeHtml : `
             <div class="profile-selection-content profile-selection-floating profile-selection-name-mode${create && !pickFaction ? ' is-name-step' : ''}${pilotStep ? ' is-pilot-step' : ''}">
-                ${startStep || missionStep ? '' : `<h2 class="profile-selection-title">${title}</h2>`}
+                ${startStep || missionStep || partsStep ? '' : `<h2 class="profile-selection-title">${title}</h2>`}
                 ${missionStep ? '' : swatchesHtml + inputHtml}
-                ${create && !missionStep ? this.renderStartOptionsHtml(pilotStep ? true : (startStep ? 'none' : false)) : ''}
-                ${startStep ? `<div class="profile-start-main">${this.renderKitListHtml()}${previewHtml}</div>` : (missionStep ? missionHtml : previewHtml)}
+                ${create && !missionStep && !partsStep ? this.renderStartOptionsHtml(pilotStep ? true : (startStep ? 'none' : false)) : ''}
+                ${startStep ? `<div class="profile-start-main">${this.renderKitListHtml()}${previewHtml}</div>` : (missionStep ? missionHtml : (partsStep ? this.renderPartsStep() : previewHtml))}
             </div>`}
             <div class="profile-selection-bar${create ? ' onboarding-bar' : ''}"><div class="profile-selection-actions">
                 <button class="action-button secondary" id="psCancelMode">${btnIcon(secondary === 'BACK' ? 'back' : 'cancel')}${secondary}</button>
-                <button class="action-button" id="psSave">${btnIcon((pickFaction || pilotStep || startStep || galaxyStep) ? 'next' : 'save')}${primary}</button>
+                <button class="action-button" id="psSave">${btnIcon((pickFaction || pilotStep || startStep || partsStep || galaxyStep) ? 'next' : 'save')}${primary}</button>
             </div>
             <div class="profile-selection-instructions"><p>${hint}</p></div></div>
         `);
+        // Pilot step: name and generator belong to the portrait, they sit in its column only.
+        if (pilotStep) {
+            const side = this.overlay.querySelector('.profile-pilot-side');
+            const nameRow = this.overlay.querySelector('.profile-name-row');
+            if (side && nameRow) side.prepend(nameRow);
+        }
         if (!reuse) (this.host || document.body).appendChild(this.overlay);
         // Reuse onboarding stepper/bar chrome for every create-wizard step (homeworld-only CSS below stays inert elsewhere).
         this.overlay.classList.toggle('onboarding-overlay', !!create);
         this.fitWizardBars();
         requestAnimationFrame(() => this.fitWizardBars());
+        const opts = this._startOpts;
+        if (create && !pickFaction && opts && opts.faction === this.pendingFaction) {
+            opts.reached = Math.max(stepIdx, Number(opts.reached) || 0);
+            if (this.savePilotState) this.savePilotState();
+        }
+        this.animateStepChange(reuse ? this._shownStep : null, step);
+        this._shownStep = step;
         if (pilotStep) this.ensurePilotPicksFit();
+        if (partsStep) this.bindPartsStep();
         const input = this.overlay.querySelector('#profileNameInput');
         if (input && this.mode === 'rename' && profiles[this.selectedIndex]) {
             input.value = profiles[this.selectedIndex].name;
@@ -4282,6 +4382,8 @@ extendClass(ProfileSelectionManager, {
                 input.select();
             });
         }
+        const configBtn = this.overlay.querySelector('#psConfigShip');
+        if (configBtn) configBtn.addEventListener('click', () => { this.createStep = 'parts'; this.createUI(); });
         const testBtn = this.overlay.querySelector('#psTestShip');
         if (testBtn) {
             testBtn.addEventListener('click', () => {
@@ -4369,6 +4471,7 @@ extendClass(ProfileSelectionManager, {
             o.lookKey = 'v';
             o.look = Object.assign({}, o.look, { v: Number(b.getAttribute('data-pp-pick')) });
             this.refreshPilotRow();
+            this.enableSetupStep();
         }));
         // Hover a head → the big portrait previews that face (with the current backdrop); leaving restores the chosen one.
         const ppMain = () => this.overlay && this.overlay.querySelector('#psPortrait canvas.vx-portrait');
@@ -4471,8 +4574,9 @@ extendClass(ProfileSelectionManager, {
             this.applyPendingFactionLook(true);
         };
         const confirm = () => {
-            if (pickFaction || pilotStep || startStep || galaxyStep) {
-                this.createStep = pickFaction ? 'pilot' : (pilotStep ? 'name' : (startStep ? 'galaxy' : 'mission'));
+            if (partsStep && !this.partsArmed()) return;          // no ship leaves the dock unarmed
+            if (pickFaction || pilotStep || startStep || partsStep || galaxyStep) {
+                this.createStep = pickFaction ? 'pilot' : (pilotStep ? 'name' : (startStep ? 'parts' : (partsStep ? 'galaxy' : 'mission')));
                 this.createUI();
             } else {
                 this.saveName();
@@ -4480,7 +4584,7 @@ extendClass(ProfileSelectionManager, {
         };
         const cancel = () => {
             if (create && !pickFaction) {
-                this.createStep = missionStep ? 'galaxy' : (galaxyStep ? 'name' : (pilotStep ? 'faction' : 'pilot'));
+                this.createStep = missionStep ? 'galaxy' : (galaxyStep ? 'parts' : (partsStep ? 'name' : (pilotStep ? 'faction' : 'pilot')));
             } else if (create && (this._createOnly || !this.getProfiles().length)) {
                 // Nothing to go back to: leave (back to the start menu).
                 this.close();
@@ -4516,6 +4620,7 @@ extendClass(ProfileSelectionManager, {
         });
         this.overlay.querySelectorAll('[data-step-go]').forEach((btn) => {
             btn.addEventListener('click', () => {
+                if (partsStep && !this.partsArmed()) return;      // same rule as NEXT
                 this.createStep = btn.getAttribute('data-step-go');
                 this.createUI();
             });
@@ -4529,7 +4634,7 @@ extendClass(ProfileSelectionManager, {
         // buttons move between buttons, the name input moves the caret.
         const rows = pickFaction ? ['faction', 'buttons']
             : (pilotStep ? ['name'].concat(this._startOpts && this._startOpts.look ? ['pilot'] : [], ['buttons'])
-                : (startStep ? ['kit', 'buttons'] : (galaxyStep ? ['galaxy', 'buttons'] : (missionStep ? ['mission', 'buttons'] : ['name', 'buttons']))));
+                : (startStep ? ['kit', 'buttons'] : partsStep ? ['part', 'buttons'] : (galaxyStep ? ['galaxy', 'buttons'] : (missionStep ? ['mission', 'buttons'] : ['name', 'buttons']))));
         let row = 0;
         let btnIdx = 0;
         const buttons = [saveBtn, cancelBtn];
@@ -4564,6 +4669,18 @@ extendClass(ProfileSelectionManager, {
             const cur = chips.findIndex((c) => c.classList.contains('selected'));
             chips[((cur < 0 ? 0 : cur) + d + chips.length) % chips.length].click();
         };
+        const stepPart = (d) => {
+            const cards = Array.from(this.overlay.querySelectorAll('.ps-card:not(.is-locked)'));
+            if (!cards.length) return;
+            const cur = cards.findIndex((c) => c.classList.contains('selected'));
+            cards[((cur < 0 ? (d > 0 ? -1 : 0) : cur) + d + cards.length) % cards.length].click();
+        };
+        const stepPartSlot = (d) => {
+            const slots = Array.from(this.overlay.querySelectorAll('.ps-slot'));
+            const cur = slots.findIndex((c) => c.classList.contains('is-focus'));
+            if (slots[cur + d]) { slots[cur + d].click(); return true; }
+            return false;
+        };
         syncFocus();
 
         this._keyHandler = (e) => {
@@ -4582,6 +4699,9 @@ extendClass(ProfileSelectionManager, {
                 } else if (id === 'galaxy' || id === 'kit' || id === 'mission') {
                     e.preventDefault();
                     stepOption(id, d);
+                } else if (id === 'part') {
+                    e.preventDefault();
+                    stepPart(d);
                 } else if (id === 'pilot') {
                     e.preventDefault();
                     this.stepPilotLook(this._startOpts.lookKey, d);
@@ -4600,6 +4720,7 @@ extendClass(ProfileSelectionManager, {
             }
             if (key === 'ArrowUp' || key === 'ArrowDown') {
                 e.preventDefault();
+                if (id === 'part' && stepPartSlot(key === 'ArrowDown' ? 1 : -1)) return;
                 row = Math.max(0, Math.min(rows.length - 1, row + (key === 'ArrowDown' ? 1 : -1)));
                 syncFocus();
                 return;
@@ -4757,6 +4878,7 @@ ProfileSelectionManager.stepIconHtml = function (key) {
         pilot: 'M4 1h4v1h1v3H8v1H4V5H3V2h1zM2 8h8v1h1v2H1V9h1z',
         name: 'M5 1h2v2h2v1h2v4h-2v1H7v2H5v-2H3V9H1V4h2V3h2zM5 5v2h2V5z',
         galaxy: 'M4 1h4v1h2v1h1v2h1v2h-1v2h-1v1H8v1H4v-1H2v-1H1V8H0V5h1V3h1V2h2zM4 4v4h4V4z',
+        parts: 'M3 1h2v3h2V1h2v1h1v3H9v1H8v5H4V6H3V5H2V2h1z',
         mission: 'M5 0h2v2h3v2h2v2h-2V4H8v2H6V4H4v2H2V6H0V4h2V2h3zM5 6h2v2h2v2H8v2H6v-2H4V8h2z'
     };
     return `<svg class="profile-stepper-icon" viewBox="0 0 12 12" width="40" height="40" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${paths[key]}"/></svg>`;
@@ -5262,13 +5384,19 @@ extendClass(ProfileSelectionManager, {
         // Keep a start planet for applyStartOptions (first story mission's planet).
         o.missionPlanetId = (bound[0] && bound[0].planetId) || o.missionPlanetId || null;
         const n = Math.max(1, paths.length);
+        const sg = window.vfStoryGoals;
+        const tone = (p) => (sg ? sg.theme(p.id) : { color: 'var(--color-primary)', label: '' });
+        const gi = (stat, color) => (sg ? sg.icon(stat, color || 'currentColor', 18) : '');
+        const res = (id) => (typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? iconRenderer.imgHtml('res' + id.charAt(0).toUpperCase() + id.slice(1), 20, 'hs-pixel') || '' : '');
+        const prizes = sg ? sg.rewards(path.id, { faction: this.pendingFaction, kit: kit.id, galaxy: gid }) : {};
         const pathList = paths.map((p) => `
             <button type="button" class="profile-story-card${p.id === path.id ? ' selected' : ''}"
-                data-story-id="${p.id}" tabindex="-1" title="${storyBlurb(p)}">
+                data-story-id="${p.id}" style="--story-color:${tone(p).color}" tabindex="-1" title="${storyBlurb(p)}">
                 <span class="profile-story-card-art">${this.storyIconHtml(p.icon, 96)}</span>
                 <span class="profile-story-card-text">
                     <span class="profile-story-card-title">${p.title}</span>
-                    <span class="profile-story-card-meta">${(p.missions || []).length} MISSION${(p.missions || []).length === 1 ? '' : 'S'}</span>
+                    <span class="profile-story-card-meta">${gi('missions')}${(p.missions || []).length} MISSION${(p.missions || []).length === 1 ? '' : 'S'} · ${tone(p).label}</span>
                     <span class="profile-story-card-blurb">${storyBlurb(p)}</span>
                 </span>
             </button>`).join('');
@@ -5286,18 +5414,27 @@ extendClass(ProfileSelectionManager, {
         };
         const first = bound[0];
         const last = bound[bound.length - 1];
+        let rw = first && first.planetId && typeof profileManager !== 'undefined' && profileManager.getMissionReward
+            ? (profileManager.getMissionReward(gid, first.planetId, false) || {}).reward : null;
+        if (rw && sg) rw = sg.missionReward(rw);
+        const rewardText = Object.keys(rw || {}).map((id) => {
+            const part = id.indexOf('part:') === 0, name = id.replace(/^part:weapon:/, '').replace(/_/g, ' ').toUpperCase();
+            const art = part ? gi('buys', '#ffd35a') : res(id);
+            return `<span title="${name}">+${rw[id]} ${art} ${id === 'credits' ? '' : name}</span>`;
+        }).join('');
         const firstHtml = first ? `
             <div class="profile-story-first" title="${first.hint || first.objective || ''}">
-                <span class="profile-story-sec-label">FIRST MISSION</span>
+                <span class="profile-story-sec-label">${gi('missions', '#ffd35a')}FIRST MISSION</span>
                 <b class="profile-story-first-name">${first.name}</b>
-                <small>${kindLabel(first)} · ${targetLabel(first)}${first.difficulty ? ' · ' + String(first.difficulty).toUpperCase() : ''}</small>
-                ${first.objective || first.hint ? `<span class="profile-story-first-text">${first.objective || first.hint}</span>` : ''}
+                <small>${gi(first.targetKind === 'station' ? 'docks' : 'planets', '#5ad1ff')}${kindLabel(first)} · ${targetLabel(first)}${first.difficulty ? ' · ' + String(first.difficulty).toUpperCase() : ''}</small>
+                ${rewardText ? `<span class="profile-story-reward"><i>REWARD</i>${rewardText}</span>` : ''}
+                ${first.objective || first.hint ? `<span class="profile-story-first-text">${gi('travels', '#5ad1ff')}${first.objective || first.hint}</span>` : ''}
             </div>` : '<div class="profile-story-first is-empty">NO MISSIONS ON THIS PATH.</div>';
         const goalHtml = `
             <div class="profile-story-goal">
-                <span class="profile-story-sec-label">OVERALL GOAL</span>
-                <p>${storyBlurb(path)}</p>
-                ${last && bound.length > 1 ? `<small>It ends with &ldquo;${last.name}&rdquo; after ${bound.length} missions.</small>` : ''}
+                <span class="profile-story-sec-label">${gi('stages')}GOALS</span>
+                <ul class="profile-story-goals">${(sg ? sg.goals(path.id) : []).map((g) => `<li style="--goal-color:${g.color}">${sg.icon(g.stat, g.color, 22)}<span>${g.text}</span><b style="color:${prizes[g.id].color}">${sg.icon(prizes[g.id].type, prizes[g.id].color, 22)}${prizes[g.id].label}</b></li>`).join('')}</ul>
+                ${last && bound.length > 1 ? `<small>${gi('stages', '#ffd35a')}Story finale: &ldquo;${last.name}&rdquo; after ${bound.length} missions.</small>` : ''}
             </div>`;
         return `
             <div class="profile-story-step" data-start-row="mission" style="--story-count:${n}">
@@ -5305,7 +5442,7 @@ extendClass(ProfileSelectionManager, {
                     <div class="profile-story-profile" title="${kit.text || ''}">
                         <span class="profile-story-profile-art">${this.storyIconHtml(kitIcon, 96)}</span>
                         <span class="profile-story-profile-text">
-                            <span class="profile-story-profile-label">START PROFILE</span>
+                            <span class="profile-story-profile-label">PROFILE</span>
                             <strong class="profile-story-profile-name">${kit.label}</strong>
                             ${kit.text ? `<span class="profile-story-profile-blurb">${kit.text}</span>` : ''}
                         </span>
@@ -5314,7 +5451,7 @@ extendClass(ProfileSelectionManager, {
                 </div>
                 <div class="profile-story-layout">
                     <div class="profile-story-list" role="listbox" aria-label="Story paths">${pathList}</div>
-                    <div class="profile-story-detail">
+                    <div class="profile-story-detail" style="--story-color:${tone(path).color}">
                         <div class="profile-story-detail-head">
                             <span class="profile-story-detail-art">${this.storyIconHtml(path.icon, 72)}</span>
                             <div class="profile-story-detail-copy">
@@ -5340,6 +5477,2813 @@ extendClass(ProfileSelectionManager, {
 });
 
 
+/* --- js/ui/profile-selection/part-art.js?v=1 --- */
+"use strict";
+
+// Pixel art of the start parts: every part has its own picture. Colour says what it does, the casing
+// says what type of slot it takes. 16×16 px per slot tile; long guns are longer in tall slots.
+(function () {
+    // Glyphs 12×12: '#' body, 'o' light, '-' shade.
+    const G = {
+        laser:        '....oo....../....##....../....##....../....##....../....##....../...####...../...#oo#...../...####...../..######..../..#-##-#..../..######..../.##....##...',
+        burst_carbine:'..oo.oo.oo../..##.##.##../..##.##.##../..##.##.##../..########../...######.../...#oooo#.../...######.../....####..../....#--#..../...##..##.../..##....##..',
+        lance_driver: '.....oo...../....o##o..../.....##...../.....##...../.....##...../....-##-..../.....##...../....-##-..../.....##...../...######.../...##oo##.../..########..',
+        fang_repeater:'.o........o./.##......##./.##......##./..##....##../..##....##../..###..###../...######.../..##oooo##../..########../...#-##-#.../...######.../....#..#....',
+        siege_maw:    '...oooooo.../..o######o../..#------#../..#------#../..########../.##########./.##oo##oo##./.##########./.###----###./..########../..##....##../.###....###.',
+        spore_needle: '.....o....../.....#....../.o...#...o../.#...#...#../.#..###..#../..#.#o#.#.../..#######.../...#ooo#..../...#ooo#..../....###...../...#.#.#..../..#..#..#...',
+        tide_arc:     '....oooo..../..oo####oo../.o##....##o./.##......##./.#...oo...#./...o####o.../..o##..##o../..##....##../.....##...../....####..../...######.../...##--##...',
+        grave_scatter:'o....oo....o/.#...##...#./..#..##..#../...#.##.#.../....####..../....####..../...######.../...#o--o#.../...######.../....####..../...##..##.../...#....#...',
+        hex_lance:    '.....oo...../....o##o..../...##..##.../...#.oo.#.../...##..##.../....####..../.....##...../..#..##..#../...######.../.....##...../....####..../...##..##...',
+        pulse_array:  '.....oo...../.oo..##..oo./.##..##..##./.##..##..##./.##.####.##./.##.#oo#.##./.##########./.##########./..#--##--#../..########../...#....#.../..##....##..',
+        core_driver:  '...o.oo.o.../...#.##.#.../...#.##.#.../...######.../..##oooo##../..#o####o#../..#o####o#../..##oooo##../...######.../..########../.##.####.##./.#...##...#.',
+        rapid:        '.o..o..o..o./.#..#..#..#./.#..#..#..#./.##########./..########../..#-#-#-##../..########../...######.../...#oooo#.../...######.../....#..#..../...##..##...',
+        spread:       'o....o.....o/.#...#....#./..#..#...#../..#..#..#.../...#.#.#..../....###...../...#####..../..##ooo##.../..#######.../...#---#..../...#####..../..##...##...',
+        missile:      '.....oo...../....o##o..../....####..../....#--#..../....####..../....#oo#..../....####..../...######.../..###..###../..##....##../.....oo...../....o..o....',
+        ion:          '....ooo...../...o###o..../..o#...#o.../..#..o..#.../..o#...#o.../...o###o..../.....#....../...#.#.#..../...#####..../....###...../...##.##..../..##...##...',
+        gun:          '....oo....../....##....../...####...../...####...../..##oo##..../..######..../..##--##..../..######..../...####...../...#..#...../..##..##..../............',
+        shield_generator:'............/..oooooooo../.o########o./.##--oo--##./.##-o##o-##./.##-o##o-##./.##--oo--##./..##----##../..###..###../...######.../....####..../.....##.....',
+        picket_shield:'o....oo....o/##..o##o..##/##.##--##.##/#####--#####/##o######o##/##.##oo##.##/##.#o##o#.##/##.##oo##.##/.#..####..#./.#...##...#./............/............',
+        ember_shield: '.....o....../....o#...o../...##o..o#../..o###o.##../..######o#../.##-##-####./.#--o#--###./.#-ooo#--##./.##-ooo-###./..##-o-###../...######.../............',
+        leech_shield: '...oooooo.../..##----##../.##..oo..##./.#..o##o..#./.#.o####o.#./.#.##oo##.#./.##.####.##./..##.##.##../...##..##.../..#.####.#../.#...##...#./............',
+        prism_bloom_shield:'.....oo...../..o..##..o../..##.##.##../...######.../.o.##oo##.o./.####oo####./.o.##oo##.o./...######.../..##.##.##../..o..##..o../.....oo...../............',
+        mirror_node_shield:'.oooooooooo./.#--------#./.#------oo#./.#-----oo-#./.#----oo--#./.#---oo---#./.#--oo----#./.#-oo-----#./.#oo------#./.##########./...##..##.../..###..###..',
+        ablative_armor:'............/.oooooooooo./.##########./.----------./.oooooooooo./.##########./.----------./..oooooooo../..########../...------.../....oooo..../....####....',
+        slag_armor:   '..o...o...o./.##o.##o.##o/.###########/.##-###-###./.#---#---##./.##-###-###./.####-######/.###---####./..###-####../..#########./...##.##.#../............',
+        bark_armor:   '....oooo..../..o##--##o../.##-##-#-##./.#--#--##-#./##-##-##--##/#-##--#--#-#/##--#-##-###/.##-##--##-./.#-##-##-##./..##--####../....####..../............',
+        rivet_armor:  '.##########./.#o##--##o#./.###----###./.####--####./.#--------#./.#--------#./.####--####./.###----###./.#o##--##o#./.##########./............/............',
+        lattice_armor:'.....oo...../...##..##.../.##..##..##./.#.##..##.#./.#..####..#./.#..####..#./.#.##..##.#./.##..##..##./...##..##.../.....##...../............/............',
+        reflex_shell: '....oooo..../..##----##../.#-oooooo-#./#-o######o-#/#-o#----#o-#/#-o#-oo-#o-#/#-o#----#o-#/#-o######o-#/.#-oooooo-#./..##----##../....####..../............',
+        drone_call:   'oo......oo../##......##../.##....##.../..##..##..../...####...../...#oo#...../...#oo#...../...####...../..##..##..../.##....##.../##......##../oo......oo..',
+        freeze_shots: '.....oo...../..o..##..o../...#.##.#.../....####..../.##.####.##./o##########o/o##########o/.##.####.##./....####..../...#.##.#.../..o..##..o../.....oo.....',
+        bio_spores:   '..oo......../.o##o...oo../.####..o##o./..##...####./........##../....oooo..../...o####o.../...##oo##.../...##oo##.../....####..../.oo......oo./.##......##.',
+        ember_burst:  'o....o....o./.#...#...#../..#..#..#.../...o###o..../..o##o##o.../.o##ooo##o../.##ooooo##../.##ooooo##../..##ooo##.../...#####..../..#######.../.###...###..',
+        scrap_mines:  '.....oo...../.#...##...#./..#.####.#../...######.../..###oo###../o###oooo###o/o###oooo###o/..###oo###../...######.../..#.####.#../.#...##...#./.....oo.....',
+        targeting_suite:'....####..../..##.oo.##../.#...##...#./.#.......##./##..#oo#..##/#oo.o##o.oo#/#oo.o##o.oo#/##..#oo#..##/.#.......##./.#...##...#./..##.oo.##../....####....',
+        vector_jets:  '....####..../...##oo##.../..##o##o##../..########../...#----#.../..##.##.##../.##..##..##./.#...oo...#./o....oo....o/.....oo...../............/............',
+        ram_burners:  '.##########./.##########./.#oo####oo#./..##----##../...######.../...oooooo.../..o.oooo.o../....oooo..../...o.oo.o.../.....oo...../......o...../............',
+        servo_thrust: '...o.##.o.../.o.######.o./..###--###../..##....##../o##..oo..##o/##-.o##o.-##/##-.o##o.-##/o##..oo..##o/..##....##../..###--###../.o.######.o./...o.##.o...',
+        overclock_loop:'....####..../..##....##../.#...o....#./.#...o....#./#....o.....#/#....ooooo.#/#..........#/#.........##/.#.......###/.#........#./..##....##../....####....',
+        blood_fury:   '.....o....../.....#....../....###...../...##o##..../..##ooo##.../..#ooooo#.../.##ooooo##../.##o###o##../.###o#o###../..#######.../...#####..../............',
+        seer_pod:     '............/....oooo..../..##----##../.#--oooo--#./#--o####o--#/#-o##..##o-#/#--o####o--#/.#--oooo--#./..##----##../....oooo..../............/............',
+        drift_tendrils:'....####..../...##oo##.../...##oo##.../....####..../.##..##..##./##...##...##/.##..##..##./..##.##.##../..#..#...#../.#...#....#./.o...o....o./............',
+        looter_rig:   '.....oo...../....#..#..../....#..#..../.##########./.#oooooooo#./.##########./.#--------#./.#--##o#--#./.#--##o#--#./.#--------#./.##########./............',
+        ghost_sails:  '.....#....../....o#....../...oo#o...../..ooo#oo..../.oooo#ooo.../ooooo#oooo../.....#....../.##########./..########../...######.../............/............',
+        rapid_fire:   '..o..o..o.../.##.##.##.../.##.##.##.../.##.##.##.../.--.--.--.../.##.##.##.../.##.##.##.../............/.oo.oo.oo.../.##.##.##.../.##.##.##.../............',
+        powerful_cannon:'....oooo..../....####..../....####..../...######.../...#oooo#.../...######.../..########../..#------#../..########../.##########./.###....###./............',
+        weapon_systems:'...#.##.#.../..########../.###----###./##--oooo--##/.#-oo##oo-#./##-o####o-##/##-o####o-##/.#-oo##oo-#./##--oooo--##/.###----###./..########../...#.##.#...',
+        evasion_boost:'............/.o....o...../.##...##..../..##...##.../...##...##../....##...##./....##...##./...##...##../..##...##.../.##...##..../.o....o...../............',
+        dodge_reflex: '......oo..../.....##...../....##....../...##......./..#######.../.....##...../....##....../...##......./..oo......../............/oo.......oo./##.......##.',
+        dodge_sidestep:'............/...o....o.../..##....##../.##......##./############/o##########o/.##......##./..##....##../...o....o.../............/............/............',
+        dodge_gyro_roll:'....####..../..##....##../.#..oooo..#./.#.o....o.#./#..o.##.o..#/#..o.##.o..#/#..o....o.../.#..oooo..#./.#.......###/..##....####/....####..#./............',
+        dodge_phase_skin:'....#.#...../...#o#o#..../..#o#o#o#.../.#o#o#o#o#../.o#o#o#o#o../.#o#o#o#o#../.o#o#o#o#o../..#o#o#o#.../..o#o#o#o.../...o.o.o..../............/............',
+        dodge_ghost_drive:'....oooo..../..oo####oo../.o########o./.##--##--##./.##--##--##./.##########./.##########./.####oo####./.##########./.##.##.##.#./.#..#..#..#./............',
+        dodge_afterimage:'o...-...#.../oo..--..##../ooo.---.###./oooo--------/ooo.---.###./oo..--..##../o...-...#.../............/.o..--..##../............/............/............',
+        dodge_blink_jets:'......oooo../.....oooo.../....oooo..../...oooo...../..ooooooo.../.....####.../....####..../...###....../..###......./.##........./#.........../............',
+        dodge_predictive:'....oooo..../..oo....oo../.o..####..o./.o.#....#.o./o.#..##..#.o/o.#.#oo#.#.o/o.#..##..#.o/.o.#....#.o./.o..####..o./..oo....oo../....oooo..../............',
+        dodge_void_slip:'....####..../..##----##../.#--####--#./#--##..##--#/#-##.oo.##-#/#-##.oo.##-#/#--##..##--#/.#--####--#./..##----##../....####..../............/............',
+        dodge_mirage: '...##......./..####....../...##.....oo/..####...oooo/.##..##...oo./.#....#..oooo/.........oo..oo/............/....--....../...----...../....--....../...-..-.....',
+        energy:       '....####..../..########../..#------#../..#-oooo-#../..#------#../..#-oooo-#../..#------#../..#-oooo-#../..#------#../..########../..########../............'
+    };
+    // What a part does decides its colour: [light, body, shade].
+    const HUE = {
+        beam: ['#e6fbff', '#4fc8ff', '#1f5c86'], heavy: ['#fff0c8', '#ff9a3c', '#8a3d12'], spread: ['#fff6b0', '#e8c547', '#7a5f12'],
+        living: ['#eaffd0', '#7ddc55', '#2f6b2a'], arcane: ['#f4dcff', '#b46bff', '#4d2486'], metal: ['#eef2f8', '#9aa8bd', '#46536b'],
+        shield: ['#dff0ff', '#5a96ff', '#23418f'], mirror: ['#fff6c0', '#ffd24a', '#7d5c10'], absorb: ['#dcffe4', '#4fe08a', '#175a38'],
+        fire: ['#ffe2b0', '#ff6a2a', '#7a2410'], ice: ['#ffffff', '#8fe0ff', '#2a6f9a'], tech: ['#e0fff8', '#3fe0c0', '#146256'],
+        aim: ['#ffe0e0', '#ff5d6c', '#7a1f30'], dodge: ['#efe4ff', '#9d8cff', '#3d327e'], energy: ['#e8ffd8', '#8cf04a', '#2e6b16']
+    };
+    // Weapons: one strong, clearly different colour per way of shooting.
+    const SHOT_HUE = {
+        cyan: ['#ffffff', '#35d6ff', '#0b5573'], white: ['#ffffff', '#dfe8ff', '#4a5680'], pink: ['#ffe3f4', '#ff4fb8', '#72144f'],
+        yellow: ['#fffbd0', '#ffe01f', '#6e5a00'], orange: ['#ffe8cc', '#ff8a14', '#7a3400'], red: ['#ffdcd4', '#ff3b30', '#6e0f0c'],
+        green: ['#e8ffd6', '#4ee63a', '#155c10'], violet: ['#f0e0ff', '#a64dff', '#3d1177']
+    };
+    const WEAPON_SHOT = {
+        laser: 'cyan', laser_twin: 'cyan',                                                  // beams
+        burst: 'pink', burst_carbine: 'pink', pulse_array: 'pink',                          // bursts
+        railgun: 'white', lance_driver: 'white', pierce: 'white', hex_lance: 'white',       // piercing
+        rapid: 'yellow', fang_repeater: 'yellow', claw_beam: 'yellow',                      // rapid fire
+        spread: 'orange', spike_burst: 'orange', grave_scatter: 'orange',                   // spread
+        plasma: 'red', siege_maw: 'red', missile: 'red',                                    // heavy hitters
+        wave: 'green', spore_needle: 'green', tide_arc: 'green',                            // waves and spores
+        ion: 'violet', nova: 'violet', core_driver: 'violet'                                // ion charge
+    };
+    const PART_HUE = {
+        laser: 'beam', burst_carbine: 'beam', lance_driver: 'beam', railgun: 'arcane', claw_beam: 'living', pierce: 'ice',
+        plasma: 'heavy', siege_maw: 'fire', fang_repeater: 'aim', spike_burst: 'fire', rapid: 'spread', spread: 'spread', grave_scatter: 'spread', burst: 'spread',
+        wave: 'living', spore_needle: 'living', tide_arc: 'tech', hex_lance: 'arcane', ion: 'arcane', nova: 'fire', pulse_array: 'tech', core_driver: 'arcane', missile: 'heavy',
+        shield_generator: 'shield', picket_shield: 'mirror', mirror_node_shield: 'mirror', ember_shield: 'fire', leech_shield: 'absorb', prism_bloom_shield: 'arcane',
+        ablative_armor: 'metal', slag_armor: 'heavy', bark_armor: 'living', rivet_armor: 'spread', lattice_armor: 'tech', reflex_shell: 'absorb',
+        drone_call: 'tech', freeze_shots: 'ice', bio_spores: 'living', ember_burst: 'fire', scrap_mines: 'spread',
+        targeting_suite: 'aim', powerful_cannon: 'heavy', blood_fury: 'aim', weapon_systems: 'metal', rapid_fire: 'spread', overclock_loop: 'mirror', looter_rig: 'spread',
+        vector_jets: 'beam', ram_burners: 'fire', servo_thrust: 'tech', seer_pod: 'arcane', drift_tendrils: 'living', ghost_sails: 'dodge'
+    };
+    const ALIAS = { laser_twin: 'fang_repeater', railgun: 'lance_driver', claw_beam: 'fang_repeater', spike_burst: 'grave_scatter', burst: 'burst_carbine', pierce: 'lance_driver', wave: 'tide_arc', nova: 'core_driver', plasma: 'siege_maw' };
+    const cache = {};
+
+    /** Data URL of a part's picture, `tw`×`th` slot tiles; null without a canvas. */
+    function draw(kind, id, tw, th) {
+        const full = String(id || ''), mark = /_l$/.test(full) ? 2 : /_m$/.test(full) ? 1 : 0;
+        const base = full.replace(/_[ml]$/, '').replace(/^energy_core_.*/, 'energy');
+        const key = kind + '|' + full + '|' + tw + 'x' + th;
+        if (cache[key]) return cache[key];
+        const W = 16 * tw, H = 16 * th;
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const c = cv.getContext('2d');
+        if (!c) return null;
+        // Energy cores wear their faction's colour.
+        const core = /^energy_core_([a-z]+)_/.exec(full);
+        const coreHue = core && { terran: 'beam', kronax: 'fire', voidborn: 'living', pirate: 'spread', machine: 'tech' }[core[1]];
+        const hueKey = coreHue || PART_HUE[base] || (kind === 'energy' ? 'energy' : /dodge|evasion/.test(base) ? 'dodge' : kind === 'defense' ? 'shield' : kind === 'ability' ? 'tech' : 'metal');
+        const [light, body, shade] = (kind === 'weapon' && SHOT_HUE[WEAPON_SHOT[base]]) || HUE[hueKey];
+        const px = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
+        // Casing by slot type: gun mount with rails, plate with cut corners, round socket, battery with terminal.
+        const plate = (cut) => {
+            px(cut, 0, W - 2 * cut, H, shade); px(0, cut, W, H - 2 * cut, shade);
+            px(cut, 1, W - 2 * cut, H - 2, '#10131f'); px(1, cut, W - 2, H - 2 * cut, '#10131f');
+        };
+        // A gun's whole casing wears its shot colour: framed in it, filled with its dark shade.
+        if (kind === 'weapon') { px(0, 0, W, H, body); px(1, 1, W - 2, H - 2, shade); px(1, H - 4, W - 2, 3, body); px(2, H - 3, 2, 1, light); px(W - 4, H - 3, 2, 1, light); }
+        else if (kind === 'defense') { plate(4); px(5, H - 2, W - 10, 1, body); px(5, 1, W - 10, 1, body); }
+        else if (kind === 'ability') { plate(5); [[2, 2], [W - 3, 2], [2, H - 3], [W - 3, H - 3]].forEach(([x, y]) => px(x, y, 1, 1, light)); }
+        else { plate(2); px(W / 2 - 3, 0, 6, 2, light); px(2, H - 3, W - 4, 1, body); }
+        const art = (G[base] || G[ALIAS[base]] || G[kind === 'weapon' ? 'gun' : kind === 'energy' ? 'energy' : 'weapon_systems']).split('/');
+        // On the coloured gun casing the gun itself is drawn light, so it stands out.
+        const colors = kind === 'weapon' ? { '#': light, o: body, '-': body } : { '#': body, o: light, '-': shade };
+        // Biggest whole-pixel scale that fits; a tall slot stretches a gun's barrel rows instead.
+        const scale = Math.max(1, Math.floor(Math.min(W - 4, H - 4) / 12));
+        let rows = art;
+        if (kind === 'weapon' && H > W) rows = art.slice(0, 4).concat(Array(Math.floor((H - 4) / scale) - 12).fill(art[3]), art.slice(4));
+        const ox = Math.floor((W - 12 * scale) / 2), oy = Math.floor((H - rows.length * scale) / 2);
+        rows.forEach((row, j) => [...row.slice(0, 12)].forEach((ch, i) => { if (colors[ch]) px(ox + i * scale, oy + j * scale, scale, scale, colors[ch]); }));
+        // Guns that borrow another's outline carry side lugs, so no two look alike.
+        if (!G[base] && ALIAS[base]) {
+            const many = base === 'pierce' ? 2 : 1, mid = Math.floor(H / 2);
+            for (let i = 0; i < many; i++) { px(1, mid - 2 + i * 4, 2, 2, light); px(W - 3, mid - 2 + i * 4, 2, 2, light); }
+        }
+        // Marks of the stronger versions: one gold pip for MK2, two for MK3; energy cores by tier.
+        const tier = /_t(\d)/.exec(full);
+        const pips = kind === 'energy' ? (tier ? Number(tier[1]) : 1) : mark;
+        for (let i = 0; i < pips; i++) { px(2 + i * 4, 2, 3, 3, '#05060a'); px(2 + i * 4, 2, 2, 2, '#ffd24a'); }
+        if (kind === 'energy' && mark) { px(W - 5, 2, 3, 3, '#05060a'); px(W - 5, 2, 2, 2, '#ffffff'); }      // MK2 core
+        cache[key] = cv.toDataURL();
+        return cache[key];
+    }
+    window.vfPartArt = { draw, known: (id) => !!(G[id] || G[ALIAS[id]]) };
+})();
+
+
+/* --- js/ui/profile-selection/parts-step.js?v=1 --- */
+"use strict";
+
+// PARTS step of profile creation: pick parts for the start hull with a point budget, and move its areas.
+extendClass(ProfileSelectionManager, {
+    PART_KINDS: {
+        weapon: { label: 'WEAPON', bucket: 'weapons', color: '#ff6a4a', icon: 'statWeapon' },
+        defense: { label: 'DEFENSE', bucket: 'defenses', color: '#7aa8ff', icon: 'statArmor' },
+        energy: { label: 'ENERGY', bucket: 'energy', color: '#ffd24a', icon: 'statEnergy' },
+        ability: { label: 'ABILITY', bucket: 'abilities', color: '#6dff8a', icon: 'statAbilities' }
+    },
+    partsStateKey() { return [this.pendingFaction, this.currentKit().id, this.startShipId()].join('|'); },
+    /** Picks of the current faction / profile / hull ({'weapon:0': id}); a new combination starts with empty slots. */
+    ensureParts() {
+        const o = this._startOpts;
+        const key = this.partsStateKey();
+        if (!o.parts || o.partsKey !== key) {
+            o.parts = {};                                                   // the pilot drags the parts in
+            o.reached = Math.min(Number(o.reached) || 0, 3);
+            o.partsKey = key;
+            o.segmentOffset = {};
+            o.weaponMounts = {};
+            o.styles = {};
+            delete o.wingSpread;
+            delete o.wingRotation;
+            o.partSlot = 'weapon:0';
+            o.deployed = {};                                                // slots start packed in capsules
+            o.merge = {}; o.cellPos = {}; o.packed = {};                   // connections belong to the old slot plan
+        }
+        // Wings spread through wingSpread; a sideways wing offset would push both the same way (stale saves).
+        if (o.segmentOffset && o.segmentOffset.wing && o.segmentOffset.wing.x) o.segmentOffset.wing.x = 0;
+        if (!o.deployed) o.deployed = {};
+        if (!o.cellPos) { o.cellPos = {}; o.merge = {}; o.deployed = {}; o.packed = {}; }  // inventory tiles and merged slots
+        if (!o.packed) o.packed = {};                                       // slots put back into their capsule
+        // A connection with a slot this profile does not have (stale save) would show an M slot nothing fits into.
+        const slotIds = new Set(this.startSlotPlan().map((sl) => sl.kind + ':' + sl.index));
+        Object.keys(o.merge || (o.merge = {})).forEach((k) => {
+            const list = o.merge[k].filter((i) => slotIds.has(k.split(':')[0] + ':' + i));
+            if (!slotIds.has(k) || !list.length) delete o.merge[k];
+            else if (list.length !== o.merge[k].length) o.merge[k] = list;     // callers hold on to the array
+        });
+        Object.keys(o.parts).forEach((k) => { const [kind, i] = k.split(':'); o.deployed[kind] = Math.max(Number(o.deployed[kind]) || 0, Number(i) + 1); });   // count of unpacked slots
+        return o.parts;
+    },
+    startGunId() {
+        let dl = {};
+        try { dl = shipLoadoutManager.defaultLoadoutFromShip(this.startShipId(), this.pendingFaction) || {}; } catch (e) { /* laser */ }
+        return (dl.weaponSlots || []).find(Boolean) || (dl.weapons && dl.weapons[0]) || 'laser';
+    },
+    /** Offer of one kind, with the hull's standard gun and the faction's second weapon added. */
+    partsOffer(kind) {
+        const list = vfStartParts.offer(this.pendingFaction, this.currentKit().id, kind);
+        if (kind === 'weapon') {
+            [this.startGunId(), (this.currentKit().bonus || {}).weapon2].forEach((id, i) => {
+                if (id && !list.some((x) => x.id === id)) list.push({ id, cost: i ? 2 : 1, special: true });
+            });
+            list.sort((a, b) => a.cost - b.cost);
+        }
+        const max = this.partsMaxLevel(kind);
+        return list.filter((x) => this.partSizeLevel(kind, x.id) <= max);
+    },
+    partSizeLevel(kind, id) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        return slm && slm.getPartSizeLevel ? slm.getPartSizeLevel(kind, id) | 0 : 0;
+    },
+    /** Gun mounts keep the hull's own size; other slots are S until connected. */
+    partsBaseLevel(kind) { return kind === 'weapon' && this.startWeaponSlotSizeLevel ? this.startWeaponSlotSizeLevel() : 0; },
+    /** Biggest size this kind can reach: two slots connect to M, four to L. */
+    partsMaxLevel(kind) {
+        const n = this.startSlotPlan().filter((s) => s.kind === kind).length;
+        return Math.max(this.partsBaseLevel(kind), n > 3 ? 2 : n > 1 ? 1 : 0);
+    },
+    partFitsSlot(key, id) {
+        const kind = key.split(':')[0];
+        return this.partSizeLevel(kind, id) <= Math.max(this.partsBaseLevel(kind), (((this._startOpts || {}).merge || {})[key] || []).length);
+    },
+    /** Slot a card goes to: the selected one, else the first open slot of its kind it fits into. */
+    partsTargetSlot(id) {
+        const o = this._startOpts;
+        const kind = o.partSlot.split(':')[0];
+        const size = this.partSizeLevel(kind, id);
+        const open = this.partsInvItems().filter((it) => !it.capsule && it.kind === kind && this.partFitsSlot(it.id, id));
+        // The selected slot if it has the part's size; else a slot of that size (empty first), else any that holds it.
+        const exact = open.filter((it) => it.level === size);
+        const pick = exact.length ? exact : open;
+        const hit = pick.find((it) => it.id === o.partSlot) || pick.find((it) => !o.parts[it.id]) || pick[0];
+        return hit ? hit.id : null;
+    },
+    recommendedParts() {
+        const kit = this.currentKit();
+        const budget = vfStartParts.budget(kit);
+        const picks = {};
+        let spent = 0;
+        const take = (key, kind, id) => {
+            const e = id && this.partsOffer(kind).find((x) => x.id === id);
+            if (!e || spent + e.cost > budget || !this.partFitsSlot(key, id)) return false;
+            picks[key] = id; spent += e.cost;
+            return true;
+        };
+        const plan = this.startSlotPlan();
+        const gun = this.startGunId();
+        if (!take('weapon:0', 'weapon', gun)) take('weapon:0', 'weapon', (this.partsOffer('weapon')[0] || {}).id);
+        if (plan.some((s) => s.kind === 'weapon' && s.index === 1)) take('weapon:1', 'weapon', (kit.bonus || {}).weapon2);
+        ['energy', 'defense', 'ability'].forEach((kind) => take(kind + ':0', kind, (this.partsOffer(kind)[0] || {}).id));
+        return picks;
+    },
+    partCost(key, id) {
+        const e = id && this.partsOffer(key.split(':')[0]).find((x) => x.id === id);
+        return e ? e.cost : 0;
+    },
+    partsSpent() {
+        const picks = this.ensureParts();
+        return this.startSlotPlan().reduce((n, s) => n + this.partCost(s.kind + ':' + s.index, picks[s.kind + ':' + s.index]), 0);
+    },
+    /** Picks as loadout lists (weapons keep their slot positions). `over` = one slot shown with another part. */
+    pickedLoadout(over) {
+        const picks = Object.assign({}, this.ensureParts(), over || {});
+        const out = { weapons: [], defenses: [], energy: [], abilities: [] };
+        this.startSlotPlan().forEach((s) => { out[this.PART_KINDS[s.kind].bucket].push(picks[s.kind + ':' + s.index] || null); });
+        return out;
+    },
+    partName(kind, id) {
+        const e = shipLoadoutManager.getModuleConfigEntry(kind, id);
+        return String((e && e.name) || id).replace(/_/g, ' ').toUpperCase();
+    },
+    partIconHtml(kind, id, size) {
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        if (!ir) return '';
+        const K = this.PART_KINDS[kind];
+        let html = '';
+        if (!id) html = ir.imgHtml(K.icon, size, 'hs-pixel', K.color, false);
+        else if (kind === 'weapon') html = ir.weaponImgHtml(id, size, 'hs-pixel', false);
+        else html = ir.imgHtml(shipLoadoutManager.resolveModuleIcon({ kind, id }) || K.icon, size, 'hs-pixel', K.color, false);
+        return String(html || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '');
+    },
+
+    /** The part as it lies in the hangar: its generated (or hand-painted) casing, the icon as a corner badge. */
+    partArtHtml(kind, id, size, height) {
+        const icon = `<span class="ps-art-badge" style="--pk-c:${this.PART_KINDS[kind].color}">${this.partIconHtml(kind, id, 18)}</span>`;
+        // Own picture per part (part-art.js), in the tile's proportions.
+        const pic = window.vfPartArt && window.vfPartArt.draw(kind, id, size > 64 ? 2 : 1, (height || size) > 64 ? 2 : 1);
+        if (pic) return `<span class="hs-item-body" style="background-image:url(${pic});background-size:contain;background-position:center"></span>${icon}`;
+        if (typeof physicalItem === 'undefined' || !physicalItem.wrap) return icon;
+        try { return physicalItem.wrap(kind, id, size, height || size, this.PART_KINDS[kind].color, icon, { plain: true }); /* no glow emblem, the badge says it */ } catch (e) { return icon; }
+    },
+
+    /** Start model with the picks; `over` previews one slot with another part. */
+    partsModel(over) {
+        this.ensureParts();
+        const patch = this.arenaModelPatch();
+        const model = Object.assign({}, shipConfigManager.getMergedModel(this.startShipId()), { id: this.startShipId() }, patch);
+        model.previewProfileStats = this.currentKit().stats;
+        model.previewParts = this.pickedLoadout(over);
+        const copy = (v) => JSON.parse(JSON.stringify(v || {}));
+        model.previewSegmentOffset = copy(this._startOpts.segmentOffset);
+        model.previewSegmentScale = copy(this._startOpts.segmentScale);
+        model.previewModuleOffsets = copy(this._startOpts.moduleOffsets);
+        model.previewSegmentShapes = copy(this._startOpts.segmentShapes);
+        model.previewWeaponMounts = copy(this._startOpts.weaponMounts);
+        model.previewStyles = copy(this._startOpts.styles);
+        model.previewWingSpread = this._startOpts.wingSpread;
+        model.previewWingRotation = this._startOpts.wingRotation;
+        model.previewWeaponSizes = {};                                     // guns are drawn as big as their slot
+        this.startSlotPlan().filter((s) => s.kind === 'weapon')
+            .forEach((s) => { model.previewWeaponSizes[s.index] = this.partsSlotLevel('weapon:' + s.index); });
+        shipLoadoutManager.applyLayoutToModel(model, this.startShipId());
+        model.faction = this.pendingFaction;
+        return model;
+    },
+
+    /** Ship inside a selection frame with drag handles. */
+    PART_CONFIG_ART: '<svg viewBox="0 0 48 40" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M22 6h4v4h2v6h2v4h8v10h-6v-4h-4v6h-8v-6h-4v4h-6V20h8v-4h2v-6h2z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" d="M3 2h42v36H3z"/><path fill="#ffd24a" d="M0 0h6v5H0zM42 0h6v5h-6zM0 35h6v5H0zM42 35h6v5h-6z"/></svg>',
+
+    renderPartsStep() {
+        return '<div class="ps-parts">' +
+            '<div class="ps-parts-budget" data-ps="budget"></div>' +
+            '<div class="ps-parts-stats" data-ps="stats"></div>' +
+            '<div class="ps-parts-inv"><button type="button" class="ps-config" data-ps-config tabindex="-1">' + this.PART_CONFIG_ART + '<span>CONFIGURE SHIP</span></button><h3>INVENTORY</h3><div class="ps-parts-cargo" data-ps="cargo"></div>' +
+            '<button type="button" class="ps-autodeploy" data-ps-autodeploy tabindex="-1">AUTODEPLOY</button>' +
+            '<div class="ps-parts-offer" data-ps="offer"></div></div>' +
+            '<div class="ps-parts-mid"><div class="ps-parts-stage"><canvas class="ps-parts-canvas"></canvas><div class="ps-hover-info" data-ps="hover"></div>' +
+            '<span class="ps-parts-drag-hint">DRAG NOSE · CORE · AFT · WINGS</span>' +
+            '<button type="button" class="ps-parts-reset" data-ps-reset tabindex="-1">RESET</button><div class="ps-shape-bar"></div></div></div>' +
+            '</div>';
+    },
+    /** Size of a slot = how many slots it swallowed: 0 S, 1 M (two S stacked), 2 L (two M side by side). */
+    partsSlotLevel(key) { return ((this._startOpts.merge || {})[key] || []).length; },
+    partsAbsorbed(key) {
+        const [kind, i] = key.split(':');
+        return Object.entries(this._startOpts.merge || {}).some(([k, list]) => k.split(':')[0] === kind && list.indexOf(Number(i)) >= 0);
+    },
+    partsInvSize() {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const bonus = this.currentKit().bonus || {};
+        const st = slm && slm.inventoryStart ? slm.inventoryStart(this.startShipId()) : [4, 2];
+        return { cols: Math.max(3, Math.min(8, st[0] + (Number(bonus.invCols) || 0))), rows: Math.max(2, st[1] + (Number(bonus.invRows) || 0)) };
+    },
+    /** Capsules and unpacked slots with their tile and footprint; new ones take the first free tile. */
+    partsInvItems() {
+        this.ensureParts();
+        const o = this._startOpts;
+        const plan = this.startSlotPlan();
+        const size = this.partsInvSize();
+        const items = [];
+        Object.keys(this.PART_KINDS).forEach((kind) => {
+            const slots = plan.filter((s) => s.kind === kind);
+            const open = Number(o.deployed[kind]) || 0;
+            slots.filter((s) => s.index < open).forEach((s) => {
+                const key = kind + ':' + s.index;
+                if (this.partsAbsorbed(key) || o.packed[key]) return;
+                const level = this.partsSlotLevel(key);
+                items.push({ id: key, kind, index: s.index, level, w: level > 1 ? 2 : 1, h: level > 0 ? 2 : 1 });
+            });
+            const inside = slots.filter((s) => s.index >= open || o.packed[kind + ':' + s.index]).length;
+            if (inside) items.push({ id: 'cap:' + kind, kind, capsule: inside, w: 1, h: 1 });
+        });
+        const used = new Set();
+        const fits = (it, c, r) => {
+            if (c < 0 || r < 0 || c + it.w > size.cols) return false;
+            for (let x = 0; x < it.w; x++) for (let y = 0; y < it.h; y++) if (used.has((c + x) + ',' + (r + y))) return false;
+            return true;
+        };
+        const put = (it, c, r) => {
+            it.col = c; it.row = r;
+            for (let x = 0; x < it.w; x++) for (let y = 0; y < it.h; y++) used.add((c + x) + ',' + (r + y));
+        };
+        const loose = items.filter((it) => {
+            const p = o.cellPos[it.id];
+            if (p && fits(it, p[0], p[1])) { put(it, p[0], p[1]); return false; }
+            return true;
+        });
+        loose.forEach((it) => {
+            for (let r = 0; ; r++) for (let c = 0; c <= size.cols - it.w; c++) if (fits(it, c, r)) { put(it, c, r); o.cellPos[it.id] = [c, r]; return; }
+        });
+        items.cols = size.cols;
+        items.rows = items.reduce((n, it) => Math.max(n, it.row + it.h), size.rows);
+        items.used = used;
+        return items;
+    },
+    /** Inventory of the chosen hull: packed capsules and unpacked slots on the same tiles. */
+    partsCargoHtml() {
+        const items = this.partsInvItems();
+        const picks = this.ensureParts();
+        const o = this._startOpts;
+        const at = (c, r, w, h) => `grid-column:${c + 1} / span ${w || 1};grid-row:${r + 1} / span ${h || 1}`;
+        let html = '';
+        for (let r = 0; r < items.rows; r++) for (let c = 0; c < items.cols; c++) if (!items.used.has(c + ',' + r)) html += `<i style="${at(c, r)}"></i>`;
+        html += items.map((it) => {
+            const K = this.PART_KINDS[it.kind];
+            const fx = it.id === this._partsFx ? ' is-fx' : '';
+            if (it.capsule) return this.partsCapsuleHtml(it.kind, it.capsule, at(it.col, it.row), fx);
+            const id = picks[it.id];
+            const sz = 'SML'[it.level];
+            const name = `${K.label} ${it.index + 1} · ${sz}: ${id ? this.partName(it.kind, id) : 'EMPTY'}`;
+            return `<div class="ps-slot${it.id === this._partsFocus ? ' is-focus' : ''}${id ? ' is-filled' : ''}${it.level ? ' is-big' : ''}${id && this.partSizeLevel(it.kind, id) < it.level ? ' is-part-small' : ''}${fx}" data-ps-slot="${it.id}" data-ps-item="${it.id}" aria-label="${name}" style="--pk-c:${K.color};${at(it.col, it.row, it.w, it.h)}">` +
+                (it.level ? `<span class="ps-slot-units" aria-hidden="true" style="--w:${it.w};--h:${it.h}">${'<u></u>'.repeat(it.w * it.h)}</span>` : '') +
+                `<span class="ps-slot-ico">${id ? this.partArtHtml(it.kind, id, this.partSizeLevel(it.kind, id) > 1 ? 112 : 56, this.partSizeLevel(it.kind, id) > 0 ? 112 : 56) : this.partIconHtml(it.kind, null, 32)}</span><span class="ps-slot-size">${sz}</span>` +
+                (id ? `<span class="ps-slot-cost">${this.partCost(it.id, id)}</span><i class="ps-slot-x" data-ps-remove aria-label="Remove">×</i>` : '') + '</div>';
+        }).join('');
+        return `<div class="ps-cargo-grid" data-cols="${items.cols}" data-rows="${items.rows}" style="--cols:${items.cols}">${html}</div>`;
+    },
+    /** A gun that sits on the ship as a mirrored pair gets a dashed centre line behind it in its tile. */
+    syncPartsSplit() {
+        const root = this.overlay && this.overlay.querySelector('.ps-parts [data-ps="cargo"]');
+        if (!root) return;
+        const slots = root.querySelectorAll('[data-ps-slot^="weapon:"]');
+        if (!slots.length) return;
+        const modules = this.partsSlotModel().layout.modules || [];
+        slots.forEach((el) => {
+            const index = Number(el.getAttribute('data-ps-slot').split(':')[1]);
+            const split = !!this._startOpts.parts['weapon:' + index]      // an empty slot shows as one
+                && modules.filter((m) => m.kind === 'weapon' && m.slotIndex === index).length > 1;
+            el.classList.toggle('is-split', split);
+        });
+    },
+    /** The tile pops and puffs on the next renders: slots connected, or one more stacked into the capsule. */
+    partsFx(id) {
+        this._partsFx = id;
+        clearTimeout(this._partsFxTimer);
+        this._partsFxTimer = setTimeout(() => { this._partsFx = null; }, 500);
+    },
+    /** Two empty slots of one kind and size that touch connect: S over S = M, M beside M = L. */
+    /** `only` = just the cluster around this slot; returns the key of the slot it ends up in. */
+    mergePartSlots(only) {
+        const o = this._startOpts;
+        let at = only;
+        for (;;) {
+            const open = this.partsInvItems().filter((it) => !it.capsule && !o.parts[it.id] && it.level < 2);
+            let pair = null;
+            open.forEach((a) => open.forEach((b) => {
+                if (pair || a === b || a.kind !== b.kind || a.level !== b.level || (at && a.id !== at && b.id !== at)) return;
+                const touch = a.level === 0 ? a.col === b.col && Math.abs(a.row - b.row) === 1 : a.row === b.row && Math.abs(a.col - b.col) === 1;
+                if (touch) pair = a.index < b.index ? [a, b] : [b, a];
+            }));
+            if (!pair) return at;
+            const [host, donor] = pair;
+            if (at) at = host.id;
+            (o.merge[host.id] = o.merge[host.id] || []).push(donor.index);
+            o.cellPos[host.id] = [Math.min(host.col, donor.col), Math.min(host.row, donor.row)];
+            delete o.cellPos[donor.id];
+            this.partsFx(host.id);
+            this._partsFocus = o.partSlot = host.id;          // the list follows the slot just built
+            if (only) return at;                              // a click builds one size up, not the biggest at once
+        }
+    },
+    /** Put a capsule or slot on tile (c, r). M and L move as a whole (a second click on them splits). */
+    movePartItem(itemId, c, r) {
+        const o = this._startOpts;
+        const items = this.partsInvItems();
+        const it = items.find((x) => x.id === itemId);
+        if (!it) return;
+        const hits = (w, h) => items.filter((x) => x !== it && c < x.col + x.w && x.col < c + w && r < x.row + x.h && x.row < r + h);
+        c = Math.max(0, Math.min(c, items.cols - it.w));
+        r = Math.max(0, r);
+        const over = hits(it.w, it.h);
+        // Swap with one tile of the same footprint, otherwise only onto free tiles.
+        if (over.length > 1 || (over.length === 1 && (over[0].w !== it.w || over[0].h !== it.h))) return;
+        if (over.length) { o.cellPos[over[0].id] = [it.col, it.row]; o.cellPos[it.id] = [over[0].col, over[0].row]; }
+        else o.cellPos[it.id] = [c, r];
+        this.mergePartSlots();
+        this.savePilotState();
+        this.refreshParts();
+    },
+    partsCapsuleHtml(kind, n, place, fx) {
+        const K = this.PART_KINDS[kind];
+        return `<button type="button" class="ps-capsule${fx || ''}" data-ps-capsule="${kind}" data-cap="${kind}" data-ps-item="cap:${kind}" tabindex="-1" style="--pk-c:${K.color};${place}" aria-label="${K.label} CAPSULE ×${n} — right-click to unpack one slot, drag to move">` +
+            `<span class="ps-cap-pill" aria-hidden="true"></span><b>×${n}</b></button>`;
+    },
+    deployCapsule(kind) {
+        const o = this._startOpts;
+        this.ensureParts();
+        const capId = 'cap:' + kind;
+        const before = this.partsInvItems();
+        const cap = before.find((it) => it.id === capId);
+        const back = Object.keys(o.packed).find((k) => k.split(':')[0] === kind);   // one slot per unpack
+        const i = back ? Number(back.split(':')[1]) : Number(o.deployed[kind]) || 0;
+        if (back) delete o.packed[back]; else o.deployed[kind] = i + 1;
+        o.partSlot = kind + ':' + i;
+        this._partHover = null;
+        // The capsule stays; the slot goes to the next free tile after it. The last one takes the capsule's tile.
+        if (cap) {
+            // The slot comes out on the capsule's tile; the rest of the capsule moves below it (so the next
+            // unpack connects to M), else to the next free tile.
+            o.cellPos[o.partSlot] = [cap.col, cap.row];
+            delete o.cellPos[capId];
+            if (cap.capsule > 1) {
+                const free = (c, r) => r < before.rows && !before.used.has(c + ',' + r);
+                if (free(cap.col, cap.row + 1)) o.cellPos[capId] = [cap.col, cap.row + 1];
+                else for (let n = cap.row * before.cols + cap.col + 1, seen = 0; seen <= 2 * before.cols * before.rows; n++, seen++) {
+                    const m = n % (before.cols * before.rows), c = m % before.cols, r = Math.floor(m / before.cols);
+                    if (free(c, r)) { o.cellPos[capId] = [c, r]; break; }
+                }
+            }
+        }
+        this.mergePartSlots();
+        this.savePilotState();
+        this.refreshParts();
+    },
+    /** Right-click: an empty S slot goes back into its capsule; a bigger one gives up one part of itself. */
+    packPartSlot(key, dc, dr) {
+        const o = this._startOpts;
+        const picks = this.ensureParts();
+        if (picks[key]) return;
+        const kind = key.split(':')[0];
+        const it = this.partsInvItems().find((x) => x.id === key);
+        if (!it) return;
+        const list = o.merge[key];
+        let out = key, tile = [it.col, it.row];                             // the clicked part is what leaves
+        if (list) ({ out, tile } = this.splitPartSlot(it, dc, dr));
+        if (this.partsSlotLevel(out)) o.cellPos[out] = tile;
+        else {
+            o.packed[out] = true;
+            delete o.cellPos[out];
+            o.cellPos['cap:' + kind] = tile;                                // the capsule appears on the packed tile
+            this.partsFx('cap:' + kind);
+        }
+        // An M split by packing: the half that stays is S, and two other free S slots of the kind pair up to M.
+        if (list && it.level === 1) this.pairPartSlots(kind, key);
+        this._partHover = null;
+        this.savePilotState();
+        this.refreshParts();
+    },
+    /**
+     * Cuts the clicked part out of a merged slot: M leaves two S, L gives the clicked S and keeps an M
+     * beside the other S. Returns the cut piece and the tile it lay on.
+     */
+    splitPartSlot(it, dc, dr) {
+        const o = this._startOpts, kind = it.kind, key = it.id;
+        const list = o.merge[key];
+        const col = it.level > 1 && dc > 0 ? 1 : 0, row = dr > 0 ? 1 : 0;
+        let out = kind + ':' + list.pop();
+        if (!list.length) delete o.merge[key];
+        if (it.level > 1) {
+            const donor = out, spare = o.merge[donor];
+            if (spare) { out = kind + ':' + spare.pop(); if (!spare.length) delete o.merge[donor]; }
+            o.cellPos[key] = [it.col + 1 - col, it.row];
+            if (out !== donor) o.cellPos[donor] = [it.col + col, it.row + 1 - row];
+        } else o.cellPos[key] = [it.col, it.row + 1 - row];
+        return { out, tile: [it.col + col, it.row + row] };
+    },
+    /** Connects two empty S slots of a kind (not `keep`) into an M, wherever they lie on the grid. */
+    pairPartSlots(kind, keep) {
+        const o = this._startOpts;
+        const free = this.partsInvItems().filter((x) => !x.capsule && x.kind === kind && x.level === 0 && x.id !== keep && !o.parts[x.id])
+            .sort((a, b) => a.index - b.index);
+        if (free.length < 2) return;
+        const [host, donor] = free;
+        (o.merge[host.id] = o.merge[host.id] || []).push(donor.index);
+        o.cellPos[host.id] = [host.col, Math.max(0, Math.min(host.row, donor.row, this.partsInvSize().rows - 2))];
+        delete o.cellPos[donor.id];
+        this.partsFx(host.id);
+    },
+    /** Replaces the fit of the unpacked slots with the best one the budget allows; capsules stay packed. */
+    autoDeployParts() {
+        const o = this._startOpts;
+        this.ensureParts();
+        const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
+        let next = this.bestPartsSetup();
+        for (let i = 0; i < 6 && same(next, o.parts); i++) next = this.bestPartsSetup();      // another set each press
+        o.parts = next;
+        this._partHover = null;
+        this.savePilotState();
+        this.refreshParts();
+    },
+    /**
+     * Searches all fits of the open slots. In this order: most slots filled, parts as big as their slot,
+     * then points used with a throw of the dice, so every run puts another good set together.
+     * A defense or ability fits only once.
+     */
+    bestPartsSetup() {
+        const slots = this.startSlotPlan().map((s) => ({ key: s.kind + ':' + s.index, kind: s.kind }))
+            .filter((s) => this.partsInvItems().some((it) => !it.capsule && it.id === s.key));   // unpacked tiles only
+        const choices = slots.map((s) => {
+            const level = this.partsSlotLevel(s.key);
+            return this.partsOffer(s.kind).filter((e) => this.partFitsSlot(s.key, e.id)).map((e) => ({
+                id: e.id, cost: e.cost,
+                score: 100000 + (this.partSizeLevel(s.kind, e.id) === level ? 1000 : 0) + e.cost * 4 + Math.random() * 30
+            }));
+        });
+        const memo = new Map();
+        const solve = (i, left, used) => {
+            if (i >= slots.length) return { score: 0, picks: [] };
+            const memoKey = i + '|' + left + '|' + used.join();
+            if (memo.has(memoKey)) return memo.get(memoKey);
+            const unique = slots[i].kind === 'ability' || slots[i].kind === 'defense';
+            const skip = solve(i + 1, left, used);
+            let best = { score: skip.score, picks: [null].concat(skip.picks) };
+            choices[i].forEach((c) => {
+                if (c.cost > left || (unique && used.indexOf(c.id) >= 0)) return;
+                const rest = solve(i + 1, left - c.cost, unique ? used.concat(c.id).sort() : used);
+                // The main gun comes before everything: no ship leaves the dock unarmed.
+                const score = rest.score + c.score + (slots[i].key === 'weapon:0' ? 1000000 : 0);
+                if (score > best.score) best = { score, picks: [c.id].concat(rest.picks) };
+            });
+            memo.set(memoKey, best);
+            return best;
+        };
+        const picks = {};
+        solve(0, vfStartParts.budget(this.currentKit()), []).picks.forEach((id, i) => { if (id) picks[slots[i].key] = id; });
+        return picks;
+    },
+    /** Capsules and slots move by drag; packing and unpacking is the right click. */
+    bindPartsTiles(root) {
+        let drag = null, swallow = false;
+        const stop = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', stop);
+            if (drag && drag.ghost) drag.ghost.remove();
+            drag = null;
+        };
+        const move = (e) => {
+            if (!drag) return;
+            if (!drag.ghost) {
+                if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+                drag.ghost = document.createElement('div');
+                drag.ghost.className = 'ps-drag-ghost';
+                drag.ghost.style.setProperty('--pk-c', drag.color);
+                // As big as the tile it came from, and held where it was grabbed.
+                Object.assign(drag.ghost.style, { width: drag.w + 'px', height: drag.h + 'px', margin: -drag.gy + 'px 0 0 ' + -drag.gx + 'px' });
+                drag.ghost.innerHTML = drag.html;
+                document.documentElement.appendChild(drag.ghost);
+            }
+            drag.ghost.style.left = e.clientX + 'px';
+            drag.ghost.style.top = e.clientY + 'px';
+        };
+        const up = (e) => {
+            const d = drag;
+            const grid = root.querySelector('.ps-cargo-grid');
+            stop();
+            if (!d || !grid) return;
+            swallow = true;
+            setTimeout(() => { swallow = false; }, 0);
+            if (!d.ghost) { swallow = false; return; }                          // a plain click only selects
+            const box = grid.getBoundingClientRect(), cols = Number(grid.dataset.cols), rows = Number(grid.dataset.rows);
+            // The tile's top-left corner counts, not the pointer: aim with the middle of its first cell.
+            const cw = box.width / cols, ch = box.height / rows;
+            const c = Math.floor((e.clientX - d.gx + Math.min(d.w, cw) / 2 - box.left) / cw), r = Math.floor((e.clientY - d.gy + Math.min(d.h, ch) / 2 - box.top) / ch);
+            if (c >= 0 && c < cols && r >= 0 && r < rows) this.movePartItem(d.id, c, r);
+        };
+        root.addEventListener('pointerdown', (e) => {
+            const tile = e.target.closest('[data-ps-item]');
+            if (!tile || e.button !== 0 || e.target.closest('[data-ps-remove]')) return;
+            e.preventDefault();
+            stop();
+            const ico = tile.querySelector('.ps-slot-ico');
+            const tr = tile.getBoundingClientRect();
+            drag = { id: tile.getAttribute('data-ps-item'), w: tr.width, h: tr.height, gx: e.clientX - tr.left, gy: e.clientY - tr.top, x: e.clientX, y: e.clientY, color: tile.style.getPropertyValue('--pk-c'), html: ico ? ico.innerHTML : '<span class="ps-cap-pill"></span>' };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', stop);
+        });
+        root.addEventListener('click', (e) => { if (swallow) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    },
+    /** Drag a part card onto a slot of its kind; the slots it may go to light up. A plain click still fits it. */
+    bindPartsCardDrag(root, change) {
+        let drag = null, swallow = false;
+        const slotAt = (e) => {
+            const el = document.elementFromPoint(e.clientX, e.clientY);
+            return el && el.closest ? el.closest('[data-ps-slot]') : null;
+        };
+        const refusal = (key, id) => {
+            const o = this._startOpts, picks = this.ensureParts(), kind = key.split(':')[0];
+            if (kind !== drag.kind) return 'WRONG SLOT';
+            if (picks[key] === id) return '';
+            if (!this.partFitsSlot(key, id)) return 'SLOT TOO SMALL';
+            if ((kind === 'ability' || kind === 'defense') && this.startSlotPlan().some((sl) => sl.kind === kind && sl.kind + ':' + sl.index !== key && picks[sl.kind + ':' + sl.index] === id)) return 'ALREADY FITTED';
+            const free = vfStartParts.budget(this.currentKit()) - this.partsSpent() + this.partCost(key, o.parts[key]);
+            const entry = this.partsOffer(kind).find((x) => x.id === id);
+            return entry && entry.cost > free ? 'NOT ENOUGH POINTS' : '';
+        };
+        const stop = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', stop);
+            if (drag && drag.ghost) drag.ghost.remove();
+            root.querySelectorAll('[data-ps-slot]').forEach((el) => el.classList.remove('is-target', 'is-over', 'is-refused'));
+            drag = null;
+        };
+        const move = (e) => {
+            if (!drag) return;
+            if (!drag.ghost) {
+                if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+                const g = document.createElement('div');
+                g.className = 'ps-drag-ghost';
+                g.style.setProperty('--pk-c', this.PART_KINDS[drag.kind].color);
+                // Same shape as the card (S, M tall, L big), held where it was grabbed.
+                Object.assign(g.style, { width: drag.w + 'px', height: drag.h + 'px', margin: -drag.gy + 'px 0 0 ' + -drag.gx + 'px' });
+                g.innerHTML = drag.html;
+                document.documentElement.appendChild(g);
+                drag.ghost = g;
+                root.querySelectorAll('[data-ps-slot]').forEach((el) => {
+                    if (!refusal(el.getAttribute('data-ps-slot'), drag.id)) el.classList.add('is-target');
+                });
+            }
+            drag.ghost.style.left = e.clientX + 'px';
+            drag.ghost.style.top = e.clientY + 'px';
+            const over = slotAt(e);
+            root.querySelectorAll('[data-ps-slot]').forEach((el) => {
+                el.classList.toggle('is-over', el === over && el.classList.contains('is-target'));
+                el.classList.toggle('is-refused', el === over && !el.classList.contains('is-target'));
+            });
+        };
+        const up = (e) => {
+            const d = drag;
+            if (!d) return stop();
+            const over = d.ghost ? slotAt(e) : null;
+            const key = over && over.classList.contains('is-target') ? over.getAttribute('data-ps-slot') : null;
+            swallow = !!d.ghost;
+            stop();
+            setTimeout(() => { swallow = false; }, 0);
+            if (key) { this._startOpts.partSlot = key; change(key, d.id, true); }
+        };
+        root.addEventListener('pointerdown', (e) => {
+            const card = e.target.closest('[data-ps-part]');
+            if (!card || e.button !== 0) return;
+            e.preventDefault();
+            stop();
+            const ico = card.querySelector('.ps-card-ico');
+            const cr = card.getBoundingClientRect();
+            drag = { w: cr.width, h: cr.height, gx: e.clientX - cr.left, gy: e.clientY - cr.top, id: card.getAttribute('data-ps-part'), kind: this._startOpts.partSlot.split(':')[0], x: e.clientX, y: e.clientY, html: ico ? ico.innerHTML : '' };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', stop);
+        });
+        // The click that ends a drag must not also fit the card into the selected slot.
+        root.addEventListener('click', (e) => { if (swallow) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    },
+    bindPartsStep() {
+        const root = this.overlay.querySelector('.ps-parts');
+        if (!root) return;
+        this.ensureParts();
+        this._partHover = null;
+        this._partsFocus = undefined;
+        const o = this._startOpts;
+        this._partsConfig = !!o.config;                                 // back in CONFIGURE if the pilot left it open
+        if (this._partsConfig) {
+            root.classList.add('is-config');
+            root.querySelector('[data-ps-config] span').textContent = 'DONE';
+            this.renderPartsShapeBar();
+        }
+        const change = (key, id, dragged) => {
+            const card = id && !dragged ? root.querySelector(`[data-ps-part="${id}"] .ps-card-ico`) : null;   // a dragged part is there already
+            const from = card ? card.getBoundingClientRect() : null;       // gone after the re-render
+            const art = card ? card.innerHTML : '';
+            if (id) o.parts[key] = id; else delete o.parts[key];
+            this._partHover = null;
+            this.partsFx(key);
+            this.savePilotState();
+            this.refreshParts();
+            if (from) this.flyPartToSlot(root, key, from, art);
+        };
+        this.bindPartsCardDrag(root, change);
+        this.bindPartsTiles(root);
+        this.bindPartsKeys(root);
+        root.addEventListener('click', (e) => {
+            const slot = e.target.closest('[data-ps-slot]');
+            const card = e.target.closest('[data-ps-part]');
+            const cfg = e.target.closest('[data-ps-config]');
+            if (cfg) {
+                this._partsConfig = !this._partsConfig;
+                root.classList.toggle('is-config', this._partsConfig);
+                root.classList.remove('is-switch'); void root.offsetWidth; root.classList.add('is-switch');   // replay the transition
+                o.config = this._partsConfig;
+                this.savePilotState();
+                if (this._partsConfig && this.spineBroken(this.partsModel())) { o.segmentOffset = {}; this.savePilotState(); this.refreshParts(); }
+                cfg.querySelector('span').textContent = this._partsConfig ? 'DONE' : 'CONFIGURE SHIP';
+                this._editSel = null; this._partsHoverSeg = null; this._partsHoverMod = null;
+                this.renderPartsShapeBar();
+                return;
+            }
+            if (e.target.closest('[data-ps-autodeploy]')) { this.autoDeployParts(); return; }
+            if (e.target.closest('[data-ps-reset]')) { this.resetPartsShip(); return; }
+            const style = e.target.closest('[data-ps-style]');
+            if (style) { this.setPartsStyle(style.getAttribute('data-ps-style'), style.getAttribute('data-ps-value')); return; }
+            if (slot) {
+                const key = slot.getAttribute('data-ps-slot');
+                if (e.target.closest('[data-ps-remove]')) { change(key, null); return; }
+                const again = this._partsFocus === key;
+                const it = again && !o.parts[key] && this.partsInvItems().find((x) => x.id === key);
+                // Second click: first try to build a bigger cluster with the neighbours.
+                const merged = again && !o.parts[key] && this.mergePartSlots(key);
+                if (merged && (merged !== key || this.partsSlotLevel(key) > (it ? it.level : 0))) {
+                    this._partsFocus = o.partSlot = merged; this._partHover = null;
+                    this.savePilotState(); this.refreshParts();
+                    return;
+                }
+                if (it && it.level > 0) {                                  // second click on a merged slot: take one S of it
+                    const r = slot.getBoundingClientRect();
+                    const cut = this.splitPartSlot(it, e.clientX > r.left + r.width / 2 ? 1 : 0, e.clientY > r.top + r.height / 2 ? 1 : 0);
+                    o.cellPos[cut.out] = cut.tile;
+                    this._partsFocus = o.partSlot = cut.out; this._partHover = null;
+                    this.partsFx(cut.out); this.savePilotState(); this.refreshParts();
+                    return;
+                }
+                this._partsFocus = again ? null : key;                      // a second click shows everything again
+                o.partSlot = key; this._partHover = null; this.refreshParts();
+            } else if (card && !e.detail) assign(card);                          // keyboard; the mouse assigns by RMB
+            else if (!card) this.clearPartsFocus();
+        });
+        const assign = (card) => {
+            if (card.classList.contains('is-locked')) return;
+            const id = card.getAttribute('data-ps-part');
+            // Picking the installed part again takes it out (the main gun stays).
+            const key = this.partsTargetSlot(id);
+            if (!key) return;
+            if (o.parts[key] !== id && this.partsSpent() - this.partCost(key, o.parts[key]) + this.partCost(key, id) > vfStartParts.budget(this.currentKit())) return;
+            o.partSlot = key;
+            change(key, o.parts[key] === id && key !== 'weapon:0' ? null : id);
+        };
+        root.addEventListener('contextmenu', (e) => {
+            const cap = e.target.closest('[data-ps-capsule]');
+            if (cap) { e.preventDefault(); this.deployCapsule(cap.getAttribute('data-ps-capsule')); return; }
+            const card = e.target.closest('[data-ps-part]');
+            if (card) { e.preventDefault(); assign(card); return; }
+            const slot = e.target.closest('[data-ps-slot]');
+            if (!slot) return;
+            e.preventDefault();
+            const fitted = slot.getAttribute('data-ps-slot');
+            if (o.parts[fitted]) { change(fitted, null); return; }              // RMB on a fitted slot takes the part out
+            const r = slot.getBoundingClientRect();
+            this.packPartSlot(slot.getAttribute('data-ps-slot'), e.clientX > r.left + r.width / 2 ? 1 : 0, e.clientY > r.top + r.height / 2 ? 1 : 0);
+        });
+        const inv = root.querySelector('[data-ps="cargo"]');
+        this._slotHover = null;
+        inv.addEventListener('mouseover', (e) => {
+            const slot = e.target.closest('[data-ps-slot]');
+            const key = slot ? slot.getAttribute('data-ps-slot') : null;
+            if (key !== this._slotHover) { this._slotHover = key; this.renderPartsInfo(); }
+        });
+        inv.addEventListener('mouseleave', () => { this._slotHover = null; this.renderPartsInfo(); });
+        root.querySelector('.ps-parts-inv').addEventListener('mouseover', (e) => this.showPartsHoverInfo(e.target.closest('[data-ps-part], [data-ps-slot], [data-ps-capsule]')));
+        root.querySelector('.ps-parts-inv').addEventListener('mouseleave', () => this.showPartsHoverInfo(null));
+        const offer = root.querySelector('[data-ps="offer"]');
+        // A card of another kind first selects a slot of its kind (empty one first), then works as usual.
+        const pickKind = (e) => {
+            const card = e.target.closest('[data-ps-part]');
+            const kind = card && card.getAttribute('data-ps-kind');
+            if (!kind || o.partSlot.split(':')[0] === kind) return;
+            const slots = this.partsInvItems().filter((it) => !it.capsule && it.kind === kind);
+            const slot = slots.find((it) => !o.parts[it.id]) || slots[0];
+            if (slot) o.partSlot = slot.id;
+        };
+        ['mouseover', 'pointerdown', 'contextmenu'].forEach((type) => offer.addEventListener(type, pickKind, true));
+        offer.addEventListener('mouseover', (e) => {
+            const card = e.target.closest('[data-ps-part]');
+            const id = card ? card.getAttribute('data-ps-part') : null;
+            if (id !== this._partHover) { this._partHover = id; this.renderPartsInfo(); }
+        });
+        offer.addEventListener('mouseleave', () => { this._partHover = null; this.renderPartsInfo(); });
+        this.bindPartsDrag(root.querySelector('.ps-parts-canvas'));
+        this.refreshParts();
+        this.startPartsPreview();
+    },
+    /** Any fitted gun arms the ship: the nose slot can be missing or left empty. */
+    partsArmed() {
+        const picks = this.ensureParts();
+        return this.startSlotPlan().some((s) => s.kind === 'weapon' && !!picks[s.kind + ':' + s.index]);
+    },
+    refreshParts() {
+        const root = this.overlay && this.overlay.querySelector('.ps-parts');
+        if (!root) return;
+        const o = this._startOpts;
+        const picks = this.ensureParts();
+        const plan = this.startSlotPlan();
+        const open = plan.filter((s) => s.index < (Number(o.deployed[s.kind]) || 0) && !this.partsAbsorbed(s.kind + ':' + s.index) && !o.packed[s.kind + ':' + s.index]);
+        if (!open.some((s) => s.kind + ':' + s.index === o.partSlot)) o.partSlot = open.length ? open[0].kind + ':' + open[0].index : 'weapon:0';
+        // The lit tile and the filtered list are one thing: whatever is lit is what the list shows.
+        if (this._partsFocus !== null && !this.partsInvItems().some((it) => !it.capsule && it.id === this._partsFocus)) this._partsFocus = o.partSlot;
+        root.querySelector('[data-ps="cargo"]').innerHTML = this.partsCargoHtml();
+        const budget = vfStartParts.budget(this.currentKit());
+        // An overdrawn save (older builds allowed it) gives its last parts back.
+        for (let i = plan.length - 1; i > 0 && this.partsSpent() > budget; i--) delete picks[plan[i].kind + ':' + plan[i].index];
+        const spent = this.partsSpent();
+        const next = this.overlay.querySelector('#psSave');              // no ship leaves the dock unarmed
+        if (next) { next.disabled = !this.partsArmed(); next.title = this.partsArmed() ? '' : 'Unpack the weapon capsule and fit a weapon'; }
+        // One section per kind that still has an empty unpacked slot (plus the selected slot's kind).
+        const selected = o.partSlot;
+        const emptyOf = (kind) => open.find((sl) => sl.kind === kind && !picks[sl.kind + ':' + sl.index]);
+        // A slot the pilot picked narrows the list to its kind and size.
+        const focus = this.partsInvItems().find((it) => !it.capsule && it.id === this._partsFocus);
+        const kinds = focus ? [focus.kind]
+            : Object.keys(this.PART_KINDS);                             // nothing selected = nothing filtered
+        const sections = kinds.map((kind) => {
+            const spare = emptyOf(kind), taken = open.find((sl) => sl.kind === kind);
+            o.partSlot = selected.split(':')[0] === kind ? selected : kind + ':' + ((spare || taken || {}).index || 0);    // what this section fits into
+            const html = this.partsOfferSection(kind, budget - spent, kinds.length === 1, focus ? focus.level : null);
+            o.partSlot = selected;
+            return html;
+        }).join('');
+        // Another slot or size in the list: start it from the top again.
+        const view = focus ? focus.id + ':' + focus.level : 'all';
+        const offer = root.querySelector('[data-ps="offer"]');
+        const moved = offer.dataset.view !== view;
+        offer.dataset.view = view;
+        if (moved) offer.scrollTop = 0;
+        root.querySelector('[data-ps="offer"]').innerHTML = sections || '<p class="ps-offer-hint">RIGHT-CLICK A CAPSULE TO SEE ITS PARTS</p>';
+        this.renderPartsInfo();
+    },
+    /** One cell per point, coloured by the part it pays for. Hovering shows what a card would
+        spend or free; the cells are kept between updates so every change runs as a transition. */
+    renderPartsPoints() {
+        const box = this.overlay && this.overlay.querySelector('.ps-parts [data-ps="budget"]');
+        if (!box) return;
+        const o = this._startOpts, picks = this.ensureParts();
+        const budget = vfStartParts.budget(this.currentKit());
+        const spent = this.partsSpent();
+        if (box.childElementCount !== 3 || box.children[1].childElementCount !== budget) {
+            box.innerHTML = `<span>POINTS</span><i class="ps-points">${'<u></u>'.repeat(budget)}</i><b></b>`;
+        }
+        const cells = [];
+        this.startSlotPlan().forEach((s) => {
+            const key = s.kind + ':' + s.index;
+            for (let n = this.partCost(key, picks[key]); n > 0; n--) cells.push({ key, color: this.PART_KINDS[s.kind].color });
+        });
+        const hover = this._partHover;
+        const fitted = hover ? Object.keys(picks).find((k) => picks[k] === hover) : this._slotHover;   // already paid for
+        const target = hover && !fitted ? this.partsTargetSlot(hover) : null;
+        const delta = target ? this.partCost(target, hover) - this.partCost(target, picks[target]) : 0;
+        let free = Math.max(0, -delta);
+        for (let i = cells.length - 1; i >= 0 && free > 0; i--) if (cells[i].key === target) { cells[i].free = true; free--; }
+        const over = spent + delta > budget;
+        const add = target ? this.PART_KINDS[target.split(':')[0]].color : '';
+        let step = 0;
+        Array.from(box.children[1].children).forEach((el, i) => {
+            const cell = cells[i];
+            const pending = !cell && i < spent + delta;
+            const was = el.classList.contains('is-on');
+            const changes = was !== !!cell || el.classList.contains('is-add') !== pending;
+            el.style.setProperty('--d', (changes ? step++ * 35 : 0) + 'ms');   // cells run one after another
+            if (cell || pending) el.style.setProperty('--c', cell ? cell.color : (over ? '#ff5566' : add));   // an emptied cell keeps its colour while it drains
+            el.classList.toggle('is-on', !!cell);
+            el.classList.toggle('is-add', pending);
+            el.classList.toggle('is-free', !!(cell && cell.free));
+            el.classList.toggle('is-held', !!(cell && fitted && cell.key === fitted));
+            if (cell && !was && box.dataset.ready) {
+                el.classList.remove('is-new');
+                void el.offsetWidth;
+                el.classList.add('is-new');
+            }
+        });
+        box.dataset.ready = '1';
+        box.lastElementChild.innerHTML = (delta ? `<em class="${over ? 'is-over' : delta > 0 ? 'is-spend' : 'is-gain'}">${delta > 0 ? '−' : '+'}${Math.abs(delta)}</em>` : '') + `${spent} / ${budget}`;
+    },
+    clearPartsFocus() {
+        if (!this._partsFocus) return;
+        this._partsFocus = null;
+        this.refreshParts();
+    },
+    /** The cards of one kind for the slot in o.partSlot; `left` = unspent points. */
+    partsOfferSection(kind, left, only, level = null) {
+        const o = this._startOpts, picks = o.parts, plan = this.startSlotPlan();
+        const cardHtml = (e) => {
+            const target = this.partsTargetSlot(e.id) || o.partSlot;    // what the card would replace
+            const free = left + this.partCost(target, picks[target]);
+            const on = picks[o.partSlot] === e.id;
+            const twice = kind === 'ability' || kind === 'defense'
+                ? plan.some((s) => s.kind === kind && s.kind + ':' + s.index !== o.partSlot && picks[s.kind + ':' + s.index] === e.id) : false;
+            const why = on ? '' : (!this.partsTargetSlot(e.id) ? 'NEEDS M SLOT' : twice ? 'ALREADY FITTED' : (e.cost > free ? 'NOT ENOUGH POINTS' : ''));
+            const level = this.partSizeLevel(kind, e.id);
+            const tip = `${this.partName(kind, e.id)} · ${'SML'[level]} · ${e.cost} PT${e.special ? ' · PROFILE' : ''}${why ? ' · ' + why : ''}`;
+            // Same tile and footprint the part takes in the inventory above.
+            return `<button type="button" class="ps-card${on ? ' selected' : ''}${why ? ' is-locked' : ''}" data-ps-part="${e.id}" data-ps-kind="${kind}" data-why="${why}" tabindex="-1" aria-label="${tip}" style="--pk-c:${this.PART_KINDS[kind].color};${place[e.id]}">` +
+                `<span class="ps-card-ico">${this.partArtHtml(kind, e.id, level > 1 ? 112 : 56, level > 0 ? 112 : 56)}</span>` +
+                `<span class="ps-card-cost">${e.cost}</span></button>`;
+        };
+        const all = this._partsFocus === null;                        // deselected: every part of every kind
+        const list = all || o.deployed[kind] ? this.partsOffer(kind) : [];
+        // Every size there is an unpacked slot for (S slots offer S parts, M slots M parts; merging changes it),
+        // each in its own rows. A slot size without parts (L) takes the next smaller one.
+        const has = list.map((e) => this.partSizeLevel(kind, e.id));
+        const levels = level != null ? [level] : this.partsInvItems().filter((it) => !it.capsule && it.kind === kind).map((it) => it.level);
+        const sizes = new Set(levels.map((lv) => Math.max(-1, ...has.filter((l) => l <= lv))));
+        const shown = list.filter((e) => all || sizes.has(this.partSizeLevel(kind, e.id)))
+            .sort((a, b) => this.partSizeLevel(kind, a.id) - this.partSizeLevel(kind, b.id) || (b.special ? 1 : 0) - (a.special ? 1 : 0) || a.cost - b.cost);
+        // A fixed 6 × 6 grid; every size starts its own row.
+        const cols = 6, place = {}, used = new Set();
+        let col = 0, row = 0, rowH = 0, last = -1;
+        shown.forEach((e) => {
+            const level = this.partSizeLevel(kind, e.id), w = level > 1 ? 2 : 1, h = level > 0 ? 2 : 1;
+            if (level !== last || col + w > cols) { row += rowH; col = 0; last = level; }
+            rowH = h;
+            place[e.id] = `grid-column:${col + 1} / span ${w};grid-row:${row + 1} / span ${h}`;
+            for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) used.add((col + x) + ',' + (row + y));
+            col += w;
+        });
+        let empty = '';
+        for (let r = 0; r < Math.max(only ? 6 : 1, row + rowH); r++) for (let c = 0; c < cols; c++) if (!used.has(c + ',' + r)) empty += `<i style="grid-column:${c + 1};grid-row:${r + 1}"></i>`;
+        return shown.length
+            ? `<h3 data-ps-head="${kind}" style="--pk-c:${this.PART_KINDS[kind].color}">${this.partIconHtml(kind, null, 18)}<span>${this.PART_KINDS[kind].label} PARTS</span></h3><div class="ps-offer-grid" style="--cols:${cols};--pk-c:${this.PART_KINDS[kind].color}">${shown.map(cardHtml).join('')}${empty}</div>` : '';
+    },
+    /** The part travels from its card into the slot, which pops when it lands. */
+    flyPartToSlot(root, key, from, art) {
+        const slot = root.querySelector(`[data-ps-slot="${key}"]`);
+        if (!slot || !slot.animate || document.documentElement.hasAttribute('data-vf-performance')) return;
+        const to = slot.getBoundingClientRect();
+        const fly = document.createElement('div');
+        fly.className = 'ps-drag-ghost ps-fly';
+        fly.style.setProperty('--pk-c', slot.style.getPropertyValue('--pk-c'));
+        fly.innerHTML = art;
+        document.documentElement.appendChild(fly);
+        const ico = slot.querySelector('.ps-slot-ico');
+        slot.classList.remove('is-fx');
+        if (ico) ico.style.visibility = 'hidden';
+        // One straight move on the compositor (transform only), starting fast and settling into the slot.
+        Object.assign(fly.style, { left: (to.left + to.width / 2) + 'px', top: (to.top + to.height / 2) + 'px', width: to.width + 'px', height: to.height + 'px' });
+        const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
+        const done = () => {
+            fly.remove();
+            if (!ico) return;
+            ico.style.visibility = '';
+            slot.animate([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 120, easing: 'ease-out' });
+        };
+        const run = fly.animate([
+            { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+            { transform: 'translate(-50%, -50%)' }
+        ], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        run.onfinish = done;
+        run.oncancel = done;
+    },
+
+    PART_STATS: {
+        'DAMAGE': ['statDamage', '#ff9d3c'], 'DPS': ['statWeapon', '#ff6a4a'], 'SHOTS': ['statWeapon', '#ffb37a'],
+        'FIRE RATE': ['statWeapon', '#ffd24a'], 'COOLDOWN': ['statAbilities', '#9ab4c8'], 'DURATION': ['statAbilities', '#9ab4c8'],
+        'SHOT SPEED': ['statSpeed', '#8fe3ff'], 'SPEED': ['statSpeed', '#5ad1ff'], 'PIERCE': ['statDamage', '#e0b0ff'],
+        'AMMO': ['statEnergy', '#ffb04a'],
+        'ENERGY / SHOT': ['statEnergy', '#ffd24a'], 'ENERGY COST': ['statEnergy', '#ffd24a'], 'DRAIN': ['statEnergy', '#ffb04a'],
+        'CAPACITY': ['statEnergy', '#6dff8a'], 'ENERGY': ['statEnergy', '#6dff8a'], 'REGEN': ['statEnergy', '#9dffc4'],
+        'ARMOR': ['statArmor', '#c9b28a'], 'SHIELD': ['statShield', '#7aa8ff'], 'SHIELD TYPE': ['statShield', '#7aa8ff'],
+        'REFLECT': ['statShield', '#ffd24a'], 'ABSORB': ['statShield', '#6dff8a'], 'DODGE': ['statAbilities', '#c9a8ff'],
+        'TIER': ['statHealth', '#d8d8e8'], 'HULL': ['statHealth', '#ff7a6a'], 'GUN DPS': ['statWeapon', '#ff6a4a']
+    },
+    partStatIconHtml(label) {
+        const [icon, color] = this.PART_STATS[label] || ['statAbilities', '#c8d0e0'];
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        return ir ? String(ir.imgHtml(icon, 14, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+    },
+    /** One value: stat icon, label in the stat's colour; a drawback is red. */
+    partStatRowHtml(label, value) {
+        const color = (this.PART_STATS[label] || [0, '#c8d0e0'])[1];
+        const img = this.partStatIconHtml(label);
+        const bad = /^[-−]/.test(String(value));
+        return `<dt style="color:${color}">${img}<span>${label}</span></dt><dd style="color:${bad ? '#ff6a5a' : color}">${value}</dd>`;
+    },
+
+    /** Everything the configs say about a part, as label / value rows. */
+    partDetails(kind, id) {
+        const rows = [];
+        const add = (k, v) => { if (v !== undefined && v !== null && v !== '' && v !== 0) rows.push([k, v]); };
+        const slm = shipLoadoutManager;
+        const cfg = slm.getModuleConfigEntry(kind, id) || {};
+        const round = (v) => Math.round(v * 100) / 100;
+        if (kind === 'weapon') {
+            const shots = (cfg.bulletCount || 1) * (cfg.burstMode ? (cfg.burstCount || 3) : 1);
+            add('DAMAGE', cfg.damage);
+            add('SHOTS', shots > 1 ? shots : 0);
+            add('COOLDOWN', cfg.cooldown ? cfg.cooldown + ' MS' : 0);
+            add('DPS', cfg.cooldown ? Math.round((cfg.damage || 0) * shots * 1000 / cfg.cooldown) : 0);
+            add('SHOT SPEED', cfg.speed);
+            if (cfg.ammoMax > 0) add('AMMO', cfg.ammoMax + ' ROUNDS');
+            else add('ENERGY / SHOT', cfg.energyCost);
+            add('PIERCE', cfg.pierce ? 'YES' : 0);
+        }
+        const es = cfg.energyStats;
+        if (es) { add('CAPACITY', es.capacity); add('REGEN', es.regen + ' /S'); add('DRAIN', 'X' + es.efficiency); }
+        const e = slm.getAbilityStatEffect ? slm.getAbilityStatEffect(id) : null;
+        const pct = (v) => (v > 1 ? '+' : '') + Math.round((v - 1) * 100) + '%';
+        if (e) {
+            if (e.speedMul) add('SPEED', pct(e.speedMul));
+            if (e.damageMul) add('DAMAGE', pct(e.damageMul));
+            if (e.fireRateMul) add('FIRE RATE', pct(e.fireRateMul));
+            if (e.armor) add('ARMOR', '+' + e.armor);
+            if (e.dodge) add('DODGE', '+' + round(e.dodge * 100) + '%');
+        }
+        if (kind === 'defense' && typeof SHIELD_TYPE_BY_ITEM !== 'undefined' && SHIELD_TYPE_BY_ITEM[id]) {
+            const t = SHIELD_TYPES[SHIELD_TYPE_BY_ITEM[id]];
+            add('SHIELD TYPE', t.id.toUpperCase());
+            if (t.reflect) add('REFLECT', Math.round(t.reflect * 100) + '%');
+            if (t.absorb) add('ABSORB', Math.round(t.absorb * 100) + '%');
+        }
+        add('TIER', cfg.tier);
+        return { desc: String(cfg.description || ''), rows };
+    },
+
+    /** Under the grids: what lies under the mouse (part, slot or capsule). */
+    /** Point use of one part: its cost, the cells it takes (or would take) and what is left. */
+    partSpendHtml(kind, id, slotKey) {
+        const o = this._startOpts, picks = this.ensureParts();
+        const budget = vfStartParts.budget(this.currentKit()), spent = this.partsSpent();
+        const held = slotKey && picks[slotKey] === id ? slotKey : Object.keys(picks).find((k) => picks[k] === id);
+        const target = held || this.partsTargetSlot(id);
+        const cost = this.partCost(held || target || kind + ':0', id);
+        const old = !held && target ? this.partCost(target, picks[target]) : 0;      // gets swapped out
+        const after = held ? spent : spent - old + cost;
+        const short = after - budget;
+        // Cells: points of the other parts, then this part's, then what stays free.
+        const others = after - cost;
+        const cells = Array.from({ length: Math.max(budget, after) }, (_, i) =>
+            `<u class="${i < others ? 'is-used' : i < after ? (i < budget ? 'is-part' : 'is-part is-short') : ''}"></u>`).join('');
+        const left = short > 0 ? `<b class="is-short">${short} PT SHORT</b>` : `<b>${budget - after} LEFT</b>`;
+        const note = held ? `FITTED · REMOVING RETURNS ${cost}`
+            : old ? `SWAP: ${old} BACK · ${cost} SPENT`
+                : `${spent} → ${after} OF ${budget} USED`;
+        return `<div class="ps-hi-spend${held ? ' is-held' : ''}"><div class="ps-hi-cost"><strong>${cost}</strong><i>POINT${cost === 1 ? '' : 'S'}</i>${left}</div>` +
+            `<div class="ps-hi-cells">${cells}</div><small>${note}</small></div>`;
+    },
+    showPartsHoverInfo(el) {
+        const box = this.overlay && this.overlay.querySelector('.ps-parts [data-ps="hover"]');
+        if (!box) return;
+        if (!el) { box.innerHTML = ''; return; }
+        const o = this._startOpts;
+        const slotKey = el.getAttribute('data-ps-slot'), cap = el.getAttribute('data-ps-capsule');
+        const kind = cap || (slotKey || o.partSlot).split(':')[0];
+        const K = this.PART_KINDS[kind];
+        const id = el.getAttribute('data-ps-part') || (slotKey && o.parts[slotKey]) || null;
+        let title, meta, lines, rows = [], desc = '';
+        if (id) {
+            const fitted = Object.keys(o.parts).find((k) => o.parts[k] === id);
+            const why = el.getAttribute('data-why');
+            title = this.partName(kind, id);
+            meta = [K.label, 'SIZE ' + 'SML'[this.partSizeLevel(kind, id)]];
+            const d = this.partDetails(kind, id);
+            desc = d.desc; rows = d.rows;
+            // Extra values only the ability definition knows (cooldown, duration, …) join the table; no repeats.
+            const same = { 'MOVE SPEED': 'SPEED', 'ENERGY RECOVERY': 'REGEN' };
+            if (kind !== 'weapon') this.partTip(kind, id).split('&#10;').forEach((l) => {
+                const m = /^([A-Z ]+): (.+)$/.exec(l);
+                const k = m && (same[m[1]] || m[1]);
+                if (k && !rows.some((r) => r[0] === k)) rows.push([k, m[2]]);
+            });
+            lines = [];
+            lines.push(why || (fitted ? 'RIGHT-CLICK TO TAKE OUT' : 'RIGHT-CLICK OR DRAG TO FIT'));
+        } else if (cap) {
+            title = K.label + ' CAPSULE';
+            meta = [el.textContent.trim() + ' SLOTS'];
+            lines = ['RIGHT-CLICK TO UNPACK ONE SLOT', 'DRAG TO MOVE'];
+        } else {
+            title = K.label + ' SLOT';
+            meta = ['SIZE ' + 'SML'[this.partsSlotLevel(slotKey)], 'EMPTY'];
+            lines = ['RIGHT-CLICK PACKS IT', 'DRAG TO MOVE OR CONNECT'];
+        }
+        const art = id ? this.partArtHtml(kind, id, 64, 64) : this.partIconHtml(kind, null, 40);
+        const spend = id ? this.partSpendHtml(kind, id, slotKey) : '';
+        // How the part is fed: energy and ammo in one plain sentence.
+        const ammo = id && kind === 'weapon' ? Number((shipLoadoutManager.getModuleConfigEntry(kind, id) || {}).ammoMax) || 0 : 0;
+        const feed = kind === 'weapon' && id ? (ammo > 0
+            ? `Fires from its own magazine of ${ammo} rounds and takes no energy per shot. The ship still needs an energy core to fire at all.`
+            : 'Every shot takes energy from the energy core; it recharges by itself. No core or an empty core: the guns stay silent.')
+            : kind === 'energy' ? 'The ship\'s power supply for guns and shields. Without a core neither of them works.' : '';
+        box.style.setProperty('--pk-c', K.color);
+        box.innerHTML = `<div class="ps-hi-head"><span class="ps-card-ico ps-hi-art">${art}</span><div><h3 style="color:${K.color}">${title}</h3><small>${meta.join(' · ')}</small></div></div>` +
+            (desc ? `<p>${desc}</p>` : '') +
+            (rows.length ? `<dl>${rows.map(([k, v]) => this.partStatRowHtml(k, v)).join('')}</dl>` : '') + (feed ? `<p>${feed}</p>` : '') + spend +
+            lines.map((l) => `<span class="ps-hi-hint">${l}</span>`).join('');
+    },
+
+    /** Damage per second of all fitted guns, with the abilities' damage and fire-rate factors. */
+    partsGunDps(m) {
+        const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
+        const list = ((m.loadout || {}).weaponSlots || []).filter(Boolean);
+        const sum = wcm ? list.reduce((n, id) => {
+            const w = wcm.getWeapon(id);
+            return w ? n + (w.damage || 0) * (w.bulletCount || 1) * (w.burstMode ? (w.burstCount || 3) : 1) * 1000 / (w.cooldown || 300) : n;
+        }, 0) : 0;
+        return Math.round(sum * (m.abilityDamageMul || 1) * (m.abilityFireRateMul || 1));
+    },
+
+    /** Right column: what the shown part does, and the ship values with and without it. */
+    renderPartsInfo() {
+        this.renderPartsPoints();
+        this.syncPartsSplit();
+        const el = this.overlay && this.overlay.querySelector('.ps-parts [data-ps="stats"]');
+        if (!el) return;
+        const o = this._startOpts;
+        const kind = o.partSlot.split(':')[0];
+        const id = this._partHover || o.parts[o.partSlot] || null;
+        // A card changes only the values. One that is fitted already (or a fitted slot) shows what it is worth.
+        const target = this._partHover ? this.partsTargetSlot(this._partHover) : null;
+        const fitted = this._partHover ? Object.keys(o.parts).find((k) => o.parts[k] === this._partHover) : this._slotHover;
+        const held = fitted && o.parts[fitted] ? fitted : null;
+        const over = target && !held ? { [target]: this._partHover } : null;
+        const current = this.partsModel();
+        const before = held ? this.partsModel({ [held]: null }) : current;
+        const after = over ? this.partsModel(over) : current;
+        // The ship in the middle keeps what is fitted.
+        this._partsPreviewModel = current;
+        // Bare hull: every part's share shows as the coloured end of its bar.
+        const bare = this.partsModel(Object.fromEntries(this.startSlotPlan().map((sl) => [sl.kind + ':' + sl.index, null])));
+        const num = (k, d) => (m) => Math.round((Number(m[k]) || d || 0) * 100) / 100;
+        const pct = (k, d) => (m) => Math.round((Number(m[k]) || d || 0) * 100);
+        const STATS = [                                                  // offence first, then movement, defence, energy
+            ['DAMAGE', pct('abilityDamageMul', 1), '%', '#ff9d3c', 160], ['GUN DPS', (m) => this.partsGunDps(m), '', '#ff6a4a', 120],
+            ['FIRE RATE', pct('abilityFireRateMul', 1), '%', '#ffd24a', 160], ['SPEED', num('speed'), '', '#5ad1ff', 6],
+            ['HULL', num('maxHealth'), '', '#ff7a6a', 120], ['ARMOR', num('armor'), '', '#c9b28a', 20],
+            ['SHIELD', num('shieldMax'), '', '#7aa8ff', 60], ['DODGE', pct('abilityDodge'), '%', '#c9a8ff', 45],
+            ['ENERGY', num('maxEnergy'), '', '#6dff8a', 250], ['REGEN', num('energyRegen'), '/s', '#9dffc4', 60]
+        ];
+        const last = this._partsStatLast || {};
+        const now = {};
+        const rows = STATS.map(([label, get, u, color, scale]) => {
+            const base = get(bare), cur = get(before), next = get(after);
+            now[label] = next;
+            // Hovering: what this part would change. Otherwise: what the fitted parts add.
+            const from = over ? cur : (held ? cur : base);
+            const d = Math.round((next - from) * 100) / 100;
+            const max = Math.max(scale, next, from) || 1;
+            const lo = Math.min(from, next) / max * 100, diff = Math.abs(next - from) / max * 100;
+            const dir = d > 0 ? 'up' : (d < 0 ? 'down' : '');
+            const flash = label in last && last[label] !== next ? (next > last[label] ? ' is-up' : ' is-down') : '';
+            return `<div class="ps-stat${flash}" style="--st:${color}"><strong>${this.partStatIconHtml(label)}</strong><span>${label}</span>` +
+                `<em class="${dir}">${d ? ((over || held) ? from + u + ' → ' : '') + (d > 0 ? '▲ +' : '▼ ') + d + u : ''}</em><b class="${dir}">${next}${u}</b>` +
+                `<i><u style="width:${lo}%"></u><u class="${dir}" style="width:${diff}%"></u></i></div>`;
+        }).join('');
+        this._partsStatLast = now;
+        el.innerHTML = rows;                      // part details sit under the inventory
+    },
+
+    /** Nose, core and aft always stay in this order, top to bottom, without overlapping. */
+    spineBroken(model) {
+        const by = {};
+        (model.layout.segments || []).forEach((g) => { by[g.id] = g; });
+        const pairs = [[by.front, by.center], [by.center, by.back]];
+        return pairs.some(([a, b]) => a && b && a.y + a.height > b.y + 1);
+    },
+    /**
+     * Move one area of the spine by `d` layout units. Positions are computed from the drag start: the core
+     * pushes the nose / aft in front of it, nose and aft stop flush at the core.
+     */
+    moveSpineArea(drag, d) {
+        const by = {};
+        drag.segs.forEach((g) => { by[g.id] = g; });
+        const H = drag.h || 1;
+        const off = (id) => Number((drag.all[id] || {}).y) || 0;
+        const gap = (a, b) => (by[a] && by[b] ? Math.max(0, by[b].y - by[a].y - by[a].height) : Infinity);
+        const up = (id) => (-1 - off(id)) * H, down = (id) => (1 - off(id)) * H;   // stored offsets end at ±1
+        const move = {};
+        if (drag.id === 'center') {
+            const lo = Math.max(up('center'), by.front ? up('front') - gap('front', 'center') : -Infinity);
+            const hi = Math.min(down('center'), by.back ? down('back') + gap('center', 'back') : Infinity);
+            d = Math.max(lo, Math.min(hi, d));
+            move.center = d;
+            if (by.front) move.front = Math.min(0, d + gap('front', 'center'));
+            if (by.back) move.back = Math.max(0, d - gap('center', 'back'));
+        } else if (drag.id === 'front') {
+            move.front = Math.max(up('front'), Math.min(down('front'), gap('front', 'center'), d));
+        } else {
+            move[drag.id] = Math.min(down(drag.id), Math.max(up(drag.id), -gap('center', 'back'), d));
+        }
+        const all = JSON.parse(JSON.stringify(drag.all));
+        Object.keys(move).forEach((id) => { if (move[id]) all[id] = { x: 0, y: off(id) + move[id] / H }; });
+        this._startOpts.segmentOffset = all;
+        return this.partsModel();
+    },
+
+    /** Carries connected slots into the profile, in the form the station uses (slotMerge + size). */
+    applyMergedSlots(p, ship) {
+        const merge = this._startOpts.merge || {};
+        if (!Object.keys(merge).length) return;
+        const all = p.shipUpgrades || (p.shipUpgrades = {});
+        const e = all[ship] || (all[ship] = { frameLevel: 0 });
+        // Sizes first: asking for a base size reads the loadout, which would drop donors of a slot not yet grown.
+        Object.keys(merge).forEach((key) => {
+            const [kind, i] = key.split(':');
+            const level = merge[key].length, base = shipLoadoutManager.getSlotBaseSizeLevel(ship, kind, Number(i));
+            if (level >= base) (e.slotLevels = e.slotLevels || {})[key] = level - base;
+            else (e.slotSizeOverride = e.slotSizeOverride || {})[key] = level;
+            // A gun mount with an M base swallows slots without growing past it: remember they are meant to be gone.
+            (e.slotDonorFloor = e.slotDonorFloor || {})[key] = level;
+        });
+        e.slotMerge = JSON.parse(JSON.stringify(merge));
+    },
+
+    applyPartsStyles(L, styles) {
+        shipLoadoutManager.applyLinkStyles(L, styles);
+    },
+
+    /** Writes picks and moved areas into the new profile (after the start options). */
+    applyPickedParts(p) {
+        if (!this._startOpts || !this._startOpts.parts || typeof shipLoadoutManager === 'undefined') return;
+        const slm = shipLoadoutManager;
+        const ship = p.activeShipId;
+        const picked = this.pickedLoadout();
+        if (!p.parts || typeof p.parts !== 'object') p.parts = {};
+        Object.keys(picked).forEach((bucket) => {
+            const count = {};
+            picked[bucket].filter(Boolean).forEach((id) => { count[id] = (count[id] || 0) + 1; });
+            const own = p.parts[bucket] && typeof p.parts[bucket] === 'object' ? p.parts[bucket] : (p.parts[bucket] = {});
+            Object.keys(count).forEach((id) => { own[id] = Math.max(count[id], Number(own[id]) || 0); });
+        });
+        const L = slm.getLoadout(ship);
+        L.weaponSlots = picked.weapons.slice();
+        L.weapons = L.weaponSlots.filter(Boolean);
+        ['defenses', 'abilities', 'energy'].forEach((k) => { L[k] = picked[k].filter(Boolean); });
+        L.slotLists = {};
+        L.segmentOffset = JSON.parse(JSON.stringify(this._startOpts.segmentOffset || {}));
+        L.segmentScale = JSON.parse(JSON.stringify(this._startOpts.segmentScale || {}));
+        L.moduleOffsets = JSON.parse(JSON.stringify(this._startOpts.moduleOffsets || {}));
+        L.weaponMounts = Object.assign({}, L.weaponMounts, this._startOpts.weaponMounts);
+        this.applyPartsStyles(L, this._startOpts.styles);
+        if (this._startOpts.wingSpread != null) L.wingOffsetX = this._startOpts.wingSpread;
+        if (this._startOpts.wingRotation != null) L.wingRotation = this._startOpts.wingRotation;
+        slm.setLoadout(ship, L);
+        const shapes = this._startOpts.segmentShapes || {};
+        Object.keys(shapes).forEach((area) => {
+            const all = p.segmentShapeVariants || (p.segmentShapeVariants = {});
+            const own = all[ship] || (all[ship] = {});
+            (area === 'wing' ? ['wing', 'wingLeft', 'wingRight'] : [area]).forEach((id) => { own[id] = shapes[area]; });
+        });
+        this.applyMergedSlots(p, ship);
+    }
+});
+
+
+/* --- js/ui/profile-selection/parts-preview.js?v=1 --- */
+"use strict";
+
+// Live effect preview of the PARTS step, drawn with the game's own code: player ship, enemy ships in their
+// playfield size, the real per-mount weapon logic and shot renderer. Sizes are playfield units × one zoom.
+extendClass(ProfileSelectionManager, {
+    startPartsPreview() {
+        if (this._partsRaf) cancelAnimationFrame(this._partsRaf);
+        const cv = this.overlay && this.overlay.querySelector('.ps-parts-canvas');
+        if (!cv) return;
+        const sim = this._partsSim = { t: 0, last: performance.now(), texts: [], rings: [], next: {}, dodged: 0, hits: 0, shield: null, energy: null, sig: '', bm: null, enemies: null };
+        const loop = (now) => {
+            if (!cv.isConnected) { this._partsRaf = 0; return; }
+            this._partsRaf = requestAnimationFrame(loop);
+            if (document.hidden) return;
+            const dt = Math.min(0.05, (now - sim.last) / 1000);
+            sim.last = now;
+            const calm = document.documentElement.hasAttribute('data-vf-performance');
+            try { this.stepPartsPreview(cv, sim, calm ? 0 : dt); } catch (e) { /* keep the loop alive */ }
+        };
+        this._partsRaf = requestAnimationFrame(loop);
+    },
+    /** Backing pixels per playfield unit, as the running game would choose them (see getRenderScale). */
+    partsRenderScale(lw, lh) {
+        const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx) ? uiAppearanceManager.getGlobalPixelPx() : 0;
+        if (!(gp > 0)) return (typeof renderManager !== 'undefined' && renderManager.getRenderScale) ? renderManager.getRenderScale() : 2;
+        let max = gp <= 1 ? 100000 : gp <= 2 ? 140000 : 200000;
+        if (document.documentElement.hasAttribute('data-vf-performance')) max = Math.min(max, 120000);
+        // The game canvas is hidden here: its on-screen width is that of a playfield filling the window height.
+        const k = Math.max(0.05, window.innerHeight / lh / gp);
+        return lw * k * lh * k > max ? Math.sqrt(max / (lw * lh)) : k;
+    },
+    /** Draw with the game's pixel lattice of a running stage (the hidden canvas would report another one). */
+    withPartsPixels(k, fn) {
+        const rm = typeof renderManager !== 'undefined' ? renderManager : null;
+        if (!rm) return fn();
+        const own = Object.prototype.hasOwnProperty.call(rm, 'getRenderScale'), prev = rm.getRenderScale;
+        rm.getRenderScale = () => k;
+        rm._voxelCellStickyFrame = null;
+        try { return fn(); } finally {
+            if (own) rm.getRenderScale = prev; else delete rm.getRenderScale;
+            rm._voxelCellStickyFrame = null;
+        }
+    },
+    /**
+     * The start planet's stage background, drawn like a combat frame: dimmed parallax, then the scrolling
+     * planet ground and canyon walls. Own renderer and parallax, so the running game stays untouched.
+     */
+    drawPartsStage(c, sim, W, H, dt) {
+        if (typeof ParallaxManager === 'undefined' || typeof planetConfigManager === 'undefined'
+            || typeof obstacleManager === 'undefined' || typeof renderManager === 'undefined' || !renderManager.drawScrollTerrain) {
+            // The stage code ships with the combat bundle: fetch it once, plain stars until it is there.
+            if (!this._partsSkyAsked && window.ensureVfCombat) { this._partsSkyAsked = true; window.ensureVfCombat(() => {}); }
+            return false;
+        }
+        const o = this._startOpts || {};
+        const map = (o.galaxy && planetConfigManager.getGalaxyMap && planetConfigManager.getGalaxyMap(String(o.galaxy).toLowerCase())) || {};
+        const planet = o.missionPlanetId || map.startPlanetId || (typeof parallaxManager !== 'undefined' ? parallaxManager.currentPlanet : 'mars');
+        if (!sim.sky || sim.skyPlanet !== planet) {
+            sim.sky = new ParallaxManager();
+            sim.sky.applyPlanetConfig(planetConfigManager.getConfig(planet));
+            sim.stage = new RenderManager();
+            sim.scroll = 0;
+            sim.skyPlanet = planet;
+        }
+        if (dt) { sim.sky.update(dt * 1000); sim.scroll += dt * 60 * 0.4; }
+        const prevBg = sim.sky.globalLayerOpacity;
+        sim.sky.globalLayerOpacity = (prevBg != null ? prevBg : 1) * renderManager.getCombatBackdropOpacity();
+        sim.sky.render(c);
+        sim.sky.globalLayerOpacity = prevBg;
+        // The terrain code reads the live obstacle manager: lend it this level for the one draw.
+        const om = obstacleManager;
+        const keep = ['getCurrentLevel', 'terrainOffset', '_terrainProfile'].map((key) => [key, Object.prototype.hasOwnProperty.call(om, key), om[key]]);
+        om.getCurrentLevel = () => ({ planetId: planet, level: 1 });
+        om.terrainOffset = sim.scroll;
+        om._terrainProfile = null;
+        try {
+            sim.stage.drawScrollTerrain(c, W, H);
+            sim.stage.drawScrollTerrainWalls(c);
+        } finally {
+            keep.forEach(([key, own, value]) => { if (own) om[key] = value; else delete om[key]; });
+        }
+        return true;
+    },
+
+    /** Enemy ships as the game spawns them (size from the SIZES setting), then scaled by the preview zoom. */
+    partsEnemies(zoom) {
+        const foes = ['pirate', 'kronax', 'voidborn', 'terran'].filter((f) => f !== this.pendingFaction).slice(0, 1);
+        return foes.map((faction, i) => {
+            const en = { x: 0, y: 0, width: 20, height: 16, type: 'spaceship', faction, enemyClass: 'assault', tier: 1, level: 1, flash: 0, slot: i };
+            try {
+                Object.create(EnemyManager.prototype).applyEnemyHitProfile(en, { faction, enemyClass: 'assault', tier: 1, level: 1, type: 'spaceship', drawScale: 1 });
+            } catch (e) { /* keep the fallback box */ }
+            en.width = Math.round(en.width * zoom); en.height = Math.round(en.height * zoom);
+            en.collision = null;
+            return en;
+        });
+    },
+    /**
+     * A "pilot" steers at the ship's game speed: out of an incoming shot's column, else under an enemy.
+     * The velocity eases in and out so the flight reads smoothly.
+     */
+    flyPartsShip(sim, p, W, H, speed, dt) {
+        const f = sim.ship || (sim.ship = { x: W / 2 - p.width / 2, y: H * 0.74, dx: 0, dy: 0, think: 0, aim: 0, aimT: 0, homeY: H * 0.74 });
+        const cx = f.x + p.width / 2, cy = f.y + p.height / 2;
+        f.think -= dt; f.aimT -= dt;
+        if (f.aimT <= 0) {                                                  // next target, a new height
+            f.aimT = 1.2 + Math.random() * 1.6;
+            f.aim = Math.floor(Math.random() * ((sim.enemies || []).length || 1));
+            f.homeY = H * (0.6 + Math.random() * 0.24);
+        }
+        if (f.think <= 0 && dt) {                                           // reaction time of a pilot
+            f.think = (0.16 + Math.random() * 0.1) / (sim.agility || 1);
+            const threat = ((sim.bm && sim.bm.enemyBullets) || []).find((b) => b.speed > 0 && !b.done
+                && b.y < cy && b.y > cy - H * 0.3 && Math.abs(b.x + (b.vx || 0) * (cy - b.y) / b.speed - cx) < p.width * 0.8);
+            const en = (sim.enemies || [])[f.aim];
+            const tx = en ? en.x + en.width / 2 : W / 2;
+            const dead = Math.max(6, speed * 4);
+            f.dodge = !!threat;
+            if (threat) f.dx = (threat.x > cx && cx > p.width * 1.5) || cx > W - p.width * 1.5 ? -1 : 1;
+            else f.dx = Math.abs(tx - cx) > dead ? Math.sign(tx - cx) : 0;
+            f.dy = Math.abs(f.homeY - f.y) > dead ? Math.sign(f.homeY - f.y) : 0;
+        }
+        // Ease the velocity toward the wanted one and brake before the target instead of stopping dead.
+        const top = speed * 60 * 0.55, ease = 1 - Math.exp(-dt * 6 * (sim.agility || 1));
+        const en = (sim.enemies || [])[f.aim];
+        const near = (d) => Math.min(1, Math.abs(d) / (p.width * 1.5));
+        const wantX = f.dx * top * (f.dodge || !en ? 1 : near(en.x + en.width / 2 - f.x - p.width / 2));
+        const wantY = f.dy * top * 0.7 * near(f.homeY - f.y);
+        f.vx = (f.vx || 0) + (wantX - (f.vx || 0)) * ease;
+        f.vy = (f.vy || 0) + (wantY - (f.vy || 0)) * ease;
+        f.x = Math.max(0, Math.min(W - p.width, f.x + f.vx * dt));
+        f.y = Math.max(H * 0.35, Math.min(H - p.height - 24, f.y + f.vy * dt));
+        p.x = f.x; p.y = f.y;
+    },
+    /** Topmost hull pixel per column of the drawn ship (with `pad` px margin), cached until the ship changes. */
+    partsHullTop(sim, gm, model, p) {
+        const key = sim.sig + '|' + p.width + 'x' + p.height;
+        if (sim.hull && sim.hull.key === key) return sim.hull;
+        const pad = 6, cv = document.createElement('canvas');
+        cv.width = p.width + pad * 2; cv.height = p.height + pad * 2;
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        const prev = gm.currentPlayerModel;
+        gm.currentPlayerModel = model;
+        gm.renderPlayerShip(c, { x: pad, y: pad, width: p.width, height: p.height }, 1);
+        gm.currentPlayerModel = prev;
+        const d = c.getImageData(0, 0, cv.width, cv.height).data, top = [];
+        for (let x = 0; x < cv.width; x++) {
+            for (let y = 0; y < cv.height; y++) if (d[(y * cv.width + x) * 4 + 3] > 120) { top[x] = y; break; }
+        }
+        const hull = { key, pad, top };
+        if (top.some((v) => v != null)) sim.hull = hull;           // art may still be loading
+        return hull;
+    },
+    /** One evaded hit: the move belongs to the dodge part that did it. `dir` points away from the shot. */
+    startPartsEvade(sim, p, W, id, dir) {
+        const key = String(id || '').replace(/_m$/, '');
+        const look = { dodge_blink_jets: 'blink', dodge_afterimage: 'after', dodge_mirage: 'mirage', dodge_gyro_roll: 'roll',
+            dodge_phase_skin: 'phase', dodge_void_slip: 'phase', dodge_ghost_drive: 'phase' }[key] || 'step';
+        const kick = { dodge_reflex: 1.5, dodge_predictive: 1.5, dodge_sidestep: 4, evasion_boost: 2.5, dodge_gyro_roll: 3, dodge_ghost_drive: 2 }[key] || 0;
+        sim.evade = { id, look, t: sim.t, x: p.x, dir };
+        const f = sim.ship;
+        if (!f) return;
+        if ((p.x <= 1 && dir < 0) || (p.x >= W - p.width - 1 && dir > 0)) dir = -dir;   // no dodging into the edge
+        f.vx = dir * p.width * kick * 2.5;
+        if (look === 'blink') f.x = Math.max(0, Math.min(W - p.width, f.x + dir * p.width * 1.8));
+    },
+    /** The game's own ability auras (speed streaks, dodge ring), fed with the preview model. */
+    drawPartsAura(c, sim, p, model, ev) {
+        if (typeof renderManager === 'undefined' || !renderManager.drawAbilityAura || typeof playerManager === 'undefined') return;
+        const own = Object.prototype.hasOwnProperty.call(playerManager, 'getCurrentShipModel'), get = playerManager.getCurrentShipModel, at = playerManager.dodgedAt;
+        playerManager.getCurrentShipModel = () => model;
+        playerManager.dodgedAt = ev ? Date.now() - (sim.t - ev.t) * 1000 : 0;
+        try { renderManager.drawAbilityAura(c, p); } finally {
+            if (own) playerManager.getCurrentShipModel = get; else delete playerManager.getCurrentShipModel;
+            playerManager.dodgedAt = at;
+        }
+    },
+    /** CONFIGURE mode: the ship alone, large and still, with its hull areas outlined to drag. */
+    drawPartsConfig(cv, gm, model, W, H) {
+        // The picture stands still: paint only when something it shows changed (twice a second regardless,
+        // for art that loads late). Rebuilding the ship every frame made editing sluggish.
+        const sig = JSON.stringify([W, H, this.pendingFaction, this._startOpts, this._partsZoom, this._partsPan, this._partsHold, this._partsSettle,
+            this._partsHoverSeg, this._partsHoverJoint, this._partsHoverSlot, this._partsPadSlot, this._partsPadGrab, this._editSel, this._partsScaling]);
+        const now = performance.now();
+        if (cv._vfSig === sig && now - cv._vfAt < 500) return;
+        cv._vfSig = sig;
+        cv._vfAt = now;
+        const mw = Math.max(1, model.width || 20), mh = Math.max(1, model.height || 16);
+        // The ship keeps clear of the controls: tabs on the left, RESET on top, style chips below.
+        const bar = this.overlay && this.overlay.querySelector('.ps-shape-bar');
+        const left = (this._partsTabW || 190) + 24, top = 48, bottom = ((bar && bar.offsetHeight) || 20) + 24;
+        const roomW = Math.max(40, W - left - 16), roomH = Math.max(40, H - top - bottom);
+        // Resolution is fixed when editing starts: making the ship wider, taller or turning its wings
+        // must change its outline, never the size of its pixels.
+        const lock = this._partsLock && this._partsLock.faction === this.pendingFaction ? this._partsLock
+            : (this._partsLock = { faction: this.pendingFaction, unit: this.partsShipUnit(mw, mh),
+                base: Math.max(1, Math.floor(Math.min(roomW * 0.82 / mw, roomH * 0.82 / mh))) });
+        const base = lock.base;
+        // Zoom in whole pixels per voxel; panning shifts the ship from the middle of the free room.
+        const min = Math.max(2, Math.ceil(base * 0.5));
+        const hold = this._partsHold || this._partsSettle;                  // a drag keeps scale and anchor
+        const unit = lock.unit;
+        const fit = hold ? hold.fit : Math.max(1, Math.round(Math.max(min, Math.min(base * 4, base + (this._partsZoom || 0))) / unit)) * unit;
+        const pan = this._partsPan || (this._partsPan = { x: 0, y: 0 });
+        const k = 3 * fit / base, offX = left + roomW / 2 - W / 2, offY = top + roomH / 2 - H / 2;
+        const limit = (v, off, size) => { const m = Math.max(0, (k - 1) * size / 2 - fit * 2); return Math.max(-m - off, Math.min(m - off, v)); };
+        pan.x = limit(pan.x, offX, W);
+        pan.y = limit(pan.y, offY, H);
+        this._partsRoom = { x: left + roomW / 2, y: top + roomH / 2, mw, mh, base };
+        const p = { width: mw * fit, height: mh * fit, x: Math.round(left + (roomW - mw * fit) / 2 + pan.x), y: Math.round(top + (roomH - mh * fit) / 2 + pan.y) };
+        const anchor = hold && (model.layout.segments || []).find((g) => g.id === hold.id);
+        if (anchor) {
+            const x = Math.round(hold.x - anchor.x * fit), y = Math.round(hold.y - anchor.y * fit);
+            // Released: keep the ship where the drag left it instead of jumping back to the middle.
+            if (this._partsSettle) { pan.x += x - p.x; pan.y += y - p.y; this._partsZoom = fit - base; this._partsSettle = null; }
+            p.x = x; p.y = y;
+        }
+        // Whenever the ship changed, pull floating weapon slots back onto its surface.
+        const shape = JSON.stringify([this.pendingFaction, this._startOpts.parts, this._startOpts.segmentOffset, this._startOpts.segmentScale, this._startOpts.segmentShapes, this._startOpts.weaponMounts, this._startOpts.wingSpread, this._startOpts.wingRotation, this._startOpts.merge]);
+        if (!this._partsHold && shape !== this._partsSnapped) {
+            this._partsSnapped = shape;
+            const before = JSON.stringify(this._startOpts.weaponMounts);
+            this.snapPartsGuns(gm);
+            this.syncPartsSplit();
+            if (JSON.stringify(this._startOpts.weaponMounts) !== before) {
+                this.savePilotState();
+                this._partsPreviewModel = model = this.partsModel();
+            }
+        }
+        const slots = this.partsSlotModel();          // boxes and picking include the empty weapon slots
+        // The slot layout can have another origin than the drawn ship: place it by the core area.
+        const core = (m) => (m.layout.segments || []).find((g) => g.id === 'center') || { x: 0, y: 0 };
+        const q = { x: p.x + (core(model).x - core(slots).x) * fit, y: p.y + (core(model).y - core(slots).y) * fit };
+        this._partsView = { x: q.x, y: q.y, px: p.x, py: p.y, scale: fit, model: slots };
+        const c = cv.getContext('2d');
+        c.imageSmoothingEnabled = false;
+        c.clearRect(0, 0, W, H);
+        // Grid lines sit on the edges of the ship's voxels: same size, anchored at the ship origin.
+        // One cell is one pixel of the ship as the game draws it.
+        const cell = Math.max(2, Math.round(fit / unit));
+        this.drawPartsWorkshop(c, W, H, p, cell, fit);
+        model.previewSig = JSON.stringify([this._startOpts.segmentOffset, this._startOpts.segmentScale, this._startOpts.moduleOffsets, this._startOpts.segmentShapes, this._startOpts.weaponMounts, this._startOpts.styles, this._startOpts.wingSpread, this._startOpts.wingRotation, this._startOpts.merge]);
+        const lw = (typeof game !== 'undefined' && game.internalWidth) || 240;
+        const lh = (typeof game !== 'undefined' && game.internalHeight) || 300;
+        this.withPartsPixels(this.partsRenderScale(lw, lh), () => this.drawPartsGhostGuns(c, gm, model, p, fit, W, H, slots, q));
+        this.drawPartsCoreSlots(c, model, p, fit, cell);
+        const names = { nose: 'NOSE', front: 'NOSE', core: 'CORE', center: 'CORE', aft: 'AFT', back: 'AFT', wingLeft: 'WING', wingRight: 'WING' };
+        c.font = 'bold 11px monospace';
+        ((model.layout && model.layout.segments) || []).forEach((s) => {
+            // Frames only under the pointer; the picked area keeps just its resize corner.
+            const on = s.id === this._partsHoverSeg
+                || (this._partsHoverJoint != null && this.partsAreaKey(s.id) === this.partsAreaKey(this._partsHoverJoint));
+            const x = p.x + s.x * fit, y = p.y + s.y * fit, w = s.width * fit, h = s.height * fit;
+            if (on) {
+                c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(x, y, w, h);
+                c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x, y, w, h);
+            }
+        });
+        // One labelled tab per area and per link on the left edge. Links exist only across a gap.
+        const entries = [];
+        ((model.layout && model.layout.segments) || []).filter((g) => g.id !== 'wingRight')
+            .forEach((g) => entries.push({ id: g.id, mid: p.y + (g.y + g.height / 2) * fit, x: p.x + g.x * fit }));
+        this.partsJoints(slots).forEach((j) => {
+            const box = [q.x + j.x * fit, q.y + j.y * fit, j.width * fit, j.height * fit];
+            if (j.id === this._partsHoverJoint) { c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(...box); }
+            entries.push({ id: j.id, mid: box[1] + box[3] / 2, x: box[0], link: true });
+        });
+        this.drawPartsAreaCards(c, entries);
+        const open = this.partsOpenGuns();
+        ((slots.layout && slots.layout.modules) || []).filter((m) => m.kind === 'weapon' && open.has(m.slotIndex)).forEach((m) => {
+            const empty = !this._startOpts.parts['weapon:' + m.slotIndex];
+            const grabbed = this._partsPadGrab && m.slotIndex === this._partsPadSlot;
+            const on = m.slotIndex === this._partsHoverSlot || m.slotIndex === this._partsPadSlot;
+            const color = grabbed ? '#ffd24a' : (on ? '#ffffff' : this.PART_KINDS.weapon.color);
+            // Frame and handle snap to the ship's pixel grid (one layout voxel = `cell` px, anchored at the ship).
+            const snap = (v, origin) => origin + Math.round((v - origin) / cell) * cell;
+            const cols = Math.max(1, Math.round(m.width * fit / cell)), rows = Math.max(1, Math.round(m.height * fit / cell));
+            const box = [snap(q.x + m.x * fit, p.x), snap(q.y + m.y * fit, p.y), cols * cell, rows * cell];
+            if (on || grabbed) {
+                c.strokeStyle = color; c.lineWidth = 3;
+                c.setLineDash(empty ? [6, 4] : []);
+                c.strokeRect(...box);
+                c.setLineDash([]);
+            }
+            // Grab handle: whole pixels on the lower middle piece of the gun (same parity as its width = centred).
+            const k = Math.min(cols, cols % 2 ? 1 : 2);
+            const item = this.partsInvItems().find((it) => !it.capsule && it.id === 'weapon:' + m.slotIndex);
+            const level = item ? item.level : this.partsSlotLevel('weapon:' + m.slotIndex);
+            // Same proportions as the inventory tile: S 1×1, M 1 wide × 2 high, L 2×2.
+            const size = k * cell, w = size * (level > 1 ? 2 : 1), h = size * (level > 0 ? 2 : 1);
+            const hx = box[0] + Math.round((cols - w / cell) / 2) * cell, hy = box[1] + rows * cell - h;
+            // See-through: only frame and dots, the gun stays visible underneath.
+            c.strokeStyle = 'rgba(5,6,10,0.85)'; c.lineWidth = 4; c.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
+            c.strokeStyle = color; c.lineWidth = 2; c.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
+            const dot = Math.max(2, Math.round(size / 6));
+            // Dots say the slot size: S one, M two on top of each other, L four.
+            [[[0.5, 0.5]], [[0.5, 0.25], [0.5, 0.75]], [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]][Math.max(0, Math.min(2, level))].forEach(([u, v]) => {
+                const dx = Math.round(hx + w * u - dot / 2), dy = Math.round(hy + h * v - dot / 2);
+                c.fillStyle = '#05060a'; c.fillRect(dx - 1, dy - 1, dot + 2, dot + 2);
+                c.fillStyle = color; c.fillRect(dx, dy, dot, dot);
+            });
+        });
+    },
+    /** Middle of the hull pixels actually drawn inside a canvas rectangle (the sprite is rounded to its own grid). */
+    partsHullMiddle(x, y, w, h) {
+        const s = this._partsHull;
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        if (s) {
+            for (let j = Math.max(0, Math.round((y - s.oy) / s.step)); j < Math.min(s.h, Math.round((y + h - s.oy) / s.step)); j++) {
+                for (let i = Math.max(0, Math.round((x - s.ox) / s.step)); i < Math.min(s.w, Math.round((x + w - s.ox) / s.step)); i++) {
+                    if (s.data[(j * s.w + i) * 4 + 3] < 200) continue;
+                    x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); y0 = Math.min(y0, j); y1 = Math.max(y1, j + 1);
+                }
+            }
+        }
+        if (x1 < x0) return { x: x + w / 2, y: y + h / 2 };
+        return { x: s.ox + (x0 + x1) / 2 * s.step, y: s.oy + (y0 + y1) / 2 * s.step };
+    },
+    /**
+     * One card per area in a tidy column: a header that drags the area (icon, name, grip) and, inside the
+     * same frame, its labelled tools. Links get a slim card of their own. Fills _partsLinkTabs / _partsSliders.
+     */
+    drawPartsAreaCards(c, entries) {
+        const W = 236, PAD = 6, HEAD = 40, SLIM = 32, TOOL = 34, GAP = 14, X = 8;
+        c.save();
+        c.textAlign = 'left'; c.textBaseline = 'middle'; c.setLineDash([]);
+        this._partsTabW = W;
+        this._partsSliders = [];
+        const box = (x, y, w, h, fill, line, lw) => {
+            c.fillStyle = fill; c.fillRect(x, y, w, h);
+            c.strokeStyle = line; c.lineWidth = lw; c.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw);
+        };
+        const arrow = (x, y, dx, dy, ink) => {
+            c.fillStyle = ink; c.beginPath();
+            c.moveTo(x + dx * 7, y + dy * 7);
+            c.lineTo(x - dy * 6, y - dx * 6); c.lineTo(x + dy * 6, y + dx * 6);
+            c.closePath(); c.fill();
+        };
+        const icon = (axis, x, y, ink) => {                   // 24px wide, centred on x / y
+            c.strokeStyle = ink; c.lineWidth = 3;
+            if (axis === 'rot') {
+                c.beginPath(); c.arc(x, y + 1, 7, -Math.PI * 0.35, Math.PI * 1.3); c.stroke();
+                arrow(x + 3, y - 6, 1, 0, ink);
+                return;
+            }
+            const v = axis === 'y', r = 5;
+            c.beginPath(); c.moveTo(x - (v ? 0 : r), y - (v ? r : 0)); c.lineTo(x + (v ? 0 : r), y + (v ? r : 0)); c.stroke();
+            arrow(x + (v ? 0 : r), y + (v ? r : 0), v ? 0 : 1, v ? 1 : 0, ink);
+            arrow(x - (v ? 0 : r), y - (v ? r : 0), v ? 0 : -1, v ? -1 : 0, ink);
+        };
+        let top = 100;                                        // below the DONE button
+        const tabs = entries.sort((u, w) => u.mid - w.mid).map((t) => {
+            const hover = t.id === this._partsHoverJoint || t.id === this._partsHoverSeg, sel = t.id === this._editSel;
+            const key = t.link ? 'link' : this.partsAreaKey(t.id);
+            const accent = sel ? '#ffd24a' : (hover ? '#ffffff' : '#6fc3ff');
+            const tools = t.link ? [] : [['x', 'WIDTH'], ['y', 'HEIGHT']].concat(key === 'wing'
+                ? [['spread', 'SPREAD'], ['rot', 'ROTATE ' + (this._startOpts.wingRotation || 0) + '°']] : []);
+            const head = t.link ? SLIM : HEAD, rows = Math.ceil(tools.length / 2);
+            const h = head + (rows ? rows * (TOOL + PAD) : 0);
+            box(X, top, W, h, '#10131f', sel || hover ? accent : '#3a4a66', sel || hover ? 3 : 2);
+            c.fillStyle = accent; c.fillRect(X, top, 5, h);              // accent bar ties header and tools together
+            c.save(); c.translate(X + 16, top + head / 2 - 10.5); c.scale(1.5, 1.5);
+            this.drawPartsAreaIcon(c, key, 0, 0, accent);
+            c.restore();
+            c.font = 'bold ' + (t.link ? 13 : 15) + 'px monospace';
+            c.fillStyle = '#ffffff'; c.fillText(this.partsAreaName(t.id), X + 46, top + head / 2);
+            if (!t.link) {
+                c.fillStyle = '#9fb4d6';                                 // grip: this header can be dragged
+                for (let col = 0; col < 2; col++) for (let row = 0; row < 3; row++) c.fillRect(X + W - 22 + col * 8, top + head / 2 - 10 + row * 8, 4, 4);
+            }
+            const tw = (W - 5 - PAD * 3) / 2;
+            tools.forEach(([axis, label], n) => {
+                const tool = { id: t.id, axis, x: X + 5 + PAD + (n % 2) * (tw + PAD), y: top + head + Math.floor(n / 2) * (TOOL + PAD), width: tw, height: TOOL };
+                const busy = this._partsScaling === t.id + axis, ink = busy ? '#10131f' : '#ffffff';
+                box(tool.x, tool.y, tool.width, tool.height, busy ? '#ffd24a' : '#233252', busy ? '#ffd24a' : '#5a78ac', 1);
+                icon(axis, tool.x + 18, tool.y + TOOL / 2, busy ? ink : '#6fe0ff');
+                c.font = 'bold 11px monospace';
+                c.fillStyle = ink; c.fillText(label, tool.x + 34, tool.y + TOOL / 2 + 1);
+                this._partsSliders.push(tool);
+            });
+            if (hover || sel) { c.fillStyle = accent; c.fillRect(X + W, top + head / 2, Math.max(0, t.x - X - W), 2); }
+            const tab = { id: t.id, x: X, y: top, width: W, height: head };
+            top += h + GAP;
+            return tab;
+        });
+        this._partsLinkTabs = tabs;
+        c.restore();
+    },
+
+    /** The energy core shows as a bar under the ship, never as a tile on it; faint while no core is fitted. */
+    drawPartsEnergyBar(c, p, open) {
+        const core = open.find((it) => it.kind === 'energy');
+        if (!core) return;
+        const half = Math.round(p.width * 0.3), mid = Math.round(p.x + p.width / 2), h = 8;
+        c.fillStyle = this._startOpts.parts[core.id] ? '#5ff0ff' : 'rgba(95,240,255,0.2)';
+        c.fillRect(mid - half, Math.round(p.y + p.height + 12), half * 2, h);
+    },
+    /** Ability slots in the rear, centred on the ship axis. */
+    drawPartsCoreSlots(c, model, p, fit, cell) {
+        const GLYPH = {
+            ability: ['..#..', '.###.', '#####', '.###.', '..#..']
+        };
+        const segs = (model.layout && model.layout.segments) || [];
+        const open = this.partsInvItems().filter((it) => !it.capsule);
+        this.drawPartsEnergyBar(c, p, open);
+        [[['aft', 'back'], ['ability']]].forEach(([ids, kinds]) => {
+            const seg = segs.find((g) => ids.indexOf(g.id) >= 0);
+            const items = open.filter((it) => kinds.indexOf(it.kind) >= 0).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+            if (!seg || !items.length) return;
+            // One row of tiles, centred on the area, on the ship's pixel grid.
+            const size = Math.max(2 * cell, Math.min(4, Math.max(2, Math.floor(seg.height * fit / cell))) * cell);
+            const gap = cell, total = items.length * size + (items.length - 1) * gap;
+            const mid = this.partsHullMiddle(p.x + seg.x * fit, p.y + seg.y * fit, seg.width * fit, seg.height * fit);
+            // Same axis as the slot markers: the nose mount. The painted pixels can be half a voxel off.
+            const nose = ((model.layout && model.layout.modules) || []).find((m) => m.kind === 'weapon' && !m.slotIndex);
+            const axis = p.x + (nose ? nose.x + nose.width / 2 : seg.x + seg.width / 2) * fit;
+            let x = Math.round(axis - total / 2);
+            const y = Math.round(mid.y - size / 2);
+            items.forEach((it) => {
+                const color = this.PART_KINDS[it.kind].color, filled = !!this._startOpts.parts[it.id];
+                c.fillStyle = 'rgba(5,6,10,0.8)'; c.fillRect(x, y, size, size);
+                c.strokeStyle = color; c.lineWidth = 2; c.setLineDash(filled ? [] : [4, 3]);
+                c.strokeRect(x + 1, y + 1, size - 2, size - 2); c.setLineDash([]);
+                const px = Math.max(1, Math.floor(size * 0.7 / 5)), off = Math.round((size - px * 5) / 2);
+                c.fillStyle = color; c.globalAlpha = filled ? 1 : 0.45;
+                GLYPH[it.kind].forEach((row, r) => [...row].forEach((v, k) => { if (v === '#') c.fillRect(x + off + k * px, y + off + r * px, px, px); }));
+                c.globalAlpha = 1;
+                x += size + gap;
+            });
+        });
+    },
+    /** The hull solid, a gun see-through on every open weapon slot (empty ones fainter, with the start gun). */
+    drawPartsGhostGuns(c, gm, model, p, fit, W, H, slots, q) {
+        const bare = this.partsModel(Object.fromEntries(this.startSlotPlan().filter((s) => s.kind === 'weapon').map((s) => ['weapon:' + s.index, null])));
+        bare.previewSig = model.previewSig + '|bare';
+        // Both layouts are placed by their core area, in case the guns widen the full one.
+        const core = (m) => (m.layout.segments || []).find((g) => g.id === 'center') || { x: 0, y: 0 };
+        // Painted at the game's sprite resolution, then enlarged by whole pixels around the ship origin.
+        const unit = this._partsLock ? this._partsLock.unit : this.partsShipUnit(Math.max(1, model.width || 20), Math.max(1, model.height || 16));
+        const step = fit / unit;
+        const ox = p.x - Math.ceil(p.x / step) * step, oy = p.y - Math.ceil(p.y / step) * step;
+        const bw = Math.ceil((W - ox) / step), bh = Math.ceil((H - oy) / step);
+        const full = this._partsGhost || (this._partsGhost = document.createElement('canvas'));
+        full.width = bw; full.height = bh;
+        const f = full.getContext('2d', { willReadFrequently: true });
+        f.imageSmoothingEnabled = false;
+        const show = (alpha) => {
+            c.save();
+            c.globalAlpha = alpha;
+            c.imageSmoothingEnabled = false;
+            c.drawImage(full, ox, oy, bw * step, bh * step);
+            c.restore();
+        };
+        const prev = gm.currentPlayerModel;
+        gm.currentPlayerModel = bare;
+        gm.renderPlayerShip(f, {
+            x: (p.x - ox) / step + (core(model).x - core(bare).x) * unit, y: (p.y - oy) / step + (core(model).y - core(bare).y) * unit,
+            width: bare.width * unit, height: bare.height * unit
+        }, 1);
+        gm.currentPlayerModel = prev;
+        if (gm.shipAssetLoader && gm.shipAssetLoader._mirrorAxis != null) {
+            this.snapPartsSlots(slots, gm.shipAssetLoader._mirrorAxis, { ox, oy, step, unit, q, fit });
+        }
+        this._partsHull = { data: f.getImageData(0, 0, bw, bh).data, w: bw, h: bh, ox, oy, step };
+        show(1);
+        // Each gun is painted on its own, so it is never cut by the ship picture or a clip box.
+        const loader = gm.shipAssetLoader, styles = typeof factionShipStyles !== 'undefined' ? factionShipStyles : null;
+        const style = styles && styles.getFactionStyle ? styles.getFactionStyle(this.pendingFaction) : null;
+        const open = this.partsOpenGuns();
+        const guns = (slots.layout.modules || []).filter((m) => m.kind === 'weapon' && open.has(m.slotIndex));
+        const gx = (q.x - ox) / step, gy = (q.y - oy) / step;
+        // snapPartsSlots left every module on whole art pixels, so these roundings only remove float noise.
+        [false, true].forEach((filled) => {
+            f.clearRect(0, 0, bw, bh);
+            const paint = () => guns.filter((m) => !!this._startOpts.parts['weapon:' + m.slotIndex] === filled).forEach((m) => {
+                // guns use the hull's mirror column as their lattice, not one of their own
+                if (loader._mirrorAxis != null && loader._shipVoxelAnchor) loader._shipVoxelAnchor = { x: loader._mirrorAxis, y: loader._shipVoxelAnchor.y };
+                loader.renderShipModule(f, m, Math.round(gx + m.x * unit), Math.round(gy + m.y * unit),
+                    Math.max(1, Math.round(m.width * unit)), Math.max(1, Math.round((m.height != null ? m.height : m.width) * unit)),
+                    null, 0, null, style);
+            });
+            if (loader.withShipVoxelRaster) loader.withShipVoxelRaster(slots, gx, gy, unit, paint); else paint();
+            show(filled ? 0.7 : 0.45);
+        });
+    },
+    /**
+     * Puts guns and area boxes on the painted pixel grid, mirrored about the very column the hull was
+     * mirrored about: what is left of the axis lands exactly opposite what is right of it.
+     */
+    snapPartsSlots(slots, axis, view) {
+        const { ox, oy, step, unit, q, fit } = view;
+        const layout = slots.layout || {};
+        const core = (layout.segments || []).find((s) => s.id === 'center');
+        if (!core) return;
+        const cx = core.x + core.width / 2;
+        const snap = (m) => {
+            const d = (m.x + m.width / 2 - cx) * unit;
+            let w = Math.max(1, Math.round(m.width * unit)), left;
+            if (Math.abs(d) < 0.75) {                       // on the axis: same width on both sides
+                if (w % 2) w += 1;
+                left = axis - w / 2;
+            } else {
+                const right = Math.round(axis + Math.abs(d) - w / 2);
+                left = d > 0 ? right : 2 * axis - right - w;
+            }
+            m.x = (ox + left * step - q.x) / fit;
+            m.width = w * step / fit;
+            const h = m.height != null ? m.height : null;
+            const top = Math.round((q.y - oy) / step + m.y * unit);
+            m.y = (oy + top * step - q.y) / fit;
+            if (h != null) m.height = Math.max(1, Math.round(h * unit)) * step / fit;
+        };
+        (layout.modules || []).forEach(snap);
+        (layout.segments || []).forEach(snap);
+    },
+    /** Playfield units (= pixels of the game's ship sprite) per model unit. */
+    partsShipUnit(mw, mh) {
+        const unit = typeof PLAYER_UNIT_SCALE !== 'undefined' ? PLAYER_UNIT_SCALE : 0.5;
+        const foot = (typeof PLAYER_FOOTPRINT_WIDTH !== 'undefined' ? PLAYER_FOOTPRINT_WIDTH : 18) * 1.3;
+        const mul = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getPlayerSizeMul) ? uiAppearanceManager.getPlayerSizeMul() : 1;
+        return Math.min(unit, foot / mw, foot / mh) * mul;
+    },
+
+    /** 7×7 pixel icon of a hull area or link, 2 px per cell. */
+    drawPartsAreaIcon(c, key, x, y, color) {
+        const ICONS = {
+            front: ['...#...', '..###..', '..###..', '.#####.', '.#####.', '#######', '.......'],
+            center: ['#######', '#.....#', '#.###.#', '#.###.#', '#.###.#', '#.....#', '#######'],
+            back: ['#######', '#######', '.##.##.', '.##.##.', '..#.#..', '.......', '..#.#..'],
+            wing: ['.......', '##...##', '###.###', '#######', '###.###', '#.....#', '.......'],
+            link: ['#######', '..#.#..', '..#.#..', '..###..', '..#.#..', '..#.#..', '#######']
+        };
+        c.fillStyle = color;
+        (ICONS[key] || ICONS.link).forEach((row, r) => Array.from(row).forEach((ch, i) => {
+            if (ch === '#') c.fillRect(x + i * 2, y + r * 2, 2, 2);
+        }));
+    },
+    /** Workshop floor seen from straight above, plus the pixel raster around the pointer. */
+    drawPartsWorkshop(c, W, H, p, cell, fit) {
+        this.drawPartsBackdrop(c, W, H, p, cell, fit);
+        // The raster only shows around the pointer, fading out; its lines fall on the ship's voxel edges.
+        const m = this._partsMouse;
+        if (!m) return;
+        const r = Math.max(90, cell * 10);
+        const fade = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, r);
+        fade.addColorStop(0, 'rgba(160,210,255,0.55)'); fade.addColorStop(1, 'rgba(160,210,255,0)');
+        c.fillStyle = fade;
+        const first = (v, origin) => v - ((((v - origin) % cell) + cell) % cell);
+        for (let x = first(m.x - r, p.x); x <= m.x + r; x += cell) c.fillRect(Math.round(x), m.y - r, 1, 2 * r);
+        for (let y = first(m.y - r, p.y); y <= m.y + r; y += cell) c.fillRect(m.x - r, Math.round(y), 2 * r, 1);
+    },
+
+    /**
+     * The workshop behind the grid, pixelated to the ship's own voxel size and lattice, and darkened.
+     * The Flux-rendered backdrop (Backdrop Editor → WORKSHOP) wins; until one exists the floor is drawn here.
+     */
+    drawPartsBackdrop(c, W, H, p, cell, fit) {
+        const faction = String(this.pendingFaction || 'terran').toLowerCase();
+        if (!this._partsBg || this._partsBg.faction !== faction) {
+            const img = new Image();
+            img.src = `assets/factions/${faction}/ui/bg-workshop.png`;
+            this._partsBg = { faction, img };
+        }
+        const img = this._partsBg.img, ready = img.complete && img.naturalWidth > 0;
+        // The floor is painted once, one pixel per ship voxel at the unzoomed size; zoom and pan only place it.
+        const base = Math.max(2, (this._partsRoom && this._partsRoom.base) || cell);
+        const key = [faction, W, H, base, ready].join();
+        if (!this._partsFull || this._partsFull.key !== key) {
+            // One big room, three views wide and high; nothing is repeated.
+            const full = document.createElement('canvas');
+            full.width = W * 3; full.height = H * 3;
+            const f = full.getContext('2d');
+            if (ready) {
+                const k = Math.max(full.width / img.naturalWidth, full.height / img.naturalHeight);
+                f.drawImage(img, (full.width - img.naturalWidth * k) / 2, (full.height - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+            } else this.drawPartsShopFloor(f, W, H, Math.max(4, Math.round(base * 0.6)));
+            this._partsFull = { key, full };
+            this._partsPix = null;
+        }
+        // Painted pixels per floor voxel: the room then grows with the zoom exactly like the ship (3 views at any zoom).
+        const d = base * cell / fit;
+        if (!this._partsPix || this._partsPix.d !== d) {
+            const full = this._partsFull.full;
+            const low = document.createElement('canvas');
+            low.width = Math.ceil(full.width / d); low.height = Math.ceil(full.height / d);
+            const l = low.getContext('2d');
+            l.imageSmoothingQuality = 'high';
+            l.drawImage(full, 0, 0, low.width, low.height);
+            l.fillStyle = 'rgba(3,5,10,0.55)'; l.fillRect(0, 0, low.width, low.height);
+            this._partsPix = { d, low };
+        }
+        // Centred under the ship and on its voxel lattice.
+        const low = this._partsPix.low;
+        // The floor stands still while something on the ship is dragged.
+        const at = this._partsHold && this._partsBgAt ? this._partsBgAt : (this._partsBgAt = {
+            x: p.x + Math.round(p.width / 2 / cell - low.width / 2) * cell, y: p.y + Math.round(p.height / 2 / cell - low.height / 2) * cell });
+        const x = at.x, y = at.y;
+        c.drawImage(low, x, y, low.width * cell, low.height * cell);
+    },
+
+    /** Top-down floor plates and workshop gear along the edges, in pixel blocks of size u. */
+    drawPartsShopFloor(c, W, H, u) {
+        const box = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+        // An object seen from above: drop shadow, dark outline, body, lit top edge.
+        const solid = (x, y, w, h, body, lit) => {
+            box(x + u, y + u, w * u, h * u, 'rgba(0,0,0,0.45)');
+            box(x, y, w * u, h * u, '#07090e');
+            box(x + u / 2, y + u / 2, (w - 1) * u, (h - 1) * u, body);
+            box(x + u / 2, y + u / 2, (w - 1) * u, u / 2, lit);
+        };
+        const disc = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+        // Floor plates with seams and rivets.
+        const tile = u * 14;
+        for (let ty = 0, j = 0; ty < H * 3; ty += tile, j++) for (let tx = 0, i = 0; tx < W * 3; tx += tile, i++) {
+            box(tx, ty, tile, tile, (i + j) % 2 ? '#1a1f29' : '#1d232e');
+            box(tx, ty, tile, 2, '#0b0e14'); box(tx, ty, 2, tile, '#0b0e14');
+            box(tx + 2, ty + 2, tile - 2, 1, 'rgba(255,255,255,0.07)');
+            [[u, u], [tile - 2 * u, u], [u, tile - 2 * u], [tile - 2 * u, tile - 2 * u]].forEach(([dx, dy]) => box(tx + dx, ty + dy, u / 2, u / 2, '#454e60'));
+        }
+        // Outer room: parked plates, crate stacks, drums and marked bays, each placed once.
+        const hash = (n) => { const v = Math.sin((n + 1) * 91.73) * 43758.5453; return v - Math.floor(v); };
+        for (let n = 0, gx = 0; gx < 3; gx++) for (let gy = 0; gy < 3; gy++) {
+            if (gx === 1 && gy === 1) continue;                              // the middle view keeps its own gear
+            for (let i = 0; i < 6; i++, n++) {
+                const x = (gx + 0.08 + hash(n * 3) * 0.75) * W, y = (gy + 0.08 + hash(n * 3 + 1) * 0.75) * H, kind = Math.floor(hash(n * 3 + 2) * 4);
+                if (kind === 0) solid(x, y, 10 + (n % 3) * 4, 8, '#3b4354', '#667089');
+                else if (kind === 1) { solid(x, y, 8, 8, '#54462c', '#8a7446'); solid(x + 9 * u, y + 3 * u, 6, 6, '#4a3a28', '#7a6040'); }
+                else if (kind === 2) [0, 1, 2].forEach((d) => { disc(x + d * 8 * u, y, 4 * u, '#07090e'); disc(x + d * 8 * u, y, 3.4 * u, d % 2 ? '#7a3a32' : '#2f6b4a'); disc(x + d * 8 * u, y, 1.2 * u, '#c9d2e0'); });
+                else { c.strokeStyle = '#2a3242'; c.lineWidth = u; c.strokeRect(x, y, 30 * u, 22 * u); solid(x + 4 * u, y + 4 * u, 14, 3, '#556074', '#8b96ad'); }
+            }
+        }
+        c.save();
+        c.translate(W, H);                                                   // the middle view
+        // Workbench on the right wall with tools lying on it.
+        const bx = W - 16 * u, by = H * 0.22;
+        solid(bx, by, 14, 36, '#4a3a28', '#7a6040');
+        [0, 1].forEach((i) => {                                             // open-end wrenches
+            const x = bx + (3 + i * 4) * u, y = by + 3 * u;
+            box(x, y, u, 9 * u, '#aab4c6');
+            box(x - u, y - u, u, 2 * u, '#aab4c6'); box(x + u, y - u, u, 2 * u, '#aab4c6');
+            disc(x + u / 2, y + 10 * u, 1.2 * u, '#aab4c6'); disc(x + u / 2, y + 10 * u, 0.5 * u, '#4a3a28');
+        });
+        box(bx + 3 * u, by + 18 * u, 7 * u, 2 * u, '#8b93a7'); box(bx + 6 * u, by + 18 * u, u, 8 * u, '#b5462f');   // hammer
+        solid(bx + 2 * u, by + 28 * u, 10, 6, '#b23b32', '#e0655a');        // toolbox
+        box(bx + 5 * u, by + 30 * u, 4 * u, u, '#07090e');
+        // Fuel drums in the top right corner.
+        [[W - 6 * u, 7 * u], [W - 14 * u, 6 * u]].forEach(([x, y]) => {
+            disc(x + u, y + u, 4 * u, 'rgba(0,0,0,0.45)');
+            disc(x, y, 4 * u, '#07090e'); disc(x, y, 3.5 * u, '#2f6b4a'); disc(x, y, 2.4 * u, '#3d8a60'); disc(x + u, y - u, 0.8 * u, '#c9d2e0');
+        });
+        // Spare plates and crates along the bottom.
+        solid(W - 26 * u, H - 14 * u, 10, 10, '#3b4354', '#667089');
+        solid(W - 15 * u, H - 11 * u, 8, 8, '#54462c', '#8a7446');
+        [0, 1, 2].forEach((i) => solid(W * 0.3 + i * 2 * u, H - 9 * u + i * u, 16, 4, '#556074', '#8b96ad'));
+        // Service cables snaking in from the bench.
+        [['#d0a02a', 0.38], ['#2f77c4', 0.62]].forEach(([color, at], i) => {
+            c.lineCap = 'round'; c.beginPath(); c.moveTo(W - 14 * u, H * at);
+            c.bezierCurveTo(W - 34 * u, H * at + (i ? 16 : -16) * u, W * 0.62, H * at - (i ? 10 : -10) * u, W * 0.55, H * at);
+            c.strokeStyle = '#07090e'; c.lineWidth = u * 1.6; c.stroke();
+            c.strokeStyle = color; c.lineWidth = u * 0.8; c.stroke();
+        });
+        c.restore();
+        // Lamp light falling on the middle of the bay.
+        c.save();
+        c.translate(W, H);
+        const light = c.createRadialGradient(W * 0.55, H * 0.45, 0, W * 0.55, H * 0.45, Math.max(W, H) * 0.7);
+        light.addColorStop(0, 'rgba(190,215,255,0.10)'); light.addColorStop(1, 'rgba(0,0,0,0.45)');
+        c.fillStyle = light; c.fillRect(-W, -H, W * 3, H * 3);
+        c.restore();
+    },
+
+    /** Double-headed arrow = the direction a scale tool is dragged in. */
+    drawPartsScaleArrows(c, axis, cx, cy, color) {
+        const len = axis === 'x' ? 16 : 7;
+        const at = (a, b) => axis === 'x' ? [cx + a, cy + b] : [cx + b, cy + a];
+        c.fillStyle = color;
+        c.beginPath();
+        [[-len, 0], [-len + 6, -6], [-len + 6, -2], [len - 6, -2], [len - 6, -6], [len, 0], [len - 6, 6], [len - 6, 2], [-len + 6, 2], [-len + 6, 6]]
+            .forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](...at(a, b)));
+        c.closePath();
+        c.fill();
+    },
+    stepPartsPreview(cv, sim, dt) {
+        const model = this._partsPreviewModel;
+        const gm = typeof graphicsManager !== 'undefined' ? graphicsManager : null;
+        let W = cv.clientWidth, H = cv.clientHeight;
+        if (!model || !gm || !gm.renderPlayerShip || W < 40 || H < 40) return;
+        if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+        const L = model.loadout || {};
+        if (this._partsConfig) { this.drawPartsConfig(cv, gm, model, W, H); return; }
+        // Everything below is in playfield units; the picture is the game's pixel buffer, enlarged.
+        const lw = (typeof game !== 'undefined' && (game.internalWidth || game.baseWidth)) || 240;
+        const lh = (typeof game !== 'undefined' && game.internalHeight) || 300;
+        // Zoomed out a little beyond the playfield's width, so ship and enemy have room between them.
+        const span = Math.round(lw * 1.4), view = W / span, zoom = 1, zoomK = this.partsRenderScale(lw, lh);
+        W = span; H = Math.max(40, Math.round(H / view));
+        const unit = typeof PLAYER_UNIT_SCALE !== 'undefined' ? PLAYER_UNIT_SCALE : 0.5;
+        const foot = (typeof PLAYER_FOOTPRINT_WIDTH !== 'undefined' ? PLAYER_FOOTPRINT_WIDTH : 18) * 1.3;
+        const mw = Math.max(1, model.width || 20), mh = Math.max(1, model.height || 16);
+        const mul = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getPlayerSizeMul) ? uiAppearanceManager.getPlayerSizeMul() : 1;
+        const fit = Math.min(unit, foot / mw, foot / mh) * mul * zoom;
+        const sig = [this.pendingFaction, zoom, JSON.stringify(L.weaponSlots), JSON.stringify(L.defenses), JSON.stringify(L.abilities), JSON.stringify(L.energy), JSON.stringify(this._startOpts.segmentOffset), JSON.stringify(this._startOpts.segmentScale), JSON.stringify(this._startOpts.segmentShapes), JSON.stringify(this._startOpts.weaponMounts), JSON.stringify(this._startOpts.styles), this._startOpts.wingSpread].join('|');
+        if (sim.sig !== sig) {
+            sim.sig = sig; sim.shield = model.shieldMax || 0; sim.bm = null; sim.evade = null; sim.shieldState = { broken: false, at: null }; sim.abil = null; sim.energy = model.maxEnergy || 0; sim.dry = false; sim.heat = 0;
+            sim.enemies = this.partsEnemies(zoom);
+            sim.ship = null;
+        }
+        model.previewSig = sig;
+        sim.t += dt;
+        const t = sim.t, frame = dt * 60;
+        const ab = L.abilities || [];
+        const boost = ab.indexOf('charge_drive') >= 0 && (t % 4) > 2.6 ? 1.8 : 1;
+        const p = { width: Math.round(mw * fit), height: Math.round(mh * fit) };
+        this.flyPartsShip(sim, p, W, H, (Number(model.speed) || 4) * zoom * boost, dt);
+        const cx = p.x + p.width / 2, cy = p.y + p.height / 2;
+        const rad = Math.max(p.width, p.height) * 0.65;
+        this._partsView = { x: p.x * view, y: p.y * view, scale: fit * view, model };
+        const type = shieldTypeFromItems((model.abilities || []).concat(model.defenseMechanisms || []));
+        const powered = !(model.maxEnergy <= 0);                 // no energy core = shield offline, as in the game
+        const shieldMax = powered ? model.shieldMax || 0 : 0;
+        const mods = model.abilityStatMods || {};
+        sim.agility = Math.pow(mods.speedMul || 1, 3);
+        const dodges = (L.abilities || []).filter((a) => /^(dodge_|evasion_boost)/.test(a || ''));
+        const say = (text, color, x, y) => sim.texts.push({ x: x == null ? cx + (Math.random() - 0.5) * rad : x, y: y == null ? cy - rad * 0.6 : y, text, color, age: 0 });
+        sim.enemies.forEach((en) => {
+            if ((en.frozenUntil || 0) > t) { en.flash = Math.max(0, en.flash - dt); return; }      // held by frost rounds
+            en.x = Math.round(W / 2 + en.slot * W * 0.28 - en.width / 2 + Math.sin(t * 0.8 + en.slot * 2) * 14);
+            en.y = Math.round(H * 0.14 + Math.abs(en.slot) * 24 + Math.sin(t * 1.4 + en.slot) * 5);
+            en.flash = Math.max(0, en.flash - dt);
+        });
+        // The hangar bay's detached bullet manager, so the shots are the game's own.
+        const station = typeof HomeStationUI !== 'undefined' ? HomeStationUI.prototype : null;
+        const bm = station && station.getHangarPreviewBulletManager ? station.getHangarPreviewBulletManager(sim, model) : (sim.bm = sim.bm || { bullets: [], enemyBullets: [] });
+        const armed = (L.weaponSlots || []).some(Boolean);
+        const k = fit / unit;
+        sim.energy = Math.max(0, Math.min(model.maxEnergy || 0, sim.energy + ((model.energyRegen || 0) - (model.energyIdleDraw || 0)) * dt));
+        // Guns drain the cell as in a stage: sustained fire costs more. Empty, they rest until a quarter is back.
+        // Without a core there is no power and nothing fires, exactly as in a stage.
+        const max = model.maxEnergy || 0;
+        if (max > 0) sim.dry = sim.dry ? sim.energy < max * 0.25 : sim.energy < 1;
+        const online = max > 0 && !sim.dry;
+        if (dt && armed && online && bm.shootWithShipWeapon) {
+            const before = bm.bullets.length;
+            try { bm.shootWithShipWeapon(p, Date.now(), { fireKey: 'all' }); /* shots as fast and big as in a stage */ } catch (e) { /* no shot this frame */ }
+            if (bm.bullets.length > before && max > 0) {
+                sim.heat = t - (sim.firedAt || -9) > 0.9 ? 0 : Math.min(25, (sim.heat || 0) + 1);
+                sim.firedAt = t;
+                sim.energy = Math.max(0, sim.energy - (model.shotEnergyCost || 0) * (1 + Math.min(3, sim.heat * 0.12)));
+            }
+        }
+        const va = window.vfShipAbilities;
+        if (dt && va) {
+            va.update(sim.abil || (sim.abil = va.create()), L.abilities, {
+                ship: p, targets: sim.enemies,
+                hit(en, dmg) { en.flash = 0.12; say(String(dmg), '#ffd24a', en.x + en.width / 2, en.y); },
+                freeze(en, ms) { en.frozenUntil = t + ms / 1000; }
+            }, dt);
+        }
+        // Enemy fire.
+        if (dt && (sim.next.foe || 0) <= t) {
+            sim.next.foe = t + 0.7;
+            const en = sim.enemies[Math.floor(Math.random() * sim.enemies.length)];
+            if ((en.frozenUntil || 0) > t) sim.next.foe += 0.7;              // frozen guns fire half as often
+            const x = en.x + en.width / 2, y = en.y + en.height;
+            const speed = 2.2 * zoom;
+            bm.enemyBullets.push({ x, y, width: 3 * zoom, height: 8 * zoom, speed, vx: (cx - x) / Math.max(1, (cy - y) / speed), type: 'laser', isPlayer: false });
+        }
+        sim.shield = Math.min(shieldMax, sim.shield + (model.shieldRegen || 0) * dt);
+        const hull = this.partsHullTop(sim, gm, model, p);
+        bm.enemyBullets = bm.enemyBullets.filter((f) => {
+            f.y += f.speed * frame;
+            f.x += f.vx * frame;
+            const col = hull.top[Math.round(f.x + 1.5 - p.x) + hull.pad];
+            const skin = col == null ? null : p.y - hull.pad + col - (sim.shield > 0 && !sim.shieldState.broken ? 2 : 0);     // the rim sits 2 px out
+            if (!f.done && f.speed > 0 && skin != null && f.y + 8 >= skin && f.y < p.y + p.height) {
+                f.done = true;
+                const hx = f.x + 1.5, hy = skin;
+                // Evasion is shown far more often than it happens, so it can be seen; the real chance is printed.
+                if (model.abilityDodge > 0 && Math.random() < Math.min(0.8, 0.25 + model.abilityDodge * 1.6)) {
+                    sim.dodged++;
+                    this.startPartsEvade(sim, p, W, dodges[sim.dodged % Math.max(1, dodges.length)], f.x > cx ? -1 : 1);
+                    return true;
+                }
+                sim.hits++;
+                let dmg = 10;
+                if (sim.shield > 0 && !sim.shieldState.broken) {
+                    const res = shieldReaction(type, dmg, 1);
+                    sim.rings.push({ x: hx, y: hy, color: type.color, age: 0, kind: res.reflected ? 'reflect' : 'block' });
+                    if (res.reflected) { f.speed = -f.speed; f.vx = -f.vx; f.color = type.color; return true; }
+                    if (res.absorbed) {                                    // the swallowed share flows into the ship
+                        sim.energy = Math.min(model.maxEnergy || 0, sim.energy + res.absorbed * (type.energy || 0));
+                        sim.rings.push({ x: hx, y: hy, color: type.color, age: 0, kind: 'absorb' });
+                    }
+                    sim.shield = Math.max(0, sim.shield - Math.max(1, res.damage));
+                    return false;
+                }
+                dmg = Math.max(1, Math.round((dmg - (model.armor || 0) * 0.6) * (1 - (model.damageReduction || 0) / 100)));
+                if (model.armor > 0) sim.plate = sim.t;
+                say('-' + dmg, '#ff7a6a');
+                return false;
+            }
+            if (f.speed < 0) {                                              // a reflected shot strikes back
+                const en = sim.enemies.find((e) => f.x > e.x && f.x < e.x + e.width && f.y > e.y && f.y < e.y + e.height);
+                if (en) { en.flash = 0.12; return false; }
+            }
+            return f.y > -30 && f.y < H + 30;
+        });
+        // The PLAYER SHOTS speed setting, as the stage applies it.
+        const pace = frame * ((typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getShotSpeedMul) ? uiAppearanceManager.getShotSpeedMul('player') : 1);
+        bm.bullets = bm.bullets.filter((b) => {
+            const hit = !b.hit && sim.enemies.find((en) => b.x + b.width > en.x && b.x < en.x + en.width && b.y < en.y + en.height && b.y + b.height > en.y);
+            if (hit) {
+                b.hit = true; hit.flash = 0.12;
+                say(String(Math.max(1, Math.round((Number(b.damage) || 10) * (model.abilityDamageMul || 1)))), '#ffd24a', b.x, hit.y);
+                if (!b.pierce) return false;
+            }
+            if (b.type === 'wave_beam' && b.waveAmp) {
+                b.wavePhase = (b.wavePhase || 0) + 0.25 * frame;
+                b.x += Math.sin(b.wavePhase) * b.waveAmp * k * 0.5 * frame;
+                b.y -= b.speed * pace;
+            } else if (b.angle !== undefined) {
+                b.x += Math.sin(b.angle) * b.speed * pace;
+                b.y -= Math.cos(b.angle) * b.speed * pace;
+            } else b.y -= b.speed * pace;
+            return b.y + b.height > 0 && b.x > -20 && b.x < W + 20;
+        });
+        // Draw.
+        const buf = sim.frame || (sim.frame = document.createElement('canvas'));
+        const bw = Math.round(W * zoomK), bh = Math.round(H * zoomK);
+        if (buf.width !== bw || buf.height !== bh) { buf.width = bw; buf.height = bh; }
+        let c = buf.getContext('2d');
+        c.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+        c.imageSmoothingEnabled = false;
+        c.clearRect(0, 0, W, H);
+        sim.fly = (sim.fly || 0) + dt * 30 * Math.max(1, Number(model.speed) || 3);
+        this.withPartsPixels(zoomK, () => {
+        const sky = this.drawPartsStage(c, sim, W, H, dt);
+        for (let i = 0; !sky && i < 70; i++) {
+            const depth = 1 + (i % 3);
+            c.fillStyle = 'rgba(200,220,255,' + (0.15 + depth * 0.12) + ')';
+            c.fillRect((i * 97.31) % W, (i * 53.77 + sim.fly * depth * 0.45) % H, depth > 2 ? 2 : 1, depth > 2 ? 3 : 1);
+        }
+        sim.enemies.forEach((en) => {
+            c.globalAlpha = en.flash > 0 ? 0.55 : 1;
+            gm.renderEnemyShip(c, en, 1);
+            c.globalAlpha = 1;
+        });
+        const draw = (b) => {
+            if (typeof renderManager !== 'undefined' && renderManager.drawBullet) renderManager.drawBullet(c, b, null);
+            else { c.fillStyle = b.isPlayer ? '#7fe0ff' : '#ff5468'; c.fillRect(b.x, b.y, b.width, b.height); }
+        };
+        bm.bullets.forEach(draw);
+        bm.enemyBullets.forEach(draw);
+        const prev = gm.currentPlayerModel;
+        gm.currentPlayerModel = model;
+        const ev = sim.evade, age = ev ? (sim.t - ev.t) / 0.45 : 1;
+        if (ev && age < 1) {
+            const ghost = (x, alpha) => { c.save(); c.globalAlpha = alpha * (1 - age); gm.renderPlayerShip(c, { x, y: p.y, width: p.width, height: p.height }, 1); c.restore(); };
+            if (ev.look === 'blink') ghost(ev.x, 0.8);
+            if (ev.look === 'after') { ghost(ev.x, 0.6); ghost((ev.x + p.x) / 2, 0.4); }
+            if (ev.look === 'mirage') { ghost(p.x - p.width * 1.1, 0.7); ghost(p.x + p.width * 1.1, 0.7); }
+        }
+        c.save();
+        if (ev && age < 1 && ev.look === 'phase') c.globalAlpha = 0.25 + 0.15 * Math.sin(age * 30);
+        if (ev && age < 1 && ev.look === 'roll') {                        // barrel roll: the hull turns edge-on and back
+            const sx = Math.max(0.15, Math.abs(Math.cos(age * Math.PI * 2)));
+            c.translate(cx, 0); c.scale(sx, 1); c.translate(-cx, 0);
+        }
+        gm.renderPlayerShip(c, p, 1);
+        c.restore();
+        this.drawPartsAura(c, sim, p, model, ev);
+        if (va && sim.abil) va.draw(c, sim.abil);
+        if (typeof renderManager !== 'undefined' && renderManager.drawShipPowerLights) {
+            renderManager.drawShipPowerLights(c, p, model, {
+                energy: model.maxEnergy > 0 ? sim.energy / model.maxEnergy : null,
+                weapon: (m) => renderManager.gunReady(bm, m, online),
+                ability: (a) => (va ? va.readiness(sim.abil, a.id) : 1)
+            });
+        }
+        const plate = sim.plate == null ? 0 : 1 - (sim.t - sim.plate) / 0.28;
+        if (plate > 0 && typeof renderManager !== 'undefined' && renderManager.drawArmorFlash) renderManager.drawArmorFlash(c, p, model, plate);
+        if (bm.drawMuzzleFlashes) bm.drawMuzzleFlashes(c, p);
+        const seg = ((model.layout && model.layout.segments) || []).find((s) => s.id === this._partsHoverSeg);
+        if (seg) {
+            c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1;
+            c.strokeRect(p.x + seg.x * fit, p.y + seg.y * fit, seg.width * fit, seg.height * fit);
+        }
+        if (shieldMax && gm.drawShieldLife) {
+            const st = sim.shieldState, k2 = sim.shield / shieldMax;
+            const broken = st.broken ? k2 < 0.25 : sim.shield < 0.5;
+            if (broken !== st.broken) {
+                st.broken = broken; st.at = sim.t * 1000;
+            }
+            const flash = sim.rings.length ? 1 : 0.45;            // the rim lights up when struck
+            gm.drawShieldLife(c, { x: p.x, y: p.y, width: p.width, height: p.height, shieldColor: type.color }, (0.45 + 0.55 * k2) * flash, model, st, sim.t * 1000);
+        }
+        // Targeting parts mark the enemy.
+        if (mods.damageMul > 1.01) {
+            const en = sim.enemies[0], o = 2 + Math.round(Math.sin(sim.t * 5) + 1);
+            c.fillStyle = '#ff9a4a';
+            [[0, 0, 1, 1], [1, 0, -1, 1], [0, 1, 1, -1], [1, 1, -1, -1]].forEach(([u, v, dx, dy]) => {
+                const x = en.x + u * en.width - dx * o, y = en.y + v * en.height - dy * o;
+                c.fillRect(Math.min(x, x + dx * 4), y, 4, 1);
+                c.fillRect(x, Math.min(y, y + dy * 4), 1, 4);
+            });
+        }
+        gm.currentPlayerModel = prev;
+        sim.rings = sim.rings.filter((r) => {
+            r.age += dt;
+            if (r.age < 0.3 && typeof renderManager !== 'undefined' && renderManager.drawShieldSplash) renderManager.drawShieldSplash(c, r.x, r.y, r.color, r.age / 0.3, r.kind);
+            return r.age < 0.3;
+        });
+        });
+        // Enlarge the frame; labels are written on top at screen resolution.
+        c = cv.getContext('2d');
+        c.imageSmoothingEnabled = false;
+        c.clearRect(0, 0, cv.width, cv.height);
+        c.drawImage(buf, 0, 0, cv.width, cv.height);
+        c.font = 'bold 12px monospace'; c.textAlign = 'center';
+        W = cv.width; H = cv.height;
+        sim.texts = sim.texts.filter((x) => {
+            x.age += dt;
+            c.globalAlpha = Math.max(0, 1 - x.age / 0.8); c.fillStyle = x.color; c.fillText(x.text, x.x * view, x.y * view - x.age * 26);
+            c.globalAlpha = 1;
+            return x.age < 0.8;
+        });
+        c.textAlign = 'left';
+        (L.abilities || []).filter(Boolean).forEach((id, i) => {
+            const e = shipLoadoutManager.getAbilityStatEffect(id) || {};
+            const pct = (v) => (v > 1 ? '+' : '') + Math.round((v - 1) * 100) + '%';
+            const fx = [e.damageMul ? 'DMG ' + pct(e.damageMul) : '', e.fireRateMul ? 'FIRE ' + pct(e.fireRateMul) : '',
+                e.speedMul ? 'SPEED ' + pct(e.speedMul) : '', e.dodge ? 'DODGE ' + Math.round(e.dodge * 100) + '%' : ''].filter(Boolean).join(' · ');
+            c.fillStyle = '#c9a8ff';
+            const line = this.partName('ability', id) + (fx ? '  ' + fx : '');
+            c.strokeStyle = '#05060a'; c.lineWidth = 4; c.strokeText(line, 12, 24 + i * 16);
+            c.fillText(line, 12, 24 + i * 16);
+        });
+        c.textAlign = 'center';
+        // Why nothing fires, said in the middle of the view.
+        const why = !(model.maxEnergy > 0) ? ['NO ENERGY CORE', 'GUNS AND SHIELD NEED POWER · FIT A CORE']
+            : (sim.dry ? ['ENERGY EMPTY', 'THE CORE IS RECHARGING'] : null);
+        if (why) {
+            c.strokeStyle = '#05060a'; c.lineWidth = 4;
+            why.forEach((line, i) => {
+                c.fillStyle = i ? '#ffd24a' : '#ff7a6a';
+                c.strokeText(line, W / 2, H * 0.42 + i * 16); c.fillText(line, W / 2, H * 0.42 + i * 16);
+            });
+        }
+        if (model.shieldMax) {
+            c.fillStyle = powered ? type.color : '#ff7a6a';
+            if (powered) c.fillRect(10, H - 8, (W - 20) * Math.min(1, sim.shield / model.shieldMax), 5);
+            const trait = [type.reflect ? 'REFLECT ' + Math.round(type.reflect * 100) + '%' : '', type.absorb ? 'ABSORB ' + Math.round(type.absorb * 100) + '%' : ''];
+            if (type.energy && type.absorb) trait.push('+ENERGY ×' + type.energy);
+            trait.push('REGEN ' + Math.round(model.shieldRegen * 10) / 10 + '/s');
+            const traits = trait.filter(Boolean).join(' · ');
+            c.textAlign = 'right';
+            c.fillText(powered ? type.id.toUpperCase() + ' SHIELD ' + Math.round(model.shieldMax) + ' · ' + traits : 'SHIELD OFFLINE · NO ENERGY CORE', W - 10, H - 16);
+            c.textAlign = 'center';
+        }
+        if (model.abilityDodge > 0) {
+            c.textAlign = 'left'; c.fillStyle = '#c9a8ff';
+            c.fillText('DODGE ' + Math.round(model.abilityDodge * 100) + '%   EVADED ' + sim.dodged + ' / HIT ' + sim.hits, 10, H - 16);
+        }
+    }
+});
+
+
+/* --- js/ui/profile-selection/parts-editor.js?v=1 --- */
+"use strict";
+
+// CONFIGURE mode of the PARTS step: move and resize hull areas, move mounted parts, pick area shapes.
+// Everything is stored in _startOpts (segmentOffset / segmentScale / moduleOffsets / segmentShapes / weaponMounts), the
+// same values the profile's loadout uses later.
+extendClass(ProfileSelectionManager, {
+    partsAreaKey(segId) { return segId === 'wingLeft' || segId === 'wingRight' ? 'wing' : segId; },
+    partsAreaName(segId) {
+        return { front: 'NOSE', center: 'CORE', back: 'AFT', wing: 'WINGS', spineFront: 'NOSE–CORE LINK', spineBack: 'CORE–AFT LINK' }[this.partsAreaKey(segId)] || String(segId).toUpperCase();
+    },
+    /** Shapes the faction offers for one area: [{ index, label }]. */
+    partsShapes(segId) {
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        const model = this._partsView && this._partsView.model;
+        if (!loader || !model || !loader.focusVariantPool) return [];
+        const wing = this.partsAreaKey(segId) === 'wing';
+        const names = wing ? loader.wingShapeVariants.map((v) => v.label) : loader.bodyShapeVariantLabels(segId);
+        const pool = loader.focusVariantPool(loader.resolvePlayerFactionStyle(model), wing ? 'wingLeft' : segId);
+        return pool.map((index) => ({ index, label: names[index] }));
+    },
+    /** Spine joints as boxes in layout units: { id, x, y, width, height }. */
+    partsJoints(model) {
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        if (!loader || !loader.spineJointPaths || !model) return [];
+        return loader.spineJointPaths(model.layout, 1).map((p) => {
+            const half = Math.max(p.half0, p.half1, 1.5);
+            return { id: p.id, style: p.style, x: (p.x0 + p.x1) / 2 - half, y: p.y0, width: half * 2, height: Math.max(1, p.y1 - p.y0) };
+        });
+    },
+    /** Picks a shape (areas) or a connection style (joints, wings) for the selected element. */
+    setPartsStyle(group, value) {
+        const o = this._startOpts, seg = this._editSel;
+        if (!seg) return;
+        if (group === 'shape') {
+            const shapes = o.segmentShapes || (o.segmentShapes = {});
+            if (value === '') delete shapes[this.partsAreaKey(seg)];
+            else shapes[this.partsAreaKey(seg)] = Number(value);
+        } else {
+            const key = this.partsAreaKey(seg);          // spineFront | spineBack | wing
+            o.styles = Object.assign({}, o.styles, { [key]: value });
+        }
+        this.savePilotState();
+        this.refreshParts();
+        this.renderPartsShapeBar();
+    },
+    renderPartsShapeBar() {
+        const el = this.overlay && this.overlay.querySelector('.ps-shape-bar');
+        if (!el) return;
+        const seg = this._editSel;
+        if (!seg) { el.innerHTML = '<span>CLICK AN AREA OR JOINT FOR STYLES · DRAG: MOVE · CORNER: RESIZE</span>'; return; }
+        const key = this.partsAreaKey(seg), o = this._startOpts;
+        const chip = (group, value, label, on) =>
+            `<button type="button" data-ps-style="${group}" data-ps-value="${value}" class="${on ? 'selected' : ''}" tabindex="-1">${label}</button>`;
+        const row = (title, chips) => `<div><b>${title}</b>${chips}</div>`;
+        const joint = key === 'spineFront' || key === 'spineBack';
+        let html = '';
+        if (!joint) {
+            const picked = (o.segmentShapes || {})[key];
+            html += row(this.partsAreaName(seg) + ' SHAPE', chip('shape', '', 'STANDARD', picked == null)
+                + this.partsShapes(seg).map((s) => chip('shape', s.index, s.label, s.index === picked)).join(''));
+        }
+        if (joint || key === 'wing') {
+            const model = this._partsView && this._partsView.model;
+            const lo = (model && model.layout.loadout) || {};
+            const now = (o.styles || {})[key] || (joint ? window.resolveSpineJoint(lo, key).style : lo.wingConnectionStyle) || 'strut';
+            html += row(joint ? this.partsAreaName(seg) : 'WING LINK',
+                ['strut', 'plate', 'double', 'hinge'].map((v) => chip('link', v, v.toUpperCase(), v === now)).join(''));
+        }
+        el.innerHTML = html;
+    },
+    resetPartsShip() {
+        this.resetPartsView();
+        const o = this._startOpts;
+        o.segmentOffset = {}; o.segmentScale = {}; o.moduleOffsets = {}; o.segmentShapes = {}; o.weaponMounts = {}; o.styles = {}; delete o.wingSpread; delete o.wingRotation;
+        this.savePilotState();
+        this.refreshParts();
+        this.renderPartsShapeBar();
+    },
+
+    /** Mounts a weapon slot at layout point (x, y): nose/core single or split pair, or a wing pair. */
+    movePartsGun(slot, x, y) {
+        const slm = shipLoadoutManager, o = this._startOpts, model = this._partsView.model, layout = model.layout;
+        const mount = slm.weaponMountAt(layout, x / Math.max(1, layout.width), y / Math.max(1, layout.height));
+        const free = mount && slm.freeWeaponMount(layout, layout.loadout, slot, mount, slm.weaponMountSlots(model.slotCaps.weapons));
+        // No free spot: the gun stays where it was.
+        if (!free) return this._partsPreviewModel || model;
+        o.weaponMounts = Object.assign({}, o.weaponMounts, { [slot]: Object.assign({}, free, { fixed: true }) });
+        return this.partsModel();
+    },
+
+    /** The ship with every empty weapon slot stood in by the start gun: where all weapon slots sit. */
+    partsSlotModel() {
+        const picks = this.ensureParts(), gun = this.startGunId(), over = {};
+        this.startSlotPlan().filter((s) => s.kind === 'weapon' && !picks['weapon:' + s.index])
+            .forEach((s) => { over['weapon:' + s.index] = gun; });
+        return this.partsModel(over);
+    },
+
+    /** Where the bare hull (no guns) has pixels, K per layout unit, in the layout units of `slots`. */
+    partsHullMask(slots, gm) {
+        const K = 4;
+        const bare = this.partsModel(Object.fromEntries(this.startSlotPlan().filter((s) => s.kind === 'weapon').map((s) => ['weapon:' + s.index, null])));
+        bare.previewSig = 'mask|' + JSON.stringify([this.pendingFaction, bare.layout.segments, this._startOpts.segmentShapes]);
+        const core = (m) => (m.layout.segments || []).find((g) => g.id === 'center') || { x: 0, y: 0 };
+        const dx = core(slots).x - core(bare).x, dy = core(slots).y - core(bare).y;
+        const cv = document.createElement('canvas');
+        cv.width = Math.ceil(slots.width * K); cv.height = Math.ceil(slots.height * K);
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        c.imageSmoothingEnabled = false;
+        const prev = gm.currentPlayerModel;
+        gm.currentPlayerModel = bare;
+        gm.renderPlayerShip(c, { x: dx * K, y: dy * K, width: bare.width * K, height: bare.height * K }, 1);
+        gm.currentPlayerModel = prev;
+        const data = c.getImageData(0, 0, cv.width, cv.height).data;
+        // Hull surface only: the dark shadow / outline voxels around the art are not a place for a gun.
+        const on = (x, y) => {
+            if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return false;
+            const i = (y * cv.width + x) * 4;
+            return data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) > 80;
+        };
+        return { K, width: cv.width, height: cv.height, on: (x, y) => on(Math.floor(x * K), Math.floor(y * K)), pixel: on };
+    },
+
+    /** No weapon slot may float: one whose middle is off the hull moves onto the nearest hull surface. */
+    snapPartsGuns(gm) {
+        const slm = shipLoadoutManager, o = this._startOpts;
+        // Seated = the middle of the gun and its four sides lie on the hull.
+        const seated = (mask, x, y) => mask.on(x, y) && mask.on(x - 0.6, y) && mask.on(x + 0.6, y) && mask.on(x, y - 0.6) && mask.on(x, y + 0.6);
+        // A spot can still end up off the hull once the layout places it (clamps, mirrored half): try the next one.
+        const tried = new Map();
+        const open = this.partsOpenGuns();
+        // Another slot's gun covering more than half of this spot.
+        const taken = (guns, slot, x, y, w, h) => guns.some((g) => g.slotIndex !== slot && open.has(g.slotIndex)
+            && Math.min(x + w / 2, g.x + g.width) - Math.max(x - w / 2, g.x) > Math.min(w, g.width) / 2
+            && Math.min(y + h / 2, g.y + g.height) - Math.max(y - h / 2, g.y) > Math.min(h, g.height) / 2);
+        for (let pass = 0; pass < 10; pass++) {
+            const slots = this.partsSlotModel();
+            const mask = this.partsHullMask(slots, gm);
+            const guns = new Map();                  // per slot the first of its guns that is off the hull
+            const all = (slots.layout.modules || []).filter((m) => m.kind === 'weapon' && m.slotIndex != null);
+            // Off the hull, or on top of an earlier slot's gun.
+            all.filter((m) => !seated(mask, m.x + m.width / 2, m.y + m.height / 2)
+                || (open.has(m.slotIndex) && taken(all.filter((g) => g.slotIndex < m.slotIndex), m.slotIndex, m.x + m.width / 2, m.y + m.height / 2, m.width, m.height)))
+                .forEach((m) => { if (!guns.has(m.slotIndex)) guns.set(m.slotIndex, m); });
+            let moved = false;
+            guns.forEach((m, slot) => {
+                const gx = m.x + m.width / 2, gy = m.y + m.height / 2;
+                // Nearest spot where the gun still sits on the hull after the layout rounds it to whole units.
+                const K = mask.K;
+                let best = null, near = Infinity;
+                for (let y = 0; y < mask.height; y += 2) for (let x = 0; x < mask.width; x += 2) {
+                    const bx = Math.round(x / K - m.width / 2) + m.width / 2, by = Math.round(y / K - m.height / 2) + m.height / 2;
+                    const d = (bx - gx) ** 2 + (by - gy) ** 2;
+                    if (d < near && seated(mask, bx, by) && !taken(all, slot, bx, by, m.width, m.height) && !(tried.get(slot) || []).some((t) => Math.hypot(t.x - bx, t.y - by) < 1.5)) { near = d; best = { x: bx, y: by }; }
+                }
+                const mount = best && slm.weaponMountAt(slots.layout, best.x / slots.layout.width, best.y / slots.layout.height);
+                if (!mount) return;
+                const next = Object.assign({}, mount, { fixed: true });
+                tried.set(slot, (tried.get(slot) || []).concat(best));
+                moved = true;
+                o.weaponMounts = Object.assign({}, o.weaponMounts, { [slot]: next });
+            });
+            if (!moved) break;
+        }
+    },
+
+    /** Weapon slot indices that are unpacked (a tile in the inventory, filled or empty); capsules stay off the ship. */
+    partsOpenGuns() {
+        return new Set(this.partsInvItems().filter((it) => !it.capsule && it.kind === 'weapon').map((it) => it.index));
+    },
+
+    /** Weapon slots on the ship, one module each (the right half of a pair, so ▶ means outwards). */
+    partsGuns() {
+        const by = new Map();
+        ((this._partsView && this._partsView.model.layout.modules) || [])
+            .filter((m) => m.kind === 'weapon' && this.partsOpenGuns().has(m.slotIndex)).forEach((m) => by.set(m.slotIndex, m));
+        return Array.from(by.values()).sort((a, b) => a.slotIndex - b.slotIndex);
+    },
+
+    /** One arrow step for a weapon slot; widens the step until the gun actually moves (gaps, snapping). */
+    nudgePartsGun(slot, dx, dy) {
+        const gun = this.partsGuns().find((m) => m.slotIndex === slot);
+        if (!gun) return;
+        const before = JSON.stringify(this._startOpts.weaponMounts || {});
+        const spot = (model) => JSON.stringify(model.layout.modules.filter((m) => m.slotIndex === slot && m.kind === 'weapon').map((m) => [m.x, m.y, m.width]));
+        const was = spot(this._partsView.model);
+        for (let step = 1; step <= 8; step++) {
+            const m = this.movePartsGun(slot, gun.x + gun.width / 2 + dx * step, gun.y + gun.height / 2 + dy * step);
+            const slots = this.partsSlotModel();
+            if (spot(slots) === was) continue;
+            this._partsPreviewModel = m;
+            this._partsView.model = slots;
+            this.savePilotState();
+            this.renderPartsInfo();
+            return;
+        }
+        this._startOpts.weaponMounts = JSON.parse(before);
+    },
+
+    /**
+     * Keyboard / controller (D-pad = arrows, A = Enter, B = Escape): ▲ focuses CONFIGURE SHIP; inside it
+     * arrows pick a weapon slot, A grabs it, arrows then move it, A / B drop it, B leaves.
+     * A hovered weapon moves with the arrows directly.
+     */
+    bindPartsKeys(root) {
+        this._partsPadSlot = null; this._partsPadGrab = false; this._partsHoverSlot = null;
+        const button = root.querySelector('[data-ps-config]');
+        const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const onKey = (e) => {
+            if (!root.isConnected || !this.isVisible) { window.removeEventListener('keydown', onKey, true); return; }
+            const dir = DIR[e.key], ok = e.key === 'Enter' || e.key === ' ', back = e.key === 'Escape';
+            const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+            if (!this._partsConfig) {
+                const focused = button.classList.contains('nav-focused');
+                if (e.key === 'ArrowUp') { take(); button.classList.add('nav-focused'); }
+                else if (focused && e.key === 'ArrowDown') { take(); button.classList.remove('nav-focused'); }
+                else if (focused && ok) {
+                    take(); button.classList.remove('nav-focused'); button.click();
+                    this._partsPadSlot = 0;
+                }
+                return;
+            }
+            if (!dir && !ok && !back) return;
+            take();
+            const hover = this._partsHoverSlot;
+            if (dir && (this._partsPadGrab || hover != null)) this.nudgePartsGun(this._partsPadGrab ? this._partsPadSlot : hover, dir[0], dir[1]);
+            else if (dir) {
+                const slots = this.partsGuns().map((m) => m.slotIndex), cur = slots.indexOf(this._partsPadSlot);
+                const d = dir[0] + dir[1];
+                if (slots.length) this._partsPadSlot = slots[cur < 0 ? 0 : (cur + d + slots.length) % slots.length];
+            } else if (ok) this._partsPadGrab = !this._partsPadGrab && this._partsPadSlot != null;
+            else if (this._partsPadGrab) this._partsPadGrab = false;
+            else { this._partsPadSlot = null; button.click(); }
+        };
+        window.addEventListener('keydown', onKey, true);
+    },
+
+    /** One zoom step in or out, keeping the ship point under (mx, my) (canvas px) where it is. */
+    zoomParts(dir, mx, my) {
+        const v = this._partsView, r = this._partsRoom;
+        if (!v || !r) return;
+        const x = mx == null ? r.x : mx, y = my == null ? r.y : my;
+        const step = Math.max(1, Math.round(v.scale * 0.15));
+        const fit = Math.max(2, Math.ceil(r.base * 0.5), Math.min(r.base * 4, v.scale + dir * step));
+        const u = (x - v.px) / v.scale, w = (y - v.py) / v.scale;          // point on the drawn ship
+        this._partsZoom = fit - r.base;
+        this._partsPan = { x: x - u * fit - (r.x - r.mw * fit / 2), y: y - w * fit - (r.y - r.mh * fit / 2) };
+        // Until the next frame redraws, further wheel steps work from the new view.
+        const k = fit / v.scale;
+        this._partsView = Object.assign({}, v, { scale: fit, x: x + (v.x - x) * k, y: y + (v.y - y) * k, px: x - u * fit, py: y - w * fit });
+    },
+    resetPartsView() { this._partsZoom = 0; this._partsPan = { x: 0, y: 0 }; this._partsLock = null; },
+
+    /** Freezes the view on an area that the running drag doesn't move, so the ship stays under the pointer. */
+    holdPartsView(id) {
+        const v = this._partsView;
+        // Measured on the drawn ship (px / py and its model): the slot layout has another origin, and mixing
+        // the two threw the whole view sideways as soon as a tool was pressed.
+        const model = this._partsPreviewModel || (v && v.model);
+        const segs = (model && model.layout.segments) || [];
+        const seg = segs.find((g) => g.id === id) || segs.find((g) => g.id === 'center');
+        if (v && seg) this._partsHold = { id: seg.id, fit: v.scale, x: v.px + seg.x * v.scale, y: v.py + seg.y * v.scale };
+    },
+
+    bindPartsDrag(cv) {
+        if (!cv) return;
+        this.resetPartsView();
+        this._partsHold = this._partsSettle = null;
+        const toCanvas = (e) => {
+            const r = cv.getBoundingClientRect();
+            return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+        };
+        let wheel = 0;
+        cv.addEventListener('wheel', (e) => {
+            if (!this._partsConfig || !e.deltaY) return;
+            e.preventDefault();
+            const at = toCanvas(e);
+            // One step per wheel notch; a touchpad's many small deltas add up to one.
+            const delta = e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+            if (delta * wheel < 0) wheel = 0;
+            wheel += delta;
+            if (Math.abs(wheel) < 50) return;
+            this.zoomParts(wheel < 0 ? 1 : -1, at.x, at.y);
+            wheel = 0;
+        }, { passive: false });
+        cv.addEventListener('dblclick', (e) => { if (this._partsConfig && !pick(at(e))) this.resetPartsView(); });
+        const at = (e) => {
+            const r = cv.getBoundingClientRect(), v = this._partsView;
+            if (!v || !r.width) return null;
+            return { x: ((e.clientX - r.left) * cv.width / r.width - v.x) / v.scale, y: ((e.clientY - r.top) * cv.height / r.height - v.y) / v.scale };
+        };
+        const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
+        const segments = () => (this._partsView.model.layout.segments || []);
+        const overlaps = (m) => {
+            const s = m.layout.segments || [];
+            return this.spineBroken(m) || s.some((a, i) => s.slice(i + 1).some((b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1
+                && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1));
+        };
+        /** What lies under the pointer: the resize corner of the selected area, a part, an area. */
+        const pick = (p) => {
+            if (!p || !this._partsConfig || !this._partsView) return null;
+            const reach = 9 / this._partsView.scale;
+            // Link tabs on the left edge (stored in canvas pixels).
+            const v = this._partsView;
+            const tab = (this._partsLinkTabs || []).find((t) => inside({ x: v.x + p.x * v.scale, y: v.y + p.y * v.scale }, t));
+            const px = v.x + p.x * v.scale, py = v.y + p.y * v.scale;
+            const slider = (this._partsSliders || []).find((s) => inside({ x: px, y: py }, s));
+            if (slider) return { type: 'slider', slider };
+            // An area's tab drags the area itself; a link's tab only picks it.
+            const tabSeg = tab && segments().find((g) => g.id === tab.id);
+            if (tab) return tabSeg ? { type: 'area', seg: tabSeg } : { type: 'joint', joint: tab };
+            const sel = segments().find((s) => s.id === this._editSel);
+            if (sel && Math.abs(p.x - sel.x - sel.width) < reach && Math.abs(p.y - sel.y - sel.height) < reach) return { type: 'size', seg: sel };
+            const mod = (this._partsView.model.layout.modules || []).filter((m) => m.kind === 'weapon' && this.partsOpenGuns().has(m.slotIndex)
+                && inside(p, { x: m.x - reach, y: m.y - reach, width: m.width + 2 * reach, height: m.height + 2 * reach })).pop();
+            if (mod) return { type: 'part', mod };
+            const joint = this.partsJoints(this._partsView.model).find((j) => inside(p, j));
+            if (joint) return { type: 'joint', joint };
+            const seg = segments().find((s) => inside(p, s));
+            return seg ? { type: 'area', seg } : null;
+        };
+        const clone = (v) => JSON.parse(JSON.stringify(v || {}));
+        let drag = null;
+        /** Scale one axis of an area by the drag distance; stops flush before areas would collide. */
+        const slide = (e) => {
+            const o = this._startOpts, sl = drag.slider;
+            if (sl.axis === 'spread') {
+                const to = Math.max(-2, Math.min(2, drag.spread + (e.clientX - drag.x) / drag.scale / drag.w));
+                this._partsPreviewModel = flush((t) => {
+                    o.wingSpread = drag.spread + (to - drag.spread) * t;
+                    return this.partsModel();
+                });
+                return;
+            }
+            if (sl.axis === 'rot') {
+                o.wingRotation = Math.max(-45, Math.min(45, Math.round((drag.rot + (e.clientX - drag.x) / 3) / 5) * 5));
+                this._partsPreviewModel = this.partsModel();
+                return;
+            }
+            const moved = sl.axis === 'x' ? e.clientX - drag.x : drag.y - e.clientY;       // right / up grows
+            const was = Object.assign({ x: 1, y: 1 }, drag.all[drag.id]);
+            // One layout unit per 8px, whatever the size of the area: flat nose / aft move as readily as the core.
+            if (!drag.dim) {
+                const g = (this.partsModel().layout.segments || []).find((a) => a.id === sl.id);
+                drag.dim = Math.max(2, g ? g[sl.axis === 'x' ? 'width' : 'height'] : 2);
+            }
+            // Nose and aft are only a few units deep, so they get the wider range.
+            const top = drag.id === 'front' || drag.id === 'back' ? 4 : 2;
+            const to = Math.max(0.5, Math.min(top, was[sl.axis] * (1 + moved / (8 * drag.dim))));
+            this._partsPreviewModel = flush((t) => {
+                const all = clone(drag.all);
+                all[drag.id] = Object.assign({}, was, { [sl.axis]: was[sl.axis] + (to - was[sl.axis]) * t });
+                o.segmentScale = all;
+                return this.partsModel();
+            });
+        };
+        cv.addEventListener('pointerdown', (e) => {
+            const hit = pick(at(e));
+            // Empty floor (left button) or anywhere (middle button) pans the view.
+            if (this._partsConfig && (e.button === 1 || (e.button === 0 && !hit))) {
+                e.preventDefault();
+                const from = Object.assign({ x: 0, y: 0 }, this._partsPan);
+                drag = { type: 'pan', x: e.clientX, y: e.clientY, from };
+                cv.setPointerCapture(e.pointerId);
+                return;
+            }
+            if (!hit || e.button !== 0) return;
+            if (hit.type === 'joint') { this._editSel = hit.joint.id; this.renderPartsShapeBar(); return; }
+            const m = this._partsView.model, o = this._startOpts;
+            const base = { type: hit.type, x: e.clientX, y: e.clientY, scale: this._partsView.scale * cv.getBoundingClientRect().width / cv.width, was: overlaps(this.partsModel()), h: m.coreHeight, w: m.coreWidth, spread: Number(m.layout.loadout && m.layout.loadout.wingOffsetX) || 0, rot: Number(o.wingRotation) || 0 };
+            if (hit.type === 'slider') {
+                const sl = hit.slider;
+                this._editSel = sl.id;
+                this.renderPartsShapeBar();
+                drag = Object.assign(base, { type: 'slider', slider: sl, id: this.partsAreaKey(sl.id), all: clone(o.segmentScale) });
+                this._partsScaling = sl.id + sl.axis;
+                cv.setPointerCapture(e.pointerId);
+                this.holdPartsView(drag.id === 'center' ? 'back' : 'center');
+                return;
+            }
+            if (hit.type === 'part' && hit.mod.kind === 'weapon' && hit.mod.slotIndex != null) {
+                // Guns move by their mount, like in the hangar: centreline = single, beside it = split pair.
+                const mod = hit.mod;
+                drag = Object.assign(base, { type: 'gun', slot: mod.slotIndex, cx: mod.x + mod.width / 2, cy: mod.y + mod.height / 2 });
+            } else if (hit.type === 'part') {
+                const mod = hit.mod;
+                const segId = mod.mountSegment === 'wing' ? (mod.face === 'left' ? 'wingLeft' : 'wingRight') : mod.mountSegment;
+                const seg = segments().find((s) => s.id === segId);
+                if (!seg) return;
+                drag = Object.assign(base, { mod: { kind: mod.kind, id: mod.id, face: mod.face || 'up', x: mod.x, y: mod.y, width: mod.width, height: mod.height }, seg: { x: seg.x, y: seg.y, width: seg.width, height: seg.height }, all: clone(o.moduleOffsets) });
+            } else {
+                const id = this.partsAreaKey(hit.seg.id);
+                this._editSel = hit.seg.id;
+                this.renderPartsShapeBar();
+                drag = Object.assign(base, { id, seg: { width: hit.seg.width, height: hit.seg.height }, side: hit.seg.id === 'wingLeft' ? -1 : 1 });
+                if (hit.type === 'size') drag.all = clone(o.segmentScale);
+                else {
+                    const off = (o.segmentOffset || {})[id] || { x: 0, y: 0 };
+                    Object.assign(drag, { ox: off.x || 0, oy: off.y || 0, all: clone(o.segmentOffset), segs: segments().map((g) => ({ id: g.id, y: g.y, height: g.height })) });
+                }
+            }
+            cv.setPointerCapture(e.pointerId);
+            this.holdPartsView(drag.id === 'center' ? 'back' : 'center');
+        });
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        /** Apply `t` of the way; if areas would collide, stop flush before it. */
+        const flush = (tryAt) => {
+            let m = tryAt(1);
+            if (drag.was || !overlaps(m)) return m;
+            let lo = 0, hi = 1;
+            for (let n = 0; n < 7; n++) { const mid = (lo + hi) / 2; if (overlaps(tryAt(mid))) hi = mid; else lo = mid; }
+            return tryAt(lo);
+        };
+        cv.addEventListener('pointermove', (e) => {
+            const o = this._startOpts;
+            const box = cv.getBoundingClientRect();
+            this._partsMouse = { x: (e.clientX - box.left) * cv.width / box.width, y: (e.clientY - box.top) * cv.height / box.height };
+            if (!drag) {
+                const hit = pick(at(e));
+                this._partsHoverSeg = hit && hit.type === 'area' ? hit.seg.id : null;
+                this._partsHoverJoint = hit && hit.type === 'joint' ? hit.joint.id : null;
+                this._partsHoverSlot = hit && hit.type === 'part' ? hit.mod.slotIndex : null;
+                if (this._partsHoverSlot != null) { this._partsPadSlot = this._partsHoverSlot; this._partsPadGrab = false; }
+                cv.style.cursor = !hit ? 'default' : (hit.type === 'size' ? 'nwse-resize' : (hit.type === 'slider' ? (hit.slider.axis === 'y' ? 'ns-resize' : 'ew-resize') : (hit.type === 'joint' ? 'pointer' : 'grab')));
+                return;
+            }
+            if (drag.type === 'slider') { slide(e); cv.style.cursor = drag.slider.axis === 'y' ? 'ns-resize' : 'ew-resize'; return; }
+            if (drag.type === 'pan') {
+                const k = cv.width / cv.getBoundingClientRect().width;
+                this._partsPan = { x: drag.from.x + (e.clientX - drag.x) * k, y: drag.from.y + (e.clientY - drag.y) * k };
+                cv.style.cursor = 'move';
+                return;
+            }
+            const dx = (e.clientX - drag.x) / drag.scale, dy = (e.clientY - drag.y) / drag.scale;
+            let m;
+            if (drag.type === 'gun') {
+                m = this.movePartsGun(drag.slot, drag.cx + dx, drag.cy + dy);
+            } else if (drag.type === 'part') {
+                const d = drag.mod, s = drag.seg;
+                const x = clamp((d.x + dx - s.x - (s.width - d.width) / 2) / s.width, -0.45, 0.45);
+                const y = clamp((d.y + dy - s.y - (s.height - d.height) / 2) / s.height, -0.45, 0.45);
+                const all = clone(drag.all);
+                const kind = all[d.kind] || (all[d.kind] = {});
+                kind[d.id + '@' + d.face] = { x, y };
+                // Wing parts stay mirrored.
+                if (d.face === 'left' || d.face === 'right') kind[d.id + '@' + (d.face === 'left' ? 'right' : 'left')] = { x: -x, y };
+                o.moduleOffsets = all;
+                m = this.partsModel();
+            } else if (drag.type === 'size') {
+                const was = drag.all[drag.id] || { x: 1, y: 1 };
+                // Areas grow around their middle, so the corner moves half as fast as the size.
+                const top = drag.id === 'front' || drag.id === 'back' ? 4 : 2;
+                const tx = clamp((was.x || 1) * (1 + 2 * dx * drag.side / drag.seg.width), 0.5, top);
+                const ty = clamp((was.y || 1) * (1 + 2 * dy / drag.seg.height), 0.5, top);
+                m = flush((t) => {
+                    const all = clone(drag.all);
+                    all[drag.id] = { x: (was.x || 1) + (tx - (was.x || 1)) * t, y: (was.y || 1) + (ty - (was.y || 1)) * t };
+                    o.segmentScale = all;
+                    return this.partsModel();
+                });
+            } else if (drag.id === 'wing') {
+                // Sideways = the mirrored spread of both wings; up / down = their offset.
+                const x = clamp(drag.spread + drag.side * dx / drag.w, -2, 2), y = clamp(drag.oy + dy / drag.h, -1, 1);
+                m = flush((t) => {
+                    const all = clone(drag.all);
+                    all.wing = { x: 0, y: drag.oy + (y - drag.oy) * t };
+                    o.segmentOffset = all;
+                    o.wingSpread = drag.spread + (x - drag.spread) * t;
+                    return this.partsModel();
+                });
+            } else m = this.moveSpineArea(drag, dy);
+            this._partsPreviewModel = m;
+            cv.style.cursor = 'grabbing';
+        });
+        /**
+         * WIDTH / HEIGHT: keep only as much scale as is visible. Pulling past a limit (smallest size,
+         * collision, voxel rounding) would otherwise leave dead travel for the next drag.
+         */
+        const trimScale = () => {
+            const sl = drag.slider, o = this._startOpts;
+            const dim = sl.axis === 'x' ? 'width' : 'height';
+            const now = (o.segmentScale[drag.id] || {})[sl.axis];
+            if (now === undefined) return;
+            const size = (v) => {
+                const all = clone(o.segmentScale);
+                all[drag.id][sl.axis] = v;
+                const keep = o.segmentScale;
+                o.segmentScale = all;
+                const g = (this.partsModel().layout.segments || []).find((a) => a.id === sl.id);
+                o.segmentScale = keep;
+                return g ? g[dim] : 0;
+            };
+            const from = Object.assign({ x: 1, y: 1 }, drag.all[drag.id])[sl.axis];
+            const target = size(now);
+            let lo = from, hi = now;
+            if (size(from) === target) hi = from;
+            else for (let n = 0; n < 7; n++) { const mid = (lo + hi) / 2; if (size(mid) === target) hi = mid; else lo = mid; }
+            o.segmentScale[drag.id][sl.axis] = hi;
+            this._partsPreviewModel = this.partsModel();
+        };
+        const end = () => { if (drag && drag.type === 'slider' && (drag.slider.axis === 'x' || drag.slider.axis === 'y')) trimScale(); this._partsScaling = null; if (drag && drag.type === 'pan') { drag = null; return; } if (drag) { drag = null; this._partsSettle = this._partsHold; this._partsHold = null; this.savePilotState(); this.renderPartsInfo(); } };
+        cv.addEventListener('pointerleave', () => { this._partsHoverSlot = null; this._partsHoverSeg = null; this._partsHoverJoint = null; this._partsMouse = null; });
+        cv.addEventListener('pointerup', end);
+        cv.addEventListener('pointercancel', end);
+    }
+});
+
+
 /* --- js/ui/profile-selection/faction-tabs.js?v=1 --- */
 "use strict";
 
@@ -5349,11 +8293,11 @@ extendClass(ProfileSelectionManager, {
 extendClass(ProfileSelectionManager, {
     // Playstyle ratings 1-5, read off each faction's playstyle text (see planet-config/get-faction-meta.js).
     FACTION_RATINGS: {
-        terran:   { damage: 3, defense: 3, speed: 3, evasion: 3, economy: 3, level: 'EASY · FORGIVING' },
-        kronax:   { damage: 5, defense: 3, speed: 4, evasion: 2, economy: 2, level: 'HARD · HIGH RISK' },
-        voidborn: { damage: 3, defense: 2, speed: 4, evasion: 5, economy: 2, level: 'TRICKY · TACTICAL' },
-        pirate:   { damage: 3, defense: 2, speed: 3, evasion: 3, economy: 5, level: 'MEDIUM · OPPORTUNIST' },
-        machine:  { damage: 3, defense: 5, speed: 2, evasion: 2, economy: 4, level: 'MEDIUM · GRINDER' }
+        terran:   { damage: 3, defense: 5, speed: 2, evasion: 1, economy: 2, level: 'EASY · FORGIVING' },
+        kronax:   { damage: 5, defense: 2, speed: 4, evasion: 1, economy: 1, level: 'HARD · HIGH RISK' },
+        voidborn: { damage: 2, defense: 1, speed: 4, evasion: 5, economy: 2, level: 'TRICKY · TACTICAL' },
+        pirate:   { damage: 2, defense: 1, speed: 5, evasion: 2, economy: 4, level: 'MEDIUM · OPPORTUNIST' },
+        machine:  { damage: 2, defense: 4, speed: 1, evasion: 1, economy: 5, level: 'MEDIUM · GRINDER' }
     },
     /** HTML for the focus strip under lore: top stats + preferred / affinity weapons. */
     buildFactionFocusHtml(id, meta, ratings) {
@@ -5361,13 +8305,20 @@ extendClass(ProfileSelectionManager, {
         const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
         const R = ratings || (this.FACTION_RATINGS && this.FACTION_RATINGS[id]) || (this.FACTION_RATINGS && this.FACTION_RATINGS.terran) || null;
         // Colours and icons as in the hangar stat lines (hangarStatColor) and the credits display.
+        // Column order follows the faction buttons above: each stat sits under the faction it stands for
+        // (Terran defense, Kronax damage, Voidborn evasion, Pirate speed, Machine economy).
         const statDefs = [
-            ['damage', 'DAMAGE', 'statDamage', '#ff6a4a'],
             ['defense', 'DEFENSE', 'statArmor', '#7aa8ff'],
-            ['speed', 'SPEED', 'statSpeed', '#6dff8a'],
+            ['damage', 'DAMAGE', 'statDamage', '#ff6a4a'],
             ['evasion', 'EVASION', 'ability_evasion_boost', '#c9a0ff'],
-            ['economy', 'ECONOMY', 'resCredits', '#ffd24a']
+            ['speed', 'SPEED', 'statSpeed', '#6dff8a'],
+            ['economy', 'ECONOMY', 'navCoin', '#ffd24a']
         ];
+        // Each column takes the colour of the faction it sits under.
+        ['terran', 'kronax', 'voidborn', 'pirate', 'machine'].forEach((f, i) => {
+            const c = /^#([0-9a-f]{6})$/i.exec(this.getFactionColor(f) || '');       // brightened: the raw colours are too dark for text on the card
+            if (c) statDefs[i][3] = '#' + [0, 2, 4].map((o) => Math.round(parseInt(c[1].substr(o, 2), 16) * 0.65 + 255 * 0.35).toString(16).padStart(2, '0')).join('');
+        });
         const statColor = (label) => (statDefs.find((d) => d[1] === label) || [])[3];
         const tipAttrs = (head, lines) => {
             const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -5404,8 +8355,8 @@ extendClass(ProfileSelectionManager, {
                 .map(([k, label]) => ({ k, label, n: Number(R[k]) || 0 }))
                 .sort((a, b) => b.n - a.n);
             const top = ranked[0] && ranked[0].n;
-            // Highlight from 3/5 up — mid ratings should already read as a strength.
-            const focused = ranked.filter((s) => s.n >= 3 || (top < 3 && s.n >= top)).slice(0, 3);
+            // A focus is a real strength: 4/5 and up (else the best rating there is).
+            const focused = ranked.filter((s) => s.n >= 4 || (top < 4 && s.n >= top)).slice(0, 3);
             if (ranked.every((s) => s.n === ranked[0].n)) {
                 focusLabels = ['BALANCED'];
                 focusKeys = [];
@@ -5414,18 +8365,59 @@ extendClass(ProfileSelectionManager, {
                 focusKeys = focused.map((s) => s.k);
             }
         }
+        // Why each faction is rated the way it is: story only, the columns already show the numbers.
+        const statWhy = {
+            terran: {
+                defense: 'Fleet doctrine brings every crew home: layered plating and shields come before anything else.',
+                damage: 'Standard navy guns. Reliable and well made, but built to hold a line, not to break one.',
+                evasion: 'Heavy hulls do not dance. Terran pilots are trained to take the hit and keep formation.',
+                speed: 'All that armor has to be carried, and the engines were never made to race.',
+                economy: 'The navy supplies what regulations allow, and little beyond that.'
+            },
+            kronax: {
+                defense: 'Kronax see thick armor as doubt. Their shells are there to get them into range.',
+                damage: 'A war caste raised on the kill: every ship is designed around its guns.',
+                evasion: 'Turning aside is shameful. A Kronax pilot flies straight at the enemy.',
+                speed: 'Oversized drives throw them at the prey before it can answer.',
+                economy: 'They take what they need after the battle and save nothing for later.'
+            },
+            voidborn: {
+                defense: 'Living hulls are thin and soft. A solid hit goes deep.',
+                damage: 'Their organs grew to disrupt and wear down, not to deliver a single crushing blow.',
+                evasion: 'The ships sense a shot before it lands and slip out of its way.',
+                speed: 'With no metal to drag around, they drift through the void with ease.',
+                economy: 'They grow their ships and have little use for trade.'
+            },
+            pirate: {
+                defense: 'Patched scrap over old freighters. It holds until it does not.',
+                damage: 'Salvaged guns of every make, none of them in perfect shape.',
+                evasion: 'Crews jink and weave by instinct, though the old frames cannot always follow.',
+                speed: 'Stripped down and overtuned: a raider that cannot outrun the patrol does not last.',
+                economy: 'Plunder is the whole point. Holds are roomy and buyers ask no questions.'
+            },
+            machine: {
+                defense: 'Redundant lattice frames: a broken part is simply bypassed.',
+                damage: 'Fire is rationed to what the calculation requires, never more.',
+                evasion: 'The units do not fear damage, so they spend nothing on avoiding it.',
+                speed: 'Dense frames and power-hungry cores make them slow to move.',
+                economy: 'Self-running foundries recycle every scrap and waste nothing.'
+            }
+        };
         const bars = R ? statDefs.map(([k, label, iconKey, color]) => {
             const n = Math.max(0, Math.min(5, Number(R[k]) || 0));
-            const isFocus = focusKeys.indexOf(k) >= 0 || n >= 3;
+            const isFocus = focusKeys.indexOf(k) >= 0;                    // highlighted = the faction's focus
             const cells = Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
             const ico = ir && iconKey
                 ? String(ir.imgHtml(iconKey, 24, 'pff-stat-ico', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : '';
-            return `<span class="pff-stat${isFocus ? ' is-focus' : ''}" style="--stat:${color}" ${tipAttrs(label, [statHelp[k][0], `RATING: ${n}/5`, statHelp[k][1]])}>` +
+            const tip = [(statWhy[id] || {})[k] || statHelp[k][0]];
+            return `<span class="pff-stat${isFocus ? ' is-focus' : ''}" style="--stat:${color}" tabindex="-1">` +
                 `<span class="pff-stat-ico-wrap" aria-hidden="true">${ico}</span>` +
                 `<b class="pff-stat-name">${label}</b>` +
                 `<span class="pff-cells">${cells}</span>` +
-                `<em class="pff-stat-val">${n}/5</em></span>`;
+                `<em class="pff-stat-val">${n}/5</em>` +
+                // Hover: the column widens over its neighbours and explains itself (no separate tooltip).
+                `<span class="pff-more"><span class="pff-more-body"><strong>${isFocus ? 'FOCUS: ' : ''}${label}</strong>${tip.filter(Boolean).map((l) => `<span>${String(l).replace(/[+\-−×]?\d+(?:\.\d+)?(?:\/\d+)?%?/g, '<b class="vf-num">$&</b>')}</span>`).join('')}</span></span></span>`;
         }).join('') : '';
         const preferred = (typeof factionShipStyles !== 'undefined' && factionShipStyles.getFactionDefaultWeapons)
             ? factionShipStyles.getFactionDefaultWeapons(id) : [];
@@ -5442,20 +8434,16 @@ extendClass(ProfileSelectionManager, {
             const dmg = Number(cfg.damage) || 0;
             const cd = Number(cfg.cooldown) || 0;
             const shotCount = Number(cfg.bulletCount) > 1 ? Number(cfg.bulletCount) : help[2];
-            const type = wcm && wcm.getWeaponTypeInfo ? wcm.getWeaponTypeInfo(wid) : null;
             const mul = bonus ? 1.2 : (weak ? 0.8 : 1);
+            const lv = this.weaponLevels(dmg * mul, shotCount, cd);
             const lines = [
                 help[0],
-                type ? `TYPE: ${String(type.id).toUpperCase()}` : '',
-                dmg ? `DAMAGE / SHOT: ${Math.round(dmg * mul * 10) / 10}` : '',
-                `SHOTS / VOLLEY: ${shotCount}`,
-                cd ? `VOLLEYS / SEC: ${Math.round(10000 / cd) / 10}` : '',
-                dmg && cd ? `MAX DPS: ${Math.round(dmg * mul * shotCount * 1000 / cd)}` : '',
+                `DAMAGE: ${lv.damage}/5`,
+                `FIRE RATE: ${lv.rate}/5`,
                 help[1] ? `GOOD AGAINST: ${help[1]}` : '',
-                bonus ? 'FACTION: +20% damage' : (weak ? 'FACTION: −20% damage' : 'FACTION: standard weapon'),
-                dmg && cd ? 'Max DPS counts every shot of a volley hitting.' : ''
+                bonus ? 'FACTION: +20% damage' : (weak ? 'FACTION: −20% damage' : '')
             ];
-            return `<span class="pff-weapon${bonus ? ' is-bonus' : ''}${weak ? ' is-weak' : ''}" ${tipAttrs(label, lines)}>${ico}<b>${label}</b>${bonus ? '<em>+20%</em>' : ''}${weak ? '<em>−20%</em>' : ''}</span>`;
+            return `<span class="pff-weapon${bonus ? ' is-bonus' : ''}${weak ? ' is-weak' : ''}" ${tipAttrs(label, lines)} aria-label="${label}">${ico}${bonus ? '<em>+20%</em>' : ''}${weak ? '<em>−20%</em>' : ''}</span>`;
         };
         // Preferred stays preferred (no +20% badge here); affinity extras fill BONUS.
         // Same two-row cluster for every faction so the block height never jumps.
@@ -5504,20 +8492,31 @@ extendClass(ProfileSelectionManager, {
             const ico = ir && a.icon
                 ? String(ir.imgHtml(a.icon, 28, '', '#c08cff', false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
                 : '';
-            return `<span class="pff-weapon pff-ability" ${tipAttrs(name, lines)}>${ico}<b>${name}</b></span>`;
+            // The ability's main number sits on the icon; the rest is in the tooltip.
+            const badge = fx.dodge ? `${Math.round(fx.dodge * 100)}%` : fx.damageMul ? pct(fx.damageMul) : fx.fireRateMul ? pct(fx.fireRateMul)
+                : fx.speedMul ? pct(fx.speedMul) : fx.armor ? `+${fx.armor}` : (aid === 'charge_shot' ? '2.75×' : '');
+            return `<span class="pff-weapon pff-ability" ${tipAttrs(name, lines)} aria-label="${name}">${ico}${badge ? `<em>${badge}</em>` : ''}</span>`;
         }).join('') || '<span class="pff-empty">—</span>';
-        const styleLine = (meta && meta.playstyle) ? `<p class="pff-style">${meta.playstyle}</p>` : '';
+        // On the faction step the playstyle is explained on the right, under the faction name.
+        const onStage = this.overlay && this.overlay.querySelector('.onboarding-homeworld-label');
+        const styleLine = (!onStage && meta && meta.playstyle) ? `<p class="pff-style">${meta.playstyle}</p>` : '';
         const levelColor = R && R.level
             ? ({ EASY: '#6dff8a', MEDIUM: '#ffd24a', TRICKY: '#c9a0ff', HARD: '#ff6a4a' })[R.level.split(' ')[0]] : null;
         const level = R && R.level ? `<span class="pff-level"${levelColor ? ` style="--stat:${levelColor}"` : ''}>${R.level}</span>` : '';
+        const glyph = (d) => `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`;
+        // Difficulty: one pip per step, the words are in the tooltip.
+        const rank = R && R.level ? ({ EASY: 1, MEDIUM: 2, TRICKY: 3, HARD: 4 })[R.level.split(' ')[0]] || 2 : 0;
+        const levelEmblem = rank ? `<span class="pff-emblem pff-emblem-level" style="--stat:${levelColor || '#9fd8ff'}" ${tipAttrs('DIFFICULTY', [R.level])} aria-label="${R.level}">` +
+            `<i class="pff-emblem-back">${glyph('M2 1h8v6H9v1H8v1H7v2H5V9H4V8H3V7H2z')}</i><span class="pff-pips">${[1, 2, 3, 4].map((i) => `<i class="${i <= rank ? 'on' : ''}"></i>`).join('')}</span></span>` : '';
+        const emblems = `<span class="pff-level-label">DIFFICULTY</span>${levelEmblem}`;
         return `${styleLine}` +
-            `<div class="pff-row"><span class="pff-label">FOCUS</span><span class="pff-chips">${focusLabels.map((t) => `<span class="pff-chip"${statColor(t) ? ` style="--stat:${statColor(t)}"` : ''}>${t}</span>`).join('')}${level}</span></div>` +
+            `<div class="pff-row pff-focus-row">${emblems}</div>` +
             `<div class="pff-bars">${bars}</div>` +
             `<div class="pff-weapons-cluster">` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">PREFERRED</span><span class="pff-weapons">${preferredHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">BONUS</span><span class="pff-weapons">${bonusHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row"><span class="pff-label">WEAK</span><span class="pff-weapons">${weakHtml}</span></div>` +
-            `<div class="pff-row pff-weapons-row pff-unlock-row"><span class="pff-label">SKILLS</span><span class="pff-weapons pff-unlocks">${abilityHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label pff-head-pref"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5 1h2v3l4 1-3 3 1 4-3-2-3 2 1-4-3-3 4-1z"/></svg>PREFERRED</span><span class="pff-weapons">${preferredHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label pff-head-bonus"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5 1h2v1h1v1h1v1h1v2H8v5H4V6H2V4h1V3h1V2h1z"/></svg>BONUS</span><span class="pff-weapons">${bonusHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row"><span class="pff-label pff-head-weak"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 1h4v5h2v2H9v1H8v1H7v1H5v-1H4V9H3V8H2V6h2z"/></svg>WEAK</span><span class="pff-weapons">${weakHtml}</span></div>` +
+            `<div class="pff-row pff-weapons-row pff-unlock-row"><span class="pff-label pff-head-skills"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M6 0h3L7 5h4L4 12l2-5H2z"/></svg>SKILLS</span><span class="pff-weapons pff-unlocks">${abilityHtml}</span></div>` +
             `</div>`;
     },
     /** Segmented pixel bar: `n` of `max` cells lit, icon + label on the left, value text on the right. */
@@ -6149,7 +9148,9 @@ extendClass(ProfileSelectionManager, {
         if (!p.resources || typeof p.resources !== 'object') p.resources = {};
         const addRes = (id, n) => { p.resources[id] = (Number(p.resources[id]) || 0) + n; };
         const kit = this.currentKit();
-        const bonus = kit.bonus || {};
+        const bonus = Object.assign({}, kit.bonus);
+        if (o.parts) bonus.weapon2 = o.parts['weapon:1'] || null;           // the second weapon is picked in the PARTS step
+        p.profileStats = Object.assign({}, kit.stats);                          // stat points of the chosen profile
         if (bonus.credits) p.credits = (Number(p.credits) || 0) + bonus.credits;
         Object.keys(bonus.res || {}).forEach((r) => addRes(r, bonus.res[r]));
         if (bonus.weapon2) {
@@ -6290,12 +9291,20 @@ extendClass(ProfileSelectionManager, {
             p.shipUpgrades[p.activeShipId].invStart = [Math.max(3, Math.min(8, st[0] + (Number(bonus.invCols) || 0))), Math.max(1, st[1] + (Number(bonus.invRows) || 0))];
             p.shipUpgrades[p.activeShipId].invGrowth = Math.max(0.1, shipLoadoutManager.inventoryGrowth(p.activeShipId) + (Number(bonus.invGrowth) || 0));
         }
+        // PARTS step: the picked parts and moved areas replace the hull's stock loadout.
+        try { this.applyPickedParts(p); } catch (e) { console.warn('PARTS apply failed', e); }
         if (o.look) p.portrait = Object.assign({}, o.look);
         p.startKit = kit.id;
         profileManager.save();
     },
 
     saveName() {
+        // A changed profile or hull empties the slots; the ship must be armed before the pilot is created.
+        if (this.mode === 'create' && this._startOpts && this.partsStateKey && !this.partsArmed()) {
+            this.createStep = 'parts';
+            this.createUI();
+            return;
+        }
         const input = this.overlay.querySelector('#profileNameInput');
         const name = input ? input.value : (this.mode === 'create' ? (this._pilotName || '') : '');
         if (typeof profileManager === 'undefined') return;
@@ -9553,7 +12562,15 @@ var LaunchCutsceneManager = class LaunchCutsceneManager {
             this._planet.setFaction(this._faction);
             this._planet.mount(this.overlay);
             this._planet.el.classList.add('launch-cutscene-planet');
+            // Homeworld as a horizon under the ship: the card sits on top, the scene below it.
+            const planet = this._planet;
+            planet._stageRect = () => ({
+                x: 0, y: 0, w: planet.W, h: planet.H,
+                cx: planet.W * 0.5, cy: planet.H * 1.04, r: Math.min(planet.W, planet.H) * 0.42
+            });
+            planet.draw(false);
         }
+        this._mountStars();
         this._startIntroMusic();
         this._startT = 0;
         this._phaseStartT = 0;
@@ -9565,6 +12582,37 @@ var LaunchCutsceneManager = class LaunchCutsceneManager {
             this._raf = requestAnimationFrame(loop);
         };
         this._raf = requestAnimationFrame(loop);
+    }
+
+    /** Star field behind the planet (own canvas, so the stars never paint over it). */
+    _mountStars() {
+        const cv = document.createElement('canvas');
+        cv.className = 'launch-cutscene-stars';
+        this.overlay.insertBefore(cv, this.overlay.firstChild);
+        let s = 7;
+        const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+        this._stars = Array.from({ length: 220 }, () => ({ x: rnd(), y: rnd(), d: rnd(), tint: rnd() }));
+        this._starCanvas = cv;
+    }
+
+    _drawStars() {
+        const cv = this._starCanvas;
+        if (!cv || !this.W) return;
+        if (cv.width !== this.W || cv.height !== this.H) { cv.width = this.W; cv.height = this.H; }
+        const c = cv.getContext('2d');
+        const time = performance.now() / 1000;
+        const accent = this._accent();
+        c.clearRect(0, 0, cv.width, cv.height);
+        for (let i = 0; i < this._stars.length; i++) {
+            const st = this._stars[i];
+            // Near stars are bigger, brighter and drift faster.
+            const size = st.d > 0.93 ? 3 : (st.d > 0.65 ? 2 : 1);
+            const y = (st.y * cv.height + time * (2 + st.d * 12)) % cv.height;
+            c.globalAlpha = (0.3 + st.d * 0.6) * (0.8 + 0.2 * Math.sin(time * 2 + i));
+            c.fillStyle = st.tint > 0.88 ? accent : (st.tint > 0.6 ? '#bcd4ff' : '#ffffff');
+            c.fillRect((st.x * cv.width) | 0, y | 0, size, size);
+        }
+        c.globalAlpha = 1;
     }
 
     setPhase(phase) {
@@ -10102,6 +13150,7 @@ var LaunchCutsceneManager = class LaunchCutsceneManager {
     _draw(p) {
         const c = this.ctx;
         if (!c || !this.W) return;
+        this._drawStars();
         c.clearRect(0, 0, this.W, this.H);
         const accent = this._accent();
         const st = this._style;
@@ -10299,6 +13348,18 @@ var LaunchCutsceneManager = class LaunchCutsceneManager {
         full route with none active yet. */
     _drawWaypoints(c, accent, p) {
         const cx = this.W * 0.5, cy = this.H * 0.56;
+        c.save();
+        c.strokeStyle = accent;
+        c.globalAlpha = 0.35;
+        c.lineWidth = 2;
+        c.setLineDash([4, 8]);
+        c.beginPath();
+        for (let n = 0; n <= 24; n++) {
+            const t = n / 24;
+            c.lineTo(cx + (t - 0.5) * this.W * 0.55, cy - Math.sin(t * Math.PI) * 40);
+        }
+        c.stroke();
+        c.restore();
         for (let i = 0; i < 3; i++) {
             const t = i / 2;
             const x = cx + (t - 0.5) * this.W * 0.55;

@@ -8,7 +8,229 @@ class RenderManager {
     constructor() {
         // Empty constructor
     }
-    /** Visible feedback of equipped ability effects (armor ring, speed streaks, dodge ghost). */
+    /**
+     * Status lights on the hull: the core glows with its charge, a gun lights up once it can fire,
+     * an ability fills up until it goes off. `state` = { energy 0..1|null, weapon(m), ability(m) } (0..1 each).
+     */
+    drawShipPowerLights(ctx, box, model, state) {
+        const layout = model && model.layout;
+        if (!layout || !model.width || !model.height) return;
+        const fit = Math.min(box.width / model.width, box.height / model.height);
+        const ox = box.x - (model.width * fit - box.width) / 2, oy = box.y - (model.height * fit - box.height) / 2;
+        const now = Date.now();
+        const at = (g, v) => [Math.round(ox + (g.x + g.width / 2) * fit), Math.round(oy + (g.y + (g.height != null ? g.height : g.width) * v) * fit)];
+        // Ready = a pulsing pixel halo that spills over the hull.
+        const halo = (x, y, w, h, color) => {
+            const pulse = 0.5 + 0.5 * Math.sin(now / 150);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = color;
+            const base = ctx.globalAlpha;
+            [[1, 0.4], [2, 0.22], [3, 0.12]].forEach(([r, a]) => {
+                ctx.globalAlpha = base * a * (0.6 + 0.6 * pulse);
+                ctx.fillRect(x - r, y - r + 1, w + 2 * r, h + 2 * r - 2);
+                ctx.fillRect(x - r + 1, y - r, w + 2 * r - 2, h + 2 * r);
+            });
+            ctx.restore();
+        };
+        // Gauge: dark casing, coloured frame, fill from the bottom in separate bars.
+        const gauge = (left, top, w, h, color, level) => {
+            const l = Math.max(0, Math.min(1, level)), full = l >= 0.99;
+            if (full) halo(left, top, w, h, color);
+            ctx.fillStyle = color; ctx.fillRect(left, top, w, h);
+            ctx.fillStyle = '#05060a'; ctx.fillRect(left + 1, top + 1, w - 2, h - 2);
+            const inner = h - 2, fh = Math.round(inner * l);
+            for (let i = 0; i < fh; i++) {
+                if (i % 2 === 1 && !full) continue;                 // gaps between the bars read as a level
+                ctx.fillStyle = i === fh - 1 || full ? '#ffffff' : color;
+                ctx.globalAlpha = full && i % 2 ? 0.75 : 1;
+                ctx.fillRect(left + 1, top + h - 2 - i, w - 2, 1);
+                ctx.globalAlpha = 1;
+            }
+        };
+        const lamp = (x, y, color, level, size) => {
+            const full = level >= 0.99;
+            if (full) halo(x - size, y - size, size * 2 + 1, size * 2 + 1, color);
+            ctx.fillStyle = '#05060a';
+            ctx.fillRect(x - size, y - size, size * 2 + 1, size * 2 + 1);
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.globalAlpha *= full ? 1 : 0.15 + 0.45 * Math.max(0, level);
+            ctx.fillRect(x - size + 1, y - size + 1, size * 2 - 1, size * 2 - 1);
+            if (full) {
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 4 + 2 * Math.sin(now / 160);
+                ctx.fillRect(x, y - size, 1, size * 2 + 1);
+                ctx.fillRect(x - size, y, size * 2 + 1, 1);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(x, y, 1, 1);
+            }
+            ctx.restore();
+        };
+        const modules = layout.modules || [], segments = layout.segments || [];
+        const seg = (id) => segments.find((s) => s.id === id) || segments[0];
+        modules.filter((m) => m.kind === 'weapon' && state.weapon).forEach((m) => {
+            const [x, y] = at(m, 0.2);
+            lamp(x, y, '#ff9a4a', state.weapon(m), 1);
+        });
+        // Abilities sit in the rear; the energy charge is a bar under the ship.
+        const mid = (g) => at(g, 0.5);
+        // Each light is centred on the hull pixels really drawn in its area; its width takes their parity.
+        const rear = segments.find((g) => g.id === 'aft' || g.id === 'back') || seg('back');
+        const fitted = ((model.loadout && model.loadout.abilities) || []).filter(Boolean);
+        const hull = this.shipLightHull(box, model);
+        this.drawReadyBadges(ctx, box, model, state);
+        const spot = (g) => {
+            const y = Math.round(oy + (g.y + g.height / 2) * fit);
+            const fallback = { left: Math.round(ox + g.x * fit), right: Math.round(ox + (g.x + g.width) * fit) };
+            const run = hull ? hull.span(Math.round((g.x) * fit), Math.round((g.x + g.width) * fit), y - Math.round(box.y)) : null;
+            const l = run ? Math.round(box.x) + run.left : fallback.left, r = run ? Math.round(box.x) + run.right : fallback.right;
+            const top = Math.round(oy + g.y * fit), bottom = Math.round(oy + (g.y + g.height) * fit);
+            return { mid: (l + r) / 2, odd: (r - l) % 2, y, box: [l, top, r - l, bottom - top] };
+        };
+        // Everything of an area's light, halo included, stays inside that area.
+        const within = (area, draw) => {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(...area.box); ctx.clip();
+            draw();
+            ctx.restore();
+        };
+        // Wanted size, shrunk to the room there is while keeping the parity that centres it.
+        const fitTo = (want, room) => { let v = Math.min(want, room); if ((want - v) % 2) v -= 1; return Math.max(2 + (want % 2), v); };
+        if (rear && state.ability && fitted.length) {
+            const at2 = spot(rear), n = fitted.length;
+            const w = fitTo(at2.odd ? 3 : 4, Math.floor((at2.box[2] - (n - 1)) / n)), h = Math.min(5, at2.box[3]), row = n * (w + 1) - 1;
+            within(at2, () => fitted.forEach((id, i) => {
+                gauge(Math.round(at2.mid - row / 2) + i * (w + 1), at2.y - Math.floor(h / 2), w, h, '#c98bff', state.ability({ id }));
+            }));
+        }
+        if (state.energy != null) this.drawEnergyBar(ctx, box, state.energy);
+    }
+    /** The energy charge as a bar under the ship, shrinking towards its middle, in the HUD's energy colour. */
+    drawEnergyBar(ctx, box, level) {
+        const target = Math.max(0, Math.min(1, level));
+        const now = performance.now();
+        // Glide to the new charge; a fresh or long unused bar starts right at it.
+        const a = this._energyAnim && now - this._energyAnim.at < 500 ? this._energyAnim : { shown: target, at: now, flash: 0 };
+        if (target > a.shown + 0.08) a.flash = now + 350;                   // a cell was taken in
+        a.shown += (target - a.shown) * Math.min(1, (now - a.at) / 120);
+        a.at = now;
+        this._energyAnim = a;
+        if (!this._energyColor) {
+            this._energyColor = (getComputedStyle(document.documentElement).getPropertyValue('--res-voltex') || '').trim() || '#c86ef0';
+        }
+        const full = Math.round(Math.max(8, box.width * 0.4));
+        const half = Math.round(full * a.shown);
+        const mid = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height + 5);
+        ctx.save();
+        // Low charge blinks; a refill flashes white.
+        ctx.globalAlpha = target < 0.25 && Math.floor(now / 160) % 2 ? 0.45 : 1;
+        ctx.fillStyle = now < a.flash ? '#ffffff' : this._energyColor;
+        ctx.fillRect(mid - half, y, half * 2, 3);
+        // Current running from the middle to both tips.
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        for (let d = (now / 45) % 8; d < half - 1; d += 8) {
+            const o = Math.round(d);
+            ctx.fillRect(mid + o, y, 2, 3);
+            ctx.fillRect(mid - o - 2, y, 2, 3);
+        }
+        ctx.restore();
+    }
+    /** Little badges flying under the ship, one for each ability that is charged and about to go off. */
+    drawReadyBadges(ctx, box, model, state) {
+        const active = (window.vfShipAbilities && window.vfShipAbilities.ids) || [];
+        const ready = ((model.loadout && model.loadout.abilities) || []).filter(Boolean)
+            .map((id) => ({ id, key: String(id).replace(/_m$/, '') }))
+            .filter((a) => active.indexOf(a.key) >= 0 && state.ability && state.ability(a) >= 0.99);
+        const GLYPH = {
+            drone_call: ['#...#', '.###.', '.#.#.', '.###.', '#...#'],
+            freeze_shots: ['#.#.#', '.###.', '##.##', '.###.', '#.#.#'],
+            bio_spores: ['##...', '##.#.', '.....', '.#.##', '...##'],
+            ember_burst: ['..#..', '.##..', '.###.', '#####', '.###.'],
+            scrap_mines: ['..#..', '.###.', '##.##', '.###.', '..#..']
+        };
+        const y = Math.round(box.y + box.height + 12 + Math.sin(Date.now() / 220));
+        let x = Math.round(box.x + box.width / 2 - (ready.length * 10 - 1) / 2);
+        ready.forEach((a) => {
+            ctx.fillStyle = '#c98bff'; ctx.fillRect(x, y, 9, 9);
+            ctx.fillStyle = '#05060a'; ctx.fillRect(x + 1, y + 1, 7, 7);
+            ctx.fillStyle = '#f0e2ff';
+            (GLYPH[a.key] || []).forEach((row, j) => [...row].forEach((v, i) => { if (v === '#') ctx.fillRect(x + 2 + i, y + 2 + j, 1, 1); }));
+            x += 10;
+        });
+    }
+    /** The ship's sprite alone, to ask where its pixels lie; cached until size or layout change. Coordinates from box.x/box.y. */
+    shipLightHull(box, model) {
+        if (typeof graphicsManager === 'undefined' || !graphicsManager.renderPlayerShip) return null;
+        const w = Math.ceil(box.width), h = Math.ceil(box.height);
+        const key = (model.id || '') + '|' + (model.faction || '') + '|' + (model.previewSig || '') + '|' + model.width + 'x' + model.height + '|' + w + 'x' + h;
+        if (this._lightHull && this._lightHull.key === key) return this._lightHull;
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        const prev = graphicsManager.currentPlayerModel;
+        graphicsManager.currentPlayerModel = model;
+        graphicsManager.renderPlayerShip(c, { x: 0, y: 0, width: box.width, height: box.height }, 1);
+        graphicsManager.currentPlayerModel = prev;
+        const data = c.getImageData(0, 0, w, h).data;
+        if (!data.some((v, i) => i % 4 === 3 && v > 120)) return null;       // art still loading
+        this._lightHull = {
+            key,
+            /** First and last+1 hull column between x0 and x1 on the rows around y. */
+            span(x0, x1, y) {
+                let left = 1e9, right = -1e9;
+                for (let j = Math.max(0, y - 2); j < Math.min(h, y + 3); j++) {
+                    for (let i = Math.max(0, x0); i < Math.min(w, x1); i++) {
+                        if (data[(j * w + i) * 4 + 3] > 120) { left = Math.min(left, i); right = Math.max(right, i + 1); }
+                    }
+                }
+                return right > left ? { left, right } : null;
+            }
+        };
+        return this._lightHull;
+    }
+    /** Lights of the flown ship, from the live game. */
+    drawPlayerPowerLights(ctx, player) {
+        if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
+        const model = playerManager.getCurrentShipModel();
+        if (!model) return;
+        const online = !playerManager.isSystemsOnline || playerManager.isSystemsOnline();
+        this.drawShipPowerLights(ctx, player, model, {
+            energy: playerManager.maxEnergy > 0 ? playerManager.energy / playerManager.maxEnergy : null,
+            weapon: (m) => this.gunReady(typeof bulletManager !== 'undefined' ? bulletManager : null, m, online),
+            ability: (a) => (window.vfShipAbilities ? window.vfShipAbilities.readiness(null, a.id) : 1)
+        });
+    }
+    /** 0..1 reload of one mounted gun; 0 without power. */
+    gunReady(bm, m, powered) {
+        if (!powered) return 0;
+        const clocks = (bm && bm.weaponCooldowns) || {};
+        const mount = '#' + m.slotIndex;
+        const last = Object.keys(clocks).filter((k) => k.endsWith(mount) || k.indexOf(mount + ':') >= 0)
+            .reduce((max, k) => Math.max(max, clocks[k]), 0);
+        if (!last) return 1;
+        const cd = typeof bm.effectiveCooldownMs === 'function' ? bm.effectiveCooldownMs(m.id)
+            : (typeof bulletManager !== 'undefined' && bulletManager.effectiveCooldownMs ? bulletManager.effectiveCooldownMs(m.id) : 300);
+        return Math.max(0, Math.min(1, (Date.now() - last) / Math.max(1, cd)));
+    }
+    /** Impact on a shield: pixel sparks at the struck spot (inward = swallowed), no rings. `k` runs 0..1. */
+    drawShieldSplash(ctx, x, y, color, k, kind) {
+        const dirs = [[-1, 0], [1, 0], [-0.8, -0.6], [0.8, -0.6], [-0.4, -1], [0.4, -1]];
+        const reach = (kind === 'absorb' ? 1 - k : k) * (kind === 'reflect' ? 7 : 5);
+        ctx.save();
+        ctx.globalAlpha *= Math.max(0, 1 - k * 0.8);
+        ctx.fillStyle = color;
+        dirs.forEach(([dx, dy]) => ctx.fillRect(Math.round(x + dx * reach), Math.round(y + dy * reach), 1, 1));
+        if (k < 0.4) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); }
+        ctx.restore();
+    }
+    /** Armor taking a hit: a short steel-grey glint around the hull; not a shield, gone at once. */
+    drawArmorFlash(ctx, player, model, ratio) {
+        if (typeof graphicsManager === 'undefined' || !graphicsManager.drawShieldHull) return;
+        const box = { x: player.x, y: player.y, width: player.width, height: player.height, shieldColor: '#e8eef8' };
+        graphicsManager.drawShieldHull(ctx, box, ratio, false, model);
+    }
+    /** Visible feedback of equipped ability effects (speed streaks, dodge ghost). */
     drawAbilityAura(ctx, player) {
         if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
         const model = playerManager.getCurrentShipModel();
@@ -19,48 +241,58 @@ class RenderManager {
         const r = Math.max(player.width, player.height) * 0.62;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        if (m.armor > 0) {
-            const a = Math.min(1, 0.25 + m.armor * 0.1);
-            ctx.strokeStyle = 'rgba(150,190,255,' + a.toFixed(2) + ')';
-            ctx.lineWidth = 2;
-            const sides = 6, rot = now / 4000;
-            ctx.beginPath();
-            for (let k = 0; k <= sides; k++) {
-                const ang = rot + k * Math.PI * 2 / sides;
-                const px = cx + Math.cos(ang) * r * 1.05, py = cy + Math.sin(ang) * r * 1.05;
-                if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+        // Every fitted ability changes the drive: the flames show it, longer when faster, shorter when slower.
+        const driven = ((model.loadout && model.loadout.abilities) || []).some(Boolean) || m.speedMul > 1.01;
+        if (driven && model.layout && model.width) {
+            // Exhaust only behind the rear, in the ship's own pixels.
+            const segs = model.layout.segments || [];
+            const rear = segs.find((g) => g.id === 'aft' || g.id === 'back');
+            if (rear) {
+                const fit = Math.min(player.width / model.width, player.height / model.height);
+                const ox = player.x - (model.width * fit - player.width) / 2, oy = player.y - (model.height * fit - player.height) / 2;
+                const left = Math.round(ox + rear.x * fit), wide = Math.max(1, Math.round(rear.width * fit));
+                const end = Math.round(oy + (rear.y + rear.height) * fit);
+                const n = Math.min(4, Math.max(2, Math.round((m.speedMul - 1) * 20) + 2));
+                // Flames scale with the hull and with the thrust fitted.
+                const len = Math.max(Math.round(player.height * 0.7), Math.round(player.height * 1.2 + (m.speedMul - 1) * 60));
+                for (let k = 0; k < n; k++) {
+                    // Mirrored about the middle of the rear.
+                    const x = left + Math.round((k + 0.5) / n * wide - 0.5);
+                    const ph = ((now / 220) + (Math.min(k, n - 1 - k)) * 0.37) % 1;
+                    const y = end + Math.floor(ph * len * 0.6);
+                    // A steady core at the nozzle, a long streak running off behind it.
+                    ctx.fillStyle = '#bffff2'; ctx.fillRect(x, end, 1, Math.max(2, Math.round(len * 0.3)));
+                    ctx.globalAlpha = 1 - ph * 0.8;
+                    ctx.fillStyle = '#4fd8c4'; ctx.fillRect(x, y, 1, Math.max(3, Math.round(len * 0.45)));
+                    ctx.globalAlpha = 1;
+                }
             }
-            ctx.stroke();
         }
-        if (m.speedMul > 1.01) {
-            const n = Math.min(6, Math.round((m.speedMul - 1) * 30) + 2);
-            ctx.strokeStyle = 'rgba(120,255,230,0.55)';
-            ctx.lineWidth = 2;
-            for (let k = 0; k < n; k++) {
-                const ox = (k / (n - 1 || 1) - 0.5) * player.width * 0.9;
-                const ph = ((now / 260) + k * 0.37) % 1;
-                const y0 = cy + player.height * 0.35 + ph * player.height * 0.7;
-                ctx.globalAlpha = (1 - ph) * 0.8;
-                ctx.beginPath();
-                ctx.moveTo(cx + ox, y0);
-                ctx.lineTo(cx + ox, y0 + 12 + ph * 10);
-                ctx.stroke();
+        if (m.damageMul > 1.01) {                       // stronger shots: the nose glows hot
+            const s = 2 + Math.round(Math.sin(now / 120) + 1);
+            ctx.fillStyle = 'rgba(255,120,60,0.85)';
+            ctx.fillRect(Math.round(cx - s / 2), Math.round(player.y - 3 - s / 2), s, s);
+        }
+        if (m.fireRateMul > 1.01) {                     // faster guns: sparks race up both flanks
+            ctx.fillStyle = 'rgba(255,220,90,0.9)';
+            for (let k = 0; k < 3; k++) {
+                const ph = ((now / 180) + k / 3) % 1;
+                const y = Math.round(cy + player.height * (0.4 - ph * 0.9));
+                ctx.fillRect(Math.round(player.x - 2), y, 1, 3);
+                ctx.fillRect(Math.round(player.x + player.width + 1), y, 1, 3);
             }
-            ctx.globalAlpha = 1;
         }
         const dAge = now - (playerManager.dodgedAt || 0);
         if (m.dodge > 0 && dAge < 450) {
-            const t = dAge / 450;
+            const t = dAge / 450;                       // evaded: the hull's ghost edges slip apart
             ctx.globalAlpha = (1 - t) * 0.7;
-            ctx.strokeStyle = '#c9a8ff';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(cx, cy, r * (1 + t * 0.7), 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = '#e6d6ff';
-            ctx.font = 'bold 12px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('DODGE', cx, cy - r * 1.2 - t * 14);
+            ctx.fillStyle = '#c9a8ff';
+            const off = Math.round(player.width * (0.55 + 0.4 * t));
+            for (let k = 0; k < 4; k++) {
+                const y = Math.round(player.y + player.height * (0.15 + k * 0.23));
+                ctx.fillRect(Math.round(cx - off - 4), y, 5, 1);
+                ctx.fillRect(Math.round(cx + off), y, 5, 1);
+            }
         }
         ctx.restore();
     }
@@ -656,9 +888,13 @@ class RenderManager {
             }
             if (occ) ctx.restore();
             if (!enterFx) this.drawAbilityAura(ctx, player);
+            if (!enterFx && window.vfShipAbilities) window.vfShipAbilities.renderGame(ctx);
+            if (!enterFx) this.drawPlayerPowerLights(ctx, player);
             if (bulletManager.drawMuzzleFlashes) bulletManager.drawMuzzleFlashes(ctx, player);
-            if (playerManager.shieldMax > 0 && playerManager.shield > 0
-                && graphicsManager.drawShieldHull) {
+            const plate = 1 - (Date.now() - (playerManager.armorHitAt || 0)) / 280;
+            if (plate > 0) this.drawArmorFlash(ctx, player, playerManager.getCurrentShipModel(), plate);
+            if (playerManager.shieldMax > 0 && graphicsManager.drawShieldLife) {
+                const shieldState = playerManager.updateShieldBreak();
                 const threat = this.getShieldThreatProximity(player);
                 const chargeVis = (typeof chargeSystem !== 'undefined')
                     ? chargeSystem.getShieldChargeVisual()
@@ -669,12 +905,13 @@ class RenderManager {
                     const base = forceShow
                         ? Math.max(threat, 0.35 + 0.55 * (chargeVis.level || 0))
                         : threat;
-                    graphicsManager.drawShieldHull(
+                    graphicsManager.drawShieldLife(
                         ctx,
                         player,
                         Math.max(0.05, base) * (0.45 + 0.55 * strength),
-                        false,
                         playerManager.getCurrentShipModel(),
+                        shieldState,
+                        Date.now(),
                         forceShow ? { thick: chargeVis.thick, pulse: chargeVis.pulse } : null
                     );
                 }

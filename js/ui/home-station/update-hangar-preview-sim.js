@@ -269,12 +269,14 @@ extendClass(HomeStationUI, {
     },
     /** Detached BulletManager so the preview never touches the live game's bullets. */
     getHangarPreviewBulletManager(sim, model) {
-        if (!sim.bm) {
+        // Built before the combat code arrived it can never shoot: build it again then.
+        if (!sim.bm || (!sim.bm.shootWithShipWeapon && typeof BulletManager !== 'undefined')) {
             const bm = (typeof BulletManager !== 'undefined')
                 ? Object.create(BulletManager.prototype)
                 : {};
             bm.bullets = [];
             bm.enemyBullets = [];
+            bm._bulletPool = [];                          // pushBullet recycles shots from here
             bm.weaponCooldowns = {};
             bm.muzzleFlashes = {};
             bm.lastShotTime = 0;

@@ -53,7 +53,7 @@ extendClass(EnemyManager, {
             enemyMaxHealth = this.levelMods.enemyHealth;
         }
         // TTK target ~5s champion vs REF laser eDPS (balance-config). Was 0.55.
-        const champHpFudge = 1;
+        const champHpFudge = 0.65;
         enemyMaxHealth = Math.round(enemyMaxHealth * levelScale * champHpFudge);
         enemySpeed = enemySpeed * (1 + 0.1 * ((scheduleEntry && scheduleEntry.level ? scheduleEntry.level : 1) - 1));
         enemyVerticalSpeed = enemyVerticalSpeed * (1 + 0.08 * ((scheduleEntry && scheduleEntry.level ? scheduleEntry.level : 1) - 1));
@@ -222,6 +222,9 @@ extendClass(EnemyManager, {
         if (this.currentTierMods) {
             this.enemy.damageMul = (this.enemy.damageMul != null ? this.enemy.damageMul : 1) * this.currentTierMods().damage;
         }
+        // Less sponge: smaller, slower-recharging shields.
+        this.shieldMax = Math.round(this.shieldMax * 0.6);
+        this.shieldRegen *= 0.5;
         this.shield = this.shieldMax;
 
         this.health = this.maxHealth;
@@ -244,7 +247,7 @@ extendClass(EnemyManager, {
         let dmg = Number(rawDamage) || 0;
         if (dmg <= 0) return 0;
 
-        const reflect = (target.reflectChance != null ? target.reflectChance : 0) / 100;
+        const reflect = Math.min(0.1, (target.reflectChance != null ? target.reflectChance : 0) / 100);
         const mechs = target.defenseMechanisms || [];
         const canReflect = reflect > 0 && (
             mechs.indexOf('energy_shield') !== -1 || mechs.indexOf('adaptive_shield') !== -1 || reflect > 0
@@ -254,15 +257,15 @@ extendClass(EnemyManager, {
         }
 
         let reduction = (target.damageReduction != null ? target.damageReduction : 0) / 100;
-        if (mechs.indexOf('massive_armor') !== -1) reduction = Math.min(0.75, reduction + 0.1);
-        else if (mechs.indexOf('heavy_armor') !== -1) reduction = Math.min(0.75, reduction + 0.05);
-        if (mechs.indexOf('adaptive_shield') !== -1) reduction = Math.min(0.75, reduction + 0.05);
-        dmg *= (1 - Math.max(0, Math.min(0.75, reduction)));
+        if (mechs.indexOf('massive_armor') !== -1) reduction = Math.min(0.35, reduction + 0.1);
+        else if (mechs.indexOf('heavy_armor') !== -1) reduction = Math.min(0.35, reduction + 0.05);
+        if (mechs.indexOf('adaptive_shield') !== -1) reduction = Math.min(0.35, reduction + 0.05);
+        dmg *= (1 - Math.max(0, Math.min(0.35, reduction)));
 
         // Soft armor: diminishing returns, never nullifies light weapons vs regen.
         const armor = target.armor != null ? Number(target.armor) : 0;
         if (armor > 0) {
-            const mitigation = Math.min(0.65, armor / (armor + 100));
+            const mitigation = Math.min(0.4, armor / (armor + 200));
             dmg *= (1 - mitigation);
         }
         // Floor: at least 20% of post-reflect damage (or 1) reaches shield/HP.

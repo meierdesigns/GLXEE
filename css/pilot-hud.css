@@ -338,3 +338,11 @@ html.vf-edit-docked .vf-bezel-fx.vf-ph-remote { left: calc(var(--vf-dock-w, 176p
     mix-blend-mode: screen;
 }
 .vf-hover-hl[hidden] { display: none !important; }
+
+/* HOVER is the readout's switch: an LED key, lit while on. Off leaves only this key. */
+.vf-hover-screen button.vf-hover-k { pointer-events: auto; cursor: pointer; font: inherit; letter-spacing: inherit; color: inherit; background: transparent; border: 1px solid currentColor; padding: 1px 6px; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.vf-hover-screen button.vf-hover-k::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+.vf-hover-screen.is-off button.vf-hover-k { opacity: 0.6; }
+.vf-hover-screen.is-off button.vf-hover-k::before { background: #1c2231; box-shadow: none; }
+.vf-hover-screen.is-off > :is(.vf-hover-hi, .vf-hover-v) { display: none !important; }
+.vf-hover-screen.is-off { width: max-content !important; min-width: 0 !important; right: auto !important; }

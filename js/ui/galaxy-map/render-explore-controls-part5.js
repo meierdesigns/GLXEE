@@ -516,6 +516,7 @@ extendClass(GalaxyMapManager, {
             const vcx = fcx + (cx - fcx) * k, vcy = fcy + (cy - fcy) * k;
             svg.setAttribute('viewBox', [vcx - vw / 2, vcy - vh / 2, vw, vh].map((v) => v.toFixed(2)).join(' '));
             this.updateSelectionFrames();
+            this.syncEdgeMarkers();
             if (t < 1) {
                 requestAnimationFrame(step);
                 return;
@@ -556,6 +557,7 @@ extendClass(GalaxyMapManager, {
                 const vcx = fcx + (tcx - fcx) * k, vcy = fcy + (tcy - fcy) * k;
                 svg.setAttribute('viewBox', [vcx - vw / 2, vcy - vh / 2, vw, vh].map((v) => v.toFixed(2)).join(' '));
                 this.updateSelectionFrames();
+                this.syncEdgeMarkers();
                 if (t < 1) {
                     requestAnimationFrame(step);
                     return;
@@ -756,6 +758,14 @@ extendClass(GalaxyMapManager, {
         btn.setAttribute('aria-hidden', show ? 'false' : 'true');
 
         this.syncShipEdgeMarker(show);
+        this.syncMissionEdgeMarker();
+        this.syncMainQuestGuide();
+    },
+
+    /** Keep edge arrows locked to the live camera during pan/zoom animation frames. */
+    syncEdgeMarkers() {
+        if (!this.overlay || !this.overlay.isConnected || this._flight) return;
+        this.syncShipEdgeMarker(!this.isShipOnScreen());
         this.syncMissionEdgeMarker();
         this.syncMainQuestGuide();
     },

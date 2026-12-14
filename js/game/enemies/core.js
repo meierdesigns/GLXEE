@@ -266,7 +266,7 @@ class EnemyManager {
 
     championScale(level) {
         const lvl = Math.max(1, level || 1);
-        return 1 + 0.25 * (lvl - 1);
+        return 1 + 0.15 * (lvl - 1);      // gentler curve: late levels were sponges
     }
 
     pickSideEnemyType() {

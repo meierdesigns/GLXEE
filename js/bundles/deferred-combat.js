@@ -2860,6 +2860,14 @@ var PlayerManager = class PlayerManager {
         return this.player;
     }
 
+    /** Empty = broken; it stays down until recharged to a quarter. */
+    updateShieldBreak() {
+        const st = this.shieldState || (this.shieldState = { broken: false, at: null });
+        const broken = st.broken ? this.shield < this.shieldMax * 0.25 : this.shield < 0.5;
+        if (broken !== st.broken) { st.broken = broken; st.at = Date.now(); }
+        return st;
+    }
+
     takeDamage(damage) {
         if (typeof game !== 'undefined' && game.cheatSystem && game.cheatSystem.cheats && game.cheatSystem.cheats.godMode) {
             return false;
@@ -2877,7 +2885,8 @@ var PlayerManager = class PlayerManager {
         const online = this.isSystemsOnline();
         const costPer = Math.max(0.01, Number(this.shieldAbsorbEnergyPerDmg) || 0.5);
         const maxAbsByEnergy = online ? (this.energy / costPer) : 0;
-        const usableShield = online ? Math.min(this.shield, maxAbsByEnergy) : 0;
+        this.updateShieldBreak();
+        const usableShield = online && !this.shieldState.broken ? Math.min(this.shield, maxAbsByEnergy) : 0;
         const savedShield = this.shield;
 
         let shieldUsed = 0;
@@ -2917,6 +2926,8 @@ var PlayerManager = class PlayerManager {
             }
         }
 
+        if (hpDamage > 0 && this.armor > 0) this.armorHitAt = Date.now();   // plates flash (render/core.js)
+        this.updateShieldBreak();
         this.health -= hpDamage;
         if (this.health <= 0) {
             this.health = 0;
@@ -4879,9 +4890,10 @@ extendClass(BulletManager, {
         return firedAny;
     },
     fireWeaponByType(weaponId, position, config, isEnemy) {
-        const id = String(weaponId || 'laser');
+        const full = String(weaponId || 'laser');
+        const id = full.replace(/_[ml]$/, '');          // an MK2 gun fires like its base weapon, with its own numbers
         let cfg = config || (typeof weaponConfigManager !== 'undefined'
-            ? weaponConfigManager.getDefaultsForShip(id)
+            ? weaponConfigManager.getDefaultsForShip(full)
             : {});
         if (typeof weaponConfigManager !== 'undefined' && weaponConfigManager.clampWeaponShot) {
             cfg = weaponConfigManager.clampWeaponShot(Object.assign({}, cfg));
@@ -6267,7 +6279,7 @@ var EnemyManager = class EnemyManager {
 
     championScale(level) {
         const lvl = Math.max(1, level || 1);
-        return 1 + 0.25 * (lvl - 1);
+        return 1 + 0.15 * (lvl - 1);      // gentler curve: late levels were sponges
     }
 
     pickSideEnemyType() {
@@ -6935,7 +6947,7 @@ extendClass(EnemyManager, {
 /** Health of light-class side craft relative to their normal value: the lower the rank, the quicker it goes down. */
 var LIGHT_CLASS_HP_MUL = { scout: 0.32, assault: 0.42, heavy: 0.52 };
 /** Elite / capital side craft keep a kit, but still melt faster than a champion. */
-var ELITE_SIDE_HP_MUL = 0.65;
+var ELITE_SIDE_HP_MUL = 0.45;
 
 // EnemyManager methods, split from enemies.js.
 extendClass(EnemyManager, {
@@ -7032,7 +7044,7 @@ extendClass(EnemyManager, {
         side.verticalSpeed = (Math.random() - 0.5) * 0.15;
         side.entering = true;
         // Shot out of the hangar by compressed air: fast kick, bleeds off to cruise.
-        side.launchV = 4.2 + Math.random() * 1.4;
+        side.launchV = 9 + Math.random() * 2.5;
         if (typeof obstacleManager !== 'undefined' && obstacleManager.spawnWallBurst) {
             const env = obstacleManager.getEnvironment ? obstacleManager.getEnvironment() : {};
             obstacleManager.spawnWallBurst(gap.side ? W - 1 : 1, side.y + side.height * 0.5, gap.side ? -1 : 1,
@@ -7544,10 +7556,11 @@ extendClass(EnemyManager, {
                 const tx = e.entryTargetX != null ? e.entryTargetX : clampX(e.x);
                 const ty = e.entryTargetY != null ? e.entryTargetY : e.y;
                 const dir = e.entryFromSide === 1 ? -1 : 1;
-                let spd = Math.max(0.75, Math.abs(e.speed) || 1);
+                // Out of a wall hole: never slower than a brisk dart.
+                let spd = Math.max(e.entryFromSide != null ? 2.2 : 0.75, Math.abs(e.speed) || 1);
                 if (e.launchV > spd) {
                     spd = e.launchV;
-                    e.launchV *= Math.pow(0.9, speedMul);
+                    e.launchV *= Math.pow(0.93, speedMul);
                 }
                 e.x += dir * spd * speedMul;
                 // Nudge toward the gap row / formation Y while sliding in.
@@ -7565,6 +7578,7 @@ extendClass(EnemyManager, {
                     // may have shifted the gap out from under it while it slid
                     // in, so the wall it now reads against shouldn't bite at once.
                     e._terrainHitAt = Date.now();
+                    e.wallImmuneUntil = Date.now() + 1500;          // time to clear the hole and nearby rock
                     if (e.isEscort && (teamWithMain || teamPending)) {
                         e.speed = 0;
                         e.verticalSpeed = 0;
@@ -7870,6 +7884,7 @@ extendClass(EnemyManager, {
 
     notifyKill(info) {
         if (this.directorOnKill) this.directorOnKill(info);
+        if (window.vfStoryGoals) window.vfStoryGoals.add('kills');
         if (typeof objectiveManager !== 'undefined') {
             objectiveManager.onEnemyKilled(info);
         }
@@ -8450,7 +8465,7 @@ extendClass(EnemyManager, {
             enemyMaxHealth = this.levelMods.enemyHealth;
         }
         // TTK target ~5s champion vs REF laser eDPS (balance-config). Was 0.55.
-        const champHpFudge = 1;
+        const champHpFudge = 0.65;
         enemyMaxHealth = Math.round(enemyMaxHealth * levelScale * champHpFudge);
         enemySpeed = enemySpeed * (1 + 0.1 * ((scheduleEntry && scheduleEntry.level ? scheduleEntry.level : 1) - 1));
         enemyVerticalSpeed = enemyVerticalSpeed * (1 + 0.08 * ((scheduleEntry && scheduleEntry.level ? scheduleEntry.level : 1) - 1));
@@ -8619,6 +8634,9 @@ extendClass(EnemyManager, {
         if (this.currentTierMods) {
             this.enemy.damageMul = (this.enemy.damageMul != null ? this.enemy.damageMul : 1) * this.currentTierMods().damage;
         }
+        // Less sponge: smaller, slower-recharging shields.
+        this.shieldMax = Math.round(this.shieldMax * 0.6);
+        this.shieldRegen *= 0.5;
         this.shield = this.shieldMax;
 
         this.health = this.maxHealth;
@@ -8641,7 +8659,7 @@ extendClass(EnemyManager, {
         let dmg = Number(rawDamage) || 0;
         if (dmg <= 0) return 0;
 
-        const reflect = (target.reflectChance != null ? target.reflectChance : 0) / 100;
+        const reflect = Math.min(0.1, (target.reflectChance != null ? target.reflectChance : 0) / 100);
         const mechs = target.defenseMechanisms || [];
         const canReflect = reflect > 0 && (
             mechs.indexOf('energy_shield') !== -1 || mechs.indexOf('adaptive_shield') !== -1 || reflect > 0
@@ -8651,15 +8669,15 @@ extendClass(EnemyManager, {
         }
 
         let reduction = (target.damageReduction != null ? target.damageReduction : 0) / 100;
-        if (mechs.indexOf('massive_armor') !== -1) reduction = Math.min(0.75, reduction + 0.1);
-        else if (mechs.indexOf('heavy_armor') !== -1) reduction = Math.min(0.75, reduction + 0.05);
-        if (mechs.indexOf('adaptive_shield') !== -1) reduction = Math.min(0.75, reduction + 0.05);
-        dmg *= (1 - Math.max(0, Math.min(0.75, reduction)));
+        if (mechs.indexOf('massive_armor') !== -1) reduction = Math.min(0.35, reduction + 0.1);
+        else if (mechs.indexOf('heavy_armor') !== -1) reduction = Math.min(0.35, reduction + 0.05);
+        if (mechs.indexOf('adaptive_shield') !== -1) reduction = Math.min(0.35, reduction + 0.05);
+        dmg *= (1 - Math.max(0, Math.min(0.35, reduction)));
 
         // Soft armor: diminishing returns, never nullifies light weapons vs regen.
         const armor = target.armor != null ? Number(target.armor) : 0;
         if (armor > 0) {
-            const mitigation = Math.min(0.65, armor / (armor + 100));
+            const mitigation = Math.min(0.4, armor / (armor + 200));
             dmg *= (1 - mitigation);
         }
         // Floor: at least 20% of post-reflect damage (or 1) reaches shield/HP.
@@ -8883,10 +8901,10 @@ extendClass(EnemyManager, {
         }
         const mods = this.currentTierMods();
         // TTK target ~22s boss vs REF laser eDPS (balance-config). Was 0.6.
-        this.maxHealth = Math.round(this.maxHealth * mods.boss * 1.45);
+        this.maxHealth = Math.round(this.maxHealth * mods.boss * 1.15);
         this.health = this.maxHealth;
         if (this.shieldMax > 0) {
-            this.shieldMax = Math.round(this.shieldMax * mods.boss * 1.45);
+            this.shieldMax = Math.round(this.shieldMax * mods.boss * 1.15);
             this.shield = this.shieldMax;
         }
         e.bossTierMul = mods.boss;
@@ -13616,6 +13634,55 @@ var PickupManager = class PickupManager {
         ctx.restore();
     }
 
+    /**
+     * "Fly into me": dark backing, a turning dashed ring in the item colour and a white glint. Rocks and
+     * crystals never have it, so loot cannot be mistaken for an obstacle.
+     */
+    drawCollectMark(ctx, x, y, r, color, t, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = 0.72 * alpha;
+        ctx.fillStyle = '#05060a';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        const pulse = 1 + 0.12 * Math.sin(t * 0.007);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1, r * 0.18);
+        ctx.setLineDash([r * 0.7, r * 0.45]);
+        ctx.lineDashOffset = -t * 0.012;
+        ctx.beginPath();
+        ctx.arc(x, y, r * pulse + 1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Glint: a small white cross that blinks at the upper right.
+        if (Math.floor(t / 260) % 3 === 0) {
+            const gx = Math.round(x + r * 0.75), gy = Math.round(y - r * 0.75);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(gx - 2, gy, 5, 1);
+            ctx.fillRect(gx, gy - 2, 1, 5);
+        }
+        ctx.restore();
+    }
+
+    /** Resources: a few bright crumbs that gently swell and shrink — rocks never pulse. */
+    drawCrumbs(ctx, x, y, size, color, t, alpha = 1) {
+        const k = (1 + 0.25 * Math.sin(t * 0.006)) * size / 8;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        ctx.scale(k, k);
+        const crumbs = [[-3, -1, 4], [1, -3, 3], [1, 1, 3], [-2, 3, 2]];
+        ctx.fillStyle = '#05060a';
+        crumbs.forEach(([cx, cy, w]) => ctx.fillRect(cx - 1, cy - 1, w + 2, w + 2));
+        ctx.fillStyle = color;
+        crumbs.forEach(([cx, cy, w]) => ctx.fillRect(cx, cy, w, w));
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = alpha * 0.8;
+        crumbs.forEach(([cx, cy]) => ctx.fillRect(cx, cy, 1, 1));
+        ctx.restore();
+    }
+
     render(ctx) {
         if (!ctx || !this.pickups.length) return;
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -13636,6 +13703,7 @@ var PickupManager = class PickupManager {
                 y = Math.round(y);
             }
             if (p.ammoBox && this.drawAmmoBox) {
+                this.drawCollectMark(ctx, x, y, size * 0.95, '#8dffb0', t + p.age);
                 this.drawAmmoBox(ctx, x, y, p.supply);
                 return;
             }
@@ -13648,6 +13716,11 @@ var PickupManager = class PickupManager {
             const key = this.pickupIconKey(p);
             const tint = this.pickupTint(p);
             const fade = p.age > p.life - 2000 ? Math.max(0.25, (p.life - p.age) / 2000) : 1;
+            const kind = this.pickupLootKind(p);
+            if (kind !== 'blueprint' && kind !== 'tempWeapon' && kind !== 'part') {
+                this.drawCrumbs(ctx, x, y, size, tint, t + p.age, fade);
+                return;
+            }
             ctx.save();
             ctx.imageSmoothingEnabled = false;
             // Dark outline then coloured glow halo so drops read against busy backgrounds.
@@ -13665,6 +13738,7 @@ var PickupManager = class PickupManager {
                 ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
                 ctx.fill();
             }
+            if (p.lootKind !== 'tempWeapon') this.drawCollectMark(ctx, x, y, size * 0.85, tint, t + p.age, fade);
             ctx.globalAlpha = fade;
             if (typeof iconRenderer !== 'undefined' && iconRenderer.drawKey) {
                 iconRenderer.drawKey(ctx, key, x - size / 2, y - size / 2, size, tint);
@@ -13947,6 +14021,43 @@ extendClass(ObstacleManager, {
         return c;
     },
 
+    drawTrapMark(ctx, cx, cy, size, t) {
+        const blink = Math.floor(t / 180) % 2 === 0;
+        const r = size * 0.8;
+        ctx.save();
+        ctx.globalAlpha = blink ? 0.5 : 0.25;
+        ctx.fillStyle = TRAP_WARN;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = TRAP_WARN;
+        ctx.lineWidth = Math.max(1, size * 0.1);
+        ctx.beginPath();
+        for (let i = 0; i <= 16; i++) {                              // spikes
+            const a = i / 16 * Math.PI * 2 + t * 0.002, rr = r * (i % 2 ? 1.3 : 1);
+            ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+        }
+        ctx.stroke();
+        // Warning triangle over the crate.
+        const s = size * 0.62;
+        ctx.fillStyle = blink ? '#ffd21f' : TRAP_WARN;
+        ctx.strokeStyle = '#05060a';
+        ctx.lineWidth = Math.max(1, size * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s);
+        ctx.lineTo(cx + s, cy + s * 0.75);
+        ctx.lineTo(cx - s, cy + s * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        const bar = Math.max(1, Math.round(size * 0.14));
+        ctx.fillStyle = '#05060a';
+        ctx.fillRect(Math.round(cx - bar / 2), Math.round(cy - s * 0.45), bar, Math.round(s * 0.7));
+        ctx.fillRect(Math.round(cx - bar / 2), Math.round(cy + s * 0.4), bar, bar);
+        ctx.restore();
+    },
+
     drawCrate(ctx, o) {
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         ctx.save();
@@ -13979,14 +14090,11 @@ extendClass(ObstacleManager, {
         } else {
             ctx.drawImage(this.crateImage(), x, y, w, h);
         }
-        // Fake crate tell: a red pixel in the top-right corner flickers.
-        if (o.trap && Math.floor(t / 220) % 2) {
-            const px = cell || Math.max(1, Math.round(w / 10));
-            if (cv && cv.fill) cv.fill(ctx, x + w - 2 * px, y + px, px, px, TRAP_WARN, 1);
-            else {
-                ctx.fillStyle = TRAP_WARN;
-                ctx.fillRect(x + w - 2 * px, y + px, px, px);
-            }
+        // Fake crate: unmistakably dangerous — red wash, spiked ring and a big "!" sign.
+        if (o.trap) this.drawTrapMark(ctx, x + w / 2, y + h / 2, Math.max(w, h), t);
+        else if (typeof pickupManager !== 'undefined' && pickupManager.drawCollectMark) {
+            ctx.globalCompositeOperation = 'destination-over';      // behind the crate art
+            pickupManager.drawCollectMark(ctx, x + w / 2, y + h / 2, Math.max(w, h) * 0.75, this.crateAccent(), t);
         }
         ctx.restore();
     },
@@ -14051,7 +14159,7 @@ extendClass(PickupManager, {
         if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
         return types.filter((t) => t === 'ammo'
             ? (profileManager.ammoChamber() || { rounds: 0, max: 0 }).rounds < VF_AMMO_CHAMBER_MAX
-            : profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
+            : t === 'cell' || profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
     },
 
     supplyType() {
@@ -14084,11 +14192,12 @@ extendClass(PickupManager, {
     collectAmmo(p) {
         const type = (p && p.supply) || 'ammo';
         const def = VF_SUPPLY[type];
-        const stored = profileManager.addShipSupply(type);
+        // Energy cells charge the ship on the spot; ammo goes into the hold first.
+        const stored = type !== 'cell' && profileManager.addShipSupply(type);
         if (!stored && typeof bulletManager !== 'undefined') bulletManager.applySupply(type);
         if (typeof levelInfoManager !== 'undefined' && levelInfoManager.showLootNotice) {
             levelInfoManager.showLootNotice(type === 'ammo' ? 'AMMO CHAMBER +' + Math.ceil(VF_AMMO_REFILL / 2)
-                : def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
+                : type === 'cell' ? 'ENERGY CHARGED' : def.name + (stored ? ' +1' : ' · HOLD FULL, USED'), { color: def.color });
         }
         if (typeof soundManager !== 'undefined' && soundManager.playPowerUp) soundManager.playPowerUp();
     },
@@ -15261,7 +15370,7 @@ var CollisionManager = class CollisionManager {
                 hitSide = 1;
                 e.x = walls.right - e.width - 1;
             }
-            if (hitSide < 0 || now - (e._terrainHitAt || 0) < 600) return 0;
+            if (hitSide < 0 || now < (e.wallImmuneUntil || 0) || now - (e._terrainHitAt || 0) < 600) return 0;
             const hy = e.y + e.height / 2;
             const cells = obstacleManager.terrainWallCells(obstacleManager.terrainRowAtY(hy), W);
             const thick = cells ? (hitSide ? cells.right : cells.left) : 2;
@@ -15499,36 +15608,11 @@ var CollisionManager = class CollisionManager {
     renderShieldFx(ctx) {
         if (!this.shieldFx || !this.shieldFx.length) return;
         const now = performance.now();
-        const stroke = (color, path) => {
-            ctx.beginPath();
-            path();
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = '#05060a';
-            ctx.stroke();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = color;
-            ctx.stroke();
-        };
-        ctx.save();
+        if (typeof renderManager === 'undefined' || !renderManager.drawShieldSplash) return;
         this.shieldFx.forEach((f) => {
-            const age = now - f.at;
-            const k = age / 300;
-            if (k < 1) {
-                const r = f.kind === 'absorb' ? 18 - 15 * k : 5 + 15 * k;
-                ctx.globalAlpha = 1 - k * 0.6;
-                stroke(f.color, () => ctx.arc(f.x, f.y, r, 0, Math.PI * 2));
-                if (f.kind === 'reflect') {
-                    stroke('#ffffff', () => {
-                        for (let i = 0; i < 6; i++) {
-                            const a = Math.PI / 3 * i;
-                            ctx.moveTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r);
-                            ctx.lineTo(f.x + Math.cos(a) * (r + 7), f.y + Math.sin(a) * (r + 7));
-                        }
-                    });
-                }
-            }
+            const k = (now - f.at) / 300;
+            if (k < 1) renderManager.drawShieldSplash(ctx, f.x, f.y, f.color, k, f.kind);
         });
-        ctx.restore();
     }
 
     /** Send a shot back to its sender: it moves to the other team's list with its course reversed. */
@@ -15634,6 +15718,154 @@ var CollisionManager = class CollisionManager {
         }
     }
 }
+
+
+/* --- js/game/ship-abilities.js?v=1 --- */
+"use strict";
+
+// Active ship abilities: drones, frost shots, bio spores, ember bursts, scrap mines. They fire by themselves.
+// The simulation knows only rectangles, so a stage and the profile-creation preview run the same code.
+window.vfShipAbilities = (function () {
+    const DEF = {
+        drone_call:   { every: 9,   life: 6 },
+        freeze_shots: { every: 1.6 },
+        bio_spores:   { every: 2.6 },
+        ember_burst:  { every: 4 },
+        scrap_mines:  { every: 3 }
+    };
+    const HOLD = 0.9;                                                   // seconds shown as ready before firing
+    const base = (id) => String(id || '').replace(/_m$/, '');
+    const mid = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    const near = (targets, x, y) => targets.reduce((best, e) => {
+        const d = Math.hypot(mid(e).x - x, mid(e).y - y);
+        return !best || d < best.d ? { e, d } : best;
+    }, null);
+    const inside = (e, x, y, pad) => x >= e.x - pad && x <= e.x + e.width + pad && y >= e.y - pad && y <= e.y + e.height + pad;
+
+    function create() { return { t: 0, next: {}, drones: [], shots: [], frozen: [] }; }
+
+    function cast(st, id, ship, power, mk2) {
+        const c = mid(ship);
+        const add = (o) => st.shots.push(Object.assign({ x: c.x, y: ship.y, vx: 0, vy: -90, age: 0, life: 4, dmg: 4 }, o));
+        if (id === 'drone_call') {
+            st.drones = [];
+            for (let i = 0; i < (mk2 ? 3 : 2); i++) st.drones.push({ i, x: c.x, y: c.y, until: st.t + DEF.drone_call.life, fire: st.t + 0.3 * i, power });
+        } else if (id === 'freeze_shots') {
+            add({ kind: 'ice', vy: -130, dmg: 6 * power, home: 2 });
+        } else if (id === 'bio_spores') {
+            for (let i = 0; i < 6; i++) add({ kind: 'spore', x: c.x, y: c.y, vx: (i - 2.5) * 22, vy: -12 - (i % 3) * 10, dmg: 3 * power, home: 1.6, life: 5 });
+        } else if (id === 'ember_burst') {
+            for (let i = 0; i < 9; i++) add({ kind: 'ember', vx: (i - 4) * 20, vy: -110 + Math.abs(i - 4) * 6, dmg: 4 * power, life: 1.1 });
+        } else if (id === 'scrap_mines') {
+            add({ kind: 'mine', x: c.x + (st.t % 2 < 1 ? -ship.width * 0.6 : ship.width * 0.6), y: c.y, vy: -28, dmg: 14 * power, life: 7 });
+        }
+    }
+
+    /** env = { ship, targets: [rects], hit(target, dmg), freeze(target, ms) } */
+    function update(st, ids, env, dt) {
+        const ship = env.ship, targets = env.targets || [];
+        st.t += dt;
+        const fitted = {};
+        (ids || []).forEach((raw) => { if (DEF[base(raw)]) fitted[base(raw)] = /_m$/.test(raw); });
+        Object.keys(fitted).forEach((id) => {
+            if (st.next[id] == null) st.next[id] = st.t + 0.6;
+            if (st.t < st.next[id] || !targets.length) return;
+            st.next[id] = st.t + DEF[id].every;
+            cast(st, id, ship, fitted[id] ? 1.5 : 1, fitted[id]);
+        });
+        const c = mid(ship);
+        st.drones = st.drones.filter((d) => d.until > st.t && fitted.drone_call != null);
+        st.drones.forEach((d) => {
+            const a = st.t * 2.2 + d.i * Math.PI * 2 / st.drones.length, r = ship.width * 0.8 + 6;
+            const k = 1 - Math.exp(-dt * 8);
+            d.x += (c.x + Math.cos(a) * r - d.x) * k;
+            d.y += (c.y + Math.sin(a) * r * 0.45 - d.y) * k;
+            const hit = st.t >= d.fire && near(targets, d.x, d.y);
+            if (!hit) return;
+            d.fire = st.t + 0.45;
+            const to = mid(hit.e), len = Math.max(1, hit.d);
+            st.shots.push({ kind: 'bolt', x: d.x, y: d.y, vx: (to.x - d.x) / len * 150, vy: (to.y - d.y) / len * 150, dmg: 3 * d.power, age: 0, life: 2 });
+        });
+        st.shots = st.shots.filter((s) => {
+            s.age += dt;
+            const aim = s.home && s.age > 0.25 && near(targets, s.x, s.y);
+            if (aim) {
+                const to = mid(aim.e), k = 1 - Math.exp(-dt * s.home * 2), speed = s.kind === 'ice' ? 130 : 70;
+                s.vx += ((to.x - s.x) / Math.max(1, aim.d) * speed - s.vx) * k;
+                s.vy += ((to.y - s.y) / Math.max(1, aim.d) * speed - s.vy) * k;
+            }
+            s.x += s.vx * dt; s.y += s.vy * dt;
+            if (s.kind === 'mine') { s.vx = 0; s.vy *= 1 - dt * 0.6; }
+            const e = targets.find((t) => inside(t, s.x, s.y, s.kind === 'mine' ? 8 : 1));
+            if (!e) return s.age < s.life;
+            env.hit(e, Math.max(1, Math.round(s.dmg)));
+            if (s.kind === 'ice') {
+                env.freeze(e, 1800);
+                st.frozen = st.frozen.filter((f) => f.e !== e).concat({ e, until: st.t + 1.8 });
+            }
+            if (s.kind === 'mine') st.shots.push({ kind: 'blast', x: s.x, y: s.y, vx: 0, vy: 0, age: 0, life: 0.35, dmg: 0, dead: true });
+            return false;
+        }).concat();
+        st.frozen = st.frozen.filter((f) => f.until > st.t);
+    }
+
+    function draw(ctx, st) {
+        const px = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+        st.drones.forEach((d) => {
+            px(d.x - 3, d.y - 1, 7, 3, '#05060a'); px(d.x - 2, d.y - 1, 5, 2, '#9fc4ff'); px(d.x, d.y - 2, 1, 1, '#ffffff');
+            px(d.x - 3, d.y, 1, 2, '#5ab8ff'); px(d.x + 3, d.y, 1, 2, '#5ab8ff');
+        });
+        st.shots.forEach((s) => {
+            if (s.kind === 'ice') { px(s.x - 1, s.y - 3, 2, 6, '#dff6ff'); px(s.x - 2, s.y - 1, 4, 2, '#7fd4ff'); px(s.x, s.y + 4, 1, 3, '#5ab8ff'); }
+            else if (s.kind === 'spore') { const b = Math.floor(s.age * 6) % 2; px(s.x - 1 - b, s.y - 1, 2 + b * 2, 2, '#7dff6a'); px(s.x - 1, s.y - 1 - b, 2, 2 + b * 2, '#7dff6a'); px(s.x, s.y, 1, 1, '#f2ffd0'); }
+            else if (s.kind === 'ember') { px(s.x - 1, s.y - 1, 2, 3, '#ffb040'); px(s.x - s.vx * 0.03, s.y - s.vy * 0.03, 1, 2, '#ff5a20'); }
+            else if (s.kind === 'mine') { px(s.x - 2, s.y - 2, 5, 5, '#05060a'); px(s.x - 1, s.y - 1, 3, 3, '#b8a070'); px(s.x, s.y, 1, 1, Math.floor(s.age * 5) % 2 ? '#ff3030' : '#601010'); }
+            else if (s.kind === 'bolt') px(s.x - 1, s.y - 1, 2, 2, '#9fe8ff');
+            else if (s.kind === 'blast') {
+                const r = 3 + s.age * 40;
+                for (let i = 0; i < 12; i++) px(s.x + Math.cos(i * 0.52) * r * (i % 2 ? 1 : 0.6), s.y + Math.sin(i * 0.52) * r * (i % 2 ? 1 : 0.6), 2, 2, i % 2 ? '#ffd24a' : '#ff6a20');
+            }
+        });
+        // Frost on the hulls that are held.
+        st.frozen.forEach((f) => {
+            const e = f.e;
+            for (let i = 0; i < 10; i++) px(e.x + ((i * 37) % 97) / 97 * e.width, e.y + ((i * 61) % 89) / 89 * e.height, 2, 2, i % 3 ? '#bfeaff' : '#ffffff');
+        });
+    }
+
+    /** How far an ability has charged (0..1, 1 = goes off now). Passive parts are always on. `st` null = the stage. */
+    function readiness(st, id) {
+        const s = st || stage, def = DEF[base(id)];
+        if (!def || !s || s.next[base(id)] == null) return 1;
+        // Full a moment before it goes off, so "ready" can be seen.
+        return Math.max(0, Math.min(1, (s.t - (s.next[base(id)] - def.every)) / (def.every - Math.min(HOLD, def.every * 0.3))));
+    }
+
+    // ---- stage -------------------------------------------------------------
+    let stage = null, stageModel = null;
+    function tickGame(ms) {
+        if (typeof playerManager === 'undefined' || typeof enemyManager === 'undefined' || !playerManager.getCurrentShipModel) return;
+        const model = playerManager.getCurrentShipModel();
+        if (!model) return;
+        const ids = (model.loadout && model.loadout.abilities) || [];
+        if (model !== stageModel) { stageModel = model; stage = create(); }
+        const main = enemyManager.getEnemy && !(enemyManager.isExploding && enemyManager.isExploding()) ? enemyManager.getEnemy() : null;
+        const sides = (enemyManager.getSideEnemies && enemyManager.getSideEnemies()) || [];
+        update(stage, ids, {
+            ship: playerManager.getPosition(),
+            targets: (main ? [main] : []).concat(sides).filter((e) => e && e.health !== 0 && e.y + e.height > 0),
+            hit(e, dmg) {
+                if (e === main) { enemyManager.takeDamage(dmg); return; }
+                const j = sides.indexOf(e);
+                if (j >= 0 && enemyManager.damageSideEnemy(e, dmg) && typeof collisionManager !== 'undefined') collisionManager.destroySideEnemy(sides, j);
+            },
+            freeze(e, time) { if (enemyManager.applyChainSlow) enemyManager.applyChainSlow(e, time); }
+        }, Math.min(0.05, (Number(ms) || 16) / 1000));
+    }
+    function renderGame(ctx) { if (stage) draw(ctx, stage); }
+
+    return { create, update, draw, readiness, tickGame, renderGame, ids: Object.keys(DEF) };
+})();
 
 
 /* --- js/game/collisions/redirect-laser-clash.js --- */
@@ -16978,7 +17210,229 @@ var RenderManager = class RenderManager {
     constructor() {
         // Empty constructor
     }
-    /** Visible feedback of equipped ability effects (armor ring, speed streaks, dodge ghost). */
+    /**
+     * Status lights on the hull: the core glows with its charge, a gun lights up once it can fire,
+     * an ability fills up until it goes off. `state` = { energy 0..1|null, weapon(m), ability(m) } (0..1 each).
+     */
+    drawShipPowerLights(ctx, box, model, state) {
+        const layout = model && model.layout;
+        if (!layout || !model.width || !model.height) return;
+        const fit = Math.min(box.width / model.width, box.height / model.height);
+        const ox = box.x - (model.width * fit - box.width) / 2, oy = box.y - (model.height * fit - box.height) / 2;
+        const now = Date.now();
+        const at = (g, v) => [Math.round(ox + (g.x + g.width / 2) * fit), Math.round(oy + (g.y + (g.height != null ? g.height : g.width) * v) * fit)];
+        // Ready = a pulsing pixel halo that spills over the hull.
+        const halo = (x, y, w, h, color) => {
+            const pulse = 0.5 + 0.5 * Math.sin(now / 150);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = color;
+            const base = ctx.globalAlpha;
+            [[1, 0.4], [2, 0.22], [3, 0.12]].forEach(([r, a]) => {
+                ctx.globalAlpha = base * a * (0.6 + 0.6 * pulse);
+                ctx.fillRect(x - r, y - r + 1, w + 2 * r, h + 2 * r - 2);
+                ctx.fillRect(x - r + 1, y - r, w + 2 * r - 2, h + 2 * r);
+            });
+            ctx.restore();
+        };
+        // Gauge: dark casing, coloured frame, fill from the bottom in separate bars.
+        const gauge = (left, top, w, h, color, level) => {
+            const l = Math.max(0, Math.min(1, level)), full = l >= 0.99;
+            if (full) halo(left, top, w, h, color);
+            ctx.fillStyle = color; ctx.fillRect(left, top, w, h);
+            ctx.fillStyle = '#05060a'; ctx.fillRect(left + 1, top + 1, w - 2, h - 2);
+            const inner = h - 2, fh = Math.round(inner * l);
+            for (let i = 0; i < fh; i++) {
+                if (i % 2 === 1 && !full) continue;                 // gaps between the bars read as a level
+                ctx.fillStyle = i === fh - 1 || full ? '#ffffff' : color;
+                ctx.globalAlpha = full && i % 2 ? 0.75 : 1;
+                ctx.fillRect(left + 1, top + h - 2 - i, w - 2, 1);
+                ctx.globalAlpha = 1;
+            }
+        };
+        const lamp = (x, y, color, level, size) => {
+            const full = level >= 0.99;
+            if (full) halo(x - size, y - size, size * 2 + 1, size * 2 + 1, color);
+            ctx.fillStyle = '#05060a';
+            ctx.fillRect(x - size, y - size, size * 2 + 1, size * 2 + 1);
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.globalAlpha *= full ? 1 : 0.15 + 0.45 * Math.max(0, level);
+            ctx.fillRect(x - size + 1, y - size + 1, size * 2 - 1, size * 2 - 1);
+            if (full) {
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 4 + 2 * Math.sin(now / 160);
+                ctx.fillRect(x, y - size, 1, size * 2 + 1);
+                ctx.fillRect(x - size, y, size * 2 + 1, 1);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(x, y, 1, 1);
+            }
+            ctx.restore();
+        };
+        const modules = layout.modules || [], segments = layout.segments || [];
+        const seg = (id) => segments.find((s) => s.id === id) || segments[0];
+        modules.filter((m) => m.kind === 'weapon' && state.weapon).forEach((m) => {
+            const [x, y] = at(m, 0.2);
+            lamp(x, y, '#ff9a4a', state.weapon(m), 1);
+        });
+        // Abilities sit in the rear; the energy charge is a bar under the ship.
+        const mid = (g) => at(g, 0.5);
+        // Each light is centred on the hull pixels really drawn in its area; its width takes their parity.
+        const rear = segments.find((g) => g.id === 'aft' || g.id === 'back') || seg('back');
+        const fitted = ((model.loadout && model.loadout.abilities) || []).filter(Boolean);
+        const hull = this.shipLightHull(box, model);
+        this.drawReadyBadges(ctx, box, model, state);
+        const spot = (g) => {
+            const y = Math.round(oy + (g.y + g.height / 2) * fit);
+            const fallback = { left: Math.round(ox + g.x * fit), right: Math.round(ox + (g.x + g.width) * fit) };
+            const run = hull ? hull.span(Math.round((g.x) * fit), Math.round((g.x + g.width) * fit), y - Math.round(box.y)) : null;
+            const l = run ? Math.round(box.x) + run.left : fallback.left, r = run ? Math.round(box.x) + run.right : fallback.right;
+            const top = Math.round(oy + g.y * fit), bottom = Math.round(oy + (g.y + g.height) * fit);
+            return { mid: (l + r) / 2, odd: (r - l) % 2, y, box: [l, top, r - l, bottom - top] };
+        };
+        // Everything of an area's light, halo included, stays inside that area.
+        const within = (area, draw) => {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(...area.box); ctx.clip();
+            draw();
+            ctx.restore();
+        };
+        // Wanted size, shrunk to the room there is while keeping the parity that centres it.
+        const fitTo = (want, room) => { let v = Math.min(want, room); if ((want - v) % 2) v -= 1; return Math.max(2 + (want % 2), v); };
+        if (rear && state.ability && fitted.length) {
+            const at2 = spot(rear), n = fitted.length;
+            const w = fitTo(at2.odd ? 3 : 4, Math.floor((at2.box[2] - (n - 1)) / n)), h = Math.min(5, at2.box[3]), row = n * (w + 1) - 1;
+            within(at2, () => fitted.forEach((id, i) => {
+                gauge(Math.round(at2.mid - row / 2) + i * (w + 1), at2.y - Math.floor(h / 2), w, h, '#c98bff', state.ability({ id }));
+            }));
+        }
+        if (state.energy != null) this.drawEnergyBar(ctx, box, state.energy);
+    }
+    /** The energy charge as a bar under the ship, shrinking towards its middle, in the HUD's energy colour. */
+    drawEnergyBar(ctx, box, level) {
+        const target = Math.max(0, Math.min(1, level));
+        const now = performance.now();
+        // Glide to the new charge; a fresh or long unused bar starts right at it.
+        const a = this._energyAnim && now - this._energyAnim.at < 500 ? this._energyAnim : { shown: target, at: now, flash: 0 };
+        if (target > a.shown + 0.08) a.flash = now + 350;                   // a cell was taken in
+        a.shown += (target - a.shown) * Math.min(1, (now - a.at) / 120);
+        a.at = now;
+        this._energyAnim = a;
+        if (!this._energyColor) {
+            this._energyColor = (getComputedStyle(document.documentElement).getPropertyValue('--res-voltex') || '').trim() || '#c86ef0';
+        }
+        const full = Math.round(Math.max(8, box.width * 0.4));
+        const half = Math.round(full * a.shown);
+        const mid = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height + 5);
+        ctx.save();
+        // Low charge blinks; a refill flashes white.
+        ctx.globalAlpha = target < 0.25 && Math.floor(now / 160) % 2 ? 0.45 : 1;
+        ctx.fillStyle = now < a.flash ? '#ffffff' : this._energyColor;
+        ctx.fillRect(mid - half, y, half * 2, 3);
+        // Current running from the middle to both tips.
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        for (let d = (now / 45) % 8; d < half - 1; d += 8) {
+            const o = Math.round(d);
+            ctx.fillRect(mid + o, y, 2, 3);
+            ctx.fillRect(mid - o - 2, y, 2, 3);
+        }
+        ctx.restore();
+    }
+    /** Little badges flying under the ship, one for each ability that is charged and about to go off. */
+    drawReadyBadges(ctx, box, model, state) {
+        const active = (window.vfShipAbilities && window.vfShipAbilities.ids) || [];
+        const ready = ((model.loadout && model.loadout.abilities) || []).filter(Boolean)
+            .map((id) => ({ id, key: String(id).replace(/_m$/, '') }))
+            .filter((a) => active.indexOf(a.key) >= 0 && state.ability && state.ability(a) >= 0.99);
+        const GLYPH = {
+            drone_call: ['#...#', '.###.', '.#.#.', '.###.', '#...#'],
+            freeze_shots: ['#.#.#', '.###.', '##.##', '.###.', '#.#.#'],
+            bio_spores: ['##...', '##.#.', '.....', '.#.##', '...##'],
+            ember_burst: ['..#..', '.##..', '.###.', '#####', '.###.'],
+            scrap_mines: ['..#..', '.###.', '##.##', '.###.', '..#..']
+        };
+        const y = Math.round(box.y + box.height + 12 + Math.sin(Date.now() / 220));
+        let x = Math.round(box.x + box.width / 2 - (ready.length * 10 - 1) / 2);
+        ready.forEach((a) => {
+            ctx.fillStyle = '#c98bff'; ctx.fillRect(x, y, 9, 9);
+            ctx.fillStyle = '#05060a'; ctx.fillRect(x + 1, y + 1, 7, 7);
+            ctx.fillStyle = '#f0e2ff';
+            (GLYPH[a.key] || []).forEach((row, j) => [...row].forEach((v, i) => { if (v === '#') ctx.fillRect(x + 2 + i, y + 2 + j, 1, 1); }));
+            x += 10;
+        });
+    }
+    /** The ship's sprite alone, to ask where its pixels lie; cached until size or layout change. Coordinates from box.x/box.y. */
+    shipLightHull(box, model) {
+        if (typeof graphicsManager === 'undefined' || !graphicsManager.renderPlayerShip) return null;
+        const w = Math.ceil(box.width), h = Math.ceil(box.height);
+        const key = (model.id || '') + '|' + (model.faction || '') + '|' + (model.previewSig || '') + '|' + model.width + 'x' + model.height + '|' + w + 'x' + h;
+        if (this._lightHull && this._lightHull.key === key) return this._lightHull;
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        const prev = graphicsManager.currentPlayerModel;
+        graphicsManager.currentPlayerModel = model;
+        graphicsManager.renderPlayerShip(c, { x: 0, y: 0, width: box.width, height: box.height }, 1);
+        graphicsManager.currentPlayerModel = prev;
+        const data = c.getImageData(0, 0, w, h).data;
+        if (!data.some((v, i) => i % 4 === 3 && v > 120)) return null;       // art still loading
+        this._lightHull = {
+            key,
+            /** First and last+1 hull column between x0 and x1 on the rows around y. */
+            span(x0, x1, y) {
+                let left = 1e9, right = -1e9;
+                for (let j = Math.max(0, y - 2); j < Math.min(h, y + 3); j++) {
+                    for (let i = Math.max(0, x0); i < Math.min(w, x1); i++) {
+                        if (data[(j * w + i) * 4 + 3] > 120) { left = Math.min(left, i); right = Math.max(right, i + 1); }
+                    }
+                }
+                return right > left ? { left, right } : null;
+            }
+        };
+        return this._lightHull;
+    }
+    /** Lights of the flown ship, from the live game. */
+    drawPlayerPowerLights(ctx, player) {
+        if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
+        const model = playerManager.getCurrentShipModel();
+        if (!model) return;
+        const online = !playerManager.isSystemsOnline || playerManager.isSystemsOnline();
+        this.drawShipPowerLights(ctx, player, model, {
+            energy: playerManager.maxEnergy > 0 ? playerManager.energy / playerManager.maxEnergy : null,
+            weapon: (m) => this.gunReady(typeof bulletManager !== 'undefined' ? bulletManager : null, m, online),
+            ability: (a) => (window.vfShipAbilities ? window.vfShipAbilities.readiness(null, a.id) : 1)
+        });
+    }
+    /** 0..1 reload of one mounted gun; 0 without power. */
+    gunReady(bm, m, powered) {
+        if (!powered) return 0;
+        const clocks = (bm && bm.weaponCooldowns) || {};
+        const mount = '#' + m.slotIndex;
+        const last = Object.keys(clocks).filter((k) => k.endsWith(mount) || k.indexOf(mount + ':') >= 0)
+            .reduce((max, k) => Math.max(max, clocks[k]), 0);
+        if (!last) return 1;
+        const cd = typeof bm.effectiveCooldownMs === 'function' ? bm.effectiveCooldownMs(m.id)
+            : (typeof bulletManager !== 'undefined' && bulletManager.effectiveCooldownMs ? bulletManager.effectiveCooldownMs(m.id) : 300);
+        return Math.max(0, Math.min(1, (Date.now() - last) / Math.max(1, cd)));
+    }
+    /** Impact on a shield: pixel sparks at the struck spot (inward = swallowed), no rings. `k` runs 0..1. */
+    drawShieldSplash(ctx, x, y, color, k, kind) {
+        const dirs = [[-1, 0], [1, 0], [-0.8, -0.6], [0.8, -0.6], [-0.4, -1], [0.4, -1]];
+        const reach = (kind === 'absorb' ? 1 - k : k) * (kind === 'reflect' ? 7 : 5);
+        ctx.save();
+        ctx.globalAlpha *= Math.max(0, 1 - k * 0.8);
+        ctx.fillStyle = color;
+        dirs.forEach(([dx, dy]) => ctx.fillRect(Math.round(x + dx * reach), Math.round(y + dy * reach), 1, 1));
+        if (k < 0.4) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); }
+        ctx.restore();
+    }
+    /** Armor taking a hit: a short steel-grey glint around the hull; not a shield, gone at once. */
+    drawArmorFlash(ctx, player, model, ratio) {
+        if (typeof graphicsManager === 'undefined' || !graphicsManager.drawShieldHull) return;
+        const box = { x: player.x, y: player.y, width: player.width, height: player.height, shieldColor: '#e8eef8' };
+        graphicsManager.drawShieldHull(ctx, box, ratio, false, model);
+    }
+    /** Visible feedback of equipped ability effects (speed streaks, dodge ghost). */
     drawAbilityAura(ctx, player) {
         if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
         const model = playerManager.getCurrentShipModel();
@@ -16989,48 +17443,58 @@ var RenderManager = class RenderManager {
         const r = Math.max(player.width, player.height) * 0.62;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        if (m.armor > 0) {
-            const a = Math.min(1, 0.25 + m.armor * 0.1);
-            ctx.strokeStyle = 'rgba(150,190,255,' + a.toFixed(2) + ')';
-            ctx.lineWidth = 2;
-            const sides = 6, rot = now / 4000;
-            ctx.beginPath();
-            for (let k = 0; k <= sides; k++) {
-                const ang = rot + k * Math.PI * 2 / sides;
-                const px = cx + Math.cos(ang) * r * 1.05, py = cy + Math.sin(ang) * r * 1.05;
-                if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+        // Every fitted ability changes the drive: the flames show it, longer when faster, shorter when slower.
+        const driven = ((model.loadout && model.loadout.abilities) || []).some(Boolean) || m.speedMul > 1.01;
+        if (driven && model.layout && model.width) {
+            // Exhaust only behind the rear, in the ship's own pixels.
+            const segs = model.layout.segments || [];
+            const rear = segs.find((g) => g.id === 'aft' || g.id === 'back');
+            if (rear) {
+                const fit = Math.min(player.width / model.width, player.height / model.height);
+                const ox = player.x - (model.width * fit - player.width) / 2, oy = player.y - (model.height * fit - player.height) / 2;
+                const left = Math.round(ox + rear.x * fit), wide = Math.max(1, Math.round(rear.width * fit));
+                const end = Math.round(oy + (rear.y + rear.height) * fit);
+                const n = Math.min(4, Math.max(2, Math.round((m.speedMul - 1) * 20) + 2));
+                // Flames scale with the hull and with the thrust fitted.
+                const len = Math.max(Math.round(player.height * 0.7), Math.round(player.height * 1.2 + (m.speedMul - 1) * 60));
+                for (let k = 0; k < n; k++) {
+                    // Mirrored about the middle of the rear.
+                    const x = left + Math.round((k + 0.5) / n * wide - 0.5);
+                    const ph = ((now / 220) + (Math.min(k, n - 1 - k)) * 0.37) % 1;
+                    const y = end + Math.floor(ph * len * 0.6);
+                    // A steady core at the nozzle, a long streak running off behind it.
+                    ctx.fillStyle = '#bffff2'; ctx.fillRect(x, end, 1, Math.max(2, Math.round(len * 0.3)));
+                    ctx.globalAlpha = 1 - ph * 0.8;
+                    ctx.fillStyle = '#4fd8c4'; ctx.fillRect(x, y, 1, Math.max(3, Math.round(len * 0.45)));
+                    ctx.globalAlpha = 1;
+                }
             }
-            ctx.stroke();
         }
-        if (m.speedMul > 1.01) {
-            const n = Math.min(6, Math.round((m.speedMul - 1) * 30) + 2);
-            ctx.strokeStyle = 'rgba(120,255,230,0.55)';
-            ctx.lineWidth = 2;
-            for (let k = 0; k < n; k++) {
-                const ox = (k / (n - 1 || 1) - 0.5) * player.width * 0.9;
-                const ph = ((now / 260) + k * 0.37) % 1;
-                const y0 = cy + player.height * 0.35 + ph * player.height * 0.7;
-                ctx.globalAlpha = (1 - ph) * 0.8;
-                ctx.beginPath();
-                ctx.moveTo(cx + ox, y0);
-                ctx.lineTo(cx + ox, y0 + 12 + ph * 10);
-                ctx.stroke();
+        if (m.damageMul > 1.01) {                       // stronger shots: the nose glows hot
+            const s = 2 + Math.round(Math.sin(now / 120) + 1);
+            ctx.fillStyle = 'rgba(255,120,60,0.85)';
+            ctx.fillRect(Math.round(cx - s / 2), Math.round(player.y - 3 - s / 2), s, s);
+        }
+        if (m.fireRateMul > 1.01) {                     // faster guns: sparks race up both flanks
+            ctx.fillStyle = 'rgba(255,220,90,0.9)';
+            for (let k = 0; k < 3; k++) {
+                const ph = ((now / 180) + k / 3) % 1;
+                const y = Math.round(cy + player.height * (0.4 - ph * 0.9));
+                ctx.fillRect(Math.round(player.x - 2), y, 1, 3);
+                ctx.fillRect(Math.round(player.x + player.width + 1), y, 1, 3);
             }
-            ctx.globalAlpha = 1;
         }
         const dAge = now - (playerManager.dodgedAt || 0);
         if (m.dodge > 0 && dAge < 450) {
-            const t = dAge / 450;
+            const t = dAge / 450;                       // evaded: the hull's ghost edges slip apart
             ctx.globalAlpha = (1 - t) * 0.7;
-            ctx.strokeStyle = '#c9a8ff';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(cx, cy, r * (1 + t * 0.7), 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = '#e6d6ff';
-            ctx.font = 'bold 12px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('DODGE', cx, cy - r * 1.2 - t * 14);
+            ctx.fillStyle = '#c9a8ff';
+            const off = Math.round(player.width * (0.55 + 0.4 * t));
+            for (let k = 0; k < 4; k++) {
+                const y = Math.round(player.y + player.height * (0.15 + k * 0.23));
+                ctx.fillRect(Math.round(cx - off - 4), y, 5, 1);
+                ctx.fillRect(Math.round(cx + off), y, 5, 1);
+            }
         }
         ctx.restore();
     }
@@ -17626,9 +18090,13 @@ var RenderManager = class RenderManager {
             }
             if (occ) ctx.restore();
             if (!enterFx) this.drawAbilityAura(ctx, player);
+            if (!enterFx && window.vfShipAbilities) window.vfShipAbilities.renderGame(ctx);
+            if (!enterFx) this.drawPlayerPowerLights(ctx, player);
             if (bulletManager.drawMuzzleFlashes) bulletManager.drawMuzzleFlashes(ctx, player);
-            if (playerManager.shieldMax > 0 && playerManager.shield > 0
-                && graphicsManager.drawShieldHull) {
+            const plate = 1 - (Date.now() - (playerManager.armorHitAt || 0)) / 280;
+            if (plate > 0) this.drawArmorFlash(ctx, player, playerManager.getCurrentShipModel(), plate);
+            if (playerManager.shieldMax > 0 && graphicsManager.drawShieldLife) {
+                const shieldState = playerManager.updateShieldBreak();
                 const threat = this.getShieldThreatProximity(player);
                 const chargeVis = (typeof chargeSystem !== 'undefined')
                     ? chargeSystem.getShieldChargeVisual()
@@ -17639,12 +18107,13 @@ var RenderManager = class RenderManager {
                     const base = forceShow
                         ? Math.max(threat, 0.35 + 0.55 * (chargeVis.level || 0))
                         : threat;
-                    graphicsManager.drawShieldHull(
+                    graphicsManager.drawShieldLife(
                         ctx,
                         player,
                         Math.max(0.05, base) * (0.45 + 0.55 * strength),
-                        false,
                         playerManager.getCurrentShipModel(),
+                        shieldState,
+                        Date.now(),
                         forceShow ? { thick: chargeVis.thick, pulse: chargeVis.pulse } : null
                     );
                 }
@@ -19610,6 +20079,7 @@ extendClass(RenderManager, {
 
         // Shots that know their weapon get its shape, so the type reads at a glance.
         if (bullet.weaponId) {
+            if (this.drawSpriteBullet(ctx, bullet)) { ctx.restore(); return; }
             this.drawTypedBullet(ctx, bullet, bulletColor, x, y, w, h);
             ctx.restore();
             return;
@@ -19640,6 +20110,48 @@ extendClass(RenderManager, {
         }
 
         ctx.restore();
+    },
+
+    /**
+     * Every gun has its own projectile (shape = what it does, colour = its shot colour as in the inventory),
+     * and carries its faction's signature: trim colour and the kind of wake it leaves.
+     * '#' body, 'o' white hot, '-' dark, 'f' faction trim. Drawn nose first, one cell = one playfield pixel.
+     * False when the weapon has no picture of its own.
+     */
+    drawSpriteBullet(ctx, bullet) {
+        const id = String(bullet.weaponId).toLowerCase().replace(/_[ml]$/, '');
+        const art = SHOT_ART[id];
+        if (!art) return false;
+        const [faction, color, rows] = art;
+        const fac = SHOT_FACTION[faction];
+        const down = !!(bullet.isEnemyShot || String(bullet.type || '').indexOf('enemy') === 0);
+        const big = /_l$/.test(bullet.weaponId) || bullet._charged || bullet._powerShot ? 2 : 1;
+        const lines = rows.split('/'), wide = lines[0].length;
+        const cx = bullet.x + (bullet.width || 1) / 2;
+        const lead = down ? bullet.y + (bullet.height || 8) : bullet.y;
+        const left = Math.round(cx - wide * big / 2), top = Math.round(lead);
+        const dir = down ? -1 : 1;                                       // rows run from the nose backwards
+        const put = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, down ? y - h : y, w, h); };
+        const colors = { '#': color, o: '#ffffff', '-': '#0b0d16', f: fac.trim };
+        lines.forEach((row, j) => {
+            for (let i = 0; i < row.length; i++) if (colors[row[i]]) put(left + i * big, top + dir * j * big, big, big, colors[row[i]]);
+        });
+        // Wake behind the tail, animated from the game clock.
+        const t = Math.floor(performance.now() / 70) + ((bullet._spawnAt || 0) % 7 | 0);
+        const tail = top + dir * lines.length * big, mid = Math.round(cx);
+        const dot = (x, k, c, a) => { ctx.globalAlpha = a; put(mid + x, tail + dir * k, 1, 1, c); ctx.globalAlpha = 1; };
+        if (fac.wake === 'ion') {                       // terran: two clean parallel drive lines
+            for (let k = 0; k < 6; k += 2) { dot(-2, k, fac.trim, 0.8 - k * 0.12); dot(1, k, fac.trim, 0.8 - k * 0.12); }
+        } else if (fac.wake === 'ember') {              // kronax: a broad wake of falling embers
+            for (let k = 0; k < 8; k++) dot(((t + k * 3) % 5) - 2, k, k % 2 ? '#ffb040' : fac.trim, 0.9 - k * 0.1);
+        } else if (fac.wake === 'spore') {              // voidborn: a living, swaying trail
+            for (let k = 0; k < 9; k++) dot(Math.round(Math.sin((t + k) * 0.9) * 2), k, k % 3 ? fac.trim : '#f2ffd0', 0.85 - k * 0.08);
+        } else if (fac.wake === 'scrap') {              // pirate: sputtering sparks of junk
+            for (let k = 0; k < 7; k++) if ((t + k * 5) % 3) dot(((t * 3 + k * 7) % 7) - 3, k + 1, k % 2 ? fac.trim : '#8a6a3a', 0.8 - k * 0.09);
+        } else {                                        // machine: blocks in a fixed clock
+            for (let k = 0; k < 3; k++) { ctx.globalAlpha = 0.85 - k * 0.25; put(mid - 1, tail + dir * (k * 3 + (t % 2)), 2, 2, fac.trim); ctx.globalAlpha = 1; }
+        }
+        return true;
     },
 
     /**
@@ -19987,6 +20499,47 @@ extendClass(RenderManager, {
         }
     },
 });
+
+var SHOT_FACTION = {
+    terran: { trim: '#5ab8ff', wake: 'ion' }, kronax: { trim: '#ff4a2a', wake: 'ember' },
+    voidborn: { trim: '#7dff6a', wake: 'spore' }, pirate: { trim: '#e8b23a', wake: 'scrap' }, machine: { trim: '#3fe0c0', wake: 'block' }
+};
+// Shot colours, the same as the guns wear in the inventory (part-art.js).
+var SHOT_ART = (function () {
+    const C = { cyan: '#35d6ff', white: '#dfe8ff', pink: '#ff4fb8', yellow: '#ffe01f', orange: '#ff8a14', red: '#ff3b30', green: '#4ee63a', violet: '#a64dff' };
+    const a = (faction, color, rows) => [faction, C[color], rows];
+    return {
+        // terran: straight, finned, clean
+        laser:         a('terran', 'cyan', '.o./#o#/#o#/#o#/#o#/#o#/.#./f.f'),
+        burst_carbine: a('terran', 'pink', '.o./###/.#./..././o./###/f#f'),
+        lance_driver:  a('terran', 'white', '..o../.ooo./.#o#./..o../..#../..#../..#../..#../..#../.f#f./f.#.f'),
+        rapid:         a('terran', 'yellow', 'o/#/#/./o/#/f'),
+        laser_twin:    a('terran', 'cyan', 'o...o/#...#/#...#/#f.f#/#...#/f...f'),
+        railgun:       a('terran', 'white', '.o./.o./ooo/.#./f#f/.#./f#f/.#./.#./.#./.-.'),
+        // kronax: heavy, hooked, molten
+        plasma:        a('kronax', 'red', '..###../.#ooo#./#oooo##/#ooo###/##o##-#/.##--#./..###../.f.f.f.'),
+        fang_repeater: a('kronax', 'yellow', 'o...o/#...#/##.##/.#.#./f#.#f/.f.f.'),
+        siege_maw:     a('kronax', 'red', '..ff.ff../.f#####f./f##ooo##f/###ooo###/##--o--##/.#--#--#./..#####../...f.f...'),
+        claw_beam:     a('kronax', 'yellow', '#.....#/o#...#o/.o#.#o./.o#f#o./..ofo../..#f#../...f...'),
+        spike_burst:   a('kronax', 'orange', '..o../..#../f.#.f/.###./..#../.f.f.'),
+        // voidborn: organic, curved, alive
+        wave:          a('voidborn', 'green', '.oo../oo##./..##o/..o##/.##o./##o../.##../..f..'),
+        spore_needle:  a('voidborn', 'green', '.o./.o./.#./f#./.#f/###/#o#/.#.'),
+        tide_arc:      a('voidborn', 'green', '...ooo.../.oo###oo./o##.f.##o/#f.....f#/f.......f'),
+        pierce:        a('voidborn', 'white', '..o../..o../.#o#./.#o#./f.#.f/..#../..f..'),
+        ion:           a('voidborn', 'violet', '..o../.#o#./#o.o#/.#o#./f.#.f/.#o#./..f..'),
+        nova:          a('voidborn', 'violet', '...o.../.#.#.#./..#o#../o#ooo#o/..#o#../.#.#.#./...o...'),
+        // pirate: jagged, uneven, patched
+        spread:        a('pirate', 'orange', '.o../oo#./.##f/f##./.#../f...'),
+        grave_scatter: a('pirate', 'orange', '..o./.o#./o##-/#-#f/.##./f#../..f.'),
+        hex_lance:     a('pirate', 'violet', '..o../.ooo./#.o.#/.#o#./..#../f.#.f/.f#f./..#../f...f'),
+        burst:         a('pirate', 'pink', '.o./o##/##f/.../.o./f##'),
+        missile:       a('pirate', 'red', '..o../.###./.#o#./.###./.-#-./f###f/ff-ff'),
+        // machine: square, stepped, exact
+        pulse_array:   a('machine', 'pink', 'ooo/o#o/###/.../f#f/f.f'),
+        core_driver:   a('machine', 'violet', '...o.../..ooo../.##o##./##ooo##/.##o##./..###../.f.f.f.')
+    };
+})();
 
 
 /* --- js/ui/render.js?v=laser-flight-73t --- */

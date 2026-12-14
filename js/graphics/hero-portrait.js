@@ -93,7 +93,7 @@ const heroPortrait = (() => {
         if (o.gender == null) o.gender = o.sex === 1 ? 6 : 0;
         delete o.sex;
         if (o.v == null) o.v = (((o.skin || 0) * 3 + (o.hair || 0) * 5 + (o.eye || 0) * 7 + (o.gender || 0)) % 16 + 16) % 16;
-        o.v = ((o.v | 0) % 16 + 16) % 16;
+        o.v = ((o.v | 0) % 18 + 18) % 18;                          // 16 base faces + 2 extra places
         // Animated faction backdrop seed — independent of face index.
         if (o.bgv == null) {
             if (typeof VXP !== 'undefined' && VXP.preset) {

@@ -29,6 +29,37 @@ extendClass(ProfileSelectionManager, {
             window.addEventListener('resize', this._bleedResize);
         }
     },
+    /** A picked face opens the SETUP tab, without rebuilding the step. */
+    enableSetupStep() {
+        const o = this._startOpts;
+        const li = this.overlay && this.overlay.querySelectorAll('.profile-stepper-step')[2];
+        const span = li && li.querySelector('span.profile-stepper-btn');
+        if (!o || !span || li.classList.contains('is-current')) return;
+        o.reached = Math.max(2, Number(o.reached) || 0);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'profile-stepper-btn';
+        btn.tabIndex = -1;
+        btn.title = 'Go to SETUP';
+        btn.setAttribute('data-step-go', 'name');
+        btn.innerHTML = span.innerHTML;
+        btn.addEventListener('click', () => { this.createStep = 'name'; this.createUI(); });
+        span.replaceWith(btn);
+        li.classList.add('is-done');
+        if (this.savePilotState) this.savePilotState();
+    },
+    /** A new wizard step fades and slides in (from the right going on, from the left going back). Re-renders of the same step stay still. */
+    animateStepChange(from, to) {
+        if (from === to || !this.overlay) return;
+        const order = ['faction', 'pilot', 'name', 'parts', 'galaxy', 'mission'];
+        const shift = from && order.indexOf(to) < order.indexOf(from) ? -28 : 28;
+        this.overlay.querySelectorAll('.profile-selection-content').forEach((el) => {
+            if (!el.animate) return;
+            // "translate" leaves any transform of the element itself alone.
+            el.animate([{ opacity: 0, translate: `${shift}px 0` }, { opacity: 1, translate: '0 0' }],
+                { duration: 380, easing: 'cubic-bezier(0.25, 0.7, 0.25, 1)' });
+        });
+    },
     renderNameMode(setHtml, reuse, profiles) {
         const create = this.mode === 'create';
         const step = create ? (this.createStep || 'faction') : 'name';
@@ -36,18 +67,23 @@ extendClass(ProfileSelectionManager, {
         const pilotStep = create && step === 'pilot';
         const galaxyStep = create && step === 'galaxy';
         const missionStep = create && step === 'mission';                    // last step: pick a story path offered by the start profile
-        const startStep = create && !pickFaction && !pilotStep && !galaxyStep && !missionStep;
-        const title = !create ? 'RENAME PROFILE' : (pickFaction ? 'CHOOSE FACTION' : (pilotStep ? 'CREATE YOUR PILOT' : (galaxyStep ? 'CHOOSE YOUR GALAXY' : (missionStep ? 'CHOOSE YOUR STORY' : 'START SETUP'))));
-        // Wizard progress: faction -> pilot -> setup -> galaxy -> story (same order the NEXT/BACK buttons walk).
-        const stepIdx = pickFaction ? 0 : (pilotStep ? 1 : (galaxyStep ? 3 : (missionStep ? 4 : 2)));
-        const stepperHtml = create ? `<ol class="profile-stepper onboarding-stepper" aria-label="Step ${stepIdx + 1} of 5">${[['faction', 'FACTION'], ['pilot', 'PILOT'], ['name', 'SETUP'], ['galaxy', 'GALAXY'], ['mission', 'STORY']].map(([key, label], i) => `
-            <li class="profile-stepper-step${i < stepIdx ? ' is-done' : ''}${i === stepIdx ? ' is-current' : ''}"${i === stepIdx ? ' aria-current="step"' : ''}>
-                ${i < stepIdx ? `<button type="button" class="profile-stepper-btn" data-step-go="${key}" tabindex="-1" title="Back to ${label}">` : '<span class="profile-stepper-btn">'}
+        const partsStep = create && step === 'parts';                        // pick parts with a point budget, move hull areas
+        const startStep = create && !pickFaction && !pilotStep && !partsStep && !galaxyStep && !missionStep;
+        const title = !create ? 'RENAME PROFILE' : (pickFaction ? 'CHOOSE FACTION' : (pilotStep ? 'CREATE YOUR PILOT' : (galaxyStep ? 'CHOOSE YOUR GALAXY' : (missionStep ? 'CHOOSE YOUR STORY' : (partsStep ? 'CHOOSE YOUR PARTS' : 'START SETUP')))));
+        // Wizard progress: faction -> pilot -> setup -> parts -> galaxy -> story (same order the NEXT/BACK buttons walk).
+        const stepIdx = pickFaction ? 0 : (pilotStep ? 1 : (partsStep ? 3 : (galaxyStep ? 4 : (missionStep ? 5 : 2))));
+        // Steps already visited stay reachable after going back; they belong to the faction they were chosen for.
+        const so = this._startOpts;
+        const reached = Math.max(stepIdx, so && so.faction === this.pendingFaction ? Number(so.reached) || 0 : 0);
+        const open = (i) => i !== stepIdx && i <= reached;
+        const stepperHtml = create ? `<ol class="profile-stepper onboarding-stepper" aria-label="Step ${stepIdx + 1} of 6">${[['faction', 'FACTION'], ['pilot', 'PILOT'], ['name', 'SETUP'], ['parts', 'PARTS'], ['galaxy', 'GALAXY'], ['mission', 'STORY']].map(([key, label], i) => `
+            <li class="profile-stepper-step${open(i) ? ' is-done' : ''}${i === stepIdx ? ' is-current' : ''}"${i === stepIdx ? ' aria-current="step"' : ''}>
+                ${open(i) ? `<button type="button" class="profile-stepper-btn" data-step-go="${key}" tabindex="-1" title="Go to ${label}">` : '<span class="profile-stepper-btn">'}
                 <span class="profile-stepper-dot">${ProfileSelectionManager.stepIconHtml(key)}</span><span class="profile-stepper-label">${label}</span>
-                ${i < stepIdx ? '</button>' : '</span>'}
+                ${open(i) ? '</button>' : '</span>'}
             </li>`).join('')}</ol>` : '';
-        // The faction bar belongs to the faction step; later steps only keep it for dev mode (quick faction switching).
-        const showSwatches = create && (pickFaction || (typeof startScreenManager !== 'undefined' && !!startScreenManager.devMode));
+        // The faction bar stays on top for the faction and pilot steps; from SETUP on the faction is settled.
+        const showSwatches = create && (pickFaction || pilotStep);
         const swatchesHtml = showSwatches ? `
             <div class="profile-faction-picker${pickFaction ? '' : ' is-compact'}">
                 <div class="profile-faction-swatches">
@@ -61,7 +97,7 @@ extendClass(ProfileSelectionManager, {
                     `).join('')}
                 </div>
             </div>` : '';
-        const previewHtml = create && !galaxyStep ? `
+        const previewHtml = create && !galaxyStep && !partsStep ? `
             <div class="profile-faction-info-row">
             <div class="profile-faction-preview">
                 ${startStep
@@ -108,15 +144,16 @@ extendClass(ProfileSelectionManager, {
             </div>
             <div class="profile-faction-focus" data-faction-focus aria-label="Faction focus"></div>
             </div>` : '';
-        const inputHtml = (pickFaction || startStep || galaxyStep || missionStep) ? ''
+        const inputHtml = (pickFaction || startStep || partsStep || galaxyStep || missionStep) ? ''
             : '<div class="profile-name-row">' + (pilotStep ? '<span class="profile-name-crest"></span>' : '') + '<input type="text" class="profile-name-input" id="profileNameInput" maxlength="16" placeholder="NAME" autocomplete="off" spellcheck="false"/>'
                 + '<div class="profile-selection-actions profile-name-gen-wrap"><button type="button" class="action-button profile-name-gen" id="psGenName" title="Generate a name">GENERATE NAME</button></div></div>';
         const btnIcon = (kind) => ProfileSelectionManager.btnIconHtml(kind);
-        const primary = (pickFaction || pilotStep || startStep || galaxyStep) ? 'NEXT' : (missionStep ? 'START' : 'SAVE');
+        const primary = (pickFaction || pilotStep || startStep || partsStep || galaxyStep) ? 'NEXT' : (missionStep ? 'START' : 'SAVE');
         const secondary = create && !pickFaction ? 'BACK' : 'CANCEL';
         const hint = pickFaction ? '← → Faction | ENTER Confirm | ESC Cancel'
             : pilotStep ? '↑ ↓ Row | ← → Change | R Randomize | ENTER Next | ESC Back'
             : startStep ? '↑ ↓ Row | ← → Change | ENTER Next | ESC Back'
+            : partsStep ? '↑ ↓ Slot | ← → Part | ENTER Next | ESC Back'
             : galaxyStep ? '← → Galaxy | N New galaxy | ENTER Next | ESC Back'
             : missionStep ? '↑ ↓ ← → Story | ENTER Start | ESC Back'
             : (create ? '↑ ↓ Row | ← → Change | ENTER Save | ESC Back' : 'ENTER Save | ESC Cancel');
@@ -144,23 +181,37 @@ extendClass(ProfileSelectionManager, {
             ${stepperHtml}
             ${pickFaction ? factionHomeHtml : `
             <div class="profile-selection-content profile-selection-floating profile-selection-name-mode${create && !pickFaction ? ' is-name-step' : ''}${pilotStep ? ' is-pilot-step' : ''}">
-                ${startStep || missionStep ? '' : `<h2 class="profile-selection-title">${title}</h2>`}
+                ${startStep || missionStep || partsStep ? '' : `<h2 class="profile-selection-title">${title}</h2>`}
                 ${missionStep ? '' : swatchesHtml + inputHtml}
-                ${create && !missionStep ? this.renderStartOptionsHtml(pilotStep ? true : (startStep ? 'none' : false)) : ''}
-                ${startStep ? `<div class="profile-start-main">${this.renderKitListHtml()}${previewHtml}</div>` : (missionStep ? missionHtml : previewHtml)}
+                ${create && !missionStep && !partsStep ? this.renderStartOptionsHtml(pilotStep ? true : (startStep ? 'none' : false)) : ''}
+                ${startStep ? `<div class="profile-start-main">${this.renderKitListHtml()}${previewHtml}</div>` : (missionStep ? missionHtml : (partsStep ? this.renderPartsStep() : previewHtml))}
             </div>`}
             <div class="profile-selection-bar${create ? ' onboarding-bar' : ''}"><div class="profile-selection-actions">
                 <button class="action-button secondary" id="psCancelMode">${btnIcon(secondary === 'BACK' ? 'back' : 'cancel')}${secondary}</button>
-                <button class="action-button" id="psSave">${btnIcon((pickFaction || pilotStep || startStep || galaxyStep) ? 'next' : 'save')}${primary}</button>
+                <button class="action-button" id="psSave">${btnIcon((pickFaction || pilotStep || startStep || partsStep || galaxyStep) ? 'next' : 'save')}${primary}</button>
             </div>
             <div class="profile-selection-instructions"><p>${hint}</p></div></div>
         `);
+        // Pilot step: name and generator belong to the portrait, they sit in its column only.
+        if (pilotStep) {
+            const side = this.overlay.querySelector('.profile-pilot-side');
+            const nameRow = this.overlay.querySelector('.profile-name-row');
+            if (side && nameRow) side.prepend(nameRow);
+        }
         if (!reuse) (this.host || document.body).appendChild(this.overlay);
         // Reuse onboarding stepper/bar chrome for every create-wizard step (homeworld-only CSS below stays inert elsewhere).
         this.overlay.classList.toggle('onboarding-overlay', !!create);
         this.fitWizardBars();
         requestAnimationFrame(() => this.fitWizardBars());
+        const opts = this._startOpts;
+        if (create && !pickFaction && opts && opts.faction === this.pendingFaction) {
+            opts.reached = Math.max(stepIdx, Number(opts.reached) || 0);
+            if (this.savePilotState) this.savePilotState();
+        }
+        this.animateStepChange(reuse ? this._shownStep : null, step);
+        this._shownStep = step;
         if (pilotStep) this.ensurePilotPicksFit();
+        if (partsStep) this.bindPartsStep();
         const input = this.overlay.querySelector('#profileNameInput');
         if (input && this.mode === 'rename' && profiles[this.selectedIndex]) {
             input.value = profiles[this.selectedIndex].name;
@@ -222,6 +273,8 @@ extendClass(ProfileSelectionManager, {
                 input.select();
             });
         }
+        const configBtn = this.overlay.querySelector('#psConfigShip');
+        if (configBtn) configBtn.addEventListener('click', () => { this.createStep = 'parts'; this.createUI(); });
         const testBtn = this.overlay.querySelector('#psTestShip');
         if (testBtn) {
             testBtn.addEventListener('click', () => {
@@ -309,6 +362,7 @@ extendClass(ProfileSelectionManager, {
             o.lookKey = 'v';
             o.look = Object.assign({}, o.look, { v: Number(b.getAttribute('data-pp-pick')) });
             this.refreshPilotRow();
+            this.enableSetupStep();
         }));
         // Hover a head → the big portrait previews that face (with the current backdrop); leaving restores the chosen one.
         const ppMain = () => this.overlay && this.overlay.querySelector('#psPortrait canvas.vx-portrait');
@@ -411,8 +465,9 @@ extendClass(ProfileSelectionManager, {
             this.applyPendingFactionLook(true);
         };
         const confirm = () => {
-            if (pickFaction || pilotStep || startStep || galaxyStep) {
-                this.createStep = pickFaction ? 'pilot' : (pilotStep ? 'name' : (startStep ? 'galaxy' : 'mission'));
+            if (partsStep && !this.partsArmed()) return;          // no ship leaves the dock unarmed
+            if (pickFaction || pilotStep || startStep || partsStep || galaxyStep) {
+                this.createStep = pickFaction ? 'pilot' : (pilotStep ? 'name' : (startStep ? 'parts' : (partsStep ? 'galaxy' : 'mission')));
                 this.createUI();
             } else {
                 this.saveName();
@@ -420,7 +475,7 @@ extendClass(ProfileSelectionManager, {
         };
         const cancel = () => {
             if (create && !pickFaction) {
-                this.createStep = missionStep ? 'galaxy' : (galaxyStep ? 'name' : (pilotStep ? 'faction' : 'pilot'));
+                this.createStep = missionStep ? 'galaxy' : (galaxyStep ? 'parts' : (partsStep ? 'name' : (pilotStep ? 'faction' : 'pilot')));
             } else if (create && (this._createOnly || !this.getProfiles().length)) {
                 // Nothing to go back to: leave (back to the start menu).
                 this.close();
@@ -456,6 +511,7 @@ extendClass(ProfileSelectionManager, {
         });
         this.overlay.querySelectorAll('[data-step-go]').forEach((btn) => {
             btn.addEventListener('click', () => {
+                if (partsStep && !this.partsArmed()) return;      // same rule as NEXT
                 this.createStep = btn.getAttribute('data-step-go');
                 this.createUI();
             });
@@ -469,7 +525,7 @@ extendClass(ProfileSelectionManager, {
         // buttons move between buttons, the name input moves the caret.
         const rows = pickFaction ? ['faction', 'buttons']
             : (pilotStep ? ['name'].concat(this._startOpts && this._startOpts.look ? ['pilot'] : [], ['buttons'])
-                : (startStep ? ['kit', 'buttons'] : (galaxyStep ? ['galaxy', 'buttons'] : (missionStep ? ['mission', 'buttons'] : ['name', 'buttons']))));
+                : (startStep ? ['kit', 'buttons'] : partsStep ? ['part', 'buttons'] : (galaxyStep ? ['galaxy', 'buttons'] : (missionStep ? ['mission', 'buttons'] : ['name', 'buttons']))));
         let row = 0;
         let btnIdx = 0;
         const buttons = [saveBtn, cancelBtn];
@@ -504,6 +560,18 @@ extendClass(ProfileSelectionManager, {
             const cur = chips.findIndex((c) => c.classList.contains('selected'));
             chips[((cur < 0 ? 0 : cur) + d + chips.length) % chips.length].click();
         };
+        const stepPart = (d) => {
+            const cards = Array.from(this.overlay.querySelectorAll('.ps-card:not(.is-locked)'));
+            if (!cards.length) return;
+            const cur = cards.findIndex((c) => c.classList.contains('selected'));
+            cards[((cur < 0 ? (d > 0 ? -1 : 0) : cur) + d + cards.length) % cards.length].click();
+        };
+        const stepPartSlot = (d) => {
+            const slots = Array.from(this.overlay.querySelectorAll('.ps-slot'));
+            const cur = slots.findIndex((c) => c.classList.contains('is-focus'));
+            if (slots[cur + d]) { slots[cur + d].click(); return true; }
+            return false;
+        };
         syncFocus();
 
         this._keyHandler = (e) => {
@@ -522,6 +590,9 @@ extendClass(ProfileSelectionManager, {
                 } else if (id === 'galaxy' || id === 'kit' || id === 'mission') {
                     e.preventDefault();
                     stepOption(id, d);
+                } else if (id === 'part') {
+                    e.preventDefault();
+                    stepPart(d);
                 } else if (id === 'pilot') {
                     e.preventDefault();
                     this.stepPilotLook(this._startOpts.lookKey, d);
@@ -540,6 +611,7 @@ extendClass(ProfileSelectionManager, {
             }
             if (key === 'ArrowUp' || key === 'ArrowDown') {
                 e.preventDefault();
+                if (id === 'part' && stepPartSlot(key === 'ArrowDown' ? 1 : -1)) return;
                 row = Math.max(0, Math.min(rows.length - 1, row + (key === 'ArrowDown' ? 1 : -1)));
                 syncFocus();
                 return;
@@ -697,6 +769,7 @@ ProfileSelectionManager.stepIconHtml = function (key) {
         pilot: 'M4 1h4v1h1v3H8v1H4V5H3V2h1zM2 8h8v1h1v2H1V9h1z',
         name: 'M5 1h2v2h2v1h2v4h-2v1H7v2H5v-2H3V9H1V4h2V3h2zM5 5v2h2V5z',
         galaxy: 'M4 1h4v1h2v1h1v2h1v2h-1v2h-1v1H8v1H4v-1H2v-1H1V8H0V5h1V3h1V2h2zM4 4v4h4V4z',
+        parts: 'M3 1h2v3h2V1h2v1h1v3H9v1H8v5H4V6H3V5H2V2h1z',
         mission: 'M5 0h2v2h3v2h2v2h-2V4H8v2H6V4H4v2H2V6H0V4h2V2h3zM5 6h2v2h2v2H8v2H6v-2H4V8h2z'
     };
     return `<svg class="profile-stepper-icon" viewBox="0 0 12 12" width="40" height="40" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${paths[key]}"/></svg>`;

@@ -53,8 +53,18 @@ extendClass(ShipLoadoutManager, {
         const moduleScales = this.normalizeModuleScales(L.moduleScales);
         // Place with unscaled footprint; apply moduleScales from center at the end
         // so the slider grows the module in place instead of shoving it sideways.
+        let ctx = null;                        // the returned context; gets mountSizes in the placing phase
         const resolveDim = (id, kind, base) => {
-            const d = this.resolveComponentDim(id, kind, base, evenSize);
+            let d = this.resolveComponentDim(id, kind, base, evenSize);
+            const ms = ctx && ctx.mountSizes;
+            if (kind === 'weapon' && ms && ms.weapon) {
+                // Guns: a single is at least 4 units (rounding must not shrink it to pair size),
+                // each half of a split pair is half of that single.
+                const full = this.resolveComponentDim(id, kind, ms.weapon, evenSize);
+                const w = Math.max(4, full.w), h = Math.max(4, full.h);
+                const half = (v) => Math.max(2, Math.floor(v / 4) * 2);
+                d = base < ms.weapon ? { w: half(w), h: half(h) } : { w: w, h: h };
+            }
             const s = (moduleScales[kind] && moduleScales[kind][id]) || 1;
             return {
                 w: d.w,
@@ -272,7 +282,7 @@ extendClass(ShipLoadoutManager, {
         // of the wider core edge, which left a gap only a thin strut crossed.
         const wingShiftX = Math.round(coreWidth * L.wingOffsetX) - scaledCenterX;
 
-        return {
+        ctx = {
             coreWidth, coreHeight, L, ms, gap, evenSize, edgeMs, centerMs, hullMid, parts,
             uv, alignCenter, resolveDim, pushPart, segGap, wingGap, segmentOffset,
             moduleOffset, frontH, backH, centerH, wingSpan, wingH, scaledFrontW,
@@ -281,5 +291,6 @@ extendClass(ShipLoadoutManager, {
             expandBack, insertH, totalCoreH, baseCoreH, hullBottom, frontY, centerY, backY, wingY, wingShiftX,
             segmentScale
         };
+        return ctx;
     },
 });

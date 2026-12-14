@@ -98,6 +98,7 @@ extendClass(GalaxyMapManager, {
             if (!cur) return;
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
+            this.syncEdgeMarkers();
         };
         // Pointer events can arrive faster than the display refresh. Coalesce
         // them so map bounds, viewBox math, and SVG writes happen at most once
@@ -120,6 +121,7 @@ extendClass(GalaxyMapManager, {
             if (this._reuseQuietUntil && performance.now() < this._reuseQuietUntil) {
                 const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
                 cur.setAttribute('viewBox', v.join(' '));
+                this.syncEdgeMarkers();
                 const dFloat = this.getMapDetailFloat ? this.getMapDetailFloat() : this.getMapDetail();
                 cur.style.setProperty('--gm-px', String(1 / Math.max(0.5, dFloat)));
                 this._mapArtSKey = this.getMapScaleKey();
@@ -137,6 +139,7 @@ extendClass(GalaxyMapManager, {
             }
             const v = this.getMapViewBox(GM_MAP_W, GM_MAP_H, GM_MAP_PAD);
             cur.setAttribute('viewBox', v.join(' '));
+            this.syncEdgeMarkers();
             const dFloat = this.getMapDetailFloat ? this.getMapDetailFloat() : this.getMapDetail();
             cur.style.setProperty('--gm-px', String(1 / Math.max(0.5, dFloat)));
             this.updateSelectionFrames();

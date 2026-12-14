@@ -27,11 +27,40 @@
     let showNormals = false;    // dev view: the normal map itself instead of the lighting
     // Percent values set in the remote (FX tab); 0 switches that part off.
     const KEY = "vf-bezel-light";
-    const settings = { strength: 100, range: 100, duration: 100, explosion: 100, shot: 100, hit: 100, depth: 100, relief: 70, cut: 60, lip: 0, bloomStrength: 100, bloomRange: 100 };
+    const settings = { strength: 100, range: 100, duration: 100, explosion: 100, shot: 100, hit: 100, depth: 100, relief: 70, cut: 60, lip: 0, bloomStrength: 100, bloomRange: 100, shadow: 100, glare: 100 };
     try {
         const saved = JSON.parse(localStorage.getItem(KEY) || "null");
         Object.keys(settings).forEach((k) => { if (saved && Number.isFinite(saved[k])) settings[k] = saved[k]; });
     } catch (e) { /* defaults */ }
+
+    /** A switch of the remote (index.html vfBezelVis). */
+    const vis = (key) => !window.vfBezelVis || window.vfBezelVis.get(key);
+    // Only PERFORMANCE MODE stops the monitor light. HEAVY FX (off by default) concerns the screen filters.
+    const perfOff = () => document.documentElement.hasAttribute("data-vf-performance");
+    /** Continuous light (picture on the glass or faction glow) is wanted; it does not need the BLOOM screen effect. */
+    const ambientOn = () => !perfOff() && vis('light') && settings.bloomStrength > 0 && (vis('mscreen') || vis('mglow'));
+    let movingSource = false;   // a canvas lights the frame: keep the frame loop running
+    let paintedKey = '', paintedMap = null;
+    // The picture changes every frame; the reflection follows it softly (no flicker), one held source per edge slot.
+    const held = new Array(32).fill(null);
+    function follow(best) {
+        const out = [];
+        for (let i = 0; i < held.length; i++) {
+            const t = best[i];
+            let h = held[i];
+            if (t) {
+                if (!h) h = held[i] = Object.assign({}, t, { p: 0, c: t.c.slice() });
+                const k = 0.12;
+                h.x += (t.x - h.x) * k; h.y += (t.y - h.y) * k; h.r += (t.r - h.r) * k; h.p += (t.p - h.p) * k;
+                h.c = h.c.map((v, j) => v + (t.c[j] - v) * k);
+            } else if (h) {
+                h.p *= 0.93;
+                if (h.p < 0.02) h = held[i] = null;
+            }
+            if (h) out.push(Object.assign({}, h, { c: h.c.map(Math.round) }));
+        }
+        return out;
+    }
 
     // Geometry is measured rarely (it forces style + layout): cached, dropped when the frame resizes / restyles / once a second.
     let geo = null, geoAt = 0;
@@ -53,7 +82,9 @@
             const an = document.getAnimations().find((a) => a.animationName === "vf-bz-custom");
             if (an && an.currentTime != null) {
                 const ms = A.ms || 1000;
-                const k = Math.floor(((Number(an.currentTime) % ms) / ms) * A.urls.length) % A.urls.length;
+                // The light follows four poses of the loop, not every frame: one light map each is a lot of memory and work.
+                const step = Math.max(1, Math.ceil(A.urls.length / 4));
+                const k = Math.floor((Math.floor(((Number(an.currentTime) % ms) / ms) * A.urls.length) % A.urls.length) / step) * step;
                 return A.urls[k] || A.urls[0];
             }
         }
@@ -98,7 +129,7 @@
         const strip = showStrip && /url\(["']?(.*?)["']?\)/.exec(bar.backgroundImage || "");
         const stripH = showStrip ? (parseFloat(bar.height) || 0) * scale : 0;
         const still = (url ? url[1] : "");
-        return { fr, strip: strip ? strip[1] : "", stripH, rect: r, still, url: still, rim, inset, scale, b, sl, band, box };
+        return { repeat: /^repeat/.test(cs.borderImageRepeat || ""), fr, strip: strip ? strip[1] : "", stripH, rect: r, still, url: still, rim, inset, scale, b, sl, band, box };
     }
 
     function loadArt(url) {
@@ -116,7 +147,7 @@
     }
 
     /** The rim as the browser draws it: 9-slice with per side thickness T R B L and slice sT sR sB sL, edges repeated. */
-    function drawRim(g, art, w, h, T, R, B, L, sT, sR, sB, sL) {
+    function drawRim(g, art, w, h, T, R, B, L, sT, sR, sB, sL, repeat) {
         const iw = art ? art.naturalWidth || art.width : 0;
         const ih = art ? art.naturalHeight || art.height : 0;
         if (!iw || !ih) {
@@ -134,6 +165,17 @@
         const mh = ih - sT - sB;
         const d = (sx, sy, sw, sh, x, y, dw, dh) => { if (sw > 0 && sh > 0 && dw > 0 && dh > 0) g.drawImage(art, sx, sy, sw, sh, x, y, dw, dh); };
         const run = (from, len, tile, put) => {
+            if (repeat) {       // CSS "repeat": natural size, one tile centred, the ends cut off
+                const size = Math.max(1, tile);
+                g.save();
+                g.beginPath();
+                g.rect(0, 0, w, h);
+                g.clip();
+                const first = from + (len - size) / 2;
+                for (let x = first - Math.ceil((first - from) / size) * size; x < from + len; x += size) put(x, size + 0.5);
+                g.restore();
+                return;
+            }
             const n = Math.max(1, Math.round(len / Math.max(1, tile)));
             for (let i = 0; i < n; i++) put(from + (len * i) / n, len / n + 0.5);
         };
@@ -227,7 +269,9 @@
         // One cell per art pixel: each side of the rim is exactly its slice in cells wide, as in the art.
         const b = info.b, sl = info.sl, box = info.box, sc = info.scale || 1;
         // one cell per art pixel (full resolution): the relief lies exactly on the art pixels, clean edges; the work is done in a worker
-        const kx = Math.min(1, sl.l / b.l), ky = Math.min(1, sl.t / b.t);
+        // ONE resolution for both axes: sides of a fitted bezel have different art scales, and two different factors
+        // drew the tiles elsewhere than CSS does (light on empty background next to the art).
+        const kx = Math.min(0.5, Math.max(sl.l / b.l, sl.t / b.t)), ky = kx;
         const w = Math.max(16, Math.round(box.w * sc * kx));
         const h = Math.max(16, Math.round(box.h * sc * ky));
         const tL = Math.max(3, Math.round(b.l * kx)), tR = Math.max(3, Math.round(b.r * kx));
@@ -248,7 +292,7 @@
             // Synthetic fills created normals in the glass opening and outside cutouts.
             const sw = strip ? (strip.naturalWidth || strip.width) * top / (strip.naturalHeight || strip.height || 1) : 0;
             for (let x = 0; sw >= 1 && x < w; x += sw) g.drawImage(strip, x, 0, sw, top);
-            drawRim(g, art, w, h, tT, tR, tB, tL, sl.t, sl.r, sl.b, sl.l);
+            drawRim(g, art, w, h, tT, tR, tB, tL, sl.t, sl.r, sl.b, sl.l, info.repeat);
             g.clearRect(edgeL, top, Math.max(0, w - edgeL - edgeR), Math.max(0, h - top - edgeB));
         };
         paint();
@@ -374,19 +418,20 @@
 
     function draw(now) {
         raf = 0;
-        const bloomOn = settings.bloomStrength > 0 && !!(typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel && uiAppearanceManager.fxLevel('bloom') > 0);
+        const ambient = ambientOn();
         if (!map) {
-            if (!showNormals && (lights.length || bloomOn)) { ensureMap(); raf = requestAnimationFrame(draw); }
+            if (!showNormals && (lights.length || ambient)) { ensureMap(); raf = requestAnimationFrame(draw); }
             return;
         }
-        if (now - last < FRAME_MS) { if (!showNormals) raf = requestAnimationFrame(draw); return; }
+        // Ambient light moves slowly: half the rate of a flash is enough.
+        if (now - last < (lights.length ? FRAME_MS : FRAME_MS * 2)) { if (!showNormals) raf = requestAnimationFrame(draw); return; }
         last = now;
-        if (lights.length || bloomOn) ensureMap();
+        if (lights.length || ambient) ensureMap();
         for (let i = lights.length - 1; i >= 0; i--) {
             if (now - lights[i].t0 >= lights[i].ms) lights.splice(i, 1);
         }
         render(now);
-        if (!showNormals && (lights.length || bloomOn)) raf = requestAnimationFrame(draw);
+        if (!showNormals && (lights.length || (ambient && movingSource))) raf = requestAnimationFrame(draw);
     }
 
     function glassFalloff(m, glass) {
@@ -408,9 +453,12 @@
         if (!map) return;      // being rebuilt for a new size
         const m = map;
         if (showNormals) { paintNormals(m); return; }
-        const bloom = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel
-            ? uiAppearanceManager.fxLevel('bloom') : 0;
-        if (!lights.length && (bloom <= 0 || settings.bloomStrength <= 0)) { hide(m); return; }
+        const fx = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel ? uiAppearanceManager : null;
+        const ambient = ambientOn();
+        const bloom = Math.max(ambient ? 0.5 : 0, fx ? fx.fxLevel('bloom') : 0);
+        movingSource = false;
+        if (!lights.length && !ambient) { hide(m); return; }
+        m.light.el.style.display = "block";      // a hidden canvas has no box to measure
         const at = m.light.el.getBoundingClientRect();
         const sx = m.w / (at.width || 1);
         const sy = m.h / (at.height || 1);
@@ -421,8 +469,8 @@
             return { x: (l.x - at.left) * sx, y: (l.y - at.top) * sy, r, z: 14, p: l.power * Math.min(1, k * 2) * k, c: l.rgb };
         });
         let glass = null;
-        if (bloom > 0 && settings.bloomStrength > 0) {
-            const spread = typeof uiAppearanceManager.fxLevel === 'function' ? uiAppearanceManager.fxLevel('bloomSpread') : 0.2;
+        if (ambient) {
+            const spread = fx ? fx.fxLevel('bloomSpread') : 0.2;
             // The start menu paints into its own canvas. The game canvas can still
             // exist underneath it, but contains none of the visible station light.
             const station = document.querySelector('.start-station-canvas');
@@ -430,9 +478,10 @@
                 && !station.classList.contains('is-swapping')
                 && station.getBoundingClientRect().width > 0
                 && getComputedStyle(station).visibility !== 'hidden';
-            const screen = stationVisible ? station : document.getElementById('gameCanvas');
+            const screen = vis('mscreen') ? (stationVisible ? station : document.getElementById('gameCanvas')) : null;
             const sr = screen && screen.getBoundingClientRect();
             if (sr && sr.width && sr.height && screen.width && screen.height) {
+                movingSource = true;
                 glass = {
                     left: (sr.left - at.left) * sx, right: (sr.right - at.left) * sx,
                     top: (sr.top - at.top) * sy, bottom: (sr.bottom - at.top) * sy
@@ -451,7 +500,7 @@
                 if (pixels) {
                     // The SVG bloom filter thresholds each RGB channel, so a
                     // saturated red or blue emitter must count as bright too.
-                    const threshold = 0.25 + 0.6 * (typeof uiAppearanceManager.fxLevel === 'function' ? uiAppearanceManager.fxLevel('bloomThreshold') : 0.5);
+                    const threshold = 0.25 + 0.6 * (fx ? fx.fxLevel('bloomThreshold') : 0.5);
                     const radius = (60 + 300 * spread) * settings.bloomRange / 100 * sx;
                     // A low screen-bloom value still permits a strong bezel
                     // reflection when INDIRECT STRENGTH is turned up.
@@ -505,15 +554,40 @@
                             for (let x = 0; x < bloomSampleCanvas.width; x += 6) add(x, y, true);
                         }
                     }
-                    live.push(...best.filter(Boolean));
+                    live.push(...follow(best));
                 }
             }
+            const pane = !movingSource && vis('mglow') && document.querySelector('#vf-bezel .vf-bezel-glass');
+            if (pane) {
+                // No picture to sample: the screen glows in the faction colour along its four edges.
+                const pr = pane.getBoundingClientRect();
+                glass = { left: (pr.left - at.left) * sx, right: (pr.right - at.left) * sx, top: (pr.top - at.top) * sy, bottom: (pr.bottom - at.top) * sy };
+                glass.fadeWidth = Math.max(3, Math.min(glass.left, m.w - glass.right, glass.top, m.h - glass.bottom)) * 0.8;
+                bloomSampleCtx.clearRect(0, 0, 1, 1);
+                bloomSampleCtx.fillStyle = getComputedStyle(pane).color;
+                bloomSampleCtx.fillRect(0, 0, 1, 1);
+                const c = bloomSampleCtx.getImageData(0, 0, 1, 1).data;
+                const rgb = [c[0], c[1], c[2]];
+                const gw = glass.right - glass.left, gh = glass.bottom - glass.top;
+                const r = Math.max(gw, gh) * 0.22 * settings.bloomRange / 100;
+                const p = 0.45 * settings.bloomStrength / 100;
+                const spot = (x, y) => live.push({ x, y, r, z: 14, p, c: rgb, ambient: true });
+                [0.1, 0.3, 0.5, 0.7, 0.9].forEach((t) => {
+                    spot(glass.left + gw * t, glass.top); spot(glass.left + gw * t, glass.bottom);
+                    spot(glass.left, glass.top + gh * t); spot(glass.right, glass.top + gh * t);
+                });
+            }
         }
+        // Same sources on the same map: the canvases already show this.
+        const key = lights.length ? '' : live.map((l) => [l.x | 0, l.y | 0, l.r | 0, l.p.toFixed(2), l.c.join()].join()).join(';');
+        if (key && key === paintedKey && paintedMap === m && m.light.el.style.opacity === '1') return;
+        paintedKey = key;
+        paintedMap = m;
         if (!live.length) {
             // A canvas can be blank for one animation frame while it swaps its
             // raster. Fade the previous reflection instead of flashing it off.
             const age = now - lastSourceAt;
-            if (lastSourceAt && age < 1600) {
+            if (movingSource && lastSourceAt && age < 1600) {
                 const opacity = Math.min(1, Math.max(0, (1600 - age) / 600));
                 m.light.el.style.opacity = String(opacity);
                 m.tint.el.style.opacity = String(opacity);
@@ -537,7 +611,8 @@
         const lit = m.light.img.data;
         const tint = m.tint.img.data;
         const fade = glassFalloff(m, glass);
-        const colorShift = bloom > 0 ? 128 : 0;
+        const glowing = live.some((l) => l.ambient);
+        const colorShift = glowing ? 128 : 0;
         let hasTint = false;
         for (let k = 0; k < m.idx.length; k++) {
             const p = m.idx[k];
@@ -621,7 +696,7 @@
             } else tint[o + 3] = 0;
         }
         m.light.ctx.putImageData(m.light.img, 0, 0);
-        m.light.el.style.mixBlendMode = bloom > 0 ? "screen" : "overlay";
+        m.light.el.style.mixBlendMode = glowing ? "screen" : "overlay";
         m.light.el.style.display = "block";
         if (hasTint) {
             m.tint.ctx.putImageData(m.tint.img, 0, 0);
@@ -668,23 +743,22 @@
                 // Filter coordinates follow the unscaled frame box.
                 const w = fr.offsetWidth, h = fr.offsetHeight;
                 setChanged(point, 'x', w / 2);
-                setChanged(point, 'y', h / 2);
+                setChanged(point, 'y', vis('mtop') ? -h * 0.2 : h / 2);
                 setChanged(point, 'z', Math.max(50, Math.min(w, h) * 0.3));
             }
         }
         root.toggleAttribute("data-vf-relief", !!on);
     }
     function refreshSteady(force) {
+        const ambient = ambientOn();
         const root = document.documentElement;
-        const perfOff = root.hasAttribute("data-vf-performance") || root.getAttribute("data-vf-perf-heavy") === "off";
-        const bloomOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel
-            && uiAppearanceManager.fxLevel('bloom') > 0 && settings.bloomStrength > 0;
         // The relief filter follows the art and is independent of reflected
         // bloom; disabling it whenever Bloom was on made RELIEF look broken.
-        reliefFilter(!showNormals && !perfOff && settings.relief > 0);
+        const heavyOff = root.getAttribute("data-vf-perf-heavy") === "off";
+        reliefFilter(!showNormals && !perfOff() && !heavyOff && settings.relief > 0);
         // Bloom illumination is continuous. Hiding the map here every 250 ms
         // made the indirect light appear only briefly while a slider moved.
-        if (!showNormals) { if (!lights.length && !bloomOn && map) hide(map); steadyMap = null; return; }
+        if (!showNormals) { if (!lights.length && !ambient && map) hide(map); steadyMap = null; return; }
         if (lights.length || raf || document.hidden) { steadyMap = null; return; }
         ensureMap().then(() => {
             if (map && !lights.length && (force || map !== steadyMap)) {
@@ -697,10 +771,9 @@
     let prefetching = false;
     function prefetch() {
         const A = window.vfBezelAnim;
-        const bloomOn = !showNormals && settings.bloomStrength > 0 && typeof uiAppearanceManager !== 'undefined'
-            && uiAppearanceManager.fxLevel && uiAppearanceManager.fxLevel('bloom') > 0;
-        if (prefetching || building || (!showNormals && !bloomOn) || !A || !A.urls || !geo) return;
-        const url = A.urls.find((u) => !frameMaps.has(u));
+        if (prefetching || building || (!showNormals && !ambientOn()) || !A || !A.urls || !geo) return;
+        const step = Math.max(1, Math.ceil(A.urls.length / 4));
+        const url = A.urls.find((u, i) => i % step === 0 && !frameMaps.has(u));
         if (!url) return;
         prefetching = true;
         const info = Object.assign({}, geo, { url });
@@ -720,6 +793,11 @@
         document.documentElement.style.setProperty("--vf-lip", settings.lip + "px");
     }
     refreshLip();
+    function refreshGlass() {
+        document.documentElement.style.setProperty("--vf-mshadow", settings.shadow / 100);
+        document.documentElement.style.setProperty("--vf-mglare", settings.glare / 100);
+    }
+    refreshGlass();
 
     // EDGE CUT: the frame gets a ragged outer silhouette, the page shows through. Within a band of uneven
     // depth along each edge only the art's shapes stay; further in, everything stays.
@@ -770,7 +848,7 @@
         g.imageSmoothingEnabled = false;
         const bw = box.w * scale * k0, bh = box.h * scale * k0;
         g.translate(box.l * scale * k0, box.t * scale * k0);
-        drawRim(g, art, bw, bh, b.t * k0, b.r * k0, b.b * k0, b.l * k0, sl.t, sl.r, sl.b, sl.l);
+        drawRim(g, art, bw, bh, b.t * k0, b.r * k0, b.b * k0, b.l * k0, sl.t, sl.r, sl.b, sl.l, info.repeat);
         g.clearRect(band.l * k0, band.t * k0,
             Math.max(0, bw - (band.l + band.r) * k0), Math.max(0, bh - (band.t + band.b) * k0));
         let img;
@@ -792,6 +870,10 @@
         bz.setAttribute("data-vf-cut", "");
         document.documentElement.style.setProperty("--vf-edge-in", mask["--vf-edge-in"]);
         document.documentElement.setAttribute("data-vf-cut", "");
+        // Kept for the next page load: the head script applies it before the first paint.
+        try {
+            localStorage.setItem("vf-bezel-cut-v1", JSON.stringify({ mask, fac: bz.getAttribute("data-faction"), win: innerWidth + "x" + innerHeight }));
+        } catch (e) { /* storage full: built again after the scripts */ }
     }
     function clearCut(bz) {
         bz.removeAttribute("data-vf-cut");
@@ -806,7 +888,11 @@
         // The cut also applies to art that extends past the frame. Otherwise the
         // slider was a no-op for the default bezel configuration.
         const info = settings.cut > 0 ? frameInfo() : null;
-        if (!info) { clearCut(bz); return; }
+        if (!info) {
+            // EDGE CUT switched off: forget the stored mask. (No geometry yet: leave the restored one in place.)
+            if (settings.cut <= 0) { clearCut(bz); try { localStorage.removeItem("vf-bezel-cut-v1"); } catch (e) { /* ignore */ } }
+            return;
+        }
         const key = [settings.cut, info.url, sizeOf(info)].join("|");
         if (key === cutKey && bz.hasAttribute("data-vf-cut")) return;
         cutKey = key;
@@ -921,13 +1007,27 @@
     // Bloom spill is continuous ambient illumination, not a combat flash. Start the
     // renderer even when no flash has previously kicked the RAF loop.
     setInterval(() => {
-        const bloomOn = typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.fxLevel
-            && uiAppearanceManager.fxLevel('bloom') > 0;
-        if (bloomOn && settings.bloomStrength > 0 && !showNormals && !raf) {
+        if (ambientOn() && !showNormals && !raf && !document.hidden) {
             ensureMap();
             raf = requestAnimationFrame(draw);
         }
     }, 250);
+
+    // POWER ON: once the boot veil is gone and the first light is painted, the dark frame lights up.
+    (function powerOn() {
+        const root = document.documentElement;
+        if (root.hasAttribute("data-vf-lit")) return;
+        const retry = () => setTimeout(powerOn, 100);
+        if (document.getElementById("vf-boot-veil") || root.hasAttribute("data-vf-bz-boot") || root.hasAttribute("data-vf-bz-pending")) { retry(); return; }
+        refreshSteady();                       // relief filter
+        const on = () => requestAnimationFrame(() => root.setAttribute("data-vf-lit", ""));
+        if (!ambientOn()) { on(); return; }
+        ensureMap().then(() => {
+            if (!map) { retry(); return; }
+            render(performance.now());
+            on();
+        }, on);
+    })();
 
     let previewAt = 0;
     window.vfBezelLight = {
@@ -953,6 +1053,10 @@
             }
             if (name === "lip") {
                 refreshLip();
+                return;
+            }
+            if (name === "shadow" || name === "glare") {
+                refreshGlass();
                 return;
             }
             if (name === "relief") {

@@ -69,6 +69,7 @@ extendClass(ProfileManager, {
             const rw = this.getMissionReward(gid, entry.planetId, false, p);
             reward = (rw && rw.reward) || { credits: 60 };
         }
+        if (o.main && window.vfStoryGoals) reward = window.vfStoryGoals.missionReward(reward || { credits: 60 });
         p.activeMission = {
             galaxyId: gid,
             planetId: entry.planetId || null,

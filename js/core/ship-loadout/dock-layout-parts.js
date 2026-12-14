@@ -128,6 +128,17 @@ extendClass(ShipLoadoutManager, {
         });
     },
 
+    /** Wizard PARTS preview: an M gun is twice as tall as an S one, an L gun twice as tall and wide (like the tiles). */
+    applyPreviewGunSizes(parts, levels) {
+        if (!levels) return;
+        parts.forEach((part) => {
+            const level = part.kind === 'weapon' && part.slotIndex != null ? Number(levels[part.slotIndex]) || 0 : 0;
+            if (!level) return;
+            part.scaleW = (part.scaleW != null ? part.scaleW : part.width) * (level > 1 ? 2 : 1);
+            part.scaleH = (part.scaleH != null ? part.scaleH : part.height) * 2;
+        });
+    },
+
     /** Weapon size follows its slot size (factors from getWeaponSlotScales). */
     applyWeaponSlotScales(parts, scales) {
         if (!scales) return;
@@ -136,9 +147,12 @@ extendClass(ShipLoadoutManager, {
             if (part.kind !== 'weapon' || part.slotIndex == null) return;
             const f = Number(scales[part.slotIndex]) || 1;
             if (f === 1) return;
-            part.scaleW = even((part.scaleW != null ? part.scaleW : part.width) * f);
-            part.scaleH = even((part.scaleH != null ? part.scaleH : part.height) * f);
             part.slotSizeScale = f;
+            // Halves of a split pair never grow: they stay at most half of the single gun.
+            if (part.split || part.mountSegment === 'wing') return;
+            // A single never rounds down to the size of a half.
+            part.scaleW = Math.max(4, even((part.scaleW != null ? part.scaleW : part.width) * f));
+            part.scaleH = Math.max(4, even((part.scaleH != null ? part.scaleH : part.height) * f));
         });
     },
 
@@ -162,6 +176,21 @@ extendClass(ShipLoadoutManager, {
             if (!r) return;
             r.width = l.width;
             r.x = Math.round(2 * axis - l.x - l.width);
+        });
+        // Two guns at the same height that are only a step or two from mirrored (two slots snapped
+        // to the hull one by one) are made exactly mirrored about the ship axis.
+        const guns = parts.filter((p) => p.kind === 'weapon');
+        const off = (p) => p.x + p.width / 2 - axis;
+        const done = new Set();
+        guns.filter((l) => off(l) < -1).forEach((l) => {
+            const r = guns.filter((q) => !done.has(q) && off(q) > 1 && q.width === l.width && Math.abs(q.y - l.y) <= 1
+                && Math.abs(off(q) + off(l)) <= 2.5).sort((m, n) => Math.abs(off(m) + off(l)) - Math.abs(off(n) + off(l)))[0];
+            if (!r || Math.abs(off(r) + off(l)) < 0.01) return;
+            const d = (off(r) - off(l)) / 2;
+            l.x = Math.round(axis - d - l.width / 2);
+            r.x = Math.round(2 * axis - l.x - l.width);
+            r.y = l.y;
+            done.add(r);
         });
     },
 
@@ -212,7 +241,7 @@ extendClass(ShipLoadoutManager, {
 
     /** buildLayout phase 6: sync wing panels, normalize to bbox and assemble the result. */
     /** Rotate a layout point with its wing around the wing root (renderProceduralWing pivot). */
-    rotateOnWing(seg, degrees, x, y) {
+    rotateOnWing(seg, degrees, x, y, stretch) {
         const deg = Math.max(-180, Math.min(180, Number(degrees) || 0));
         if (!seg || Math.abs(deg) < 0.001) return { x: x, y: y };
         const isLeft = seg.id === 'wingLeft';
@@ -228,11 +257,14 @@ extendClass(ShipLoadoutManager, {
             }
         } catch (e) { /* keep the frame pivot */ }
         const a = deg * Math.PI / 180 * (isLeft ? -1 : 1);
-        const dx = x - px;
-        const dy = y - py;
+        // Same order as the art: turn the unsized wing, then apply WIDTH / HEIGHT.
+        const sx = Math.max(0.5, Math.min(2, Number(stretch && stretch.x) || 1));
+        const sy = Math.max(0.5, Math.min(2, Number(stretch && stretch.y) || 1));
+        const dx = (x - px) / sx;
+        const dy = (y - py) / sy;
         return {
-            x: px + dx * Math.cos(a) - dy * Math.sin(a),
-            y: py + dx * Math.sin(a) + dy * Math.cos(a)
+            x: px + (dx * Math.cos(a) - dy * Math.sin(a)) * sx,
+            y: py + (dx * Math.sin(a) + dy * Math.cos(a)) * sy
         };
     },
 
@@ -328,7 +360,7 @@ extendClass(ShipLoadoutManager, {
         parts.forEach((p) => {
             if (p.mountSegment !== 'wing' || (p.face !== 'left' && p.face !== 'right')) return;
             const seg = segments.find((sg) => sg.id === (p.face === 'left' ? 'wingLeft' : 'wingRight'));
-            const c = this.rotateOnWing(seg, L.wingRotation, p.x + p.width / 2, p.y + p.height / 2);
+            const c = this.rotateOnWing(seg, L.wingRotation, p.x + p.width / 2, p.y + p.height / 2, L.segmentScale && L.segmentScale.wing);
             p.x = c.x - p.width / 2;
             p.y = c.y - p.height / 2;
         });

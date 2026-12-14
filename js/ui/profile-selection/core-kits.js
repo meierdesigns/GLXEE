@@ -55,6 +55,19 @@ extendClass(ProfileSelectionManager, {
                 K('combat_protocol', 'COMBAT PROTOCOL', 'War routine loaded: assault frame, +1 weapon slot', 'kitCombatProtocol', 'player_assault', { slot: 1 })
             ]
         };
+        // The four profiles every faction offers: same hull, same traits. The faction's own name, stories and doctrine stay.
+        const PROFILES = [
+            ['player_assault', 'OFFENSIVE', 'Assault frame with a spare gun mount', 'kitOffensive', { slot: 1 }, { speed: 1, damage: 2 }],
+            ['player_heavy', 'DEFENSIVE', 'Heavy hull and a store of armor ore', 'kitDefensive', { res: { ore: 80 } }, { hull: 2, armor: 2 }],
+            ['player_interceptor', 'TACTICAL', 'Fast interceptor and a credit reserve', 'kitTactical', { credits: 200 }, { speed: 2, damage: 1 }],
+            ['player_scrap', 'TECHNICIAN', 'Workshop frame with spare parts', 'kitTechnician', { res: { scrap: 100, crystal: 10 } }, { hull: 1, armor: 1 }]
+        ];
+        Object.keys(defs).forEach((f) => {
+            defs[f] = PROFILES.map(([ship, label, text, icon, bonus, stats]) => {
+                const kit = defs[f].find((k) => k.ship === ship);
+                return Object.assign(kit, { role: label, text, icon, stats, bonus: Object.assign({ areas: Object.assign({}, roleAreas[ship]) }, JSON.parse(JSON.stringify(bonus))) });
+            });
+        });
         Object.keys(defs).forEach((f) => {
             const d = DOCTRINE[f] || {};
             defs[f].forEach((kit) => {
@@ -75,6 +88,8 @@ extendClass(ProfileSelectionManager, {
     },
     /** Start kits open at most nose + 1 wing row (a wing row is a mirrored pair, so that is 3 guns). More has to be earned. */
     START_MAX_WEAPON_SLOTS: 3,
+    /** TEST ONLY: extra weapon slots on the PARTS step, on top of what the kit opens. Set to 0 to remove. */
+    PARTS_TEST_WEAPON_SLOTS: 0,
     /** Wing slot rows of the start ship: the kit's wing level (a pair per row), its bought slots, and room for the second weapon. */
     startWingRows(kit) {
         const k = kit || this.currentKit();
@@ -194,7 +209,7 @@ extendClass(ProfileSelectionManager, {
     startKits() {
         const rk = (id) => (typeof homeStationUI !== 'undefined' && homeStationUI.resourceIconKey) ? homeStationUI.resourceIconKey(id) : null;
         const ik = (k) => (['credits', 'scrap', 'ore', 'crystal'].indexOf(k.icon) >= 0 ? rk(k.icon) : k.icon);
-        return this.factionKits().map((k) => [k.id, k.label, k.text, ik(k)]);
+        return this.factionKits().map((k) => [k.id, k.label, k.text, ik(k), k.role]);
     },
     /** Every start profile launches in its own hull. */
     kitShipId(kit) {
@@ -215,7 +230,12 @@ extendClass(ProfileSelectionManager, {
         const dis = {};
         (kit.off || []).forEach((a) => { dis[a] = true; });
         const rows = this.startWingRows ? this.startWingRows() : null;
+        const o = this._startOpts || {};
+        const picked = o.parts && this.partsStateKey && o.partsKey === this.partsStateKey() ? this.pickedLoadout() : null;
         return {
+            previewProfileStats: kit.stats,
+            previewParts: picked,
+            previewSegmentOffset: picked ? o.segmentOffset : null,
             faction: this.pendingFaction,
             factionPreview: true,
             previewDisabledAreas: dis,
@@ -223,7 +243,7 @@ extendClass(ProfileSelectionManager, {
             previewSingleGun: true,
             previewWeapon2: (kit.bonus || {}).weapon2 || null,
             previewWingRows: rows,
-            previewSig: [this.pendingFaction, kit.id, JSON.stringify(dis), kit.coreGun || '', (kit.bonus || {}).weapon2 || '', JSON.stringify(rows)].join('|')
+            previewSig: [this.pendingFaction, kit.id, JSON.stringify(dis), kit.coreGun || '', (kit.bonus || {}).weapon2 || '', JSON.stringify(rows), JSON.stringify(picked), JSON.stringify(picked ? o.segmentOffset : null)].join('|')
         };
     },
     /** Ship name + key stats under the preview (start step). */
@@ -245,38 +265,43 @@ extendClass(ProfileSelectionManager, {
         if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }   // untouched when unchanged: no icon reload flicker
         if (this.updateShipScan) this.updateShipScan();
     },
-    /** START PROFILE list (left column of the start step): one selectable row per kit with what it grants. */
+    /** PROFILE list (left column of the start step): one selectable card per profile; the hovered one shows its role. */
     renderKitListHtml() {
         const sel = this.currentKit().id;
         return `<div class="profile-start-col"><div class="profile-start-row profile-kit-list" data-start-row="kit">
-            <span class="profile-start-label">START PROFILE</span>
-            ${this.startKits().map(([v, l, t, k]) => `<button type="button" class="profile-start-chip profile-kit-item${sel === v ? ' selected' : ''}"` +
-                ` data-start-opt="kit" data-value="${v}" aria-pressed="${sel === v}" tabindex="-1" title="${t}">` +
-                `<span class="profile-kit-icon">${(() => { const m = k && typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? /src="([^"]+)"/.exec(iconRenderer.imgHtml(k, 64, 'hs-pixel') || '') : null; return m ? `<i class="pk-kit-ico" style="--pk-img:url('${m[1]}')"></i>` : ''; })()}</span>` +
-                `<span class="profile-kit-text"><b>${l}</b></span></button>`).join('')}
+            <span class="profile-start-label">PROFILE</span>
+            ${this.startKits().map(([v, l, t, k, role]) => `<button type="button" class="profile-start-chip profile-kit-item${sel === v ? ' selected' : ''}"` +
+                ` data-start-opt="kit" data-value="${v}" aria-pressed="${sel === v}" tabindex="-1">` +
+                `<span class="profile-kit-icon">${this.kitIconHtml(k)}</span>` +
+                `<span class="profile-kit-text"><b>${l}</b></span><span class="profile-kit-more"><span><strong>${role}</strong>${t}</span></span></button>`).join('')}
         </div>
         <div class="profile-ship-scan" aria-label="Hull scan"><canvas class="pss-canvas"></canvas></div>
+        <button type="button" class="profile-test-btn pss-config" id="psConfigShip" tabindex="-1" title="Pick parts and arrange the hull">CONFIG</button>
         </div>`;
+    },
+    /** Profile icon: the vector drawing in a lightened faction colour, with its own dark outline; else the masked sprite. */
+    kitIconHtml(key) {
+        if (!key || typeof iconRenderer === 'undefined' || !iconRenderer.imgHtml) return '';
+        const hex = /^#([0-9a-f]{6})$/i.exec(String(this.getFactionColor(this.pendingFaction) || ''));
+        const tint = hex ? '#' + [0, 2, 4].map((i) => { const v = parseInt(hex[1].substr(i, 2), 16); return Math.round(v + (255 - v) * 0.35).toString(16).padStart(2, '0'); }).join('') : null;
+        const vec = iconRenderer.vectorIconUrl ? iconRenderer.vectorIconUrl(key, 64, tint) : null;
+        if (vec) return `<img class="pk-kit-vec" src="${vec.url}" alt="">`;
+        const m = /src="([^"]+)"/.exec(iconRenderer.imgHtml(key, 64, 'hs-pixel') || '');
+        return m ? `<i class="pk-kit-ico" style="--pk-img:url('${m[1]}')"></i>` : '';
     },
     /** Free hull-area levels a new pilot may hand out in the start step. */
     startAreaBudget() { return 2; },
-    /** Read-only hull overview under the ship: size and slots per area, plus the weapon the hull starts with. */
-    renderLoadoutHtml() {
-        const kitObj = this.currentKit();
+    /** Weapon numbers on the same 1-5 scale as the faction ratings: damage per volley and volleys per second. */
+    weaponLevels(damage, count, cooldown) {
+        const level = (v, steps) => 1 + steps.filter((s) => v > s).length;
+        return {
+            damage: level((Number(damage) || 0) * Math.max(1, Number(count) || 1), [6, 10, 14, 20]),
+            rate: level(1000 / (Number(cooldown) || 300), [1.2, 2, 3, 4.5])
+        };
+    },
+    /** Plain stat lines of a part (description first), joined with line-break entities. */
+    partTip(kind, id) {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
-        const list = slm && slm.getShipAreas ? slm.getShipAreas() : [{ id: 'front', label: 'NOSE' }, { id: 'center', label: 'CORE' }, { id: 'back', label: 'AFT' }, { id: 'wing', label: 'WINGS' }];
-        const max = slm && slm.getMaxAreaLevel ? slm.getMaxAreaLevel() : 2;
-        const size = (l) => (slm && slm.slotSizeLabel ? slm.slotSizeLabel(l) : 'SML'[l]);
-        const base = (kitObj.bonus && kitObj.bonus.areas) || {};
-        const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(this.startShipId())) || {};
-        const weapon = String(cfg.defaultWeapon || cfg.weapon || 'laser').replace(/_/g, ' ').toUpperCase();
-        const startWeaponId = String(cfg.defaultWeapon || cfg.weapon || 'laser');
-        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
-        const kindColor = { weapon: '#ff6a4a', defense: '#7aa8ff', energy: '#ffd24a', ability: '#6dff8a' };
-        const kindIcon = { weapon: 'statWeapon', defense: 'statArmor', energy: 'statEnergy', ability: 'statAbilities' };
-        // One slot box: the installed part's icon, or the slot type's icon dimmed when empty.
-        // Hover text of a part: name plus its stats from the weapon / ability configs.
-        const tipOf = (kind, id) => {
             const lines = [];
             const e = slm && slm.getModuleConfigEntry ? slm.getModuleConfigEntry(kind, id) : null;
             const num = (label, v, unit) => { if (v != null && v !== '' && isFinite(v) && Number(v) !== 0) lines.push(label + ': ' + (Math.round(Number(v) * 100) / 100) + (unit || '')); };
@@ -284,9 +309,8 @@ extendClass(ProfileSelectionManager, {
                 const desc = e.uiDescription || e.description;
                 if (desc) lines.push(String(desc).toUpperCase());
                 if (kind === 'weapon') {
-                    num('DAMAGE', e.damage); num('BULLETS', e.bulletCount > 1 ? e.bulletCount : 0);
-                    if (e.cooldown) lines.push('FIRE RATE: ' + (Math.round(1000 / e.cooldown * 10) / 10) + '/S');
-                    num('SHOT SPEED', e.speed); num('ENERGY COST', e.energyCost);
+                    const lv = this.weaponLevels(e.damage, e.bulletCount, e.cooldown);
+                    lines.push('DAMAGE: ' + lv.damage + '/5', 'FIRE RATE: ' + lv.rate + '/5');
                 } else {
                     num('COOLDOWN', e.cooldown ? e.cooldown / 1000 : 0, 'S'); num('DURATION', e.duration ? e.duration / 1000 : 0, 'S');
                     num('ENERGY COST', e.energyCost); num('ENERGY', e.maxEnergy || e.energy); num('REGEN', e.regen || e.energyRegen, '/S');
@@ -324,7 +348,24 @@ extendClass(ProfileSelectionManager, {
                 if (fx.armor) lines.push('ARMOR: ' + (fx.armor > 0 ? '+' : '') + fx.armor);
             }
             return lines.join('&#10;').replace(/"/g, '&quot;') || 'NO STATS';
-        };
+    },
+    /** Read-only hull overview under the ship: size and slots per area, plus the weapon the hull starts with. */
+    renderLoadoutHtml() {
+        const kitObj = this.currentKit();
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const list = slm && slm.getShipAreas ? slm.getShipAreas() : [{ id: 'front', label: 'NOSE' }, { id: 'center', label: 'CORE' }, { id: 'back', label: 'AFT' }, { id: 'wing', label: 'WINGS' }];
+        const max = slm && slm.getMaxAreaLevel ? slm.getMaxAreaLevel() : 2;
+        const size = (l) => (slm && slm.slotSizeLabel ? slm.slotSizeLabel(l) : 'SML'[l]);
+        const base = (kitObj.bonus && kitObj.bonus.areas) || {};
+        const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(this.startShipId())) || {};
+        const weapon = String(cfg.defaultWeapon || cfg.weapon || 'laser').replace(/_/g, ' ').toUpperCase();
+        const startWeaponId = String(cfg.defaultWeapon || cfg.weapon || 'laser');
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        const kindColor = { weapon: '#ff6a4a', defense: '#7aa8ff', energy: '#ffd24a', ability: '#6dff8a' };
+        const kindIcon = { weapon: 'statWeapon', defense: 'statArmor', energy: 'statEnergy', ability: 'statAbilities' };
+        // One slot box: the installed part's icon, or the slot type's icon dimmed when empty.
+        // Hover text of a part: name plus its stats from the weapon / ability configs.
+        const tipOf = (kind, id) => this.partTip(kind, id);
         const slot = (kind, id, lvl, hoverKey) => {
             let key = kindIcon[kind];
             if (id && slm && slm.resolveModuleIcon) { try { key = slm.resolveModuleIcon({ kind, id }) || key; } catch (e) { /* keep type icon */ } }
@@ -394,23 +435,32 @@ extendClass(ProfileSelectionManager, {
         const many = (kind, n, list) => Array.from({ length: n }, (_, i) => filled(kind, (list || [])[i] || null, 0)).join('') || '<em>–</em>';
         const parts = `<div class="pl-parts">` +
             [['defense', caps.defenses, dl.defenses], ['energy', caps.energy, dl.energy], ['ability', caps.abilities, dl.abilities]].map(([k, n, l]) => `<div class="pl-row">${kindIco(k, k.toUpperCase())}<span class="pl-slots">${many(k, n || 0, l)}</span></div>`).join('') + `</div>`;
-        const invHtml = this.renderStartInvHtml(kitObj, [['weapon', (dl.weaponSlots || []).find(Boolean) || (dl.weapons && dl.weapons[0]) || startWeaponId],
-            ['defense', dl.defenses[0]], ['energy', dl.energy[0]], ['ability', dl.abilities[0]], ['weapon', w2]], kindColor, tipOf);
+        const invHtml = this.renderStartInvHtml(kitObj, kindColor);
         // Ship stats take the sidebar's top (the inventory below already shows every part).
         const ir2 = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
-        const stat = (l, v, key, cls) => {
+        // Each stat tile also carries the hull's slots of the kind that feeds it.
+        const plan = this.startSlotPlan();
+        const slotChip = (kind, icon) => {
+            const n = plan.filter((sl) => sl.kind === kind).length;
+            const ico = ir2 ? String(ir2.imgHtml(icon, 16, 'hs-pixel', kindColor[kind], false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
+            return `<span class="pk-slots" style="--pk-c:${kindColor[kind]}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${kind.toUpperCase()} ${n === 1 ? 'SLOT' : 'SLOTS'}" data-ui-tip="EQUIPPED IN THE PARTS STEP">${ico}<em>×${n}</em></span>`;
+        };
+        const stat = (l, n, key, cls, kind, icon) => {
             const m = ir2 ? /src="([^"]+)"/.exec(ir2.imgHtml(key, 28, 'hs-pixel') || '') : null;
             // Layout inline: older start-step rules restyle .pk-stat.
-            return `<span class="pk-stat pk-${cls}" style="display:grid;grid-template-columns:32px 1fr;grid-template-areas:'i v' 'i l';column-gap:10px;align-items:center;padding:8px 10px">` +
+            return `<span class="pk-stat pk-${cls}${n ? ' is-boost' : ' is-zero'}" style="--pk-c:${kindColor[kind]};display:grid;grid-template-columns:32px 1fr;grid-template-areas:'i v' 'i l';column-gap:10px;align-items:center;padding:8px 10px">` +
                 `<i class="pk-ico" style="grid-area:i;display:block;width:32px;height:32px${m ? `;--pk-img:url('${m[1]}')` : ''}"></i>` +
-                `<b style="grid-area:v;font-size:20px;line-height:1.1">${v != null ? v : '–'}</b><small style="grid-area:l;font-size:12px;letter-spacing:2px">${l}</small></span>`;
+                `<b style="grid-area:v;font-size:20px;line-height:1.1">${n ? '+' + n : '0'}</b><small style="grid-area:l;font-size:12px;letter-spacing:2px">${l}</small>${slotChip(kind, icon)}</span>`;
         };
-        const stats = stat('SPEED', cfg.speed, 'statSpeed', 'speed') + stat('HULL', cfg.maxHealth, 'statHealth', 'hull') +
-            stat('ARMOR', cfg.armor, 'statArmor', 'armor') + stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', 'damage');
+        // Only what the profile adds, in points (0 to 2).
+        const boost = kitObj.stats || {};
+        // Same order as the slot kinds everywhere else: weapon, defense, energy, ability.
+        const stats = stat('DAMAGE', boost.damage, 'statDamage', 'damage', 'weapon', 'statWeapon') + stat('ARMOR', boost.armor, 'statArmor', 'armor', 'defense', 'statArmor') +
+            stat('HULL', boost.hull, 'statHealth', 'hull', 'energy', 'statEnergy') + stat('SPEED', boost.speed, 'statSpeed', 'speed', 'ability', 'statAbilities');
         // Equipped weapons in slot order, each with a slot / fire-key badge (several guns: A / S / D, one gun: SPACE).
         const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
         const gunId = (dl.weaponSlots || []).find(Boolean) || (dl.weapons && dl.weapons[0]) || startWeaponId;
-        const fam = this.startWeaponSlots(gunId);
+        const fam = this.startWeaponSlots(gunId).map(() => null);   // parts are chosen in the PARTS step
         const keyOf = (i) => (fam.length > 1 ? ['A', 'S', 'D'][i] || 'SPACE' : 'SPACE');
         // Start weapon mounts are all M (max 3: A / S / D); part size still shown for fit.
         const partLv = (id) => (id && slm && slm.getPartSizeLevel ? slm.getPartSizeLevel('weapon', id) : 0);
@@ -430,89 +480,51 @@ extendClass(ProfileSelectionManager, {
             const col = wcm && wcm.getWeaponUiColor ? wcm.getWeaponUiColor(wid) : '#ff6a4a';
             return `<span class="pk-weapon${wi === 0 ? ' is-focus' : ''}" data-slot="${wi}" style="--pk-c:${col}" data-ui-tip-instant data-ui-tip-head="${wname}" data-ui-tip="${tip}">${ico}<span class="pk-wslot">${wi + 1}</span><span class="pk-wkey">${keyOf(wi) === 'SPACE' ? 'SPC' : keyOf(wi)}</span></span>`;
         }).join('');
-        return `<div class="profile-loadout-title">WEAPONS</div>
-            <div class="profile-side-weapons" data-tip-side="left">${weapons}</div>
-            <div class="profile-loadout-title">STATS</div>
+        return `<div class="profile-loadout-title">STATS</div>
             <div class="profile-side-stats" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${stats}</div>
             <div class="profile-start-inv" data-tip-side="left">${invHtml}</div>`;
     },
     /**
-     * Start inventory grid: every hull equipment slot the ship offers (filled +
-     * empty), then free cargo cells — same idea as the hangar SHIP inventory.
+     * Equipment slots of the chosen start hull: [{kind, index, area}]. Weapon mounts are nose / core gun
+     * plus wing rows; the other kinds are one each plus what the kit's area levels open.
      */
-    renderStartInvHtml(kitObj, parts, kindColor, tipOf) {
+    startSlotPlan() {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
-        const ship = this.startShipId();
-        const st = slm && slm.inventoryStart ? slm.inventoryStart(ship) : [4, 2];
+        const kitObj = this.currentKit();
+        const caps = { defenses: 1, abilities: 1, energy: 1 };
+        const lvOf = (id) => Math.min(2, Number(((kitObj.bonus || {}).areas || {})[id]) || 0);
+        (slm && slm.getShipAreas ? slm.getShipAreas() : []).forEach((a) => {
+            if (a.id === 'wing') return;
+            (slm.getAreaSlotBonus ? slm.getAreaSlotBonus(a.id, lvOf(a.id)) : []).forEach((key) => { caps[key] = (caps[key] || 0) + 1; });
+        });
+        const out = [];
+        const n = Math.min(this.START_MAX_WEAPON_SLOTS, 1 + 2 * this.startWingRows(kitObj)) + this.PARTS_TEST_WEAPON_SLOTS;
+        for (let i = 0; i < n; i++) out.push({ kind: 'weapon', index: i });
+        [['defense', 'defenses'], ['energy', 'energy'], ['ability', 'abilities']].forEach(([kind, key]) => {
+            for (let i = 0; i < caps[key]; i++) out.push({ kind, index: i });
+        });
+        return out;
+    },
+    /** Start inventory: the slots are not spread yet — one packed capsule per part kind, then cargo cells. */
+    renderStartInvHtml(kitObj, kindColor) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const st = slm && slm.inventoryStart ? slm.inventoryStart(this.startShipId()) : [4, 2];
         const cols = Math.max(3, Math.min(8, st[0] + (Number((kitObj.bonus || {}).invCols) || 0)));
         let rows = Math.max(1, st[1] + (Number((kitObj.bonus || {}).invRows) || 0));
         const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
-        // Start profiles: small base (1 per kind); kit area / weapon2 bonuses open more.
-        // Weapon mounts: nose + wing rows, hard-capped at START_MAX_WEAPON_SLOTS (all M).
-        const caps = { weapons: 1, defenses: 1, abilities: 1, energy: 1 };
-        const lvOf = (id) => Math.min(2, Number(((kitObj.bonus || {}).areas || {})[id]) || 0);
-        (slm && slm.getShipAreas ? slm.getShipAreas() : []).forEach((a) => {
-            if (a.id === 'wing') return; // weapon count comes from startWeaponSlots, not raw area caps
-            (slm.getAreaSlotBonus ? slm.getAreaSlotBonus(a.id, lvOf(a.id)) : []).forEach((key) => {
-                caps[key] = (caps[key] || 0) + 1;
-            });
-        });
-        caps.weapons = Math.min(this.START_MAX_WEAPON_SLOTS, this.startWeaponSlots(null).length);
-
-        // Parts queued per kind (start loadout), consumed into slots in order.
-        const queue = { weapon: [], defense: [], energy: [], ability: [] };
-        (parts || []).forEach(([kind, id]) => {
-            if (id && queue[kind]) queue[kind].push(id);
-        });
-        const spanOf = (lv) => [[1, 1], [1, 2], [2, 2]][Math.max(0, Math.min(2, lv | 0))];
-        const sizeLab = (lv) => (slm && slm.slotSizeLabel ? slm.slotSizeLabel(lv) : 'SML'[lv]);
-        const glyph = (kind) => `<span class="hs-slot-glyph" data-slot-kind="${kind}" aria-hidden="true"></span>`;
+        const kindIcon = { weapon: 'statWeapon', defense: 'statArmor', energy: 'statEnergy', ability: 'statAbilities' };
+        const plan = this.startSlotPlan();
         const cells = [];
-        let used = 0;
-        const pushSlot = (kind, index, id) => {
-            // Start weapon mounts are always M; other kinds stay S until hangar upgrades.
-            let slotLv = kind === 'weapon' ? this.startWeaponSlotSizeLevel(index) : 0;
-            slotLv = Math.max(0, Math.min(2, slotLv));
-            const span = spanOf(slotLv);
-            const pk = kindColor[kind] || '#8a84a8';
-            used += span[0] * span[1];
-            if (id) {
-                const name = String(id).replace(/_/g, ' ').toUpperCase();
-                const tip = (tipOf ? tipOf(kind, id) + '&#10;' : '') +
-                    'SLOT ' + (index + 1) + ' · SIZE ' + sizeLab(slotLv) + '&#10;STATUS: INSTALLED';
-                let key = kind === 'weapon' ? null : (slm && slm.resolveModuleIcon ? slm.resolveModuleIcon({ kind, id }) : null);
-                const raw = !ir ? '' : (kind === 'weapon' && ir.weaponImgHtml
-                    ? ir.weaponImgHtml(id, 32, 'hs-pixel', false)
-                    : ir.imgHtml(key || 'statArmor', 32, 'hs-pixel', pk, false));
-                const ico = String(raw || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '');
-                const partLv = slm && slm.getPartSizeLevel
-                    ? Math.max(0, Math.min(slotLv, slm.getPartSizeLevel(kind, id) | 0)) : slotLv;
-                const partSpan = spanOf(partLv);
-                const pw = partSpan[0] * 48 + (partSpan[0] - 1) * 4 - 8;
-                const ph = partSpan[1] * 48 + (partSpan[1] - 1) * 4 - 8;
-                const body = typeof physicalItem !== 'undefined'
-                    ? `<span class="hs-storage-slot-part" style="width:${100 * partSpan[0] / span[0]}%;height:${100 * partSpan[1] / span[1]}%">${physicalItem.wrap(kind, id, pw, ph, pk, '', { plain: true })}</span>`
-                    : '';
-                cells.push(`<span class="hs-pick-cell is-ship-slot is-equipped" style="grid-column:span ${span[0]};grid-row:span ${span[1]};--pk-c:${pk}" data-part-kind="${kind}" data-slot-index="${index}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="${tip}">${body}<span class="hs-pick-ico">${ico}</span><span class="hs-pick-size">${sizeLab(slotLv)}</span></span>`);
-                return;
-            }
-            const name = 'EMPTY ' + String(kind).toUpperCase() + ' SLOT';
-            const tip = 'SLOT ' + (index + 1) + ' · SIZE ' + sizeLab(slotLv) + '&#10;NO PART INSTALLED';
-            cells.push(`<span class="hs-pick-cell is-ship-slot is-empty" style="grid-column:span ${span[0]};grid-row:span ${span[1]};--pk-c:${pk}" data-part-kind="${kind}" data-slot-index="${index}" data-ui-tip-instant data-ui-tip-compact data-ui-tip-head="${name}" data-ui-tip="${tip}">${glyph(kind)}<span class="hs-pick-size">${sizeLab(slotLv)}</span></span>`);
-        };
-        // Mount order matches hangar: weapons, defenses, energy, abilities.
-        [['weapon', 'weapons'], ['defense', 'defenses'], ['energy', 'energy'], ['ability', 'abilities']].forEach(([kind, capKey]) => {
-            const n = Math.max(0, Number(caps[capKey]) || 0);
-            for (let i = 0; i < n; i++) pushSlot(kind, i, queue[kind].shift() || null);
+        // The parts arrive packed: one pill stack per kind with its number of slots, as on the PARTS step.
+        Object.keys(this.PART_KINDS).forEach((kind) => {
+            const n = plan.filter((sl) => sl.kind === kind).length;
+            const K = this.PART_KINDS[kind];
+            if (n) cells.push(`<span class="hs-pick-cell ps-capsule" data-cap="${kind}" style="--pk-c:${K.color}" aria-label="${K.label} CAPSULE ×${n}" data-ui-tip="${K.label} CAPSULE ×${n}"><span class="ps-cap-pill" aria-hidden="true"></span><b>×${n}</b></span>`);
         });
-        // Grow the grid if ship slots need more room than the cargo start size.
-        while (used > cols * rows) rows += 1;
-        const emptyN = Math.max(0, cols * rows - used);
-        for (let i = 0; i < emptyN; i++) {
-            cells.push('<span class="hs-pick-cell hs-pick-cell-empty" aria-hidden="true"></span>');
-        }
+        while (cells.length > cols * rows) rows += 1;
+        while (cells.length < cols * rows) cells.push('<span class="hs-pick-cell hs-pick-cell-empty" aria-hidden="true"></span>');
         const gap = 4;
-        const cs = `clamp(14px, min((100cqw - 20px - ${(cols - 1) * gap}px) / ${cols}, (100cqh - 44px - ${(rows - 1) * gap}px) / ${rows}), 48px)`;
+        const cs = `clamp(14px, min((100cqw - 20px - ${(cols - 1) * gap}px) / ${cols}, (100cqh - 44px - ${(rows - 1) * gap}px) / ${rows}), 60px)`;
         return `<div class="profile-start-inv-title">INVENTORY <b>${cols} × ${rows}</b></div>` +
             `<div class="hs-slot-picker hs-bay-inv" style="--cs:${cs};--inv-cols:${cols};--inv-rows:${rows}">` +
             `<div class="hs-pick-grid" style="grid-template-columns:repeat(${cols},minmax(0,var(--cs)));grid-template-rows:repeat(${rows},var(--cs));grid-auto-flow:dense;width:min(100%,calc(${cols} * var(--cs) + ${(cols - 1) * gap}px));max-width:100%;height:calc(${rows} * var(--cs) + ${(rows - 1) * gap}px)">${cells.join('')}</div></div>`;
@@ -525,7 +537,7 @@ extendClass(ProfileSelectionManager, {
         // One chip per bonus: icon + short value, the full text as tooltip; drawbacks (cargo cuts, missing hull areas) greyed.
         const chips = this.kitBonusItems(kitObj).map((it) => `<span class="pkb-chip${it.minus ? ' is-minus' : ''}" data-ui-tip-instant data-ui-tip="${it.text}" aria-label="${it.text}">` +
             `<span class="pkb-ico">${it.ico}</span><b>${it.val}</b></span>`).join('');
-        return `<div class="pkb-head"><span class="pkb-label">${kitIcon}KIT BONUS</span><p class="profile-kit-desc">${kitObj.desc || (kitRow && kitRow[2]) || ''}</p></div>
+        return `<div class="pkb-head"><span class="pkb-label">${kitIcon}PROFILE BONUS</span><p class="profile-kit-desc">${kitObj.desc || (kitRow && kitRow[2]) || ''}</p></div>
             <div class="pkb-chips">${chips}</div>`;
     },
     /** Accent colour of the pending faction (portrait glow). */
@@ -562,7 +574,7 @@ extendClass(ProfileSelectionManager, {
         const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
         if (!loader || (loader.isLoaded && !loader.isLoaded()) || typeof shipConfigManager === 'undefined' || !shipConfigManager.getMergedModel) return null;
         const kit = this.currentKit();
-        const model = Object.assign({}, shipConfigManager.getMergedModel(st.shipId), { id: st.shipId, faction: st.faction, factionPreview: true });
+        const model = Object.assign({}, shipConfigManager.getMergedModel(st.shipId), { id: st.shipId, faction: st.faction, factionPreview: true, previewProfileStats: this.currentKit().stats });
         const dis = {};
         (kit.off || []).forEach((a) => { dis[a] = true; });
         model.previewDisabledAreas = dis;
@@ -591,7 +603,11 @@ extendClass(ProfileSelectionManager, {
         c.imageSmoothingEnabled = false;
         const T = (now - st.t0) / 1000;
         const cfg = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(st.shipId)) || {};
-        const R = '#a8362c', RL = '#c9776a';
+        // Scan colours follow the active faction: R = line colour, RL = highlight, rgb(k, a) = shade k of it.
+        const hex = /^#([0-9a-f]{6})$/i.exec(String(this.getFactionColor(st.faction) || '')) || [0, 'c4503c'];
+        const base = [0, 2, 4].map((n) => parseInt(hex[1].substr(n, 2), 16));
+        const rgb = (k, a) => 'rgba(' + base.map((v) => Math.round(k <= 1 ? v * k : v + (255 - v) * (k - 1))).join(',') + ',' + a + ')';
+        const R = rgb(1, 1), RL = rgb(1.45, 1);
         const mm = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel) ? shipConfigManager.getMergedModel(st.shipId) : null;
         const mw = Math.max(1, (mm && mm.width) || 20), mh = Math.max(1, (mm && mm.height) || 16);
 
@@ -630,9 +646,9 @@ extendClass(ProfileSelectionManager, {
 
         c.clearRect(0, 0, bw, bh);
         const g = c.createRadialGradient(bw / 2, bh / 2, 10, bw / 2, bh / 2, Math.max(bw, bh) * 0.7);
-        g.addColorStop(0, 'rgba(48,10,8,0.5)'); g.addColorStop(1, 'rgba(10,3,3,0.9)');
+        g.addColorStop(0, rgb(0.22, 0.5)); g.addColorStop(1, rgb(0.07, 0.9));
         c.fillStyle = g; c.fillRect(0, 0, bw, bh);
-        c.strokeStyle = 'rgba(200,70,60,0.05)'; c.lineWidth = 1;
+        c.strokeStyle = rgb(1.1, 0.05); c.lineWidth = 1;
         for (let x = 0; x < bw; x += 16) { c.beginPath(); c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, bh); c.stroke(); }
         for (let y = 0; y < bh; y += 16) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(bw, y + 0.5); c.stroke(); }
 
@@ -647,14 +663,14 @@ extendClass(ProfileSelectionManager, {
         c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.3;
         c.drawImage(spr, sx + jit, sy);
         c.restore();
-        c.fillStyle = 'rgba(200,80,66,0.55)'; c.fillRect(sx - 14, Math.round(by), spr.width + 28, 1);
-        c.fillStyle = 'rgba(200,80,66,0.08)'; c.fillRect(sx - 14, Math.round(by) - 6, spr.width + 28, 6);
+        c.fillStyle = rgb(1.15, 0.55); c.fillRect(sx - 14, Math.round(by), spr.width + 28, 1);
+        c.fillStyle = rgb(1.15, 0.08); c.fillRect(sx - 14, Math.round(by) - 6, spr.width + 28, 6);
         const pad = 8, bx = sx - pad, byy = sy - pad, bww = spr.width + pad * 2, bhh = spr.height + pad * 2, arm = 12;
-        c.strokeStyle = 'rgba(168,54,44,0.7)'; c.lineWidth = 1;
+        c.strokeStyle = rgb(1, 0.7); c.lineWidth = 1;
         [[bx, byy, 1, 1], [bx + bww, byy, -1, 1], [bx, byy + bhh, 1, -1], [bx + bww, byy + bhh, -1, -1]].forEach(([x, y, dx, dy]) => {
             c.beginPath(); c.moveTo(x, y + dy * arm); c.lineTo(x, y); c.lineTo(x + dx * arm, y); c.stroke();
         });
-        c.lineWidth = 1; c.strokeStyle = 'rgba(168,54,44,0.3)';
+        c.lineWidth = 1; c.strokeStyle = rgb(1, 0.3);
         c.beginPath(); c.moveTo(bx + arm, byy + bhh + 0.5); c.lineTo(bx + bww - arm, byy + bhh + 0.5); c.stroke();
         for (let i = 0; i <= 10; i++) { const x = bx + arm + ((bww - arm * 2) * i) / 10; c.beginPath(); c.moveTo(x + 0.5, byy + bhh - 3); c.lineTo(x + 0.5, byy + bhh + 3); c.stroke(); }
 
@@ -707,7 +723,7 @@ extendClass(ProfileSelectionManager, {
 
         // Spectrometer + sine wave in the bottom strip.
         const sy0 = by0 + lh + 6, sh = bh - sy0 - 6, sw = bw - 16, sxo = 8;
-        c.strokeStyle = 'rgba(168,54,44,0.25)'; c.lineWidth = 1;
+        c.strokeStyle = rgb(1, 0.25); c.lineWidth = 1;
         c.strokeRect(sxo + 0.5, sy0 + 0.5, sw - 1, sh - 1);
         const bars = Math.max(12, Math.floor(sw / 7)), bwid = sw / bars;
         const energy = 0.55 + 0.45 * Math.sin(T * 0.9);                      // slow breathing of the whole spectrum
@@ -716,13 +732,13 @@ extendClass(ProfileSelectionManager, {
             const v = (0.5 + 0.5 * Math.sin(T * 5.2 + i * 0.7)) * (0.55 + 0.45 * Math.sin(T * 2.3 + i * 1.9)) * (1 - f * 0.45) * energy
                 + hash(i, Math.floor(T * 14)) * 0.18;
             const h = Math.max(1, Math.round(Math.min(1, v) * (sh - 4)));
-            c.fillStyle = 'rgba(168,54,44,0.3)';
+            c.fillStyle = rgb(1, 0.3);
             c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), h);
             c.fillStyle = RL;                                                   // peak cap
             c.fillRect(Math.round(sxo + 2 + i * bwid), sy0 + sh - 2 - h, Math.max(2, Math.floor(bwid) - 2), 1);
         }
         // Sine wave over the bars (two harmonics, scrolling).
-        c.strokeStyle = 'rgba(201,119,106,0.7)'; c.lineWidth = 1; c.beginPath();
+        c.strokeStyle = rgb(1.45, 0.7); c.lineWidth = 1; c.beginPath();
         for (let x = 0; x <= sw; x += 2) {
             const ph = x / sw * Math.PI * 6 - T * 4;
             const y = sy0 + sh / 2 + Math.sin(ph) * (sh * 0.28) * (0.6 + 0.4 * Math.sin(T * 1.3)) + Math.sin(ph * 2.6 + T) * (sh * 0.07);
@@ -733,7 +749,7 @@ extendClass(ProfileSelectionManager, {
         // Scanlines + faint flicker.
         c.fillStyle = 'rgba(0,0,0,0.18)';
         for (let y = 0; y < bh; y += 3) c.fillRect(0, y, bw, 1);
-        c.fillStyle = 'rgba(200,50,40,' + (0.01 + 0.01 * Math.sin(T * 9)) + ')';
+        c.fillStyle = rgb(1.1, 0.01 + 0.01 * Math.sin(T * 9));
         c.fillRect(0, 0, bw, bh);
     }
 });

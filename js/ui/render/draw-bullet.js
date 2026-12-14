@@ -97,6 +97,7 @@ extendClass(RenderManager, {
 
         // Shots that know their weapon get its shape, so the type reads at a glance.
         if (bullet.weaponId) {
+            if (this.drawSpriteBullet(ctx, bullet)) { ctx.restore(); return; }
             this.drawTypedBullet(ctx, bullet, bulletColor, x, y, w, h);
             ctx.restore();
             return;
@@ -127,6 +128,48 @@ extendClass(RenderManager, {
         }
 
         ctx.restore();
+    },
+
+    /**
+     * Every gun has its own projectile (shape = what it does, colour = its shot colour as in the inventory),
+     * and carries its faction's signature: trim colour and the kind of wake it leaves.
+     * '#' body, 'o' white hot, '-' dark, 'f' faction trim. Drawn nose first, one cell = one playfield pixel.
+     * False when the weapon has no picture of its own.
+     */
+    drawSpriteBullet(ctx, bullet) {
+        const id = String(bullet.weaponId).toLowerCase().replace(/_[ml]$/, '');
+        const art = SHOT_ART[id];
+        if (!art) return false;
+        const [faction, color, rows] = art;
+        const fac = SHOT_FACTION[faction];
+        const down = !!(bullet.isEnemyShot || String(bullet.type || '').indexOf('enemy') === 0);
+        const big = /_l$/.test(bullet.weaponId) || bullet._charged || bullet._powerShot ? 2 : 1;
+        const lines = rows.split('/'), wide = lines[0].length;
+        const cx = bullet.x + (bullet.width || 1) / 2;
+        const lead = down ? bullet.y + (bullet.height || 8) : bullet.y;
+        const left = Math.round(cx - wide * big / 2), top = Math.round(lead);
+        const dir = down ? -1 : 1;                                       // rows run from the nose backwards
+        const put = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, down ? y - h : y, w, h); };
+        const colors = { '#': color, o: '#ffffff', '-': '#0b0d16', f: fac.trim };
+        lines.forEach((row, j) => {
+            for (let i = 0; i < row.length; i++) if (colors[row[i]]) put(left + i * big, top + dir * j * big, big, big, colors[row[i]]);
+        });
+        // Wake behind the tail, animated from the game clock.
+        const t = Math.floor(performance.now() / 70) + ((bullet._spawnAt || 0) % 7 | 0);
+        const tail = top + dir * lines.length * big, mid = Math.round(cx);
+        const dot = (x, k, c, a) => { ctx.globalAlpha = a; put(mid + x, tail + dir * k, 1, 1, c); ctx.globalAlpha = 1; };
+        if (fac.wake === 'ion') {                       // terran: two clean parallel drive lines
+            for (let k = 0; k < 6; k += 2) { dot(-2, k, fac.trim, 0.8 - k * 0.12); dot(1, k, fac.trim, 0.8 - k * 0.12); }
+        } else if (fac.wake === 'ember') {              // kronax: a broad wake of falling embers
+            for (let k = 0; k < 8; k++) dot(((t + k * 3) % 5) - 2, k, k % 2 ? '#ffb040' : fac.trim, 0.9 - k * 0.1);
+        } else if (fac.wake === 'spore') {              // voidborn: a living, swaying trail
+            for (let k = 0; k < 9; k++) dot(Math.round(Math.sin((t + k) * 0.9) * 2), k, k % 3 ? fac.trim : '#f2ffd0', 0.85 - k * 0.08);
+        } else if (fac.wake === 'scrap') {              // pirate: sputtering sparks of junk
+            for (let k = 0; k < 7; k++) if ((t + k * 5) % 3) dot(((t * 3 + k * 7) % 7) - 3, k + 1, k % 2 ? fac.trim : '#8a6a3a', 0.8 - k * 0.09);
+        } else {                                        // machine: blocks in a fixed clock
+            for (let k = 0; k < 3; k++) { ctx.globalAlpha = 0.85 - k * 0.25; put(mid - 1, tail + dir * (k * 3 + (t % 2)), 2, 2, fac.trim); ctx.globalAlpha = 1; }
+        }
+        return true;
     },
 
     /**
@@ -474,3 +517,44 @@ extendClass(RenderManager, {
         }
     },
 });
+
+const SHOT_FACTION = {
+    terran: { trim: '#5ab8ff', wake: 'ion' }, kronax: { trim: '#ff4a2a', wake: 'ember' },
+    voidborn: { trim: '#7dff6a', wake: 'spore' }, pirate: { trim: '#e8b23a', wake: 'scrap' }, machine: { trim: '#3fe0c0', wake: 'block' }
+};
+// Shot colours, the same as the guns wear in the inventory (part-art.js).
+const SHOT_ART = (function () {
+    const C = { cyan: '#35d6ff', white: '#dfe8ff', pink: '#ff4fb8', yellow: '#ffe01f', orange: '#ff8a14', red: '#ff3b30', green: '#4ee63a', violet: '#a64dff' };
+    const a = (faction, color, rows) => [faction, C[color], rows];
+    return {
+        // terran: straight, finned, clean
+        laser:         a('terran', 'cyan', '.o./#o#/#o#/#o#/#o#/#o#/.#./f.f'),
+        burst_carbine: a('terran', 'pink', '.o./###/.#./..././o./###/f#f'),
+        lance_driver:  a('terran', 'white', '..o../.ooo./.#o#./..o../..#../..#../..#../..#../..#../.f#f./f.#.f'),
+        rapid:         a('terran', 'yellow', 'o/#/#/./o/#/f'),
+        laser_twin:    a('terran', 'cyan', 'o...o/#...#/#...#/#f.f#/#...#/f...f'),
+        railgun:       a('terran', 'white', '.o./.o./ooo/.#./f#f/.#./f#f/.#./.#./.#./.-.'),
+        // kronax: heavy, hooked, molten
+        plasma:        a('kronax', 'red', '..###../.#ooo#./#oooo##/#ooo###/##o##-#/.##--#./..###../.f.f.f.'),
+        fang_repeater: a('kronax', 'yellow', 'o...o/#...#/##.##/.#.#./f#.#f/.f.f.'),
+        siege_maw:     a('kronax', 'red', '..ff.ff../.f#####f./f##ooo##f/###ooo###/##--o--##/.#--#--#./..#####../...f.f...'),
+        claw_beam:     a('kronax', 'yellow', '#.....#/o#...#o/.o#.#o./.o#f#o./..ofo../..#f#../...f...'),
+        spike_burst:   a('kronax', 'orange', '..o../..#../f.#.f/.###./..#../.f.f.'),
+        // voidborn: organic, curved, alive
+        wave:          a('voidborn', 'green', '.oo../oo##./..##o/..o##/.##o./##o../.##../..f..'),
+        spore_needle:  a('voidborn', 'green', '.o./.o./.#./f#./.#f/###/#o#/.#.'),
+        tide_arc:      a('voidborn', 'green', '...ooo.../.oo###oo./o##.f.##o/#f.....f#/f.......f'),
+        pierce:        a('voidborn', 'white', '..o../..o../.#o#./.#o#./f.#.f/..#../..f..'),
+        ion:           a('voidborn', 'violet', '..o../.#o#./#o.o#/.#o#./f.#.f/.#o#./..f..'),
+        nova:          a('voidborn', 'violet', '...o.../.#.#.#./..#o#../o#ooo#o/..#o#../.#.#.#./...o...'),
+        // pirate: jagged, uneven, patched
+        spread:        a('pirate', 'orange', '.o../oo#./.##f/f##./.#../f...'),
+        grave_scatter: a('pirate', 'orange', '..o./.o#./o##-/#-#f/.##./f#../..f.'),
+        hex_lance:     a('pirate', 'violet', '..o../.ooo./#.o.#/.#o#./..#../f.#.f/.f#f./..#../f...f'),
+        burst:         a('pirate', 'pink', '.o./o##/##f/.../.o./f##'),
+        missile:       a('pirate', 'red', '..o../.###./.#o#./.###./.-#-./f###f/ff-ff'),
+        // machine: square, stepped, exact
+        pulse_array:   a('machine', 'pink', 'ooo/o#o/###/.../f#f/f.f'),
+        core_driver:   a('machine', 'violet', '...o.../..ooo../.##o##./##ooo##/.##o##./..###../.f.f.f.')
+    };
+})();

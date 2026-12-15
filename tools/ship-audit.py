@@ -18,7 +18,9 @@ with open(os.path.join(ROOT, "package.json"), encoding="utf-8") as package_file:
 FORBIDDEN_PREFIXES = (
     ".claude/",
     "archive/",
-    "tools/debug/",
+    "tools/",
+    "desktop/",
+    "import/",
     "js/ui/dev/",
     "node_modules/",
     "packages/",
@@ -68,11 +70,21 @@ def index_files():
     return [r for r in refs if os.path.isfile(os.path.join(ROOT, r))]
 
 
+def bundled_sources():
+    """Sources already concatenated into js/bundles/ and not loaded on their own: dead weight in the ZIP."""
+    with open(os.path.join(ROOT, "js", "bundles", "script-order.json"), encoding="utf-8") as f:
+        order = {p.split("?")[0] for p in json.load(f)}
+    keep = set(index_files()) | {"js/ui/dev-library-editor.js"}  # loaded by path at runtime
+    return order - keep
+
+
 def deploy_files():
     files = tracked_files()
     files += sorted(set(untracked_files()) - set(files))
     files += sorted(set(index_files()) - set(files))
+    skip = bundled_sources()
     return [p for p in files if not p.startswith(FORBIDDEN_PREFIXES)
+            and p not in skip
             and p not in FORBIDDEN_FILES
             and not p.endswith(FORBIDDEN_SUFFIXES)
             and not p.startswith(("saves/", "."))

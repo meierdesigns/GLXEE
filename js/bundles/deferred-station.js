@@ -3370,6 +3370,7 @@ extendClass(HomeStationUI, {
                 onDock: (post) => this.openTradingPost(post)
             });
             this.mountTravelControls(mount);
+            this.restoreTradingPost();
             // Back from a mission: keep the keyboard in the map on the selected planet.
             if (this._armPlayOnMount || galaxyMapManager.isInputActive()) this.enterPlayMap();
             this._armPlayOnMount = false;
@@ -9704,6 +9705,7 @@ extendClass(HomeStationUI, {
         this._tpsFitCellPx = null;
         this._tpsFittingLock = false;
         this.mountTradingPostModal();
+        this.rememberTradingPost(post.id);
         if (typeof soundManager !== 'undefined' && soundManager.startShopMusic) {
             const planet = (typeof galaxyMapManager !== 'undefined' && galaxyMapManager.selectedPlanetId)
                 || 'mars';
@@ -9714,7 +9716,37 @@ extendClass(HomeStationUI, {
         else this.statusMsg = msg;
     },
 
+    /** Style pictures need the ship art: right after a reload it is still loading, so draw again once it is there. */
+    drawTradingPostThumbs(el, tries) {
+        if (!el.isConnected) return;
+        this.renderStyleThumbs(el);
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        const ready = loader && (!loader.isLoaded || loader.isLoaded());
+        if (!ready && (tries || 0) < 40) setTimeout(() => this.drawTradingPostThumbs(el, (tries || 0) + 1), 250);
+    },
+
+    /** Keeps "in a shop" across a reload (null = left it). */
+    rememberTradingPost(postId) {
+        if (typeof menuStateManager !== 'undefined') menuStateManager.save({ tpsPost: postId, tpsCat: postId ? this.shopCategory : null });
+    },
+
+    /** Docks again at the trader that was open before a reload. */
+    restoreTradingPost() {
+        const memo = typeof menuStateManager !== 'undefined' ? menuStateManager.get() : null;
+        if (!memo || !memo.tpsPost || this._tpsModalOpen || typeof profileManager === 'undefined') return;
+        const post = profileManager.getTradingPost(memo.tpsPost);
+        const cat = memo.tpsCat;
+        if (!post || !profileManager.isTradingPostUnlocked(post)) { this.rememberTradingPost(null); return; }
+        this.openTradingPost(post);
+        if (cat && cat !== this.shopCategory && (post.categories || []).indexOf(cat) !== -1) {
+            this.shopCategory = cat;
+            this.mountTradingPostModal();
+            this.rememberTradingPost(post.id);
+        }
+    },
+
     undockTradingPost() {
+        this.rememberTradingPost(null);
         this.closeTradingPostModal();
         this.visitPostId = null;
         if (this._shopCategoryBeforeDock) this.shopCategory = this._shopCategoryBeforeDock;
@@ -9767,9 +9799,7 @@ extendClass(HomeStationUI, {
         if (typeof voxelPortrait !== 'undefined' && voxelPortrait.scan) {
             voxelPortrait.scan(el);
         }
-        if (this.shopCategory === 'styles' && this.renderStyleThumbs) {
-            this.renderStyleThumbs(el);
-        }
+        if (this.shopCategory === 'styles' && this.renderStyleThumbs) this.drawTradingPostThumbs(el);
         this.bindTradingPostModalEvents(el);
         this.bindTradingPostDetailHover(el);
         if (!this._tpsFittingLock) {
@@ -9800,6 +9830,7 @@ extendClass(HomeStationUI, {
             btn.addEventListener('click', () => {
                 const prev = this.shopCategory;
                 this.shopCategory = btn.getAttribute('data-shop-cat') || 'ships';
+                this.rememberTradingPost(this.visitPostId);
                 if (this.resetShopControlsIfNeeded) this.resetShopControlsIfNeeded(prev);
                 this.mountTradingPostModal();
             });
@@ -9817,6 +9848,7 @@ extendClass(HomeStationUI, {
             this._tpsOverlayPrev = this.overlay;
         }
         this.overlay = root;
+        if (this.bindResourceTradeEvents) this.bindResourceTradeEvents();
         if (this.bindCapsuleEvents) this.bindCapsuleEvents();
         if (this.bindStationEvents) this.bindStationEvents();
         if (this.bindShopStyleEvents) this.bindShopStyleEvents();
@@ -10407,79 +10439,11 @@ extendClass(HomeStationUI, {
         return this.packShopStockGrid(specs, cols, bag.minRows, cs, gap, 'vf-iss-stock-grid hs-tps-bp-grid');
     },
 
+    /** Same resource cards as on the station (gauge, buy and sell per amount). */
     renderTradingPostResourcesGrid(profile) {
-        const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
-        const qtyMode = this.shopResourceQty || 1;
-        const bagMap = bag === 'cargo'
-            ? ((profile.cargo && profile.cargo.resources) || {})
-            : (profile.resources || {});
-        const layout = this.tradingPostSlotLayout();
-        const cs = Math.max(layout.cell, 48);
-        const gap = layout.gap;
-        const cols = 4;
-        const ids = (typeof economyConfig !== 'undefined')
-            ? economyConfig.resourceIds
-            : ['scrap', 'ore', 'crystal', 'voltex'];
-        const accentMap = {
-            scrap: '#c8a060',
-            ore: '#8ab0d0',
-            crystal: '#5ad0ff',
-            voltex: '#c08cff'
-        };
-        const cells = ids.map((id) => {
-            const tradeable = (typeof economyConfig !== 'undefined')
-                ? economyConfig.isResourceTradeable(id)
-                : true;
-            const stock = Math.max(0, Math.round(Number(bagMap[id]) || 0));
-            let buyQty = tradeable ? this.resolveResourceTradeQty(profile, id, bag, 'buy') : 0;
-            if (qtyMode !== 'all') buyQty = Math.max(1, buyQty);
-            const buyCost = tradeable && buyQty > 0 && typeof economyConfig !== 'undefined'
-                ? economyConfig.getResourceBuyCost(id, buyQty)
-                : null;
-            const afford = buyCost ? this.canAffordCredits(buyCost, profile) : false;
-            const name = (typeof economyConfig !== 'undefined')
-                ? economyConfig.getResourceLabel(id)
-                : String(id).toUpperCase();
-            const accent = accentMap[id] || '#7ec8ff';
-            return this.tradingPostStockCell({
-                cs: cs,
-                accent: accent,
-                afford: afford,
-                lockUnaffordable: true,
-                kind: 'resource',
-                id: id,
-                tag: '×' + stock,
-                costLabel: buyCost ? this.tradingPostCostLabel(buyCost) : '—',
-                head: name,
-                tip: name + '\nSTOCK ' + stock + '\n' + (buyCost ? this.tradingPostCostLabel(buyCost) : 'LOCKED'),
-                buyAttr: buyCost ? `data-buy-res="${id}"` : '',
-                cellClass: `is-resource is-res-${id}`,
-                visual: this.tradingPostStockVisual('resource', id, cs, accent),
-                owned: !buyCost
-            }).html.replace('__SPAN__', 'grid-column: span 1; grid-row: span 1;');
-        });
-        // Sell buttons row under resources — keep existing sell handlers.
-        const sellRow = ids.map((id) => {
-            const tradeable = (typeof economyConfig !== 'undefined')
-                ? economyConfig.isResourceTradeable(id)
-                : true;
-            const stock = Math.max(0, Math.round(Number(bagMap[id]) || 0));
-            let sellQty = tradeable ? this.resolveResourceTradeQty(profile, id, bag, 'sell') : 0;
-            if (qtyMode !== 'all') sellQty = Math.max(1, sellQty);
-            const canSell = stock >= 1 && sellQty > 0;
-            const sellPay = tradeable && sellQty > 0 && typeof economyConfig !== 'undefined'
-                ? economyConfig.getResourceSellPayout(id, sellQty)
-                : null;
-            return `<button type="button" class="hs-tps-res-sell" data-sell-res="${id}" data-nav-item ${canSell ? '' : 'disabled'}>` +
-                `SELL ${String(id).slice(0, 3).toUpperCase()}` +
-                (sellPay ? ` +${sellPay.credits || 0}c` : '') +
-                `</button>`;
-        }).join('');
-        const rows = 1;
-        return `<div class="hs-tps-res-block">` +
-            this.tradingPostGridShell(cols, rows, cs, gap, 'vf-iss-stock-grid hs-tps-res-grid', cells.join('')) +
-            `<div class="hs-tps-res-sells">${sellRow}</div>` +
-            `<div class="hs-tps-toolbar-mini">${this.renderShopToolbar()}</div>` +
+        return `<div class="hs-shop-root hs-tps-res-block">` +
+            this.renderShopToolbar() +
+            `<div class="hs-shop-list">${this.renderShopResourceRows(profile)}</div>` +
             `</div>`;
     },
 
@@ -10758,6 +10722,93 @@ extendClass(HomeStationUI, {
         return img ? img.outerHTML : '';
     },
 
+    /** STYLE detail: the part large, and the active ship with the spot it sits on marked. */
+    showTradingPostStyleDetail(el, cell) {
+        if (!el) return;
+        const thumb = cell.querySelector('canvas[data-thumb]');
+        const key = [...thumb.attributes].map((a) => a.name + a.value).join('|');
+        if (el.querySelector('.hs-tps-stylecard') && el.dataset.styleKey === key) return;   // mousemove: draw once
+        el.dataset.styleKey = key;
+        const lines = String(cell.getAttribute('data-ui-tip') || '').split('\n').filter(Boolean);
+        const esc = (v) => String(v || '').replace(/</g, '&lt;');
+        const data = [...thumb.attributes].filter((a) => a.name.indexOf('data-') === 0)
+            .map((a) => `${a.name}="${a.value}"`).join(' ');
+        // Drawn exactly like the tile and only enlarged, so both show the same shape.
+        const size = 'width="48" height="36"';
+        el.innerHTML = `<div class="hs-tps-stylecard">` +
+            `<div class="vf-iss-detail-name">${esc(lines[0])}</div>` +
+            `<div class="vf-iss-detail-line">${esc(lines[1])}</div>` +
+            `<div class="vf-iss-detail-price">${esc(cell.classList.contains('is-owned') ? 'OWNED' : lines[2])}</div>` +
+            `<canvas class="hs-tps-style-big" ${size} ${data}></canvas>` +
+            `<div class="hs-tps-style-where">ON YOUR SHIP</div>` +
+            `<canvas class="hs-tps-style-ship" width="320" height="320"></canvas>` +
+            `</div>`;
+        this.renderStyleThumbs(el);
+        this.drawTradingPostStyleSpot(el.querySelector('.hs-tps-style-ship'), thumb);
+    },
+
+    drawTradingPostStyleSpot(canvas, thumb) {
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        const profile = this.getProfile();
+        const shipId = this.hangarShipId || (profile && (profile.activeShipId || (profile.ownedShipIds || [])[0]));
+        const base = loader && shipId && this.getHangarShipModel(shipId);
+        // The layout as equipped (wings, links, mounts) - the plain config model lacks them.
+        const model = base && Object.assign({ id: shipId }, base);
+        if (model && typeof shipLoadoutManager !== 'undefined') shipLoadoutManager.applyLayoutToModel(model, shipId);
+        const ctx = canvas && canvas.getContext('2d');
+        if (!model || !model.layout || !ctx) return;
+        // Painted like in flight (game sprite size), then enlarged by whole pixels.
+        const gm = graphicsManager;
+        const mw = Math.max(8, model.width || 20), mh = Math.max(8, model.height || 16);
+        const unit = 2 * Math.max(0.25, Math.min(0.5, 23.4 / mw, 23.4 / mh));   // 2×: the flight resolution
+        const pad = 5;
+        const art = document.createElement('canvas');
+        art.width = Math.ceil(mw * unit) + pad * 2;
+        art.height = Math.ceil(mh * unit) + pad * 2;
+        const a2d = art.getContext('2d');
+        a2d.imageSmoothingEnabled = false;
+        const prev = gm.currentPlayerModel;
+        model.previewSig = 'styleshop';
+        gm.currentPlayerModel = model;
+        try {
+            gm.renderPlayerShip(a2d, { x: pad, y: pad, width: mw * unit, height: mh * unit }, 1);
+        } finally {
+            gm.currentPlayerModel = prev;
+        }
+        const zoom = Math.max(1, Math.floor(Math.min(canvas.width / art.width, canvas.height / art.height)));
+        const left = Math.round((canvas.width - art.width * zoom) / 2), top = Math.round((canvas.height - art.height * zoom) / 2);
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(art, left, top, art.width * zoom, art.height * zoom);
+        const scale = unit * zoom;                                  // canvas px per model unit
+        const ox = left + pad * zoom, oy = top + pad * zoom;
+        const type = thumb.getAttribute('data-thumb');
+        const segs = model.layout.segments || [];
+        let boxes = [];
+        if (type === 'area') {
+            const area = String(thumb.getAttribute('data-thumb-area'));
+            boxes = segs.filter((g) => (area.indexOf('wing') === 0 ? g.id.indexOf('wing') === 0 : g.id === area));
+        } else if (type === 'joint') {
+            boxes = (loader.spineJointPaths ? loader.spineJointPaths(model.layout, 1, model) : []).map((j) => {
+                const half = Math.max(j.half0, j.half1, 1.5);
+                return { x: (j.x0 + j.x1) / 2 - half, y: j.y0, width: half * 2, height: Math.max(1, j.y1 - j.y0) };
+            });
+        } else {
+            const kind = thumb.getAttribute('data-thumb-kind');
+            boxes = (model.layout.modules || []).filter((m) => m.kind === kind);
+        }
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ff8ab8';
+        ctx.fillStyle = 'rgba(255, 138, 184, 0.28)';
+        boxes.forEach((b) => {
+            const x = ox + b.x * scale, y = oy + b.y * scale;
+            const w = b.width * scale, h = (b.height != null ? b.height : b.width) * scale;
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeRect(x, y, w, h);
+        });
+        if (!boxes.length) canvas.previousElementSibling.textContent = 'NOT MOUNTED ON YOUR SHIP';
+    },
+
     bindTradingPostDetailHover(root) {
         if (!root) return;
         root._tpsDetailBound = true;
@@ -10816,6 +10867,10 @@ extendClass(HomeStationUI, {
         root.addEventListener('mousemove', (e) => {
             const cell = e.target.closest && e.target.closest('.hs-tps-cell, .hs-storage-cell[data-drag-key]');
             if (!cell) return;
+            if (cell.classList.contains('is-style') && cell.querySelector('canvas[data-thumb]')) {
+                this.showTradingPostStyleDetail(body(), cell);
+                return;
+            }
             root.querySelectorAll('[data-tps-sell-selected]').forEach((el) => el.removeAttribute('data-tps-sell-selected'));
             const raw = cell.getAttribute('data-drag-key') || '';
             const sep = raw.indexOf(':');
@@ -13688,7 +13743,7 @@ extendClass(HomeStationUI, {
         // Zoom and pan outlive a page reload, together with the base they count from.
         const memo = typeof menuStateManager !== 'undefined' ? menuStateManager : null;
         const view = memo && memo.get().anatomyView;
-        if (view && view.v === 5 && view.ship === shipId && view.lock) {
+        if (view && view.v === 6 && view.ship === shipId && view.lock) {
             host._partsLock = view.lock;
             host._partsZoom = view.zoom;
             host._partsPan = Object.assign({}, view.pan);
@@ -13696,7 +13751,7 @@ extendClass(HomeStationUI, {
         let kept = '';
         const keepView = () => {
             if (!memo || !host._partsLock) return;
-            const now = { v: 5, ship: shipId, lock: host._partsLock, zoom: host._partsZoom || 0, pan: host._partsPan };
+            const now = { v: 6, ship: shipId, lock: host._partsLock, zoom: host._partsZoom || 0, pan: host._partsPan };
             const text = JSON.stringify(now);
             if (text !== kept) { kept = text; memo.save({ anatomyView: now }); }
         };
@@ -13710,6 +13765,7 @@ extendClass(HomeStationUI, {
         };
         const watch = new ResizeObserver(() => { measuredAt = 0; });
         watch.observe(cv);
+        host.artDetail = 2;                                                    // as fine as the ship flies
         host.fillShare = 0.36;                                                // room for the nose above the centred core
         const loop = () => {
             if (!cv.isConnected) { watch.disconnect(); return; }
@@ -21888,6 +21944,54 @@ extendClass(HomeStationUI, {
     },
 
     /** Shop filters, frame/module upgrades, galaxy travel and the resource market. */
+    /** BUY / SELL buttons of the resource cards (station market and trading post). */
+    bindResourceTradeEvents() {
+        this.overlay.querySelectorAll('[data-buy-res]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-buy-res');
+                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
+                const profile = this.getProfile();
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy', btn.dataset.qty);
+                if (qty < 1) {
+                    this.playButtonResult(btn, false, 'NO ROOM OR CREDITS');
+                    return;
+                }
+                const res = profileManager.buyShopResource(id, qty, bag);
+                if (res.ok) {
+                    const label = (typeof economyConfig !== 'undefined')
+                        ? economyConfig.getResourceLabel(id)
+                        : String(id).toUpperCase();
+                    this.playButtonResult(btn, true, 'BOUGHT ' + res.amount + ' ' + label + ' → ' + bag.toUpperCase());
+                } else {
+                    this.playButtonResult(btn, false, res.reason || 'FAILED');
+                }
+            });
+        });
+
+        this.overlay.querySelectorAll('[data-sell-res]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-sell-res');
+                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
+                const profile = this.getProfile();
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell', btn.dataset.qty);
+                if (qty < 1) {
+                    this.playButtonResult(btn, false, 'EMPTY');
+                    return;
+                }
+                const res = profileManager.sellShopResource(id, qty, bag);
+                if (res.ok) {
+                    const label = (typeof economyConfig !== 'undefined')
+                        ? economyConfig.getResourceLabel(id)
+                        : String(id).toUpperCase();
+                    const cred = (res.payout && res.payout.credits) || 0;
+                    this.playButtonResult(btn, true, 'SOLD ' + res.amount + ' ' + label + ' · +' + cred + ' CREDITS');
+                } else {
+                    this.playButtonResult(btn, false, res.reason || 'FAILED');
+                }
+            });
+        });
+    },
+
     bindShopEvents() {
         this.bindTradingPostEvents();
         this.bindShopSellEvents();
@@ -22225,50 +22329,7 @@ extendClass(HomeStationUI, {
             });
         });
 
-        this.overlay.querySelectorAll('[data-buy-res]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-buy-res');
-                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
-                const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy', btn.dataset.qty);
-                if (qty < 1) {
-                    this.playButtonResult(btn, false, 'NO ROOM OR CREDITS');
-                    return;
-                }
-                const res = profileManager.buyShopResource(id, qty, bag);
-                if (res.ok) {
-                    const label = (typeof economyConfig !== 'undefined')
-                        ? economyConfig.getResourceLabel(id)
-                        : String(id).toUpperCase();
-                    this.playButtonResult(btn, true, 'BOUGHT ' + res.amount + ' ' + label + ' → ' + bag.toUpperCase());
-                } else {
-                    this.playButtonResult(btn, false, res.reason || 'FAILED');
-                }
-            });
-        });
-
-        this.overlay.querySelectorAll('[data-sell-res]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-sell-res');
-                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
-                const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell', btn.dataset.qty);
-                if (qty < 1) {
-                    this.playButtonResult(btn, false, 'EMPTY');
-                    return;
-                }
-                const res = profileManager.sellShopResource(id, qty, bag);
-                if (res.ok) {
-                    const label = (typeof economyConfig !== 'undefined')
-                        ? economyConfig.getResourceLabel(id)
-                        : String(id).toUpperCase();
-                    const cred = (res.payout && res.payout.credits) || 0;
-                    this.playButtonResult(btn, true, 'SOLD ' + res.amount + ' ' + label + ' · +' + cred + ' CREDITS');
-                } else {
-                    this.playButtonResult(btn, false, res.reason || 'FAILED');
-                }
-            });
-        });
+        this.bindResourceTradeEvents();
     },
 
     /** Start the resource row under the first tab so the crest can hang beside it. */

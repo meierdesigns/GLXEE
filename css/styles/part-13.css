@@ -77,7 +77,7 @@ button.hs-faction-card.nav-focused {
 /* The frame layer (::before) is a full faction-coloured plate under the
    fill; with a see-through fill that tints the whole panel. Mask it down to
    a ring of --frame-w so only the outline stays coloured. */
-.home-station-overlay .home-station-content :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+:is(.home-station-overlay, .hs-tps) :is(.home-station-content, .hs-tps-res-block) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     padding: var(--ring-w, 8px);
     box-sizing: border-box;
     --hole: linear-gradient(#000 0 0) var(--ring-w, 8px) var(--ring-w, 8px) / calc(100% - 2 * var(--ring-w, 8px)) calc(100% - 2 * var(--ring-w, 8px)) no-repeat;

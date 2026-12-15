@@ -563,10 +563,10 @@ html body .hs-menu-profile-row.is-active {
 
 /* GLOW slider (--vf-glow, 0..2.2) also drives the home-station UI, which had no glow rules of its own.
    :where() keeps these weak, so deliberate per-element glows elsewhere still win. */
-:where(html[data-vf-glow]:not([data-vf-glow="off"])) .home-station-overlay :where(.hs-tab, .hs-area-btn, .action-button, .hs-shop-cat, h4, strong, .hs-panel-label, .hs-mi-val, .hs-cost-amt, .hs-line-meta) {
+:where(html[data-vf-glow]:not([data-vf-glow="off"])) :is(.home-station-overlay, .hs-tps) :where(.hs-tab, .hs-area-btn, .action-button, .hs-shop-cat, h4, strong, .hs-panel-label, .hs-mi-val, .hs-cost-amt, .hs-line-meta) {
     text-shadow: 0 0 calc(var(--vf-glow, 0) * 5px) color-mix(in srgb, var(--faction-accent, var(--color-primary)) 80%, transparent), 0 0 calc(var(--vf-glow, 0) * 12px) color-mix(in srgb, var(--faction-accent, var(--color-primary)) 40%, transparent);
 }
-:where(html[data-vf-glow]:not([data-vf-glow="off"])) .home-station-overlay :where(.hs-tab.active, .hs-area-btn.active, .action-button, .hs-panel, .hs-mi, .hs-line, .hs-cost-cell) {
+:where(html[data-vf-glow]:not([data-vf-glow="off"])) :is(.home-station-overlay, .hs-tps) :where(.hs-tab.active, .hs-area-btn.active, .action-button, .hs-panel, .hs-mi, .hs-line, .hs-cost-cell) {
     box-shadow: 0 0 calc(var(--vf-glow, 0) * 8px) color-mix(in srgb, var(--faction-accent, var(--color-primary)) 45%, transparent);
 }
 :where(html[data-vf-glow]:not([data-vf-glow="off"])) .home-station-overlay :where(img.hs-pixel, .hs-galaxy-ico img, .hs-faction-crest img) {

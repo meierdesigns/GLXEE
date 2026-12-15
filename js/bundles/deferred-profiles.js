@@ -6819,7 +6819,7 @@ extendClass(ProfileSelectionManager, {
     partsRenderScale(lw, lh) {
         const gp = (typeof uiAppearanceManager !== 'undefined' && uiAppearanceManager.getGlobalPixelPx) ? uiAppearanceManager.getGlobalPixelPx() : 0;
         if (!(gp > 0)) return (typeof renderManager !== 'undefined' && renderManager.getRenderScale) ? renderManager.getRenderScale() : 2;
-        let max = gp <= 1 ? 100000 : gp <= 2 ? 140000 : 200000;
+        let max = gp <= 2 ? 300000 : 200000;                  // same budget as getRenderScale
         if (document.documentElement.hasAttribute('data-vf-performance')) max = Math.min(max, 120000);
         // The game canvas is hidden here: its on-screen width is that of a playfield filling the window height.
         const k = Math.max(0.05, window.innerHeight / lh / gp);
@@ -7205,6 +7205,12 @@ extendClass(ProfileSelectionManager, {
             const level = item ? item.level : this.partsSlotLevel('weapon:' + m.slotIndex);
             const mx = Math.round(box[0] + box[2] / 2), my = Math.round(box[1] + box[3] / 2);
             this.drawPartsGunSocket(c, mx, my, level, color, on || grabbed, empty);
+            // Slot number: a mirrored mount is ONE slot with two halves, both carry the same number.
+            c.save();
+            c.font = 'bold 13px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.lineWidth = 3; c.strokeStyle = '#05060a'; c.fillStyle = '#ffffff';
+            c.strokeText(String(m.slotIndex + 1), mx, my - 24); c.fillText(String(m.slotIndex + 1), mx, my - 24);
+            c.restore();
         });
     },
     /**
@@ -7614,7 +7620,7 @@ extendClass(ProfileSelectionManager, {
         o.segmentScale = {}; o.segmentOffset = {}; o.wingSpread = undefined; o.wingRotation = undefined;
         const stock = this.partsModel();
         [o.segmentScale, o.segmentOffset, o.wingSpread, o.wingRotation] = keep;
-        return this.partsShipUnit(Math.max(1, stock.width || 20), Math.max(1, stock.height || 16));
+        return this.partsShipUnit(Math.max(1, stock.width || 20), Math.max(1, stock.height || 16)) * (this.artDetail || 1);
     },
     /** Playfield units (= pixels of the game's ship sprite) per model unit. */
     partsShipUnit(mw, mh) {

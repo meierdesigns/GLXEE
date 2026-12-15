@@ -57,3 +57,15 @@ window.addEventListener('keydown', (e) => {
     // Reload at once: waiting lets the running game write its state back.
     window.location.reload();
 }, true);
+
+// Arrow keys steer the game, never the browser: no page / panel scrolling.
+// Bubble phase, so the app's own handlers have already run. Text fields,
+// selects and sliders keep their arrows.
+window.addEventListener('keydown', (e) => {
+    if (!e.key || e.key.indexOf('Arrow') !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+});
+// Embedded (iframe): a click hands the keyboard to the game, not the host page.
+window.addEventListener('pointerdown', () => { if (window.self !== window.top) window.focus(); }, true);

@@ -148,11 +148,11 @@ html body .home-station-overlay .home-station-content .hs-subnav > .hs-tab {
 /* The station frame (::before = solid frame colour, ::after = inner fill)
    painted over the black button; the card's shine ::after replaced the inner
    fill, so the button looked solid. These buttons draw their own double outline. */
-.home-station-overlay :is(#gmConfirmStart, .gm-mission-btn, .gm-card-actions .action-button)::before,
+:is(.home-station-overlay, .hs-tps) :is(#gmConfirmStart, .gm-mission-btn, .gm-card-actions .action-button)::before,
 .galaxy-map-panel-select .gm-card-actions :is(#gmConfirmStart, .gm-mission-btn, .action-button)::before {
     display: none !important;
 }
-.home-station-overlay :is(#gmConfirmStart, .gm-mission-btn, .gm-card-actions .action-button)::after {
+:is(.home-station-overlay, .hs-tps) :is(#gmConfirmStart, .gm-mission-btn, .gm-card-actions .action-button)::after {
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent) !important;
     clip-path: none !important;
 }

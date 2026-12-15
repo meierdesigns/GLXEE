@@ -17608,14 +17608,12 @@ var RenderManager = class RenderManager {
         // ~240×300 @2× ≈ 288k; tighter default so CSS upscales instead of GPU fill.
         // PERFORMANCE MODE: cap harder — paint/composite of large canvases dominated FPS more than JS.
         let maxPx = Number.isFinite(budget) && budget > 50000 ? budget : 200000;
+        // A fine Pixel Size needs MORE backing pixels, not fewer: 300k is about 2× the playfield.
+        if (gp > 0 && gp <= 2) maxPx = Math.max(maxPx, 300000);
         if (document.documentElement.hasAttribute('data-vf-performance')) {
             maxPx = Math.min(maxPx, 120000);
         }
         if (gp > 0) {
-            // gp 1/2 push the densest backing (shown/(gp·lw)). Keep fill cheap via CSS
-            // nearest-neighbor upscale — wall-clock stutter was paint/composite, not JS.
-            if (gp <= 1) maxPx = Math.min(maxPx, 100000);
-            else if (gp <= 2) maxPx = Math.min(maxPx, 140000);
             const cv = document.getElementById('gameCanvas');
             // Ancestors (body stage scale, GUI zoom) are CSS transforms: clientWidth ignores them,
             // so measure the on-screen width to make one art pixel == gp real screen px.

@@ -718,7 +718,7 @@
    Same polygon on both, offset by the border width, gives an exact 2px
    stepped frame along every staircase edge.
    ========================================================================== */
-.home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
+:is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
 .home-station-overlay .hs-hangar-bay-stage {
     --frame-w: 2px;
     --frame-color: color-mix(in srgb, var(--faction-accent, var(--color-primary)) 75%, transparent);
@@ -727,7 +727,7 @@
     border: var(--frame-w) solid transparent;
     box-shadow: none;
 }
-.home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
+:is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
 .home-station-overlay .hs-hangar-bay-stage::before {
     content: '';
     position: absolute;
@@ -742,11 +742,11 @@
     background: var(--frame-color);
     clip-path: var(--faction-panel-clip, none);
 }
-.home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card) {
+:is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card) {
     padding-left: 16px;
     padding-right: 16px;
 }
-.home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::after,
+:is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::after,
 .home-station-overlay .hs-hangar-bay-stage::after {
     content: '';
     position: absolute;

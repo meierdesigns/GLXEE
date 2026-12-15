@@ -127,7 +127,7 @@ extendClass(HomeStationUI, {
         // Zoom and pan outlive a page reload, together with the base they count from.
         const memo = typeof menuStateManager !== 'undefined' ? menuStateManager : null;
         const view = memo && memo.get().anatomyView;
-        if (view && view.v === 5 && view.ship === shipId && view.lock) {
+        if (view && view.v === 6 && view.ship === shipId && view.lock) {
             host._partsLock = view.lock;
             host._partsZoom = view.zoom;
             host._partsPan = Object.assign({}, view.pan);
@@ -135,7 +135,7 @@ extendClass(HomeStationUI, {
         let kept = '';
         const keepView = () => {
             if (!memo || !host._partsLock) return;
-            const now = { v: 5, ship: shipId, lock: host._partsLock, zoom: host._partsZoom || 0, pan: host._partsPan };
+            const now = { v: 6, ship: shipId, lock: host._partsLock, zoom: host._partsZoom || 0, pan: host._partsPan };
             const text = JSON.stringify(now);
             if (text !== kept) { kept = text; memo.save({ anatomyView: now }); }
         };
@@ -149,6 +149,7 @@ extendClass(HomeStationUI, {
         };
         const watch = new ResizeObserver(() => { measuredAt = 0; });
         watch.observe(cv);
+        host.artDetail = 2;                                                    // as fine as the ship flies
         host.fillShare = 0.36;                                                // room for the nose above the centred core
         const loop = () => {
             if (!cv.isConnected) { watch.disconnect(); return; }

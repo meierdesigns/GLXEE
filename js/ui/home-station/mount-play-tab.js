@@ -31,6 +31,7 @@ extendClass(HomeStationUI, {
                 onDock: (post) => this.openTradingPost(post)
             });
             this.mountTravelControls(mount);
+            this.restoreTradingPost();
             // Back from a mission: keep the keyboard in the map on the selected planet.
             if (this._armPlayOnMount || galaxyMapManager.isInputActive()) this.enterPlayMap();
             this._armPlayOnMount = false;

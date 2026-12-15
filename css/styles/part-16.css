@@ -257,7 +257,7 @@ html body .home-station-overlay .home-station-content .hs-fd-tabs .hs-tab-label 
 .hs-fd-cols { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .home-station-overlay .hs-fd .hs-fd-hero .hs-faction-crest-lg,
 .home-station-overlay .hs-fd .hs-fd-hero .hs-faction-crest-lg img { width: 88px; height: 88px; }
-.home-station-overlay .hs-fd .hs-faction-actions .action-button { font-size: var(--font-h2); padding: 8px 18px; }
+:is(.home-station-overlay, .hs-tps) .hs-fd .hs-faction-actions .action-button { font-size: var(--font-h2); padding: 8px 18px; }
 
 /* --- Big PLAY launch button left of the area navbar + sub navbar:
    planet miniatures behind a large play triangle. */
@@ -1242,7 +1242,7 @@ html body .home-station-overlay .home-station-content .hs-play-launch:is(:hover,
     width: 100%;
     flex: 0 0 auto;
 }
-.enemy-vitals-side .enemy-shield-fill {
+.enemy-vitals-side .enemy-shield-fill:not(rect) {
     position: relative;
     width: 100%;
     height: 10px;
@@ -1250,7 +1250,7 @@ html body .home-station-overlay .home-station-content .hs-play-launch:is(:hover,
     border: var(--ui-border-width-thin, 2px) solid color-mix(in srgb, #4fd8ff 55%, transparent);
     box-sizing: border-box;
 }
-.enemy-vitals-side .health-bar.enemy-health.is-champion .enemy-shield-fill { height: 12px; }
+.enemy-vitals-side .health-bar.enemy-health.is-champion .enemy-shield-fill:not(rect) { height: 12px; }
 .enemy-vitals-side .enemy-shield-fill::before {
     content: '';
     position: absolute;

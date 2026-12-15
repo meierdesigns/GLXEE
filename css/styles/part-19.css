@@ -77,9 +77,9 @@ html body .galaxy-map-embedded .gm-card-actions .action-button,
 html body .galaxy-map-embedded .action-button#gmConfirmStart,
 html body .galaxy-map-embedded .action-button.gm-mission-btn,
 html body .galaxy-map-embedded .gm-teleport-btn.action-button,
-html body .home-station-overlay .gm-card-actions .action-button,
-html body .home-station-overlay .action-button#gmConfirmStart,
-html body .home-station-overlay .action-button.gm-mission-btn {
+html body :is(.home-station-overlay, .hs-tps) .gm-card-actions .action-button,
+html body :is(.home-station-overlay, .hs-tps) .action-button#gmConfirmStart,
+html body :is(.home-station-overlay, .hs-tps) .action-button.gm-mission-btn {
     border: var(--gm-stroke) solid var(--gm-btn-line, var(--color-primary)) !important;
     box-shadow:
         inset 0 0 0 var(--gm-stroke-gap) #05060a,
@@ -89,9 +89,9 @@ html body .home-station-overlay .action-button.gm-mission-btn {
 html body .galaxy-map-embedded .gm-card-actions .action-button:not(:disabled):is(:hover, :focus-visible, .nav-focused),
 html body .galaxy-map-embedded .action-button#gmConfirmStart:is(:hover, :focus-visible, .nav-focused),
 html body .galaxy-map-embedded .action-button.gm-mission-btn:is(:hover, :focus-visible, .nav-focused),
-html body .home-station-overlay .gm-card-actions .action-button:not(:disabled):is(:hover, :focus-visible, .nav-focused),
-html body .home-station-overlay .action-button#gmConfirmStart:is(:hover, :focus-visible, .nav-focused),
-html body .home-station-overlay .action-button.gm-mission-btn:is(:hover, :focus-visible, .nav-focused) {
+html body :is(.home-station-overlay, .hs-tps) .gm-card-actions .action-button:not(:disabled):is(:hover, :focus-visible, .nav-focused),
+html body :is(.home-station-overlay, .hs-tps) .action-button#gmConfirmStart:is(:hover, :focus-visible, .nav-focused),
+html body :is(.home-station-overlay, .hs-tps) .action-button.gm-mission-btn:is(:hover, :focus-visible, .nav-focused) {
     box-shadow:
         inset 0 0 0 var(--gm-stroke-gap) #05060a,
         inset 0 0 0 var(--gm-stroke-inner) var(--gm-btn-line, var(--color-primary)),

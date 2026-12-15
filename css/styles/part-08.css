@@ -385,7 +385,7 @@
     background: color-mix(in srgb, var(--color-primary) 14%, transparent);
     box-shadow: inset 0 0 0 var(--ui-border-width) color-mix(in srgb, var(--color-primary) 40%, transparent), 0 0 0 6px color-mix(in srgb, color-mix(in srgb, var(--color-primary) 35%, transparent) 72%, transparent), 0 0 0 10px color-mix(in srgb, color-mix(in srgb, var(--color-primary) 35%, transparent) 48%, transparent), 0 0 0 18px color-mix(in srgb, color-mix(in srgb, var(--color-primary) 35%, transparent) 30%, transparent), 0 0 0 24px color-mix(in srgb, color-mix(in srgb, var(--color-primary) 35%, transparent) 16%, transparent);
 }
-.home-station-content.hs-nav-sub .hs-shop-root > :not(.hs-shop-cats),
+:is(.home-station-content, .hs-tps-res-block).hs-nav-sub .hs-shop-root > :not(.hs-shop-cats),
 .home-station-content.hs-nav-sub .hs-upgrade-root > :not(.hs-shop-cats) {
     opacity: 0.4;
     filter: saturate(0.5) brightness(0.88);
@@ -446,7 +446,7 @@
 .home-station-content.hs-pointer-mode .hs-topbar,
 .home-station-content.hs-pointer-mode .hs-body,
 .home-station-content.hs-pointer-mode .hs-shop-cats,
-.home-station-content.hs-pointer-mode .hs-shop-root > :not(.hs-shop-cats),
+:is(.home-station-content, .hs-tps-res-block).hs-pointer-mode .hs-shop-root > :not(.hs-shop-cats),
 .home-station-content.hs-pointer-mode .hs-upgrade-root > :not(.hs-shop-cats) {
     opacity: 1;
     filter: none;
@@ -471,13 +471,13 @@
 .home-station-content.hs-nav-content .hs-topbar,
 .home-station-content.hs-nav-content .hs-body,
 .home-station-content.hs-nav-content .hs-shop-cats,
-.home-station-content.hs-nav-sub .hs-shop-root > :not(.hs-shop-cats),
+:is(.home-station-content, .hs-tps-res-block).hs-nav-sub .hs-shop-root > :not(.hs-shop-cats),
 .home-station-content.hs-nav-sub .hs-upgrade-root > :not(.hs-shop-cats) {
     opacity: 1;
     filter: none;
 }
 
-.home-station-content.hs-nav-content .hs-shop-root > :not(.hs-shop-cats),
+:is(.home-station-content, .hs-tps-res-block).hs-nav-content .hs-shop-root > :not(.hs-shop-cats),
 .home-station-content.hs-nav-content .hs-upgrade-root > :not(.hs-shop-cats) {
     opacity: 1;
     filter: none;

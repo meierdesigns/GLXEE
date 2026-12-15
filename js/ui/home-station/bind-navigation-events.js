@@ -53,6 +53,54 @@ extendClass(HomeStationUI, {
     },
 
     /** Shop filters, frame/module upgrades, galaxy travel and the resource market. */
+    /** BUY / SELL buttons of the resource cards (station market and trading post). */
+    bindResourceTradeEvents() {
+        this.overlay.querySelectorAll('[data-buy-res]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-buy-res');
+                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
+                const profile = this.getProfile();
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy', btn.dataset.qty);
+                if (qty < 1) {
+                    this.playButtonResult(btn, false, 'NO ROOM OR CREDITS');
+                    return;
+                }
+                const res = profileManager.buyShopResource(id, qty, bag);
+                if (res.ok) {
+                    const label = (typeof economyConfig !== 'undefined')
+                        ? economyConfig.getResourceLabel(id)
+                        : String(id).toUpperCase();
+                    this.playButtonResult(btn, true, 'BOUGHT ' + res.amount + ' ' + label + ' → ' + bag.toUpperCase());
+                } else {
+                    this.playButtonResult(btn, false, res.reason || 'FAILED');
+                }
+            });
+        });
+
+        this.overlay.querySelectorAll('[data-sell-res]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-sell-res');
+                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
+                const profile = this.getProfile();
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell', btn.dataset.qty);
+                if (qty < 1) {
+                    this.playButtonResult(btn, false, 'EMPTY');
+                    return;
+                }
+                const res = profileManager.sellShopResource(id, qty, bag);
+                if (res.ok) {
+                    const label = (typeof economyConfig !== 'undefined')
+                        ? economyConfig.getResourceLabel(id)
+                        : String(id).toUpperCase();
+                    const cred = (res.payout && res.payout.credits) || 0;
+                    this.playButtonResult(btn, true, 'SOLD ' + res.amount + ' ' + label + ' · +' + cred + ' CREDITS');
+                } else {
+                    this.playButtonResult(btn, false, res.reason || 'FAILED');
+                }
+            });
+        });
+    },
+
     bindShopEvents() {
         this.bindTradingPostEvents();
         this.bindShopSellEvents();
@@ -390,50 +438,7 @@ extendClass(HomeStationUI, {
             });
         });
 
-        this.overlay.querySelectorAll('[data-buy-res]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-buy-res');
-                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
-                const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy', btn.dataset.qty);
-                if (qty < 1) {
-                    this.playButtonResult(btn, false, 'NO ROOM OR CREDITS');
-                    return;
-                }
-                const res = profileManager.buyShopResource(id, qty, bag);
-                if (res.ok) {
-                    const label = (typeof economyConfig !== 'undefined')
-                        ? economyConfig.getResourceLabel(id)
-                        : String(id).toUpperCase();
-                    this.playButtonResult(btn, true, 'BOUGHT ' + res.amount + ' ' + label + ' → ' + bag.toUpperCase());
-                } else {
-                    this.playButtonResult(btn, false, res.reason || 'FAILED');
-                }
-            });
-        });
-
-        this.overlay.querySelectorAll('[data-sell-res]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-sell-res');
-                const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
-                const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell', btn.dataset.qty);
-                if (qty < 1) {
-                    this.playButtonResult(btn, false, 'EMPTY');
-                    return;
-                }
-                const res = profileManager.sellShopResource(id, qty, bag);
-                if (res.ok) {
-                    const label = (typeof economyConfig !== 'undefined')
-                        ? economyConfig.getResourceLabel(id)
-                        : String(id).toUpperCase();
-                    const cred = (res.payout && res.payout.credits) || 0;
-                    this.playButtonResult(btn, true, 'SOLD ' + res.amount + ' ' + label + ' · +' + cred + ' CREDITS');
-                } else {
-                    this.playButtonResult(btn, false, res.reason || 'FAILED');
-                }
-            });
-        });
+        this.bindResourceTradeEvents();
     },
 
     /** Start the resource row under the first tab so the crest can hang beside it. */

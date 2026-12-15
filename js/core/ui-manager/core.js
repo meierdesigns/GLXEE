@@ -614,11 +614,26 @@ class UIManager {
         if (typeof graphicsManager !== 'undefined' && graphicsManager.renderEnemyShip) {
             const prev = graphicsManager.currentEnemyModel;
             if (enemy.model) graphicsManager.currentEnemyModel = enemy.model;
+            // The playfield renderer keeps its own size and voxel grid, so the ship comes out small and off
+            // centre: paint it on a roomy buffer, then blow the painted pixels up to fill the portrait.
+            const art = this._portraitBuffer || (this._portraitBuffer = document.createElement('canvas'));
+            art.width = canvas.width * 3;
+            art.height = canvas.height * 3;
+            const actx = art.getContext('2d', { willReadFrequently: true });
+            actx.imageSmoothingEnabled = false;
             try {
-                graphicsManager.renderEnemyShip(ctx, ghost, 1);
+                graphicsManager.renderEnemyShip(actx, Object.assign({}, ghost, { x: dx + canvas.width, y: dy + canvas.height }), 1);
             } finally {
                 graphicsManager.currentEnemyModel = prev;
             }
+            const d = actx.getImageData(0, 0, art.width, art.height).data;
+            let x0 = art.width, y0 = art.height, x1 = -1, y1 = -1;
+            for (let y = 0; y < art.height; y++) for (let x = 0; x < art.width; x++) {
+                if (d[(y * art.width + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            }
+            if (x1 < 0) return;
+            const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(boxW / w, boxH / h);
+            ctx.drawImage(art, x0, y0, w, h, Math.round((canvas.width - w * k) / 2), Math.round((canvas.height - h * k) / 2), Math.round(w * k), Math.round(h * k));
             return;
         }
         this.renderHealthShipIcon(canvas, enemy.model);

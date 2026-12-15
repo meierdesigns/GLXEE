@@ -93,10 +93,10 @@ html[data-faction="machine"] body :is(.victory-content, .game-over .game-over-co
    --faction-panel-clip / --faction-ctl-clip silhouette is left untouched
    (the border-image sits on ::before, inside that same clipped box, so the
    panel keeps its distinct shape and only gains the pixel-art frame). */
-html[data-faction="terran"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
-html[data-faction="kronax"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
-html[data-faction="pirate"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
-html[data-faction="machine"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) {
+html[data-faction="terran"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
+html[data-faction="kronax"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
+html[data-faction="pirate"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root),
+html[data-faction="machine"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) {
     box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--faction-accent) 22%, transparent), inset 0 0 0 8px color-mix(in srgb, var(--faction-accent) 10%, transparent);
 }
 /* z-index:2 + inset:0 override the base rule (part-11.css), which draws
@@ -109,34 +109,34 @@ html[data-faction="machine"] .home-station-overlay :is(.hs-panel, .hs-section):n
    gaps between list items. Bringing it to a positive z-index (still inside
    the panel's own isolated stacking context, so it can't leak above
    unrelated page content) and flush insets fixes both. */
-html[data-faction="terran"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+html[data-faction="terran"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     background: none; inset: 0; z-index: 2; border: 16px solid transparent;
     border-image: url('../../assets/ui/terran-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
-html[data-faction="kronax"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+html[data-faction="kronax"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     background: none; inset: 0; z-index: 2; border: 16px solid transparent;
     border-image: url('../../assets/ui/kronax-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
-html[data-faction="pirate"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+html[data-faction="pirate"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     background: none; inset: 0; z-index: 2; border: 16px solid transparent;
     border-image: url('../../assets/ui/pirate-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
-html[data-faction="machine"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+html[data-faction="machine"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     background: none; inset: 0; z-index: 2; border: 16px solid transparent;
     border-image: url('../../assets/ui/machine-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
-html[data-faction="terran"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
-html[data-faction="kronax"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
-html[data-faction="pirate"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
-html[data-faction="machine"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+html[data-faction="terran"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
+html[data-faction="kronax"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
+html[data-faction="pirate"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before,
+html[data-faction="machine"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     padding: 0;
     -webkit-mask: none;
     mask: none;
@@ -147,10 +147,10 @@ html[data-faction="machine"] body .home-station-overlay :is(.hs-panel, .hs-secti
     html[data-faction="pirate"] body .home-station-overlay :is(.hs-panel, .hs-section)::before,
     html[data-faction="machine"] body .home-station-overlay :is(.hs-panel, .hs-section)::before { animation: none; }
 }
-html[data-faction="terran"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card),
-html[data-faction="kronax"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card),
-html[data-faction="pirate"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card),
-html[data-faction="machine"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card) {
+html[data-faction="terran"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card),
+html[data-faction="kronax"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card),
+html[data-faction="pirate"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card),
+html[data-faction="machine"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card) {
     padding: 14px 18px;
 }
 
@@ -160,22 +160,22 @@ html[data-faction="machine"] .home-station-overlay :is(.hs-panel, .hs-section):n
    already-generated plate art at 6px here reads the same way (a crisp pixel
    frame) without needing a second asset family per faction. Each faction's
    own --faction-ctl-clip silhouette is left in place. */
-html[data-faction="terran"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
+html[data-faction="terran"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
     background: none; z-index: 2; border: 6px solid transparent;
     border-image: url('../../assets/ui/terran-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
 }
-html[data-faction="kronax"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
+html[data-faction="kronax"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
     background: none; z-index: 2; border: 6px solid transparent;
     border-image: url('../../assets/ui/kronax-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
 }
-html[data-faction="pirate"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
+html[data-faction="pirate"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
     background: none; z-index: 2; border: 6px solid transparent;
     border-image: url('../../assets/ui/pirate-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
 }
-html[data-faction="machine"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
+html[data-faction="machine"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
     background: none; z-index: 2; border: 6px solid transparent;
     border-image: url('../../assets/ui/machine-bezel-art.svg?v=17') 16 round;
     image-rendering: pixelated;
@@ -184,19 +184,19 @@ html[data-faction="machine"] body .home-station-overlay :is(.hs-tab, .hs-home-bt
    at once, and each individually "twitching" on its own unsynced clock read
    as constant flicker across the whole UI. Only the large, singular surfaces
    (bezel, station panels, wizard preview cards) keep the slow creep. */
-html[data-faction="terran"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
-html[data-faction="kronax"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
-html[data-faction="pirate"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
-html[data-faction="machine"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
+html[data-faction="terran"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
+html[data-faction="kronax"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
+html[data-faction="pirate"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
+html[data-faction="machine"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
     padding: 0;
     -webkit-mask: none;
     mask: none;
 }
 @media (prefers-reduced-motion: reduce) {
-    html[data-faction="terran"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
-    html[data-faction="kronax"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
-    html[data-faction="pirate"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
-    html[data-faction="machine"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before { animation: none; }
+    html[data-faction="terran"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
+    html[data-faction="kronax"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
+    html[data-faction="pirate"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before,
+    html[data-faction="machine"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before { animation: none; }
 }
 
 /* ==========================================================================
@@ -211,19 +211,19 @@ html[data-faction="voidborn"] {
     --faction-surface: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--faction-accent) 30%, transparent) 0 35%, color-mix(in srgb, var(--faction-accent) 14%, transparent) 35% 60%, transparent 60%);
     --faction-surface-opacity: 0.45;
 }
-html[data-faction="voidborn"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) {
+html[data-faction="voidborn"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) {
     box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--faction-accent) 22%, transparent), inset 0 0 0 8px color-mix(in srgb, var(--faction-accent) 10%, transparent);
 }
 /* Panels are framed by a coarse pixel vine from a 9-slice SVG, centred on the panel
    edge. Neighbouring panels touch (gap 0), so their vines land on the same line and
    read as one shared vine instead of two frame edges. */
-html[data-faction="voidborn"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) {
+html[data-faction="voidborn"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) {
     clip-path: none;
 }
-html[data-faction="voidborn"] .home-station-overlay :has(> :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) + :is(.hs-panel, .hs-section)) {
+html[data-faction="voidborn"] :is(.home-station-overlay, .hs-tps) :has(> :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root) + :is(.hs-panel, .hs-section)) {
     gap: 0;
 }
-html[data-faction="voidborn"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
+html[data-faction="voidborn"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::before {
     clip-path: none;
     padding: 0;
     -webkit-mask: none;
@@ -255,28 +255,28 @@ html[data-vf-vine="off"][data-faction="voidborn"] body .home-station-overlay :is
 @media (prefers-reduced-motion: reduce) {
     html[data-faction="voidborn"] body .home-station-overlay :is(.hs-panel, .hs-section)::before { animation: none; }
 }
-html[data-faction="voidborn"] body .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::after {
+html[data-faction="voidborn"] body :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root)::after {
     inset: 5px;
     clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
 }
-html[data-faction="voidborn"] .home-station-overlay :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card) {
+html[data-faction="voidborn"] :is(.home-station-overlay, .hs-tps) :is(.hs-panel, .hs-section):not(.hs-hangar-root, .hs-hangar-bay, .hs-shop-root, .hs-faction-card) {
     padding: 14px 18px;
 }
 /* Controls keep a slim grown outline: the frame plate (::before) is masked by a
    9-slice pixel ring whose 2px line wanders, buds and drips, with stepped round corners. */
 @supports (-webkit-mask-box-image: none) {
-    html[data-faction="voidborn"] .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button) {
+    html[data-faction="voidborn"] :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button) {
         --void-ring: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' shape-rendering='crispEdges'><path d='M24 3h1v1h-1zM35 3h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM21 4h8v1h-8zM32 4h7v1h-7zM42 4h1v1h-1zM48 4h1v1h-1zM61 4h1v1h-1zM9 5h35v1h-35zM46 5h17v1h-17zM7 6h4v1h-4zM12 6h9v1h-9zM29 6h3v1h-3zM39 6h21v1h-21zM61 6h4v1h-4zM6 7h3v1h-3zM17 7h1v1h-1zM44 7h3v1h-3zM63 7h3v1h-3zM5 8h3v1h-3zM64 8h3v1h-3zM4 9h3v1h-3zM65 9h3v1h-3zM5 10h2v1h-2zM65 10h2v1h-2zM5 11h2v1h-2zM65 11h2v1h-2zM5 12h2v1h-2zM64 12h3v1h-3zM5 13h2v1h-2zM65 13h2v1h-2zM5 14h2v1h-2zM65 14h2v1h-2zM5 15h2v1h-2zM65 15h2v1h-2zM5 16h2v1h-2zM65 16h2v1h-2zM5 17h2v1h-2zM65 17h3v1h-3zM4 18h2v1h-2zM65 18h2v1h-2zM4 19h2v1h-2zM65 19h3v1h-3zM4 20h2v1h-2zM66 20h3v1h-3zM3 21h3v1h-3zM66 21h2v1h-2zM3 22h3v1h-3zM66 22h3v1h-3zM4 23h2v1h-2zM66 23h2v1h-2zM4 24h2v1h-2zM66 24h2v1h-2zM4 25h2v1h-2zM66 25h2v1h-2zM4 26h2v1h-2zM65 26h2v1h-2zM4 27h2v1h-2zM65 27h2v1h-2zM4 28h2v1h-2zM65 28h2v1h-2zM4 29h2v1h-2zM65 29h2v1h-2zM4 30h2v1h-2zM65 30h2v1h-2zM4 31h2v1h-2zM65 31h3v1h-3zM5 32h2v1h-2zM65 32h2v1h-2zM5 33h3v1h-3zM65 33h3v1h-3zM5 34h3v1h-3zM66 34h2v1h-2zM5 35h2v1h-2zM66 35h2v1h-2zM5 36h2v1h-2zM66 36h2v1h-2zM5 37h2v1h-2zM66 37h2v1h-2zM4 38h3v1h-3zM65 38h2v1h-2zM5 39h2v1h-2zM65 39h2v1h-2zM5 40h2v1h-2zM65 40h2v1h-2zM5 41h2v1h-2zM65 41h2v1h-2zM5 42h2v1h-2zM65 42h2v1h-2zM4 43h2v1h-2zM65 43h2v1h-2zM3 44h3v1h-3zM64 44h3v1h-3zM4 45h2v1h-2zM65 45h3v1h-3zM4 46h2v1h-2zM64 46h2v1h-2zM3 47h3v1h-3zM64 47h2v1h-2zM5 48h2v1h-2zM64 48h2v1h-2zM5 49h3v1h-3zM64 49h2v1h-2zM5 50h2v1h-2zM64 50h2v1h-2zM4 51h2v1h-2zM64 51h2v1h-2zM4 52h2v1h-2zM64 52h2v1h-2zM4 53h2v1h-2zM65 53h2v1h-2zM4 54h2v1h-2zM65 54h2v1h-2zM3 55h3v1h-3zM65 55h2v1h-2zM5 56h2v1h-2zM65 56h2v1h-2zM5 57h2v1h-2zM65 57h2v1h-2zM4 58h3v1h-3zM65 58h2v1h-2zM5 59h2v1h-2zM65 59h2v1h-2zM5 60h2v1h-2zM65 60h2v1h-2zM5 61h2v1h-2zM65 61h2v1h-2zM4 62h3v1h-3zM65 62h3v1h-3zM5 63h3v1h-3zM43 63h1v1h-1zM64 63h3v1h-3zM6 64h3v1h-3zM19 64h6v1h-6zM37 64h9v1h-9zM56 64h1v1h-1zM63 64h3v1h-3zM7 65h4v1h-4zM12 65h17v1h-17zM33 65h27v1h-27zM61 65h4v1h-4zM9 66h10v1h-10zM21 66h2v1h-2zM25 66h12v1h-12zM41 66h1v1h-1zM46 66h17v1h-17zM10 67h1v1h-1zM29 67h4v1h-4zM61 67h1v1h-1z'/></svg>");
         clip-path: none;
     }
-    html[data-faction="voidborn"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
+    html[data-faction="voidborn"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::before {
         clip-path: none;
         padding: 0;
         -webkit-mask: none;
         mask: none;
         -webkit-mask-box-image: var(--void-ring) 12 / 12px round;
     }
-    html[data-faction="voidborn"] body .home-station-overlay :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::after {
+    html[data-faction="voidborn"] body :is(.home-station-overlay, .hs-tps) :is(.hs-tab, .hs-home-btn, .hs-menu-tab-btn, .hs-menu-btn, .hs-logout-btn, .hs-shop-ctrl, .hs-shop-cat, .hs-play, .action-button)::after {
         inset: 7px;
         clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
     }
@@ -7606,53 +7606,53 @@ html body .home-station-overlay .home-station-content .hs-missions-root .vfm-lis
 
 /* Shop: one surface, no nested frames */
 html body .home-station-overlay .home-station-content.hs-mode-shop .hs-body { border: 0 !important; box-shadow: none !important; }
-html body .home-station-overlay .hs-body > .hs-section.hs-shop-root.hs-panel { border: 0 !important; box-shadow: none !important; background: none !important; }
-html body .home-station-overlay .hs-section.hs-shop-root.hs-panel::before { display: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root :is(.hs-shop-wallet, .hs-shop-wallet-item, .hs-shop-toolbar) {
+html body :is(.home-station-overlay, .hs-tps) .hs-body > .hs-section.hs-shop-root.hs-panel { border: 0 !important; box-shadow: none !important; background: none !important; }
+html body :is(.home-station-overlay, .hs-tps) .hs-section.hs-shop-root.hs-panel::before { display: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root :is(.hs-shop-wallet, .hs-shop-wallet-item, .hs-shop-toolbar) {
     border: 0 !important; box-shadow: none !important; background: none !important;
 }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-panel-title { background: none !important; border: 0 !important; box-shadow: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-panel-scan { display: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .vf-shop-ammo { border: 0 !important; box-shadow: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-line.hs-shop-line {
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-panel-title { background: none !important; border: 0 !important; box-shadow: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-panel-scan { display: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .vf-shop-ammo { border: 0 !important; box-shadow: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-line.hs-shop-line {
     border: 0 !important; border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
     border-radius: 0 !important; box-shadow: none !important; background: none !important; margin: 0 !important;
 }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-line.hs-shop-line:hover { background: rgba(255, 255, 255, 0.05) !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-cost-cell { box-shadow: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root :is(.hs-shop-ctrl, .action-button.hs-line-action)::before,
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .action-button.hs-line-action::after { display: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-shop-ctrl { border: 0 !important; box-shadow: none !important; border-radius: 4px; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .hs-shop-ctrl.active { background: var(--accent, #c4532f) !important; color: #fff !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .action-button.hs-line-action {
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-line.hs-shop-line:hover { background: rgba(255, 255, 255, 0.05) !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-cost-cell { box-shadow: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root :is(.hs-shop-ctrl, .action-button.hs-line-action)::before,
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .action-button.hs-line-action::after { display: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-shop-ctrl { border: 0 !important; box-shadow: none !important; border-radius: 4px; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .hs-shop-ctrl.active { background: var(--accent, #c4532f) !important; color: #fff !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .action-button.hs-line-action {
     border: 0 !important; border-radius: 4px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7) !important;
     background: rgba(255, 255, 255, 0.12) !important;
 }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root.hs-shop-root .action-button.hs-line-action:not(:disabled):is(:hover, .nav-focused) { background: rgba(255, 255, 255, 0.24) !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root.hs-shop-root .action-button.hs-line-action:not(:disabled):is(:hover, .nav-focused) { background: rgba(255, 255, 255, 0.24) !important; }
 html body .home-station-overlay.home-station-overlay .home-station-content.home-station-content.hs-mode-shop { border-color: transparent !important; box-shadow: none !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root .hs-line .action-button.action-button.hs-line-action { border: 0 !important; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7) !important; background: rgba(255, 255, 255, 0.12) !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root .hs-line .action-button.action-button.hs-line-action:not(:disabled):is(:hover, .nav-focused) { background: rgba(255, 255, 255, 0.24) !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root :is(.hs-shop-toolbar, .hs-line) :is(button.hs-shop-ctrl.hs-shop-ctrl, button.action-button.action-button.hs-line-action)::before { display: none !important; content: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root .hs-line .action-button.action-button.hs-line-action { border: 0 !important; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7) !important; background: rgba(255, 255, 255, 0.12) !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root .hs-line .action-button.action-button.hs-line-action:not(:disabled):is(:hover, .nav-focused) { background: rgba(255, 255, 255, 0.24) !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root :is(.hs-shop-toolbar, .hs-line) :is(button.hs-shop-ctrl.hs-shop-ctrl, button.action-button.action-button.hs-line-action)::before { display: none !important; content: none !important; }
 
 /* Shop resource table: fixed columns so prices and buttons never collide */
-html body .home-station-overlay.home-station-overlay .hs-shop-root .hs-shop-line.hs-shop-res-line.hs-shop-res-line {
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .hs-shop-line.hs-shop-res-line.hs-shop-res-line {
     grid-template-columns: minmax(0, 1fr) 72px 200px 196px !important; column-gap: 16px;
 }
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-res-line .hs-res-price-pair,
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-head > .hs-cost-grid {
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-res-line.hs-shop-res-line .hs-res-price-pair,
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-res-line.hs-shop-head > .hs-cost-grid {
     display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8px; width: 100%; min-width: 0;
 }
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-res-line :is(.hs-res-price-buy, .hs-res-price-sell) { display: flex; justify-content: center; min-width: 0; }
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-res-line .hs-res-price-pair .hs-cost-grid { display: flex !important; justify-content: center; width: auto; }
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-res-line .hs-line-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-res-line .action-button.hs-line-action.hs-line-action { min-width: 0 !important; width: 100%; margin: 0; padding-left: 0; padding-right: 0; }
-html body .home-station-overlay.home-station-overlay .hs-shop-res-line.hs-shop-head > .hs-line-action { min-width: 0 !important; width: 100%; padding: 0; margin: 0; text-align: center; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-res-line.hs-shop-res-line :is(.hs-res-price-buy, .hs-res-price-sell) { display: flex; justify-content: center; min-width: 0; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-res-line.hs-shop-res-line .hs-res-price-pair .hs-cost-grid { display: flex !important; justify-content: center; width: auto; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-res-line.hs-shop-res-line .hs-line-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-res-line.hs-shop-res-line .action-button.hs-line-action.hs-line-action { min-width: 0 !important; width: 100%; margin: 0; padding-left: 0; padding-right: 0; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-res-line.hs-shop-head > .hs-line-action { min-width: 0 !important; width: 100%; padding: 0; margin: 0; text-align: center; }
 
 /* Shop resources: toolbar, ammo strip and one card per resource on a shared width */
-html body .home-station-overlay.home-station-overlay .hs-shop-root.hs-shop-root .hs-shop-toolbar { padding: 14px 0 12px !important; margin: 0; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vf-shop-ammo { width: 100%; margin: 0 0 14px; border-radius: 8px; }
-html body .home-station-overlay.home-station-overlay .vfs-res-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-grid .hs-shop-line.hs-shop-res-line.vfs-res-card {
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root.hs-shop-root .hs-shop-toolbar { padding: 14px 0 12px !important; margin: 0; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-shop-root .vf-shop-ammo { width: 100%; margin: 0 0 14px; border-radius: 8px; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .vfs-res-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-grid .hs-shop-line.hs-shop-res-line.vfs-res-card {
     --res: #9fb3c8;
     display: flex !important; flex-direction: column; align-items: center; gap: 8px; padding: 18px 14px 14px; margin: 0 !important;
     border: 0 !important; border-top: 3px solid var(--res) !important; border-radius: 8px !important;
@@ -7667,8 +7667,8 @@ html body .vfs-res-grid .vfs-res-card.vfs-res-card.vfs-res-voltex { --res: #b877
 .vfs-res-stock { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .vfs-res-stock b { color: #fff; font-size: 34px; font-variant-numeric: tabular-nums; }
 .vfs-res-stock small { color: var(--color-text-secondary); letter-spacing: 2px; font-size: 11px; }
-html body .home-station-overlay.home-station-overlay .vfs-res-card.vfs-res-card .hs-line-actions { display: flex !important; flex-direction: column; gap: 8px; width: 100%; margin-top: 6px; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card.vfs-res-card .action-button.action-button.hs-line-action {
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .vfs-res-card.vfs-res-card .hs-line-actions { display: flex !important; flex-direction: column; gap: 8px; width: 100%; margin-top: 6px; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-card.vfs-res-card .action-button.action-button.hs-line-action {
     display: flex !important; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; min-height: 40px; padding: 8px 14px !important;
 }
 .vfs-res-verb { letter-spacing: 2px; }
@@ -7677,8 +7677,8 @@ html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card
 .hs-cost-short .vfs-res-price b { color: #ff6a5a; }
 
 /* Shop resource card: fill bar, BUY and SELL side by side */
-html body .home-station-overlay.home-station-overlay .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .action-button.action-button.hs-line-action {
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .action-button.action-button.hs-line-action {
     flex-direction: column !important; justify-content: center !important; gap: 4px; min-height: 52px; padding: 6px 4px !important; min-width: 0 !important;
 }
 
@@ -7692,29 +7692,29 @@ html body .vfs-res-card .vfs-res-stock b { font-size: 22px; }
 html body .vfs-res-card .vfs-res-stock small { font-size: 18px; }
 
 /* Shop resource card: silo left, a BUY row and a SELL row of quantities right (2×2) */
-html body .home-station-overlay.home-station-overlay .vfs-res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-grid .hs-shop-line.hs-shop-res-line.vfs-res-card {
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .vfs-res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-grid .hs-shop-line.hs-shop-res-line.vfs-res-card {
     flex-direction: row !important; align-items: center; gap: 16px; padding: 12px 14px; border-top-width: 0 !important; border-left: 3px solid var(--res) !important;
 }
 .vfs-res-gauge { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 104px; }
 .vfs-res-gauge .vfs-res-tank { width: 80px; height: 116px; }
-html body .home-station-overlay.home-station-overlay .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { display: flex !important; flex-direction: column; gap: 10px; flex: 1; min-width: 0; width: auto; margin: 0; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { display: flex !important; flex-direction: column; gap: 10px; flex: 1; min-width: 0; width: auto; margin: 0; }
 .vfs-res-trade { display: grid; grid-template-columns: 38px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .vfs-res-trade em { font-style: normal; font-size: 12px; letter-spacing: 2px; color: var(--color-text-secondary); }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade.is-buy .action-button.action-button.hs-line-action:not(:disabled) { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), inset 0 3px 0 #6dff8a !important; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade.is-sell .action-button.action-button.hs-line-action:not(:disabled) { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), inset 0 3px 0 #ffd24a !important; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade.is-buy .action-button.action-button.hs-line-action:not(:disabled) { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), inset 0 3px 0 #6dff8a !important; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade.is-sell .action-button.action-button.hs-line-action:not(:disabled) { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), inset 0 3px 0 #ffd24a !important; }
 
 /* Shop resource card: the silo fills the card */
 .vfs-res-gauge.vfs-res-gauge { flex: 0 0 160px; align-self: stretch; gap: 4px; }
 .vfs-res-gauge .vfs-res-tank.vfs-res-tank { flex: 1 0 190px; width: 160px; height: auto; min-height: 190px; }
-html body .home-station-overlay.home-station-overlay .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { align-self: stretch; justify-content: center; gap: 16px; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade .action-button.action-button.hs-line-action { min-height: 72px; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { align-self: stretch; justify-content: center; gap: 16px; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade .action-button.action-button.hs-line-action { min-height: 72px; }
 
 /* Shop resource card: one quantity header, equal price buttons in both rows */
 html body .vfs-res-card .hs-line-actions > .vfs-res-trade.vfs-res-trade { display: grid; grid-template-columns: 40px repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 0; }
 .vfs-res-trade.is-head b { text-align: center; letter-spacing: 1px; color: var(--res); }
-html body .home-station-overlay.home-station-overlay .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { gap: 8px; }
-html body .home-station-overlay.home-station-overlay .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade .action-button.action-button.hs-line-action {
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .vfs-res-card.vfs-res-card.vfs-res-card .hs-line-actions { gap: 8px; }
+html body :is(:is(.home-station-overlay, .hs-tps), .hs-tps):is(:is(.home-station-overlay, .hs-tps), .hs-tps) .hs-shop-root .vfs-res-card.vfs-res-card.vfs-res-card .vfs-res-trade .action-button.action-button.hs-line-action {
     width: 100% !important; height: 56px !important; min-height: 56px; max-width: none; margin: 0 !important; padding: 0 2px !important; box-sizing: border-box; transform: none;
 }
 
@@ -8160,8 +8160,8 @@ html body .hs-mod-card .hs-area-card-foot .hs-line-action.hs-mod-buy:not(:disabl
 html body .hs-mod-card .hs-area-card-foot .hs-line-action.hs-mod-buy:not(:disabled):active { transform: translateY(4px); box-shadow: inset 0 2px 5px rgba(0,0,0,.6), 0 1px 0 #100807, 0 2px 4px rgba(0,0,0,.6) !important; }
 html body .hs-mod-card .hs-area-card-foot .hs-line-action.hs-mod-buy:disabled { opacity: .55; }
 /* No faction pixel trim on the raised upgrade buttons. */
-html body .home-station-overlay.home-station-overlay .hs-mod-card .action-button.hs-mod-buy.hs-mod-buy::before,
-html body .home-station-overlay.home-station-overlay .hs-mod-card .action-button.hs-mod-buy.hs-mod-buy::after { display: none !important; content: none !important; }
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-mod-card .action-button.hs-mod-buy.hs-mod-buy::before,
+html body :is(.home-station-overlay, .hs-tps):is(.home-station-overlay, .hs-tps) .hs-mod-card .action-button.hs-mod-buy.hs-mod-buy::after { display: none !important; content: none !important; }
 /* Boosted parts in a module card: bare icons, close together; perfect matches by colour strength. */
 html body .hs-mod-card .hs-mod-targets { gap: 2px; }
 html body .hs-mod-card .hs-mod-targets > b { margin-bottom: 4px; }
@@ -8217,10 +8217,10 @@ html body .hs-mod-split { display: grid; grid-template-columns: minmax(0, 1fr) m
 html body .hs-mod-menu { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 html body .hs-mod-menu .hs-area-title { margin: 0 0 4px; }
 html body .hs-mod-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-html body .home-station-overlay .action-button.hs-mod-pick { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #000; border-radius: 8px; background: linear-gradient(180deg, #3a3038, #1d1820); box-shadow: inset 0 2px 0 rgba(255,255,255,.14), 0 4px 0 #0c090e; }
-html body .home-station-overlay .action-button.hs-mod-pick::before, html body .home-station-overlay .action-button.hs-mod-pick::after { display: none !important; content: none !important; }
-html body .home-station-overlay .action-button.hs-mod-pick:hover { filter: brightness(1.25); }
-html body .home-station-overlay .action-button.hs-mod-pick.is-open { background: linear-gradient(180deg, color-mix(in srgb, var(--st) 45%, #241c26), color-mix(in srgb, var(--st) 22%, #16111a)); transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.18), 0 2px 0 #0c090e; }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #000; border-radius: 8px; background: linear-gradient(180deg, #3a3038, #1d1820); box-shadow: inset 0 2px 0 rgba(255,255,255,.14), 0 4px 0 #0c090e; }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick::before, html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick::after { display: none !important; content: none !important; }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick:hover { filter: brightness(1.25); }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick.is-open { background: linear-gradient(180deg, color-mix(in srgb, var(--st) 45%, #241c26), color-mix(in srgb, var(--st) 22%, #16111a)); transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.18), 0 2px 0 #0c090e; }
 html body .hs-mod-pick strong { flex: 1 1 auto; text-align: left; font-size: 14px; font-weight: 900; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html body .hs-mod-pick img { width: 24px; height: 24px; flex: none; }
 html body .hs-mod-pick .hs-area-steps { position: static; flex: none; transform: scale(.8); transform-origin: right center; color: var(--st); }
@@ -8231,7 +8231,7 @@ html body .hs-mod-detail > .hs-mod-card.is-shown { display: flex; }
 html body .hs-mod-menu .hs-mod-group { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: stretch; }
 html body .hs-mod-menu .hs-mod-group > .hs-area-title { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 6px 2px; font-size: 12px; letter-spacing: 1px; text-align: center; border-right: 3px solid currentColor; }
 html body .hs-mod-menu .hs-mod-group > .hs-area-title img { width: 32px; height: 32px; }
-html body .home-station-overlay .action-button.hs-mod-pick.hs-mod-pick { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 6px 10px; min-height: 124px; }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick.hs-mod-pick { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 6px 10px; min-height: 124px; }
 html body .hs-mod-pick.hs-mod-pick img { width: 64px; height: 64px; }
 html body .hs-mod-pick.hs-mod-pick strong { flex: 0 0 auto; max-width: 100%; text-align: center; }
 html body .hs-mod-pick.hs-mod-pick .hs-area-steps { transform: none; }
@@ -8255,18 +8255,18 @@ html body .hs-mod-detail .hs-mod-list img, html body .hs-mod-detail .hs-mod-list
 html body .hs-mod-detail .hs-mod-list i { font-size: 12px; }
 html body .hs-mod-detail .hs-mod-card > .hs-area-card-foot { flex: 0 0 auto; margin-top: auto; }
 /* Badge dot on every emblem whose next level is affordable. */
-html body .home-station-overlay .action-button.hs-mod-pick.hs-mod-pick { position: relative; }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick.hs-mod-pick { position: relative; }
 html body .hs-mod-pick > .hs-mod-dot { position: absolute; top: 8px; right: 8px; width: 14px; height: 14px; border-radius: 50%; background: #5dff7a; border: 2px solid #05060a; box-shadow: 0 0 8px #5dff7a; }
 /* Detail view: the level as a full-width segment bar under the upgrade button. */
 html body .hs-mod-detail .hs-mod-card > .hs-mod-bar { display: flex; position: static; width: 100%; gap: 4px; flex: 0 0 auto; }
 html body .hs-mod-detail .hs-mod-card > .hs-mod-bar > i { flex: 1 1 0; width: auto; height: 12px; }
 /* Embossed emblems: matte plate, light from above, a stamped hex with a level rim. No glows. */
-html body .home-station-overlay .action-button.hs-mod-pick.hs-mod-pick {
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick.hs-mod-pick {
     min-height: 160px; gap: 10px; border: 1px solid #07060a; border-radius: 10px; background: linear-gradient(180deg, #332e39, #282430);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 1px 0 0 rgba(255,255,255,.06), inset 0 -2px 0 rgba(0,0,0,.45), 0 3px 6px rgba(0,0,0,.5);
 }
-html body .home-station-overlay .action-button.hs-mod-pick.hs-mod-pick:hover { filter: brightness(1.12); }
-html body .home-station-overlay .action-button.hs-mod-pick.hs-mod-pick.is-open {
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick.hs-mod-pick:hover { filter: brightness(1.12); }
+html body :is(.home-station-overlay, .hs-tps) .action-button.hs-mod-pick.hs-mod-pick.is-open {
     transform: translateY(1px); background: linear-gradient(180deg, color-mix(in srgb, var(--st) 14%, #1b1821), color-mix(in srgb, var(--st) 22%, #25202b));
     border-color: color-mix(in srgb, var(--st) 60%, #000); box-shadow: inset 0 3px 6px rgba(0,0,0,.65), inset 0 -1px 0 rgba(255,255,255,.12);
 }
@@ -8759,3 +8759,43 @@ html body .ps-parts :is(.ps-slot, .ps-card):is(:hover, :focus-visible, .nav-focu
 /* Merged M/L ship slots are one plain frame: no dashed tile divider through the middle. */
 html body .hs-storage-cell.hs-storage-cell.is-ship-slot.is-span-h::before,
 html body .hs-storage-cell.hs-storage-cell.is-ship-slot.is-span-w::after { content: none; }
+
+/* Trading post STYLES: the thumbnails are the goods - large tiles over the full width, picture above the price. */
+html body .hs-tps .hs-tps-stock .hs-storage-grid.hs-tps-style-grid {
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)) !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: 80px;
+    width: 100% !important;
+    height: auto !important;
+}
+html body .hs-tps .hs-tps-style-grid .hs-storage-cell.vf-iss-stock-cell { position: relative; width: auto; height: 80px; }
+html body .hs-tps .hs-tps-style-grid .vf-iss-stock-tag { display: none; }
+html body .hs-tps .hs-tps-style-grid .hs-tps-style-thumb { position: absolute; inset: 3px 3px 21px; width: auto; height: auto; }
+html body .hs-tps .hs-tps-style-grid .hs-tps-style-thumb canvas { width: 72px; height: 54px; max-width: 100%; max-height: 100%; object-fit: contain; }
+html body .hs-tps .hs-tps-style-grid .hs-storage-cell .vf-iss-stock-cost.vf-iss-stock-cost { position: absolute !important; left: 4px !important; right: 4px !important; bottom: 4px !important; top: auto !important; width: auto !important; max-width: none !important; margin: 0 !important; transform: none !important; text-align: center; font-size: 11px; line-height: 14px; }
+/* Only the tile grid scrolls; the column shrinks when the bags need room, it never grows. */
+html body .hs-tps .vf-iss-main > .hs-tps-stock.is-cat-styles { display: flex !important; flex-direction: column; flex: 0 1 auto !important; min-height: 0 !important; overflow: hidden !important; }
+html body .hs-tps .hs-tps-stock.is-cat-styles > * { flex: 0 0 auto; }
+html body .hs-tps .hs-tps-stock.is-cat-styles > .hs-tps-style-grid { flex: 0 1 auto; min-height: 0; overflow: hidden auto !important; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8a6b32 transparent; }
+/* Styles are not cargo: no ship / station bags there, the tiles get the room. */
+html body .hs-tps .vf-iss-panel[data-tps-cat="styles"] :is(.vf-iss-bags, .vf-iss-note:not(.hs-tps-cats)) { display: none !important; }
+/* Short stock: header, wallet and tabs keep their own height, the free room stays below the tiles. */
+html body .hs-tps .vf-iss-panel[data-tps-cat="styles"] .vf-iss-primary > :not(.vf-iss-body) { flex: 0 0 auto !important; }
+html body .hs-tps .vf-iss-panel[data-tps-cat="styles"] .vf-iss-primary { justify-content: flex-start; }
+
+/* Trading post RESOURCES: station cards only - no bags (nothing to drag) and no detail pane. */
+html body .hs-tps .vf-iss-panel[data-tps-cat="resources"] :is(.vf-iss-bags, .vf-iss-detail, .vf-iss-hint) { display: none !important; }
+html body .hs-tps .vf-iss-panel[data-tps-cat="resources"] { grid-template-columns: minmax(0, 1fr) !important; }
+html body .hs-tps .vf-iss-panel[data-tps-cat="resources"] .vf-iss-primary > :not(.vf-iss-body) { flex: 0 0 auto !important; }
+html body .hs-tps .vf-iss-panel[data-tps-cat="resources"] .hs-tps-stock { min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #8a6b32 transparent; }
+/* STYLE detail pane: everything big and centred. */
+html body .hs-tps .hs-tps-stylecard { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+html body .hs-tps .hs-tps-stylecard .vf-iss-detail-name { font-size: 26px; }
+html body .hs-tps .hs-tps-stylecard .vf-iss-detail-line { font-size: 13px; }
+html body .hs-tps .hs-tps-stylecard .vf-iss-detail-price { font-size: 24px; }
+html body .hs-tps .hs-tps-stylecard canvas { image-rendering: pixelated; background: #0b0c11; border: 1px solid #6e5a2c; max-width: 100%; }
+html body .hs-tps .hs-tps-style-big { width: 320px; height: 240px; object-fit: contain; }
+html body .hs-tps .hs-tps-style-ship { width: 320px; height: auto; }
+html body .hs-tps .hs-tps-style-where { font-size: 12px; letter-spacing: 1px; color: #ff8ab8; margin-top: 6px; }
+/* Line-ship portrait fills its frame (beats the older fixed champion icon size). */
+body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v.enemy-card-v .enemy-portrait-face > canvas.health-ship-icon { width: 100% !important; height: 100% !important; margin: 0; box-sizing: border-box; }

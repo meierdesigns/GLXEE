@@ -50707,11 +50707,11 @@ html[data-vf-faction="terran"][data-vf-faction] body :is(.home-station-overlay, 
 html[data-vf-faction="terran"] {
     background-color: #0a1424;
     background-image:
-        url('../../../assets/factions/terran/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #9fd0ff 0 22%, #3A6EA5 23% 36%, color-mix(in srgb, #3A6EA5 55%, #0a1424) 37% 48%, transparent 49%),
+        url('../../assets/factions/terran/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #9fd0ff 0 22%, #3A6EA5 23% 36%, color-mix(in srgb, #3A6EA5 55%, #0a1424) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #9fd0ff 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #3A6EA5 70%, transparent) 0 16%, color-mix(in srgb, #3A6EA5 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #0a1424 28%, transparent), color-mix(in srgb, #0a1424 28%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-repeat: no-repeat;
 }
 
@@ -50726,12 +50726,12 @@ html[data-vf-faction="terran"] {
 
 html[data-vf-faction="terran"] {
     background-image:
-        url('../../../assets/factions/terran/ui/bg-main.png'), repeating-linear-gradient(0deg, transparent 0 46px, color-mix(in srgb, #9fd0ff 13%, transparent) 46px 47px),
+        url('../../assets/factions/terran/ui/bg-main.png'), repeating-linear-gradient(0deg, transparent 0 46px, color-mix(in srgb, #9fd0ff 13%, transparent) 46px 47px),
         repeating-linear-gradient(90deg, transparent 0 46px, color-mix(in srgb, #9fd0ff 13%, transparent) 46px 47px),
         radial-gradient(circle at -6% 50%, color-mix(in srgb, #9fd0ff 70%, transparent) 0 14%, #3A6EA5 15% 18%, color-mix(in srgb, #3A6EA5 40%, transparent) 19% 30%, transparent 44%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #3A6EA5 55%, transparent) 0 10%, transparent 34%),
         linear-gradient(color-mix(in srgb, #0a1424 52%, transparent), color-mix(in srgb, #0a1424 52%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-size: cover, auto, auto, auto, auto, auto, cover;
     background-position: center center, 0 0, 0 0, center, center, center, center center;
 }
@@ -50754,41 +50754,41 @@ html[data-faction="terran"] .home-station-overlay[data-hs-tab="menu"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="menu"],
 html[data-faction="terran"] .home-station-overlay:not([data-hs-tab]),
 html[data-faction="terran"] .vf-boot-veil-hs:not([data-hs-tab]) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/terran/ui/bg-station.png'), url('../../../assets/ui/hs-bg-station.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/terran/ui/bg-station.png'), url('../../assets/ui/hs-bg-station.png');
 }
 
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="upgrade"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="upgrade"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/terran/ui/bg-upgrade.png'), url('../../../assets/ui/hs-bg-upgrade.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/terran/ui/bg-upgrade.png'), url('../../assets/ui/hs-bg-upgrade.png');
 }
 
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="hangar"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="hangar"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/terran/ui/bg-hangar.png'), url('../../../assets/ui/hs-bg-hangar.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/terran/ui/bg-hangar.png'), url('../../assets/ui/hs-bg-hangar.png');
 }
 
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="shop"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="shop"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/terran/ui/bg-shop.png'), url('../../../assets/ui/hs-bg-shop.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/terran/ui/bg-shop.png'), url('../../assets/ui/hs-bg-shop.png');
 }
 
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="craft"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="craft"],
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="components"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="components"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/terran/ui/bg-craft.png'), url('../../../assets/ui/hs-bg-craft.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/terran/ui/bg-craft.png'), url('../../assets/ui/hs-bg-craft.png');
 }
 
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="travel"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="travel"],
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="play"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="play"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../../assets/factions/terran/ui/bg-travel.png'), url('../../../assets/ui/hs-bg-travel.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../assets/factions/terran/ui/bg-travel.png'), url('../../assets/ui/hs-bg-travel.png');
 }
 
 html[data-faction="terran"] .home-station-overlay[data-hs-tab="explorations"],
 html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="explorations"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/terran/ui/bg-explorations.png'), url('../../../assets/ui/hs-bg-explorations.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/terran/ui/bg-explorations.png'), url('../../assets/ui/hs-bg-explorations.png');
 }
 
 /* Per-faction menu + profile backdrops. html[data-faction] = the pilot's faction; html[data-pf] = the faction being picked in the pilot wizard (listed last, wins while it is open). */
@@ -50796,27 +50796,27 @@ html[data-faction="terran"] .vf-boot-veil-hs[data-hs-tab="explorations"] {
 html[data-faction="terran"] .start-screen,
 html[data-faction="terran"] .start-screen-overlay,
 html[data-faction="terran"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/terran/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/terran/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-faction="terran"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/terran/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/terran/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html[data-pf="terran"] .start-screen,
 html[data-pf="terran"] .start-screen-overlay,
 html[data-pf="terran"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/terran/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/terran/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-pf="terran"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/terran/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/terran/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 /* Wizard preview/lore/fact cards: same sliced pixel-art frame as the bezel / station panels (tools/gen-bezel-art.py), layered onto the existing ::before ornament slot (border-image shares the box with the ::before background fine — one paints the edges, the other the interior). */
 .profile-selection-content[data-faction="terran"] :is(.profile-faction-preview, .profile-faction-lore, .profile-faction-fact)::before {
     border: 32px solid transparent;
-    border-image: url('../../ui/terran-bezel-art.svg?v=13') 16 round;
+    border-image: url('../../assets/ui/terran-bezel-art.svg?v=13') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
@@ -50930,11 +50930,11 @@ html[data-vf-faction="kronax"][data-vf-faction] body :is(.home-station-overlay, 
 html[data-vf-faction="kronax"] {
     background-color: #240a06;
     background-image:
-        url('../../../assets/factions/kronax/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #ffb070 0 22%, #b8431f 23% 36%, color-mix(in srgb, #b8431f 55%, #240a06) 37% 48%, transparent 49%),
+        url('../../assets/factions/kronax/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #ffb070 0 22%, #b8431f 23% 36%, color-mix(in srgb, #b8431f 55%, #240a06) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #ffb070 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #b8431f 70%, transparent) 0 16%, color-mix(in srgb, #b8431f 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #240a06 28%, transparent), color-mix(in srgb, #240a06 28%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-repeat: no-repeat;
 }
 
@@ -50944,12 +50944,12 @@ html[data-vf-faction="kronax"] {
 
 html[data-vf-faction="kronax"] {
     background-image:
-        url('../../../assets/factions/kronax/ui/bg-main.png'), repeating-linear-gradient(112deg, transparent 0 58px, color-mix(in srgb, #ff7a2a 22%, transparent) 58px 61px, transparent 61px 130px),
+        url('../../assets/factions/kronax/ui/bg-main.png'), repeating-linear-gradient(112deg, transparent 0 58px, color-mix(in srgb, #ff7a2a 22%, transparent) 58px 61px, transparent 61px 130px),
         radial-gradient(ellipse 60% 38% at 50% 112%, color-mix(in srgb, #ff7a2a 75%, transparent) 0 18%, color-mix(in srgb, #b8431f 45%, transparent) 19% 46%, transparent 72%),
         radial-gradient(circle at -6% 36%, color-mix(in srgb, #ffb070 45%, transparent) 0 8%, color-mix(in srgb, #b8431f 40%, transparent) 9% 22%, transparent 38%),
         radial-gradient(circle at 104% 22%, color-mix(in srgb, #b8431f 50%, transparent) 0 6%, transparent 28%),
         linear-gradient(color-mix(in srgb, #240a06 58%, transparent), color-mix(in srgb, #240a06 58%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-size: cover, auto, auto, auto, auto, auto, cover;
     background-position: center center, 0 0, center, center, center, center, center center;
 }
@@ -50970,61 +50970,61 @@ html[data-faction="kronax"] .home-station-overlay[data-hs-tab="menu"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="menu"],
 html[data-faction="kronax"] .home-station-overlay:not([data-hs-tab]),
 html[data-faction="kronax"] .vf-boot-veil-hs:not([data-hs-tab]) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/kronax/ui/bg-station.png'), url('../../../assets/ui/hs-bg-station.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/kronax/ui/bg-station.png'), url('../../assets/ui/hs-bg-station.png');
 }
 
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="upgrade"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="upgrade"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/kronax/ui/bg-upgrade.png'), url('../../../assets/ui/hs-bg-upgrade.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/kronax/ui/bg-upgrade.png'), url('../../assets/ui/hs-bg-upgrade.png');
 }
 
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="hangar"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="hangar"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/kronax/ui/bg-hangar.png'), url('../../../assets/ui/hs-bg-hangar.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/kronax/ui/bg-hangar.png'), url('../../assets/ui/hs-bg-hangar.png');
 }
 
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="shop"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="shop"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/kronax/ui/bg-shop.png'), url('../../../assets/ui/hs-bg-shop.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/kronax/ui/bg-shop.png'), url('../../assets/ui/hs-bg-shop.png');
 }
 
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="craft"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="craft"],
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="components"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="components"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/kronax/ui/bg-craft.png'), url('../../../assets/ui/hs-bg-craft.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/kronax/ui/bg-craft.png'), url('../../assets/ui/hs-bg-craft.png');
 }
 
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="travel"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="travel"],
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="play"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="play"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../../assets/factions/kronax/ui/bg-travel.png'), url('../../../assets/ui/hs-bg-travel.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../assets/factions/kronax/ui/bg-travel.png'), url('../../assets/ui/hs-bg-travel.png');
 }
 
 html[data-faction="kronax"] .home-station-overlay[data-hs-tab="explorations"],
 html[data-faction="kronax"] .vf-boot-veil-hs[data-hs-tab="explorations"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/kronax/ui/bg-explorations.png'), url('../../../assets/ui/hs-bg-explorations.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/kronax/ui/bg-explorations.png'), url('../../assets/ui/hs-bg-explorations.png');
 }
 
 html[data-faction="kronax"] .start-screen,
 html[data-faction="kronax"] .start-screen-overlay,
 html[data-faction="kronax"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/kronax/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/kronax/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-faction="kronax"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/kronax/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/kronax/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html[data-pf="kronax"] .start-screen,
 html[data-pf="kronax"] .start-screen-overlay,
 html[data-pf="kronax"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/kronax/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/kronax/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-pf="kronax"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/kronax/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/kronax/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html body .profile-selection-content[data-faction] .profile-faction-swatch[data-faction="kronax"]:not(.selected) {
@@ -51034,7 +51034,7 @@ html body .profile-selection-content[data-faction] .profile-faction-swatch[data-
 /* Wizard preview/lore/fact cards: same sliced pixel-art frame as the bezel / station panels (tools/gen-bezel-art.py), layered onto the existing ::before ornament slot (border-image shares the box with the ::before background fine — one paints the edges, the other the interior). */
 .profile-selection-content[data-faction="kronax"] :is(.profile-faction-preview, .profile-faction-lore, .profile-faction-fact)::before {
     border: 32px solid transparent;
-    border-image: url('../../ui/kronax-bezel-art.svg?v=13') 16 round;
+    border-image: url('../../assets/ui/kronax-bezel-art.svg?v=13') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
@@ -51291,9 +51291,9 @@ html[data-vf-faction="voidborn"] {
        against the bezel and read as screen bleed past the rim. */
     background-color: #12061f;
     background-image:
-        url('../../../assets/factions/voidborn/ui/bg-main.png'), radial-gradient(ellipse at 50% 50%, transparent 42%, color-mix(in srgb, #05010a 80%, transparent) 100%),
+        url('../../assets/factions/voidborn/ui/bg-main.png'), radial-gradient(ellipse at 50% 50%, transparent 42%, color-mix(in srgb, #05010a 80%, transparent) 100%),
         linear-gradient(color-mix(in srgb, #12061f 55%, transparent), color-mix(in srgb, #12061f 55%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-repeat: no-repeat;
     background-size: cover, auto, auto, cover;
     background-position: center center, center, center, center center;
@@ -51318,61 +51318,61 @@ html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="menu"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="menu"],
 html[data-faction="voidborn"] .home-station-overlay:not([data-hs-tab]),
 html[data-faction="voidborn"] .vf-boot-veil-hs:not([data-hs-tab]) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/voidborn/ui/bg-station.png'), url('../../../assets/ui/hs-bg-station.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/voidborn/ui/bg-station.png'), url('../../assets/ui/hs-bg-station.png');
 }
 
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="upgrade"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="upgrade"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/voidborn/ui/bg-upgrade.png'), url('../../../assets/ui/hs-bg-upgrade.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/voidborn/ui/bg-upgrade.png'), url('../../assets/ui/hs-bg-upgrade.png');
 }
 
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="hangar"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="hangar"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/voidborn/ui/bg-hangar.png'), url('../../../assets/ui/hs-bg-hangar.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/voidborn/ui/bg-hangar.png'), url('../../assets/ui/hs-bg-hangar.png');
 }
 
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="shop"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="shop"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/voidborn/ui/bg-shop.png'), url('../../../assets/ui/hs-bg-shop.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/voidborn/ui/bg-shop.png'), url('../../assets/ui/hs-bg-shop.png');
 }
 
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="craft"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="craft"],
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="components"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="components"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/voidborn/ui/bg-craft.png'), url('../../../assets/ui/hs-bg-craft.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/voidborn/ui/bg-craft.png'), url('../../assets/ui/hs-bg-craft.png');
 }
 
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="travel"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="travel"],
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="play"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="play"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../../assets/factions/voidborn/ui/bg-travel.png'), url('../../../assets/ui/hs-bg-travel.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../assets/factions/voidborn/ui/bg-travel.png'), url('../../assets/ui/hs-bg-travel.png');
 }
 
 html[data-faction="voidborn"] .home-station-overlay[data-hs-tab="explorations"],
 html[data-faction="voidborn"] .vf-boot-veil-hs[data-hs-tab="explorations"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/voidborn/ui/bg-explorations.png'), url('../../../assets/ui/hs-bg-explorations.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/voidborn/ui/bg-explorations.png'), url('../../assets/ui/hs-bg-explorations.png');
 }
 
 html[data-faction="voidborn"] .start-screen,
 html[data-faction="voidborn"] .start-screen-overlay,
 html[data-faction="voidborn"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/voidborn/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/voidborn/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-faction="voidborn"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/voidborn/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/voidborn/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html[data-pf="voidborn"] .start-screen,
 html[data-pf="voidborn"] .start-screen-overlay,
 html[data-pf="voidborn"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/voidborn/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/voidborn/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-pf="voidborn"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/voidborn/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/voidborn/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html body .profile-selection-content[data-faction] .profile-faction-swatch[data-faction="voidborn"]:not(.selected) { clip-path: none; border-radius: 28px 6px 28px 6px !important; }
@@ -51477,11 +51477,11 @@ html[data-vf-faction="pirate"][data-vf-faction] body :is(.home-station-overlay, 
 html[data-vf-faction="pirate"] {
     background-color: #1f1405;
     background-image:
-        url('../../../assets/factions/pirate/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #ffe08a 0 22%, #b8862a 23% 36%, color-mix(in srgb, #b8862a 55%, #1f1405) 37% 48%, transparent 49%),
+        url('../../assets/factions/pirate/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #ffe08a 0 22%, #b8862a 23% 36%, color-mix(in srgb, #b8862a 55%, #1f1405) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #ffe08a 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #b8862a 70%, transparent) 0 16%, color-mix(in srgb, #b8862a 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #1f1405 28%, transparent), color-mix(in srgb, #1f1405 28%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-repeat: no-repeat;
 }
 
@@ -51491,12 +51491,12 @@ html[data-vf-faction="pirate"] {
 
 html[data-vf-faction="pirate"] {
     background-image:
-        url('../../../assets/factions/pirate/ui/bg-main.png'), repeating-linear-gradient(33deg, transparent 0 74px, color-mix(in srgb, #b8862a 30%, transparent) 74px 92px, transparent 92px 100px, color-mix(in srgb, #4a3f2a 55%, transparent) 100px 112px, transparent 112px 190px),
+        url('../../assets/factions/pirate/ui/bg-main.png'), repeating-linear-gradient(33deg, transparent 0 74px, color-mix(in srgb, #b8862a 30%, transparent) 74px 92px, transparent 92px 100px, color-mix(in srgb, #4a3f2a 55%, transparent) 100px 112px, transparent 112px 190px),
         repeating-linear-gradient(-58deg, transparent 0 120px, color-mix(in srgb, #1f1405 70%, transparent) 120px 134px, transparent 134px 260px),
         radial-gradient(circle at -4% 62%, color-mix(in srgb, #ffe08a 55%, transparent) 0 7%, color-mix(in srgb, #b8862a 38%, transparent) 8% 24%, transparent 40%),
         radial-gradient(circle at 103% 30%, color-mix(in srgb, #ffe08a 36%, transparent) 0 3%, color-mix(in srgb, #b8862a 26%, transparent) 4% 14%, transparent 30%),
         linear-gradient(color-mix(in srgb, #1f1405 56%, transparent), color-mix(in srgb, #1f1405 56%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-size: cover, auto, auto, auto, auto, auto, cover;
     background-position: center center, 0 0, 0 0, center, center, center, center center;
 }
@@ -51515,61 +51515,61 @@ html[data-faction="pirate"] .home-station-overlay[data-hs-tab="menu"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="menu"],
 html[data-faction="pirate"] .home-station-overlay:not([data-hs-tab]),
 html[data-faction="pirate"] .vf-boot-veil-hs:not([data-hs-tab]) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/pirate/ui/bg-station.png'), url('../../../assets/ui/hs-bg-station.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/pirate/ui/bg-station.png'), url('../../assets/ui/hs-bg-station.png');
 }
 
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="upgrade"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="upgrade"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/pirate/ui/bg-upgrade.png'), url('../../../assets/ui/hs-bg-upgrade.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/pirate/ui/bg-upgrade.png'), url('../../assets/ui/hs-bg-upgrade.png');
 }
 
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="hangar"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="hangar"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/pirate/ui/bg-hangar.png'), url('../../../assets/ui/hs-bg-hangar.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/pirate/ui/bg-hangar.png'), url('../../assets/ui/hs-bg-hangar.png');
 }
 
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="shop"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="shop"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/pirate/ui/bg-shop.png'), url('../../../assets/ui/hs-bg-shop.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/pirate/ui/bg-shop.png'), url('../../assets/ui/hs-bg-shop.png');
 }
 
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="craft"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="craft"],
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="components"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="components"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/pirate/ui/bg-craft.png'), url('../../../assets/ui/hs-bg-craft.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/pirate/ui/bg-craft.png'), url('../../assets/ui/hs-bg-craft.png');
 }
 
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="travel"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="travel"],
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="play"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="play"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../../assets/factions/pirate/ui/bg-travel.png'), url('../../../assets/ui/hs-bg-travel.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../assets/factions/pirate/ui/bg-travel.png'), url('../../assets/ui/hs-bg-travel.png');
 }
 
 html[data-faction="pirate"] .home-station-overlay[data-hs-tab="explorations"],
 html[data-faction="pirate"] .vf-boot-veil-hs[data-hs-tab="explorations"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/pirate/ui/bg-explorations.png'), url('../../../assets/ui/hs-bg-explorations.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/pirate/ui/bg-explorations.png'), url('../../assets/ui/hs-bg-explorations.png');
 }
 
 html[data-faction="pirate"] .start-screen,
 html[data-faction="pirate"] .start-screen-overlay,
 html[data-faction="pirate"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/pirate/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/pirate/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-faction="pirate"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/pirate/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/pirate/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html[data-pf="pirate"] .start-screen,
 html[data-pf="pirate"] .start-screen-overlay,
 html[data-pf="pirate"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/pirate/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/pirate/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-pf="pirate"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/pirate/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/pirate/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html body .profile-selection-content[data-faction] .profile-faction-swatch[data-faction="pirate"]:not(.selected) { border-style: solid; border-width: 3px 7px 5px 3px; transform: rotate(-1deg); }
@@ -51577,7 +51577,7 @@ html body .profile-selection-content[data-faction] .profile-faction-swatch[data-
 /* Wizard preview/lore/fact cards: same sliced pixel-art frame as the bezel / station panels (tools/gen-bezel-art.py), layered onto the existing ::before ornament slot (border-image shares the box with the ::before background fine — one paints the edges, the other the interior). */
 .profile-selection-content[data-faction="pirate"] :is(.profile-faction-preview, .profile-faction-lore, .profile-faction-fact)::before {
     border: 32px solid transparent;
-    border-image: url('../../ui/pirate-bezel-art.svg?v=15') 16 round;
+    border-image: url('../../assets/ui/pirate-bezel-art.svg?v=15') 16 round;
     image-rendering: pixelated;
     animation: none;
 }
@@ -51689,11 +51689,11 @@ html[data-vf-faction="machine"][data-vf-faction] body :is(.home-station-overlay,
 html[data-vf-faction="machine"] {
     background-color: #04161a;
     background-image:
-        url('../../../assets/factions/machine/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #9ffff0 0 22%, #1fa88f 23% 36%, color-mix(in srgb, #1fa88f 55%, #04161a) 37% 48%, transparent 49%),
+        url('../../assets/factions/machine/ui/bg-main.png'), radial-gradient(circle at -4% 50%, #9ffff0 0 22%, #1fa88f 23% 36%, color-mix(in srgb, #1fa88f 55%, #04161a) 37% 48%, transparent 49%),
         radial-gradient(circle at -4% 50%, color-mix(in srgb, #9ffff0 50%, transparent) 0 56%, transparent 70%),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #1fa88f 70%, transparent) 0 16%, color-mix(in srgb, #1fa88f 28%, transparent) 17% 34%, transparent 46%),
         linear-gradient(color-mix(in srgb, #04161a 28%, transparent), color-mix(in srgb, #04161a 28%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-repeat: no-repeat;
 }
 
@@ -51703,12 +51703,12 @@ html[data-vf-faction="machine"] {
 
 html[data-vf-faction="machine"] {
     background-image:
-        url('../../../assets/factions/machine/ui/bg-main.png'), repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, #9ffff0 8%, transparent) 5px 6px),
+        url('../../assets/factions/machine/ui/bg-main.png'), repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, #9ffff0 8%, transparent) 5px 6px),
         repeating-radial-gradient(circle at 0% 50%, transparent 0 62px, color-mix(in srgb, #9ffff0 34%, transparent) 62px 64px),
         repeating-linear-gradient(90deg, transparent 0 140px, color-mix(in srgb, #1fa88f 26%, transparent) 140px 142px),
         radial-gradient(circle at 106% 50%, color-mix(in srgb, #1fa88f 50%, transparent) 0 10%, transparent 36%),
         linear-gradient(color-mix(in srgb, #04161a 58%, transparent), color-mix(in srgb, #04161a 58%, transparent)),
-        url('../../../assets/ui/hs-bg-ingame.png');
+        url('../../assets/ui/hs-bg-ingame.png');
     background-size: cover, auto, auto, auto, auto, auto, cover;
     background-position: center center, 0 0, center, 0 0, center, center, center center;
 }
@@ -51734,61 +51734,61 @@ html[data-faction="machine"] .home-station-overlay[data-hs-tab="menu"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="menu"],
 html[data-faction="machine"] .home-station-overlay:not([data-hs-tab]),
 html[data-faction="machine"] .vf-boot-veil-hs:not([data-hs-tab]) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/machine/ui/bg-station.png'), url('../../../assets/ui/hs-bg-station.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/machine/ui/bg-station.png'), url('../../assets/ui/hs-bg-station.png');
 }
 
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="upgrade"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="upgrade"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/machine/ui/bg-upgrade.png'), url('../../../assets/ui/hs-bg-upgrade.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/machine/ui/bg-upgrade.png'), url('../../assets/ui/hs-bg-upgrade.png');
 }
 
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="hangar"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="hangar"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/machine/ui/bg-hangar.png'), url('../../../assets/ui/hs-bg-hangar.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 40%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/machine/ui/bg-hangar.png'), url('../../assets/ui/hs-bg-hangar.png');
 }
 
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="shop"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="shop"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/machine/ui/bg-shop.png'), url('../../../assets/ui/hs-bg-shop.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/machine/ui/bg-shop.png'), url('../../assets/ui/hs-bg-shop.png');
 }
 
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="craft"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="craft"],
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="components"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="components"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../../assets/factions/machine/ui/bg-craft.png'), url('../../../assets/ui/hs-bg-craft.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.34) 40%, rgba(0, 0, 0, 0.6) 100%), url('../../assets/factions/machine/ui/bg-craft.png'), url('../../assets/ui/hs-bg-craft.png');
 }
 
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="travel"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="travel"],
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="play"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="play"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../../assets/factions/machine/ui/bg-travel.png'), url('../../../assets/ui/hs-bg-travel.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.56) 100%), url('../../assets/factions/machine/ui/bg-travel.png'), url('../../assets/ui/hs-bg-travel.png');
 }
 
 html[data-faction="machine"] .home-station-overlay[data-hs-tab="explorations"],
 html[data-faction="machine"] .vf-boot-veil-hs[data-hs-tab="explorations"] {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/machine/ui/bg-explorations.png'), url('../../../assets/ui/hs-bg-explorations.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.46) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/machine/ui/bg-explorations.png'), url('../../assets/ui/hs-bg-explorations.png');
 }
 
 html[data-faction="machine"] .start-screen,
 html[data-faction="machine"] .start-screen-overlay,
 html[data-faction="machine"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/machine/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/machine/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-faction="machine"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/machine/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/machine/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html[data-pf="machine"] .start-screen,
 html[data-pf="machine"] .start-screen-overlay,
 html[data-pf="machine"] .vf-boot-veil-start {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../../assets/factions/machine/ui/bg-menu.png'), url('../../../assets/ui/menu-hangar-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.28) 45%, rgba(0, 0, 0, 0.55) 100%), url('../../assets/factions/machine/ui/bg-menu.png'), url('../../assets/ui/menu-hangar-bg.png');
 }
 
 html[data-pf="machine"] .profile-selection-overlay:not(.home-station-overlay) {
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../../assets/factions/machine/ui/bg-profiles.png'), url('../../../assets/ui/profiles-bg.png');
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.32) 40%, rgba(0, 0, 0, 0.58) 100%), url('../../assets/factions/machine/ui/bg-profiles.png'), url('../../assets/ui/profiles-bg.png');
 }
 
 html body .profile-selection-content[data-faction] .profile-faction-swatch[data-faction="machine"]:not(.selected) {
@@ -51798,7 +51798,7 @@ html body .profile-selection-content[data-faction] .profile-faction-swatch[data-
 /* Wizard preview/lore/fact cards: same sliced pixel-art frame as the bezel / station panels (tools/gen-bezel-art.py), layered onto the existing ::before ornament slot (border-image shares the box with the ::before background fine — one paints the edges, the other the interior). */
 .profile-selection-content[data-faction="machine"] :is(.profile-faction-preview, .profile-faction-lore, .profile-faction-fact)::before {
     border: 32px solid transparent;
-    border-image: url('../../ui/machine-bezel-art.svg?v=15') 16 round;
+    border-image: url('../../assets/ui/machine-bezel-art.svg?v=15') 16 round;
     image-rendering: pixelated;
     animation: none;
 }

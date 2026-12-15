@@ -76,6 +76,7 @@ extendClass(StartScreenManager, {
     },
 
     loadDevMode() {
+        if (window.VF_DEPLOY) return false;
         try {
             return localStorage.getItem(this.devModeStorageKey) === 'true';
         } catch (e) {
@@ -90,6 +91,7 @@ extendClass(StartScreenManager, {
     },
 
     toggleDevMode() {
+        if (window.VF_DEPLOY) return false;
         // Multiple keydown listeners (start screen, station, profile overlay, combat HUD)
         // can all see the same Shift+C. Without a same-press lock they cancel each other
         // (ON toast / OFF state) or flip twice on OS key-repeat.

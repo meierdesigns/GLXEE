@@ -149,6 +149,9 @@ def feature_of(path):
         return "skip"
     if matches_prefixes(p, EDITOR_PREFIXES):
         return "editors"
+    # Glyph table: part-art.js (profiles) reads it at load time, the station reads it later.
+    if p == "js/ui/home-station/item-glyphs.js":
+        return "boot"
     if matches_prefixes(p, STATION_PREFIXES):
         return "station"
     if matches_prefixes(p, GALAXY_PREFIXES):

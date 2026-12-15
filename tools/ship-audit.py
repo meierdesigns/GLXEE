@@ -26,14 +26,13 @@ FORBIDDEN_PREFIXES = (
     "packages/",
     ".import/",
     "assets/levels/sprites/",
-    "assets/ships/sprites/",
-    "assets/weapons/sprites/",
     "assets/soundtracks/mod-templates/",
     "assets/_originals/",
     "assets/_generated/",
 )
 
 FORBIDDEN_FILES = {
+    "assets/settings/dev-settings.json",  # dev server autosave, never read by the game
     "assets/factions/README.md",
     "tools/ship-audit.py",
     "tools/icon-json-export.mjs",
@@ -70,11 +69,23 @@ def index_files():
     return [r for r in refs if os.path.isfile(os.path.join(ROOT, r))]
 
 
+# Git-ignored art the sprite loader requests at runtime (includes generated kit sprites).
+RUNTIME_ART_DIRS = ("assets/ships/sprites", "assets/weapons/sprites")
+
+
+def runtime_art():
+    found = []
+    for folder in RUNTIME_ART_DIRS:
+        for d, _, names in os.walk(os.path.join(ROOT, folder)):
+            found += [os.path.relpath(os.path.join(d, n), ROOT).replace(os.sep, "/") for n in names]
+    return found
+
+
 def bundled_sources():
     """Sources already concatenated into js/bundles/ and not loaded on their own: dead weight in the ZIP."""
     with open(os.path.join(ROOT, "js", "bundles", "script-order.json"), encoding="utf-8") as f:
         order = {p.split("?")[0] for p in json.load(f)}
-    keep = set(index_files()) | {"js/ui/dev-library-editor.js"}  # loaded by path at runtime
+    keep = set(index_files())
     return order - keep
 
 
@@ -82,7 +93,8 @@ def deploy_files():
     files = tracked_files()
     files += sorted(set(untracked_files()) - set(files))
     files += sorted(set(index_files()) - set(files))
-    skip = bundled_sources()
+    files += sorted(set(runtime_art()) - set(files))
+    skip = bundled_sources() | {"js/ui/dev-library-editor.js"}
     return [p for p in files if not p.startswith(FORBIDDEN_PREFIXES)
             and p not in skip
             and p not in FORBIDDEN_FILES
@@ -145,6 +157,9 @@ def build_deploy_zip():
             full = os.path.join(ROOT, rel)
             if not os.path.isfile(full):
                 continue
+            if rewritten(rel) is not None:
+                zf.writestr(rel, rewritten(rel))
+                continue
             if rel.startswith("assets/factions/") and rel.endswith("/manifest.json"):
                 with open(full, encoding="utf-8") as f:
                     manifest = json.load(f)
@@ -163,6 +178,53 @@ def build_deploy_zip():
     return 0
 
 
+# First script in the deployed index.html: DevMode is off there and cannot be switched on.
+DEPLOY_FLAG = ("<script>window.VF_DEPLOY=true;try{localStorage.removeItem('vf_dev_mode_v1')}catch(e){}</script>")
+
+
+def deploy_index():
+    with open(os.path.join(ROOT, "index.html"), encoding="utf-8") as f:
+        html, n = re.subn(r"<head[^>]*>", lambda m: m.group(0) + DEPLOY_FLAG, f.read(), count=1)
+    if n != 1:
+        raise ValueError("index.html: no <head> to mark as deploy build")
+    return html
+
+
+# DevMode editors: cut out of the deployed editors bundle. The bundle's player-facing parts
+# (WIKI viewers, hangar test arena, theme editor, HUD layout, faction command) stay.
+EDITORS_BUNDLE = "js/bundles/deferred-editors.js"
+DEV_EDITOR_SOURCES = (
+    "js/ui/asset-gen-ui",
+    "js/ui/planet-editor",
+    "js/ui/component-editor",
+    "js/ui/ship-editor",
+    "js/ui/enemy-editor",
+    "js/ui/ability-editor.js",
+    "js/ui/shot-behavior-editor.js",
+    "js/ui/difficulty-editor.js",
+    "js/ui/soundtrack-editor.js",
+    "js/ui/transmission-editor.js",
+    "js/ui/backdrop-editor.js",
+    "js/ui/story-purpose-editor.js",
+    "js/ui/dev-library-editor.js",
+)
+
+
+def deploy_editors_bundle():
+    with open(os.path.join(ROOT, EDITORS_BUNDLE), encoding="utf-8") as f:
+        parts = re.split(r"(?m)^(?=/\* --- )", f.read())
+    return "".join(p for p in parts if not p.startswith(tuple("/* --- " + s for s in DEV_EDITOR_SOURCES)))
+
+
+def rewritten(rel):
+    """Content the ZIP gets instead of the file on disk (None = ship the file as it is)."""
+    if rel == "index.html":
+        return deploy_index()
+    if rel == EDITORS_BUNDLE:
+        return deploy_editors_bundle()
+    return None
+
+
 def build_deploy_zip_bytes():
     files = deploy_files()
     if len(files) > HARD_CAP - 1:
@@ -173,7 +235,9 @@ def build_deploy_zip_bytes():
             full = os.path.join(ROOT, rel)
             if not os.path.isfile(full):
                 continue
-            if rel.startswith("assets/factions/") and rel.endswith("/manifest.json"):
+            if rewritten(rel) is not None:
+                zf.writestr(rel, rewritten(rel))
+            elif rel.startswith("assets/factions/") and rel.endswith("/manifest.json"):
                 with open(full, encoding="utf-8") as f:
                     manifest = json.load(f)
                 manifest = [p for p in manifest if not p.endswith(("_wounded.png", "_dead.png", "_joy.png", "_anger.png"))]

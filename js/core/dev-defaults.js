@@ -14,7 +14,7 @@ var vfDevDefaults = (function () {
     var SEEN_KEY = 'vf_dev_defaults_seen_v1';
     // Never shipped: player data, session state, window geometry / tab memory, dev switches,
     // and the performance switches (vf-perf): they belong to the machine, not to the build.
-    var SKIP = /^(vf-perf|vf_profiles_v1|vf_faction_state_v1|vf_dev_mode_v1|vf_iss_session_v1|vf_start_menu_state_v1|vf_preMuteMaster|vf_settings_shots_seen_v1|vf_dev_defaults_seen_v1|vf-boot-id|vf-boot-faction|vf-build|vf-debug|vf-faction|vf-gui-faction|vf-gui-state|vf-faction-hsl|vf_daily_progress_v1|vf_open_editor_v1|vf_soundtrack_editor_v1)$|^vf-bezel-(ready|view|editor-size|editor-ui|side|crop-closed)-v1$|^vf-neb:|(-geom|-pos|-open|-scroll|-zoom|-tab|_collapsed|collapsed_v1|_last_tab|_open_section|_last|vf-ph-)/i;
+    var SKIP = /^(vf-perf|vf_profiles_v1|vf_faction_state_v1|vf_dev_mode_v1|vf_iss_session_v1|vf_start_menu_state_v1|vf_preMuteMaster|vf_settings_shots_seen_v1|vf_dev_defaults_seen_v1|vf-boot-id|vf-boot-faction|vf-build|vf-debug|vf-faction|vf-gui-faction|vf-gui-state|vf-faction-hsl|vf_daily_progress_v1|vf_open_editor_v1|vf_soundtrack_editor_v1)$|^vf-bezel-ready-v\d+$|^vf-bezel-(view|editor-size|editor-ui|side|crop-closed)-v1$|^vf-neb:|(-geom|-pos|-open|-scroll|-zoom|-tab|_collapsed|collapsed_v1|_last_tab|_open_section|_last|vf-ph-)/i;
 
     function readSeen() {
         try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { return {}; }

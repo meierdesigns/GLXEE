@@ -204,13 +204,21 @@ extendClass(ProfileManager, {
         const active = this.activeProfileId && this.profiles.find((p) => p.id === this.activeProfileId);
         if (active) active.lastPlayedAt = Date.now();
         this.queueWalletUpdate();
+        const data = JSON.stringify({
+            activeProfileId: this.activeProfileId,
+            profiles: this.profiles
+        });
         try {
-            localStorage.setItem(this.storageKey, JSON.stringify({
-                activeProfileId: this.activeProfileId,
-                profiles: this.profiles
-            }));
+            localStorage.setItem(this.storageKey, data);
         } catch (e) {
-            console.warn('ProfileManager: save failed', e);
+            // Storage full: throw away what can be rebuilt (bezel / nebula caches), then try once more.
+            try {
+                Object.keys(localStorage).filter((k) => /^(vf-bezel-ready-|vf-bezel-cut-|vf-neb:)/.test(k))
+                    .forEach((k) => localStorage.removeItem(k));
+                localStorage.setItem(this.storageKey, data);
+            } catch (e2) {
+                console.warn('ProfileManager: save failed', e2);
+            }
         }
     },
 

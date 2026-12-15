@@ -1484,20 +1484,12 @@ button.hs-line-action.action-button {
     opacity: 0.75;
 }
 .hs-cost-short .hs-cost-amt {
-    color: var(--color-text-secondary);
+    color: #fff;
 }
-.hs-cost-short:hover .hs-cost-amt {
-    color: transparent;
-    position: relative;
-}
-.hs-cost-short:hover .hs-cost-amt::after {
-    content: attr(data-need);
-    color: var(--color-primary);
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+/* What is missing stands beside the price; nothing swaps or pops up on hover. */
+.hs-cost-short .hs-cost-amt::after {
+    content: " " attr(data-need);
+    color: #ff6a5d;
     font-weight: bold;
 }
 .hs-pixel-12 {

@@ -259,7 +259,7 @@ extendClass(ProfileSelectionManager, {
                 `<i class="pk-ico"${m ? ` style="--pk-img:url('${m[1]}')"` : ''}></i><b>${v}</b></span>`;
         };
         const html = `<strong>${String(cfg.name || '').toUpperCase()}</strong><div class="profile-kit-stats">` +
-            stat('SPEED', cfg.speed, 'statSpeed', 'speed') + stat('HULL', cfg.maxHealth, 'statHealth', 'hull') +
+            stat('THRUST', window.vfStats.thrust(cfg.speed), 'statSpeed', 'speed') + stat('HULL', cfg.maxHealth, 'statHealth', 'hull') +
             stat('ARMOR', cfg.armor, 'statArmor', 'armor') + stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', 'damage') + '</div>' +
             `<small>${cfg.description || ''}</small>`;
         if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }   // untouched when unchanged: no icon reload flicker
@@ -291,14 +291,6 @@ extendClass(ProfileSelectionManager, {
     },
     /** Free hull-area levels a new pilot may hand out in the start step. */
     startAreaBudget() { return 2; },
-    /** Weapon numbers on the same 1-5 scale as the faction ratings: damage per volley and volleys per second. */
-    weaponLevels(damage, count, cooldown) {
-        const level = (v, steps) => 1 + steps.filter((s) => v > s).length;
-        return {
-            damage: level((Number(damage) || 0) * Math.max(1, Number(count) || 1), [6, 10, 14, 20]),
-            rate: level(1000 / (Number(cooldown) || 300), [1.2, 2, 3, 4.5])
-        };
-    },
     /** Plain stat lines of a part (description first), joined with line-break entities. */
     partTip(kind, id) {
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
@@ -309,8 +301,7 @@ extendClass(ProfileSelectionManager, {
                 const desc = e.uiDescription || e.description;
                 if (desc) lines.push(String(desc).toUpperCase());
                 if (kind === 'weapon') {
-                    const lv = this.weaponLevels(e.damage, e.bulletCount, e.cooldown);
-                    lines.push('DAMAGE: ' + lv.damage + '/5', 'FIRE RATE: ' + lv.rate + '/5');
+                    lines.push(...window.vfStats.weaponLines(e));
                 } else {
                     num('COOLDOWN', e.cooldown ? e.cooldown / 1000 : 0, 'S'); num('DURATION', e.duration ? e.duration / 1000 : 0, 'S');
                     num('ENERGY COST', e.energyCost); num('ENERGY', e.maxEnergy || e.energy); num('REGEN', e.regen || e.energyRegen, '/S');
@@ -342,7 +333,7 @@ extendClass(ProfileSelectionManager, {
             const fx = kind !== 'weapon' && slm && slm.getAbilityStatEffect ? slm.getAbilityStatEffect(id) : null;
             if (fx) {
                 const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
-                if (fx.speedMul) lines.push('MOVE SPEED: ' + pct(fx.speedMul));
+                if (fx.speedMul) lines.push('THRUST: ' + window.vfStats.thrustDelta(fx.speedMul));
                 if (fx.damageMul) lines.push('DAMAGE: ' + pct(fx.damageMul));
                 if (fx.fireRateMul) lines.push('FIRE RATE: ' + pct(fx.fireRateMul));
                 if (fx.armor) lines.push('ARMOR: ' + (fx.armor > 0 ? '+' : '') + fx.armor);

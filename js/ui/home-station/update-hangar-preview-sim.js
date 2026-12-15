@@ -261,7 +261,8 @@ extendClass(HomeStationUI, {
     /** Ship model with the current hangar layout applied (what the game flies). */
     getHangarPreviewModel(shipId) {
         let model = this.getHangarShipModel(shipId);
-        if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) {
+        // Already laid out (modular): a second pass would add every bonus again.
+        if (!model.modular && typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) {
             model = Object.assign({}, model);
             shipLoadoutManager.applyLayoutToModel(model, shipId);
         }

@@ -73,6 +73,7 @@ extendClass(HomeStationUI, {
         this.overlay.querySelectorAll('[data-upgrade-sub]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 this.upgradeSubTab = btn.getAttribute('data-upgrade-sub') || 'station';
+                this._shipModules = '';
                 this.persistTab();
                 this._resBuyModal = null;
                 this.statusMsg = '';
@@ -394,7 +395,7 @@ extendClass(HomeStationUI, {
                 const id = btn.getAttribute('data-buy-res');
                 const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
                 const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy');
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy', btn.dataset.qty);
                 if (qty < 1) {
                     this.playButtonResult(btn, false, 'NO ROOM OR CREDITS');
                     return;
@@ -416,7 +417,7 @@ extendClass(HomeStationUI, {
                 const id = btn.getAttribute('data-sell-res');
                 const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
                 const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell');
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell', btn.dataset.qty);
                 if (qty < 1) {
                     this.playButtonResult(btn, false, 'EMPTY');
                     return;

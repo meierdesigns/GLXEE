@@ -21,6 +21,7 @@ extendClass(HomeStationUI, {
             const idx = ids.indexOf(this.upgradeSubTab);
             const next = ids[(idx + dir + ids.length) % ids.length];
             this.upgradeSubTab = next;
+            this._shipModules = '';
             this._resBuyModal = null;
             this.statusMsg = '';
             this._navLevel = 'sub';
@@ -138,6 +139,7 @@ extendClass(HomeStationUI, {
 
     formatUpgradeEffect(node, level) {
         if (!node || typeof node.effect !== 'function' || level <= 0) return '—';
+        if (node.skillText) return node.skillText(level);
         if (node.grantsWeapon) return 'WEAPON · ' + String(node.grantsWeapon).replace(/_/g, ' ').toUpperCase();
         const bonus = node.effect(level) || {};
         const parts = [];
@@ -147,6 +149,10 @@ extendClass(HomeStationUI, {
         if (bonus.shipSlots) parts.push('+' + bonus.shipSlots + ' SHIP SLOT' + (bonus.shipSlots > 1 ? 'S' : ''));
         if (bonus.craftDiscount) parts.push('-' + Math.round(bonus.craftDiscount * 100) + '% CRAFT');
         if (bonus.dropBonus) parts.push('+' + Math.round(bonus.dropBonus * 1000) / 10 + '% BP DROP');
+        if (node.bonusStat) {
+            const def = FACTION_UPGRADE_BONUS[node.bonusStat];
+            if (def.text) return def.text(bonus[node.bonusStat]);
+        }
         if (bonus.impulseDrive) parts.push('IMPULSE READY');
         if (bonus.warpDrive) parts.push('WARP ' + bonus.warpDrive);
         if (bonus.exploreBudget) parts.push('+' + bonus.exploreBudget + ' EXPLORE');
@@ -168,6 +174,10 @@ extendClass(HomeStationUI, {
         const b = node.effect(level) || {};
         const out = [];
         const add = (icon, text) => out.push({ icon, text });
+        if (node.bonusStat && FACTION_UPGRADE_BONUS[node.bonusStat].text) {
+            const def = FACTION_UPGRADE_BONUS[node.bonusStat];
+            return [{ icon: def.icon, text: def.text(b[node.bonusStat]) }];
+        }
         if (b.resourceCap) add('hsStores', '+' + b.resourceCap + ' STORE');
         if (b.storageSlots) add('hsHangar', '+' + b.storageSlots + ' BAY');
         if (b.cargoCap) add('hsCargo', '+' + b.cargoCap + ' CARGO');
@@ -199,15 +209,15 @@ extendClass(HomeStationUI, {
         return this.iconHtml(node.icon || 'hsUpgrade', size, 'hs-pixel');
     },
 
-    buildUpgradeSlotBadges(level, maxLevel) {
+    buildUpgradeSlotBadges(level, maxLevel, shown) {
         const max = Math.max(1, Math.round(Number(maxLevel) || 1));
-        const count = Math.min(3, max);
-        const progress = Math.max(0, Math.min(max, Number(level) || 0)) * count / max;
-        const slots = Array.from({ length: count }, (_, i) => {
-            const fill = Math.max(0, Math.min(1, progress - i));
-            return `<span class="hs-upg-slot" style="--upg-fill:${(fill * 100).toFixed(1)}%"></span>`;
-        });
-        return `<span class="hs-upg-slots" aria-hidden="true">${slots.join('')}</span>`;
+        // One box per level, all the same size. A one-off unlock has no steps to show.
+        if (max < 2) return '';
+        const open = Math.min(max, shown || max);
+        const have = Math.max(0, Math.min(open, Number(level) || 0));
+        const slots = Array.from({ length: open }, (_, i) =>
+            `<span class="hs-upg-slot" style="--upg-fill:${i < have ? 100 : 0}%"></span>`);
+        return `<span class="hs-upg-slots" aria-hidden="true">${slots.join('')}${open < max ? `<span class="hs-upg-slot-more">+?</span>` : ''}</span>`;
     },
 
     renderUpgradeSubTabs() {
@@ -220,11 +230,12 @@ extendClass(HomeStationUI, {
         }).join('');
     },
 
-    buildUpgradeTooltip(node, level, maxed, locked, check, cost, tipBelow) {
+    buildUpgradeTooltip(node, level, maxed, locked, check, cost, tipBelow, dock) {
         const profile = this.getProfile();
         const row = (label, body, cls) => `<div class="hs-upg-tip-row hs-upg-tip-line${cls ? ' ' + cls : ''}">` +
             `<span class="hs-upg-tip-key">${label}</span><span class="hs-upg-tip-body">${body}</span></div>`;
         const costHtml = cost ? this.renderCostGrid(cost, (profile && profile.resources) || {}, profile) : '';
+        const step = profileManager.upgradeStepCap(node.id, profile);
         let statusLine = '';
         if (maxed) {
             statusLine = row('STATUS', '<span class="hs-upg-tip-val">MAX LEVEL</span>');
@@ -233,18 +244,25 @@ extendClass(HomeStationUI, {
             const reqName = req ? req.label : String(node.requires || '').toUpperCase();
             const icon = req ? `<span class="hs-upg-tip-req-icon" aria-hidden="true">${this.upgradeNodeIconHtml(req, 24)}</span>` : '';
             statusLine = row('LOCKED', `<span class="hs-upg-tip-req">${icon}<span class="hs-upg-tip-val">BUILD ${reqName} L${node.requireLevel || 1} FIRST</span></span>`, 'hs-upg-tip-lock');
+        } else if (step.next && level >= step.cap) {
+            const g = step.next;
+            const what = g.kind === 'boss' ? (g.need > 1 ? 'BOSSES' : 'BOSS') : 'MISSIONS';
+            statusLine = row('SEALED', `<span class="hs-upg-tip-val">${g.kind === 'boss' ? 'DEFEAT' : 'COMPLETE'} ${g.need} ${what} (${g.have}/${g.need})</span>`, 'hs-upg-tip-lock');
         } else if (check && check.ok) {
             statusLine = row('UPGRADE', costHtml || '<span class="hs-upg-tip-val">—</span>', 'hs-upg-tip-ok');
         } else {
             statusLine = row('NEED', costHtml || `<span class="hs-upg-tip-val">${(check && check.reason) || '—'}</span>`);
         }
-        return `<div class="hs-upg-tip${tipBelow ? ' below' : ''}" role="tooltip">` +
-            `<div class="hs-upg-tip-title">${node.label} · ${level}/${node.maxLevel}</div>` +
-            `<div class="hs-upg-tip-desc">${node.desc || ''}</div>` +
-            row('NOW', level > 0 ? this.upgradeEffectChipsHtml(node, level) : '<span class="hs-upg-tip-val">NOT BUILT</span>') +
-            (!maxed ? row('NEXT', this.upgradeEffectChipsHtml(node, level + 1)) : '') +
-            statusLine +
-            `</div>`;
+        const head = `<div class="hs-upg-tip-title">${node.label}${node.maxLevel > 1 ? ` · ${level}/${step.cap}` : ''}${dock ? this.buildUpgradeSlotBadges(level, node.maxLevel, step.cap) : ''}</div>` +
+            `<div class="hs-upg-tip-desc">${node.desc || ''}</div>`;
+        const rows = row('NOW', level > 0 ? this.upgradeEffectChipsHtml(node, level) : '<span class="hs-upg-tip-val">NOT BUILT</span>') +
+            (!maxed && level < step.cap ? row('NEXT', this.upgradeEffectChipsHtml(node, level + 1)) : '') +
+            statusLine;
+        // Bottom bar: name and large level steps on the left, the value rows side by side.
+        const body = dock
+            ? `<span class="hs-upg-dock-ico" aria-hidden="true">${this.upgradeNodeIconHtml(node, 64)}</span><div class="hs-upg-dock-head">${head}</div><div class="hs-upg-dock-rows">${rows}</div>`
+            : head + rows;
+        return `<div class="hs-upg-tip${tipBelow ? ' below' : ''}" role="tooltip">${body}</div>`;
     },
 
     ensureUpgradeTipHost() {
@@ -268,6 +286,8 @@ extendClass(HomeStationUI, {
             this.hideUpgradeTip();
             return;
         }
+        // With the bottom bar there, the hovered node is shown in it instead of a floating tip.
+        if (this.showUpgradeInDock(btn)) return;
         const host = this.ensureUpgradeTipHost();
         this._upgTipBtn = btn;
         host.innerHTML = source.innerHTML;
@@ -314,6 +334,27 @@ extendClass(HomeStationUI, {
         const toCss = (v) => (window.vfToCssPx ? window.vfToCssPx(host, v) : v) / bs;
         host.style.left = Math.round(toCss(left - br.left)) + 'px';
         host.style.top = Math.round(toCss(top - br.top)) + 'px';
+    },
+
+    /** Fill the bottom bar with a node; false when there is no bar. */
+    showUpgradeInDock(btn) {
+        const dock = this.overlay && this.overlay.querySelector('.hs-upg-dock');
+        const node = dock && economyConfig.getStationUpgradeNode(btn.getAttribute('data-upgrade-node'));
+        if (!node) return false;
+        const profile = this.getProfile();
+        const level = profileManager.getStationUpgradeLevel(node.id, profile);
+        const maxed = level >= node.maxLevel;
+        const check = profileManager.canUnlockStationUpgrade(node.id, profile);
+        const locked = !maxed && check.reason === 'LOCKED';
+        const cost = !maxed ? economyConfig.getStationUpgradeCost(node.id, level + 1) : null;
+        this._upgTipBtn = btn;
+        dock.style.setProperty('--upg-branch', btn.style.getPropertyValue('--upg-branch'));
+        // The tree carries its flavoured names on the buttons' own tips.
+        const own = btn.querySelector('.hs-upg-tip-title');
+        dock.innerHTML = this.buildUpgradeTooltip(node, level, maxed, locked, check, cost, false, true)
+            .replace('hs-upg-tip', 'hs-upg-dock-body').replace(' role="tooltip"', '');
+        if (own) dock.querySelector('.hs-upg-tip-title').firstChild.nodeValue = own.textContent;   // keep the level steps beside it
+        return true;
     },
 
     hideUpgradeTip() {

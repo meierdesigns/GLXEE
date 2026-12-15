@@ -182,6 +182,7 @@ extendClass(HomeStationUI, {
             loadout.wingJointSides = null;
             loadout.spineConnectionWidthEnd = 0;
             loadout.spineJoints = null;
+            loadout.spineJointScale = {};
             loadout.hideWingConnection = false;
             loadout.hideSpineFront = false;
             loadout.hideSpineBack = false;

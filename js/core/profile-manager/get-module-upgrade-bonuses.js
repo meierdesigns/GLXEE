@@ -2,7 +2,8 @@
 
 // ProfileManager methods, split from profile-manager.js.
 extendClass(ProfileManager, {
-    getModuleUpgradeBonuses(profile) {
+    /** Limited to what `shipId` can use (default: the active ship; null: every track). */
+    getModuleUpgradeBonuses(profile, shipId) {
         const p = profile || this.getActiveProfile();
         if (!p) {
             return {
@@ -53,7 +54,7 @@ extendClass(ProfileManager, {
             for (let i = 1; i <= n; i++) total += base + (i - 1) * accel;
             return total;
         };
-        return {
+        const all = {
             weaponDamageMul: 1 + ramp(wPow, 0.07, 0.03),
             weaponCooldownMul: Math.max(0.48, 1 - ramp(wCyc, 0.06, 0.02)),
             weaponProjectileBonus: wBar >= 5 ? wBar + 1 : wBar,
@@ -70,9 +71,13 @@ extendClass(ProfileManager, {
             energyRegenBonus: Math.round(ramp(eReg, 2.5, 1.2)),
             energyDrainMul: Math.max(0.35, 1 - ramp(eEff, 0.1, 0.035)),
             collectRadiusBonus: Math.round(ramp(colRad, 12, 5)),
-            collectYieldMul: 1 + ramp(colYld, 0.14, 0.06),
+            collectYieldMul: 1 + ramp(colYld, 0.06, 0),
             collectMagnet: colMag
         };
+        const ship = shipId === undefined ? p.activeShipId : shipId;
+        return ship && typeof shipConfigManager !== 'undefined' && shipConfigManager.limitModuleBonuses
+            ? shipConfigManager.limitModuleBonuses(ship, all)
+            : all;
     },
 
     getExploreIndex(galaxyId, profile) {

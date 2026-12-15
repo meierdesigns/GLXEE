@@ -552,8 +552,8 @@ class UIManager {
         const stats = document.createElement('div');
         stats.className = 'enemy-stats';
         const dmg = Math.round(((cfg && cfg.weaponDamage) || 6) * (enemy.damageMul != null ? enemy.damageMul : 1));
-        stats.innerHTML = '<span class="is-armor" title="ARMOR">' + ico('statArmor', '#c9b28a') + '<b>' + Math.round(enemy.armor || 0) + '</b></span>' +
-            '<span class="is-damage" title="DAMAGE PER SHOT">' + ico('statWeapon', '#ff8a5a') + '<b>' + dmg + '</b></span>';
+        stats.innerHTML = '<span class="is-armor" title="ARMOR">' + ico('statArmor', window.vfStats.color('armor')) + '<b>' + Math.round(enemy.armor || 0) + '</b></span>' +
+            '<span class="is-damage" title="DAMAGE PER SHOT">' + ico('statDamage', window.vfStats.color('damage')) + '<b>' + dmg + '</b></span>';
         card.appendChild(stats);
         if (!(enemy.shieldMax > 0)) portrait.classList.add('is-no-shield');
         else {
@@ -681,6 +681,7 @@ class UIManager {
 
     handleGameOverInput(event) {
         event.preventDefault();
+        if (this.endScreenKeyLocked(event)) return;
 
         switch (event.key) {
             case 'ArrowUp':

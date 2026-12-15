@@ -33,7 +33,7 @@ extendClass(EconomyConfig, {
         stats.shipSlots = Math.max(1, Math.round(stats.shipSlots));
         stats.storageSlots = Math.max(8, Math.round(stats.storageSlots || 12));
         stats.craftDiscount = Math.max(0, Math.min(0.7, Number(stats.craftDiscount) || 0));
-        stats.dropBonus = Math.max(0, Math.min(0.4, Number(stats.dropBonus) || 0));
+        stats.dropBonus = Math.max(0, Math.min(0.25, Number(stats.dropBonus) || 0));
         stats.impulseDrive = Math.max(0, Math.round(stats.impulseDrive || 0));
         stats.warpDrive = Math.max(0, Math.round(stats.warpDrive || 0));
         stats.exploreBudget = Math.max(1, Math.round(this.getExploreBudget(lv)));
@@ -99,8 +99,9 @@ extendClass(EconomyConfig, {
         const key = String(id || '').toLowerCase();
         const n = Math.max(0, Math.round(Number(amount) || 0));
         if (!this.isResourceTradeable(key) || n <= 0) return null;
-        const unit = this.getResourceTradeValue(key) * this.resourceBuyMult;
-        return { credits: Math.max(1, Math.ceil(unit * n)) };
+        // Whole-credit unit price, so ×10 always costs exactly ten times ×1.
+        const unit = Math.max(1, Math.ceil(this.getResourceTradeValue(key) * this.resourceBuyMult));
+        return { credits: unit * n };
     },
 
     /** Credits payout for selling `amount` units of a material resource. */
@@ -108,8 +109,8 @@ extendClass(EconomyConfig, {
         const key = String(id || '').toLowerCase();
         const n = Math.max(0, Math.round(Number(amount) || 0));
         if (!this.isResourceTradeable(key) || n <= 0) return null;
-        const unit = this.getResourceTradeValue(key) * this.resourceSellMult;
-        return { credits: Math.max(1, Math.floor(unit * n)) };
+        const unit = Math.max(1, Math.floor(this.getResourceTradeValue(key) * this.resourceSellMult));
+        return { credits: unit * n };
     },
 
     /**
@@ -307,8 +308,8 @@ extendClass(EconomyConfig, {
     previewKillDropRates(info, dropBonus) {
         const bonus = Math.max(0, Number(dropBonus) || 0);
         return {
-            blueprint: Math.min(0.5, this.getBlueprintDropChance(info) + bonus),
-            part: Math.min(0.35, this.getPartDropChance(info) + bonus * 0.5),
+            blueprint: Math.min(0.3, this.getBlueprintDropChance(info) * (1 + bonus)),
+            part: Math.min(0.1, this.getPartDropChance(info) * (1 + bonus)),
             resourceScale: this.getEnemyDropScale(info)
         };
     },

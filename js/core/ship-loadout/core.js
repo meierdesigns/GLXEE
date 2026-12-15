@@ -247,7 +247,7 @@ class ShipLoadoutManager {
             // Both wings share the same vertical shift and mirror their
             // horizontal distance from the centerline.
             wingOffsetY: Math.max(-1.5, Math.min(1.5, Number(src.wingOffsetY) || 0)),
-            wingOffsetX: Math.max(-2, Math.min(2, Number(src.wingOffsetX) || 0)),
+            wingOffsetX: Math.max(-4, Math.min(4, Number(src.wingOffsetX) || 0)),
             wingConnectionY: Math.max(-1, Math.min(1, Number(src.wingConnectionY) || 0)),
             // Where the bridge meets the wing root: −1..1 of the wing's height.
             wingConnectionYEnd: Math.max(-1, Math.min(1, Number(src.wingConnectionYEnd) || 0)),
@@ -256,6 +256,8 @@ class ShipLoadoutManager {
             voxelScale: Math.max(0.2, Math.min(1.5, Number(src.voxelScale) || 0.5)),
             // 0 = follow the hull's voxelScale instead of its own value.
             wingConnectionVoxelScale: Math.max(0, Math.min(10, Number(src.wingConnectionVoxelScale) || 0)),
+            wingLinkWidth: Math.max(0.2, Math.min(4, Number(src.wingLinkWidth) || 1)),
+            wingLinkAt: Math.max(-60, Math.min(60, Number(src.wingLinkAt) || 0)),
             wingConnectionStyle: ['strut', 'plate', 'double', 'hinge'].indexOf(src.wingConnectionStyle) !== -1
                 ? src.wingConnectionStyle
                 : 'strut',
@@ -283,6 +285,8 @@ class ShipLoadoutManager {
             wingJointSides: this.normalizeWingJointSides(src.wingJointSides),
             // Per-joint overrides for nose↔core and core↔aft (see resolveSpineJoint).
             spineJoints: this.normalizeSpineJoints(src.spineJoints),
+            // Drawn width of a link relative to the areas it joins (editor link tool).
+            spineJointScale: Object.assign({}, src.spineJointScale),
             spineConnectionX: Math.max(-1, Math.min(1, Number(src.spineConnectionX) || 0)),
             segmentScale: this.normalizeSegmentScale(src.segmentScale),
             segmentOffset: this.normalizeSegmentOffset(src.segmentOffset),

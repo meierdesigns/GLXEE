@@ -1413,6 +1413,7 @@ extendClass(GameControlSystem, {
             victoryOverlay.dataset.bound = '';
         }
         victoryOverlay.classList.remove('hidden');
+        if (typeof uiManager !== 'undefined') uiManager.armEndScreenLock(victoryOverlay);
         // Retrigger panel entrance (CSS animation) on every show.
         const panel = victoryOverlay.querySelector('.victory-content');
         if (panel) {
@@ -1438,6 +1439,8 @@ extendClass(GameControlSystem, {
             const blockCtx = (event) => {
                 const ov = document.getElementById('victoryOverlay');
                 if (!ov || ov.classList.contains('hidden')) return;
+                // The shop on top of this screen has its own right-click (equip, pack slots).
+                if (event.target && event.target.closest && event.target.closest('#vf-in-stage-shop')) { event.preventDefault(); return; }
                 event.preventDefault();
                 event.stopPropagation();
                 const btn = event.target && event.target.closest
@@ -2023,9 +2026,33 @@ extendClass(GameControlSystem, {
         }
     },
 
+    /** Slot pills work here like in the hangar. The patch is armed only for the one click. */
+    bindVictoryCapsules(victoryOverlay) {
+        if (victoryOverlay._victoryCapsules || !homeStationUI.bindCapsuleEvents) return;
+        victoryOverlay._victoryCapsules = true;
+        // Registered before the capsule handlers, so the victory re-render is in place when they run.
+        victoryOverlay.addEventListener('click', (e) => {
+            if (!e.target.closest || !e.target.closest('#victoryLoadoutList .is-ship-slot.is-empty')) return;
+            this.patchHomeStationForVictory();
+            setTimeout(() => this.unpatchHomeStationForVictory(), 0);
+        }, true);
+        this.patchHomeStationForVictory();
+        try { homeStationUI.bindCapsuleEvents(); } finally { this.unpatchHomeStationForVictory(); }
+    },
+
+    foldVictorySlot(cell, ev) {
+        if (!homeStationUI._capsuleFold) return;
+        this.patchHomeStationForVictory();
+        try {
+            homeStationUI._capsuleFold({ type: 'contextmenu', target: cell, clientX: ev.clientX, clientY: ev.clientY,
+                preventDefault() {}, stopPropagation() {} });
+        } finally { this.unpatchHomeStationForVictory(); }
+    },
+
     bindVictoryShipGridDrag(victoryOverlay) {
         if (!victoryOverlay || typeof homeStationUI === 'undefined') return;
         homeStationUI._supplyVictoryRefresh = () => this.updateVictoryStats();
+        this.bindVictoryCapsules(victoryOverlay);
         victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-cell[data-drag-key]').forEach((cell) => {
             cell.setAttribute('draggable', 'false');
             cell.addEventListener('dragstart', (e) => e.preventDefault());
@@ -2038,7 +2065,8 @@ extendClass(GameControlSystem, {
                 if (ev.button === 2) {
                     ev.preventDefault();
                     ev.stopPropagation();
-                    this.equipVictoryShipCell(cell);
+                    if (cell.matches('.is-ship-slot.is-empty')) this.foldVictorySlot(cell, ev);
+                    else this.equipVictoryShipCell(cell);
                     return;
                 }
                 if (ev.button !== 0) return;
@@ -3066,7 +3094,7 @@ extendClass(PlayerManager, {
             && shipLoadoutManager.computeDefenseStats) {
             const stats = shipLoadoutManager.computeDefenseStats(
                 shipModel.abilities || mechs
-            );
+            , shipModel && shipModel.id);
             shieldMax = stats.shieldMax;
             shieldRegen = stats.shieldRegen;
             damageReduction = stats.damageReduction;
@@ -3103,7 +3131,7 @@ extendClass(PlayerManager, {
                 defenses: [],
                 abilities: shipModel.abilities || [],
                 energy: shipModel.energy || []
-            });
+            }, shipModel && shipModel.id);
             this.maxEnergy = es.maxEnergy;
             this.energyRegen = es.regen;
             this.energyIdleDraw = es.idleDraw;
@@ -13245,6 +13273,7 @@ var PickupManager = class PickupManager {
             const ss = level && Number(level.stageScale);
             if (ss > 0) yieldMul *= Math.max(0.75, Math.min(1.6, 0.85 + ss * 0.2));
         } catch (e) { /* ignore */ }
+        yieldMul = Math.min(2.5, yieldMul);      // upgrades, stage and power-ups together
         const drops = economyConfig.rollEnemyKillDrops(info, planetId, yieldMul);
 
         const cx = Number(info.x);
@@ -14158,7 +14187,7 @@ extendClass(PickupManager, {
         if (slots.some((s) => bm.weaponAmmoMax(s.id) > 0)) types.push('ammo');
         if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
         return types.filter((t) => t === 'ammo'
-            ? (profileManager.ammoChamber() || { rounds: 0, max: 0 }).rounds < VF_AMMO_CHAMBER_MAX
+            ? ((c) => c.rounds < c.max)(profileManager.ammoChamber() || { rounds: 0, max: 0 })
             : t === 'cell' || profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
     },
 
@@ -14175,7 +14204,7 @@ extendClass(PickupManager, {
         // Extra boxes only when a gun is low and the hold has nothing left for it.
         const low = this.pickups.some((p) => p.ammoBox) ? null : this.supplyTypes()
             .find((t) => t === 'ammo'
-                ? (profileManager.ammoChamber() || { rounds: 0, max: 1 }).rounds / VF_AMMO_CHAMBER_MAX <= AMMO_LOW_SHARE
+                ? ((c) => c.rounds / c.max)(profileManager.ammoChamber() || { rounds: 0, max: 1 }) <= AMMO_LOW_SHARE
                 : this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
         if (!low) { this.ammoTimer = null; return; }
         if (this.ammoTimer == null) this.ammoTimer = 4000;   // first box soon after running low
@@ -17391,6 +17420,15 @@ var RenderManager = class RenderManager {
         };
         return this._lightHull;
     }
+    /** Energy core charge as a thin bar under the ship. */
+    drawPlayerEnergyBar(ctx, player) {
+        const max = playerManager.maxEnergy;
+        if (!(max > 0)) return;
+        const w = Math.round(player.width * 0.6), x = Math.round(player.x + (player.width - w) / 2), y = Math.round(player.y + player.height + 3);
+        ctx.fillStyle = 'rgba(95,240,255,0.2)'; ctx.fillRect(x, y, w, 2);
+        ctx.fillStyle = '#5ff0ff'; ctx.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, playerManager.energy / max))), 2);
+    }
+
     /** Lights of the flown ship, from the live game. */
     drawPlayerPowerLights(ctx, player) {
         if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
@@ -18092,6 +18130,7 @@ var RenderManager = class RenderManager {
             if (!enterFx) this.drawAbilityAura(ctx, player);
             if (!enterFx && window.vfShipAbilities) window.vfShipAbilities.renderGame(ctx);
             if (!enterFx) this.drawPlayerPowerLights(ctx, player);
+            if (!enterFx) this.drawPlayerEnergyBar(ctx, player);
             if (bulletManager.drawMuzzleFlashes) bulletManager.drawMuzzleFlashes(ctx, player);
             const plate = 1 - (Date.now() - (playerManager.armorHitAt || 0)) / 280;
             if (plate > 0) this.drawArmorFlash(ctx, player, playerManager.getCurrentShipModel(), plate);
@@ -21889,7 +21928,7 @@ var LevelInfoManager = class LevelInfoManager {
             { key: 'hp', label: 'HULL', value: num(pm && pm.maxHealth) },
             { key: 'shield', label: 'SHIELD', value: num(pm && pm.shieldMax) },
             { key: 'energy', label: 'ENERGY', value: num(pm && pm.maxEnergy) },
-            { key: 'speed', label: 'SPEED', value: num(pm && pm.player && pm.player.speed), digits: 1 },
+            { key: 'speed', label: 'THRUST', value: num(pm && pm.player && pm.player.speed), text: window.vfStats.thrust(pm && pm.player && pm.player.speed) },
             { key: 'armor', label: 'ARMOR', value: num(pm && pm.armor) },
             { key: 'dmg', label: 'DMG', value: dmg, text: '×' + dmg.toFixed(1) }
         ];

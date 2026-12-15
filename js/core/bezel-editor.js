@@ -4097,6 +4097,7 @@
         roots().forEach(function (el) {
             const tab = el.getAttribute('data-bz-card');
             el.innerHTML = '<div class="vf-bz-ed-body">' + bodyHtml(tab) + '</div>' + (tab === 'export' ? footHtml() : '');
+            el.querySelectorAll('.vf-bz-ed-body').forEach(function (b) { b.classList.toggle('has-canvas', !!b.querySelector(':scope > .vf-bz-ed-canvas')); });
         });
         paintViews();
         viewBar();
@@ -4200,6 +4201,7 @@
         h += '</div>';
         h += footHtml();
         plate.innerHTML = h;
+        plate.querySelectorAll('.vf-bz-ed-body').forEach(function (b) { b.classList.toggle('has-canvas', !!b.querySelector(':scope > .vf-bz-ed-canvas')); });
         toColumns(plate);
         paintViews();
         syncSide();
@@ -4296,6 +4298,7 @@
         [['FACTION', 'bzNavFac', tabRows[0]], ['SECTIONS', 'bzNavTabs', tabRows[1]]].forEach(function (c) {
             const title = el('div', 'de-section-title');
             title.textContent = c[0];
+            if (c[1] === 'bzNavTabs') title.classList.add('is-bz-tabs');
             c[2].id = c[1];
             nav.append(title, c[2]);
         });

@@ -9,8 +9,31 @@ const VF_SUPPLY = {
 const VF_SUPPLY_SHIP_MAX = 6; // per type
 const VF_AMMO_CHAMBER_MAX = 120;
 const VF_AMMO_REFILL = 30;
+const VF_AMMO_STEP = 30;   // extra rounds per chamber upgrade
+const VF_AMMO_LEVELS = 5;
 
 extendClass(ProfileManager, {
+    ammoChamberLevel(shipId) {
+        const p = this.getActiveProfile();
+        return Math.max(0, Math.min(VF_AMMO_LEVELS, Number(p && p.ammoChamberLevels && p.ammoChamberLevels[shipId]) || 0));
+    },
+
+    /** Next chamber upgrade: { level, cost } or null at the top. */
+    ammoUpgradeOffer(shipId) {
+        const lv = this.ammoChamberLevel(shipId);
+        return lv >= VF_AMMO_LEVELS ? null : { level: lv, cost: 75 * (lv + 1), step: VF_AMMO_STEP };
+    },
+
+    buyAmmoUpgrade(shipId) {
+        const p = this.getActiveProfile();
+        const offer = p && this.ammoUpgradeOffer(shipId);
+        if (!offer) return { ok: false, reason: 'MAX LEVEL' };
+        if (!this.spendCredits(offer.cost)) return { ok: false, reason: 'NOT ENOUGH CREDITS' };
+        (p.ammoChamberLevels || (p.ammoChamberLevels = {}))[shipId] = offer.level + 1;
+        this.save();
+        return { ok: true, level: offer.level + 1 };
+    },
+
     ammoChamber(shipId) {
         const profile = this.getActiveProfile();
         const id = shipId || (this.getActiveShipId && this.getActiveShipId());
@@ -28,7 +51,8 @@ extendClass(ProfileManager, {
                 ...this.getSupplyList(profile, null).filter((u) => u.type !== 'ammo'));
             this.save();
         }
-        return { rounds: Math.max(0, Math.min(VF_AMMO_CHAMBER_MAX, profile.ammoChambers[id] | 0)), max: VF_AMMO_CHAMBER_MAX };
+        const max = VF_AMMO_CHAMBER_MAX + this.ammoChamberLevel(id) * VF_AMMO_STEP;
+        return { rounds: Math.max(0, Math.min(max, profile.ammoChambers[id] | 0)), max: max };
     },
 
     changeAmmoChamber(amount, shipId) {

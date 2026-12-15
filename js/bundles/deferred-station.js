@@ -72,7 +72,7 @@ var HomeStationUI = class HomeStationUI {
         this._escMenuCoolKeyUp = null;
         this.onClose = null;
         this.tab = 'station'; // station | upgrade | hangar | shop | craft | travel | explorations | play
-        this.upgradeSubTab = 'station'; // station | ships | modules | factions | equipment
+        this.upgradeSubTab = 'ships'; // station | ships | modules | factions | equipment
         this.shopCategory = 'resources'; // resources | ships | blueprints | parts | portals | styles
         this.shopFilter = 'all';
         this.shopSort = 'name'; // name | cost | tier
@@ -130,7 +130,7 @@ var HomeStationUI = class HomeStationUI {
         } catch (e) { /* ignore */ }
         this.applyMenuOrder();
         // Hangar + factions upgrades live inside the station tree page.
-        this._upgradeSubTabs = ['station', 'ships', 'modules', 'factions', 'equipment'];
+        this._upgradeSubTabs = ['ships', 'equipment'];
         this.selectedUpgradeNode = null;
         this.expandedEquipItem = null;
         this._upgTipHost = null;
@@ -185,6 +185,7 @@ var HomeStationUI = class HomeStationUI {
         ];
         this._tabMeta = {
             station: { label: 'STATION', icon: 'hsStation' },
+            tree: { label: 'SKILL TREE', icon: 'hsStation' },
             upgrade: { label: 'UPGRADE', icon: 'hsUpgrade' },
             hangar: { label: 'HANGAR', icon: 'hsHangar' },
             shop: { label: 'SHOP', icon: 'hsShop' },
@@ -381,7 +382,7 @@ var HomeStationUI = class HomeStationUI {
 
     /** Build the tab rows from MENU_ORDER (js/ui/menu-order.js). */
     applyMenuOrder() {
-        const stationTabs = ['play', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts', 'upgrade', 'hangar', 'missions', 'craft', 'shop'];
+        const stationTabs = ['play', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts', 'tree', 'upgrade', 'hangar', 'missions', 'craft', 'shop'];
         const order = (typeof MENU_ORDER !== 'undefined') ? MENU_ORDER : { main: stationTabs, esc: [] };
         const isStationTab = (id) => stationTabs.indexOf(id) !== -1;
         // Tabs reachable from the ESC/menu tab row instead of the main row.
@@ -416,21 +417,11 @@ var HomeStationUI = class HomeStationUI {
 
     /**
      * Shop categories on offer right now: a docked trading post shows its own
-     * specialty; the home station starts with resources only and gains the
-     * categories of every trader unlocked by docking (dev mode: everything).
+     * specialty; the home station menu only ever trades resources.
      */
     getAvailableShopCategories() {
         const post = this.getVisitedTradingPost && this.getVisitedTradingPost();
-        let cats;
-        if (post) {
-            cats = post.categories || ['resources', 'parts'];
-        } else if (typeof startScreenManager !== 'undefined' && startScreenManager.devMode) {
-            cats = this._shopCategories.slice();
-        } else if (typeof profileManager !== 'undefined' && profileManager.getUnlockedShopCategories) {
-            cats = profileManager.getUnlockedShopCategories();
-        } else {
-            cats = ['resources'];
-        }
+        const cats = post ? (post.categories || ['resources', 'parts']) : ['resources'];
         return this._shopCategories.filter((id) => cats.indexOf(id) !== -1);
     }
 
@@ -452,25 +443,16 @@ var HomeStationUI = class HomeStationUI {
     }
 
     tabIconHtml(iconKey, noTip) {
-        return this.iconHtml(this.tabIconKey(iconKey), 32, 'hs-tab-pixel', noTip ? false : this.tabMetaLabel(iconKey));
+        return this.iconHtml(iconKey, 32, 'hs-tab-pixel', noTip ? false : this.tabMetaLabel(iconKey));
     }
 
     /**
      * Main nav icon: the 32×32 art (2×2 px per cell at 64 px). Falls back to the regular tab icon.
      */
     navIconHtml(areaId, fallbackKey) {
-        const hd = { station: 'navStation32', hangar: 'navHangar32', factions: 'navFactions32', explore: 'navExplore32', explorations: 'navExplore32', menu: 'navMenu32' }[areaId];
-        if (hd && typeof IconSprites !== 'undefined' && IconSprites[hd]) {
-            return this.iconHtml(hd, 64, 'hs-tab-pixel', false);
-        }
-        // No 32x32 art: one Scale2x pass of the cleaned 16x16 icon, so every nav card has the same fine 2 px cells.
-        const base = this.tabIconKey(fallbackKey);
-        if (typeof IconSprites !== 'undefined' && typeof iconRenderer !== 'undefined' && iconRenderer.scale2x && IconSprites[base]) {
-            const key = base + '__nav32';
-            if (!IconSprites[key]) IconSprites[key] = iconRenderer.scale2x(IconSprites[base]);
-            return this.iconHtml(key, 64, 'hs-tab-pixel', false);
-        }
-        return this.tabIconHtml(fallbackKey, true);
+        // Same line-icon set as the sub bar (vector art via the icon renderer), not the old pixel sprites.
+        const key = { station: 'hsStation', hangar: 'hsHangar', factions: 'navFactions32', explore: 'navExplore32', explorations: 'navExplore32', menu: 'navMenu32' }[areaId] || fallbackKey;
+        return this.iconHtml(key, 64, 'hs-tab-pixel', false);
     }
 
     tabMetaLabel(iconKey) {
@@ -599,7 +581,8 @@ extendClass(HomeStationUI, {
             const fold = (e) => {
                 // Plain empty slot: pack JUST this slot into a one-cell capsule (nothing else is pulled in).
                 const plain = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot.is-empty:not([data-capsule]):not([data-packed])');
-                if (plain && typeof shipLoadoutManager !== 'undefined' && (e.type === 'contextmenu' || e.button === 2)) {
+                // Acting on 'contextmenu' only: a re-render on pointerdown would put another tile under the cursor.
+                if (plain && typeof shipLoadoutManager !== 'undefined' && e.type === 'contextmenu') {
                     e.preventDefault(); e.stopPropagation();
                     if (this._capStackT && performance.now() - this._capStackT < 600) return; // pointerdown + contextmenu = one gesture
                     this._capStackT = performance.now();
@@ -610,6 +593,7 @@ extendClass(HomeStationUI, {
                     const shPlain = plain.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship'));
                     let hereLay = null;
                     try { const rc = plain.getBoundingClientRect(); const tg = physicalItem.gridTarget(plain, rc.left, rc.top); if (tg) { const [pc, pr] = tg.at(plain); hereLay = { tg, pc, pr }; } } catch (err) { /* ignore */ }
+                    this._freezeCapsuleGrid(plain, shPlain);
                     const r = shipLoadoutManager.packIntoStack(shPlain, kind, idx);
                     // Stacked onto an existing capsule: the stack moves to the tile that was just packed.
                     if (r.ok && r.stacked && r.host != null && hereLay) {
@@ -623,29 +607,41 @@ extendClass(HomeStationUI, {
                     if (r.ok) { this._capFx = 'close'; this._capFxKey = 'slot:' + kind + ':' + idx; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
                     return;
                 }
-                // Packed single slot: right-click does nothing (and must not hit the slot that shifts under the cursor).
-                if (e.target.closest && e.target.closest('.hs-storage-cell[data-packed]')) {
-                    // Only the right button is swallowed: a left press must reach the drag handler.
-                    if (e.type === 'contextmenu' || e.button === 2) { e.preventDefault(); e.stopPropagation(); }
+                // Packed capsule or closed stack: right-click unpacks, same as a left click.
+                const packed = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot[data-packed], .hs-storage-cell.is-ship-slot[data-capsule="closed"]');
+                if (packed) {
+                    // Only the right button: a left press must reach the drag handler.
+                    if (e.type !== 'contextmenu') return;
+                    e.preventDefault(); e.stopPropagation();
+                    if (this._capStackT && performance.now() - this._capStackT < 600) return;
+                    this._capStackT = performance.now();
+                    packed.click();
                     return;
                 }
                 const i = slotInfo(e);
                 if (!i || i.cell.getAttribute('data-capsule') !== 'open') return;
-                if (e.type === 'pointerdown' && e.button !== 2) return;
+                if (e.type !== 'contextmenu') return;
                 e.preventDefault(); e.stopPropagation();
                 // One right-click = one capsule: the re-render after pointerdown puts ANOTHER capsule under the
                 // cursor, and the trailing contextmenu event would fold that one too.
                 if (this._capStackT && performance.now() - this._capStackT < 600) return;
                 // (A canvas can sit under the pointer at pointerdown; the contextmenu event still targets the cell, so fold on either.)
                 this._capStackT = performance.now();
+                this._freezeCapsuleGrid(i.cell, i.ship);
                 const r = shipLoadoutManager.packSlotFromCapsule(i.ship, i.kind, i.idx);
                 if (this.showStatusToast) this.showStatusToast(r.ok ? 'SLOT PACKED' : r.reason);
                 this._capFxKey = 'slot:' + i.kind + ':' + i.idx;
                 if (r.ok) { this._capFx = 'close'; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
             };
-            this.overlay.addEventListener('pointerdown', fold, true);
             this.overlay.addEventListener('contextmenu', fold, true);
+            this._capsuleFold = fold;   // screens that swallow 'contextmenu' call it from their own right-click
         }
+    },
+
+    /** Pin every tile where it is now, so packing moves nothing but the packed slot. */
+    _freezeCapsuleGrid(cell, shipId) {
+        const grid = cell && cell.closest('.hs-storage-grid');
+        if (grid && this._freezeGridLayout) this._freezeGridLayout(grid, 'ship', shipId);
     },
 
     /** Right-click on an empty M / L slot: split off ONLY the clicked S tile and pack it; the rest stays one open, smaller slot. */
@@ -746,6 +742,7 @@ extendClass(HomeStationUI, {
                 try { localStorage.setItem('vf_hs_station_layout', side ? 'side' : 'stacked'); } catch (err) { /* ignore */ }
                 if (stack) stack.classList.toggle('is-side-by-side', side);
                 layoutBtn.setAttribute('aria-pressed', String(side));
+                this.createUI();   // the inventory tiles have another size per view
             });
         }
     },
@@ -921,6 +918,7 @@ extendClass(HomeStationUI, {
         const res = (id) => this.resourceIconKey(id);
         const sets = {
             station: ['hsStation', 'hsShop', res('ore'), res('crystal')],
+            tree: ['hsStation'],
             upgrade: ['hsUpgrade', 'hsShip', 'statWeapon', 'statArmor'],
             hangar: ['hsShip', 'hsCraft', 'statWeapon', 'statArmor'],
             missions: ['hsExplore', 'hsBlueprint', 'statWeapon', 'hsShip'],
@@ -1006,7 +1004,7 @@ extendClass(HomeStationUI, {
         return `<button type="button" class="hs-play-launch${this.tab === 'play' ? ' active' : ''}${this.holoJustOn('play', this.tab === 'play') ? ' holo-on' : ''}" data-play-launch data-nav-item title="${label}">` +
             (tint ? this.factionTintSvg(tint) : '') +
             `<span class="hs-play-launch-planets" aria-hidden="true">${planets}</span>` +
-            `<span class="hs-play-launch-icon" aria-hidden="true"></span>` +
+            `<span class="hs-play-launch-ico" aria-hidden="true">${this.iconHtml('menuStart', 64, 'hs-tab-pixel', false)}</span>` +
             `<span class="hs-play-launch-label">${label}</span>` +
             `</button>`;
     },
@@ -1135,8 +1133,9 @@ extendClass(HomeStationUI, {
         this.ensureShopCategory();
         if (savedState.factionDetail) this._factionDetail = savedState.factionDetail;
         if (savedState.factionSection) this._factionSection = savedState.factionSection;
+        this._shipModules = '';
         const savedUpgradeSub = opts.upgradeSubTab || savedState.upgradeSubTab;
-        this.upgradeSubTab = this._upgradeSubTabs.includes(savedUpgradeSub) ? savedUpgradeSub : 'station';
+        this.upgradeSubTab = this._upgradeSubTabs.includes(savedUpgradeSub) ? savedUpgradeSub : 'ships';
         this.applyShopPrefsForCategory(this.shopCategory, {
             filter: opts.shopFilter != null ? opts.shopFilter : savedState.shopFilter,
             sort: opts.shopSort != null ? opts.shopSort : savedState.shopSort,
@@ -1151,6 +1150,8 @@ extendClass(HomeStationUI, {
         if (typeof profileManager !== 'undefined' && profileManager.hasCargo && profileManager.hasCargo()) {
             profileManager.teleportCargoToStation();
         }
+        // The anatomy editor was open before a reload: createUI mounts it again.
+        if (savedState.anatomy && this.tab === 'station') this._anatomyModalShipId = savedState.anatomy;
         this.createUI();
         if (savedMenuTab && typeof startScreenManager !== 'undefined'
             && startScreenManager.embeddedMenuTabs.some((t) => t.id === savedMenuTab)) {
@@ -1554,7 +1555,7 @@ extendClass(HomeStationUI, {
             const short = have < creditNeed;
             const missing = short ? (creditNeed - have) : 0;
             cells.push(
-                `<span class="hs-cost-cell hs-res-credits${short ? ' hs-cost-short' : ''}" title="${short ? ('NEED ' + missing) : 'CREDITS'}">` +
+                `<span class="hs-cost-cell hs-res-credits${short ? ' hs-cost-short' : ''}" aria-label="${short ? ('NEED ' + missing) : 'CREDITS'}">` +
                 `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20')}</span>` +
                 `<span class="hs-cost-amt"${short ? ` data-need="−${missing}"` : ''}>${creditNeed}</span>` +
                 `</span>`
@@ -1576,7 +1577,7 @@ extendClass(HomeStationUI, {
             ].filter(Boolean).join(' ');
             const needAttr = short ? ` data-need="−${missing}"` : '';
             cells.push(
-                `<span class="${classes}" title="${short ? ('NEED ' + missing) : String(id).toUpperCase()}">` +
+                `<span class="${classes}" aria-label="${short ? ('NEED ' + missing) : String(id).toUpperCase()}">` +
                 `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey(id), 20, 'hs-pixel hs-pixel-20')}</span>` +
                 `<span class="hs-cost-amt"${needAttr}>${n}</span>` +
                 `</span>`
@@ -1586,6 +1587,26 @@ extendClass(HomeStationUI, {
         return `<span class="hs-cost-grid">${cells.join('')}</span>`;
     },
 });
+
+// Hovering or focusing anything with a price lights up that price and the matching wallet counters.
+(function bindCostHighlight() {
+    let lit = null;
+    const mark = (target) => {
+        const box = target && target.closest ? target.closest('.hs-area-card, .hs-line, .hs-craft-line') : null;
+        if (box === lit) return;
+        lit = box;
+        document.querySelectorAll('.is-needed, .is-pricing').forEach((el) => el.classList.remove('is-needed', 'is-pricing'));
+        const cells = box ? box.querySelectorAll('.hs-cost-cell') : [];
+        if (!cells.length) return;
+        box.classList.add('is-pricing');
+        cells.forEach((cell) => {
+            const cls = Array.from(cell.classList).find((c) => c.indexOf('hs-res-') === 0);
+            if (cls) document.querySelectorAll(`[data-wallet-resource="${cls.slice(7)}"]`).forEach((el) => el.classList.add('is-needed'));
+        });
+    };
+    document.addEventListener('pointerover', (e) => mark(e.target), true);
+    document.addEventListener('focusin', (e) => mark(e.target), true);
+}());
 
 
 /* --- js/ui/home-station/get-missing-materials.js?v=pull-1 --- */
@@ -1798,6 +1819,9 @@ extendClass(HomeStationUI, {
         if (act.type === 'area-upgrade') {
             return profileManager.purchaseShipAreaUpgrade(act.id, act.area);
         }
+        if (act.type === 'stat-upgrade') {
+            return profileManager.purchaseShipStatUpgrade(act.id, act.stat);
+        }
         if (act.type === 'module-upgrade') {
             return profileManager.purchaseModuleUpgrade(act.cat, act.track);
         }
@@ -1977,7 +2001,7 @@ extendClass(HomeStationUI, {
         const isResources = this.shopCategory === 'resources';
         const isStyles = this.shopCategory === 'styles';
         const filters = isStyles ? this.getStyleShopFilters() : isResources
-            ? this._resourceBagFilters
+            ? [{ id: 'station' }]   // resources are stored on the station only
             : (isPortals
                 ? this.getPortalFactionFilters()
                 : (isParts ? this._partTypeFilters : this._shipClassFilters));
@@ -2007,18 +2031,8 @@ extendClass(HomeStationUI, {
             return `<button type="button" class="hs-shop-ctrl${active}" data-shop-sort="${s.id}" data-nav-item>${label}</button>`;
         }).join('');
 
-        let qtyGroup = '';
-        if (isResources) {
-            const qtyBtns = this._resourceQtyOptions.map((q) => {
-                const active = this.shopResourceQty === q ? ' active' : '';
-                const label = q === 'all' ? 'ALL' : ('×' + q);
-                return `<button type="button" class="hs-shop-ctrl${active}" data-shop-qty="${q}" data-nav-item>${label}</button>`;
-            }).join('');
-            qtyGroup = `<div class="hs-shop-ctrl-group">` +
-                `<span class="hs-shop-ctrl-label">QTY</span>` +
-                `<div class="hs-shop-ctrl-row">${qtyBtns}</div>` +
-                `</div>`;
-        }
+        // Resource quantities live on each market card (BUY row and SELL row).
+        const qtyGroup = '';
 
         let loreHint = '';
         if (isPortals && this.shopFilter && this.shopFilter !== 'all'
@@ -2029,10 +2043,16 @@ extendClass(HomeStationUI, {
                 `<strong>${meta.label}</strong> — ${meta.lore}</p>`;
         }
 
+        // Four fixed resources: nothing to filter or sort, only a possible buy/sell switch.
+        if (isResources) {
+            const mode = this.renderShopModeToggle();
+            return mode ? `<div class="hs-shop-toolbar">${mode}</div>` : '';
+        }
+
         return `<div class="hs-shop-toolbar">` +
             this.renderShopModeToggle() +
             `<div class="hs-shop-ctrl-group">` +
-            `<span class="hs-shop-ctrl-label">${isResources ? 'BAG' : 'FILTER'}</span>` +
+            `<span class="hs-shop-ctrl-label">FILTER</span>` +
             `<div class="hs-shop-ctrl-row">${filterBtns}</div>` +
             `</div>` +
             qtyGroup +
@@ -2285,7 +2305,7 @@ extendClass(HomeStationUI, {
         // Tabs with no separate "tabs vs content" browsing step land directly on
         // interactive content (mouse clicks work regardless of nav level), so they
         // must never sit dimmed at the default .hs-nav-tabs opacity like station.
-        const undimmedTabs = ['hangar', 'shop', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
+        const undimmedTabs = ['hangar', 'shop', 'tree', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
         const modeClass = undimmedTabs.indexOf(this.tab) !== -1 ? ` hs-mode-${this.tab}` : '';
         this.setOverlayHtml(`
             <div class="vf-browser-shell vf-glass">
@@ -2532,6 +2552,13 @@ extendClass(HomeStationUI, {
             `<button type="button" class="hs-ship-tab${id === act ? ' active' : ''}" role="tab" aria-selected="${id === act}" data-ship-tab="${id}" data-nav-item>${name(id)}</button>`).join('')}</div>`;
     },
 
+    /** Render with another inventory tile size (the hold under the ship info has room for bigger tiles). */
+    _withStorageCell(px, render) {
+        const prev = this.STORAGE_CELL_PX;
+        this.STORAGE_CELL_PX = px;
+        try { return render(); } finally { this.STORAGE_CELL_PX = prev; }
+    },
+
     /** Build tab body HTML + chrome flags shared by hard and soft createUI paths. */
     _buildTabBody(profile) {
         const stats = (typeof profileManager !== 'undefined')
@@ -2550,7 +2577,7 @@ extendClass(HomeStationUI, {
                     `<button type="button" class="hs-ship-icon-btn hs-ship-hangar-badge" data-open-hangar="${id}" data-nav-item data-ui-tip="EDIT ANATOMY" aria-label="Edit ship anatomy">` +
                     `${this.iconHtml('hsHangar', 20, 'hs-pixel hs-pixel-20', false)}</button>`);
                 const storageRow = `<tr class="hs-ship-storage-row"><td colspan="4">` +
-                    `<div class="hs-row">${this.renderBayShipInventoryGrid ? this.renderBayShipInventoryGrid(profile, id) : this.renderShipStorage(profile, id)}</div>` +
+                    `<div class="hs-row hs-ammo-row">${this.renderShipAmmoGauge(id)}${this._withStorageCell(72, () => this.renderBayShipInventoryGrid ? this.renderBayShipInventoryGrid(profile, id) : this.renderShipStorage(profile, id))}</div>` +
                     `</td></tr>`;
                 return `<tbody class="hs-ship-card">${row}${storageRow}</tbody>`;
             }).join('')}</table>`
@@ -2568,7 +2595,7 @@ extendClass(HomeStationUI, {
             body = this.renderCraftTab(profile);
         } else if (this.tab === 'hangar') {
             body = this.renderHangarTab(profile);
-        } else if (this.tab === 'upgrade') {
+        } else if (this.tab === 'upgrade' || this.tab === 'tree') {
             body = this.renderUpgradeTab(profile);
         } else if (this.tab === 'travel') {
             body = this.renderTravelTab(profile);
@@ -2587,16 +2614,6 @@ extendClass(HomeStationUI, {
         } else {
             body = `
                 <div class="hs-station-grid">
-                    <div class="hs-station-cover" aria-label="Home station">
-                        <div class="hs-station-cover-image"></div>
-                        <div class="hs-station-cover-faction" aria-hidden="true"></div>
-                        <div class="hs-station-cover-scanline"></div>
-                        <div class="hs-station-cover-crest" aria-hidden="true">${this.factionCrestHtml(profile, 'banner')}</div>
-                        <div class="hs-station-cover-caption">
-                            <span class="hs-station-cover-kicker">HOME STATION // STORAGE</span>
-                            <strong>STATION STORAGE</strong>
-                        </div>
-                    </div>
                     <div class="hs-panel hs-panel-stack hs-panel-parts hs-panel-ships hs-panel-storage${this.stationLayoutSideBySide() ? ' is-side-by-side' : ''}">
                         <button type="button" class="hs-panel-layout-toggle" data-station-layout-toggle aria-pressed="${this.stationLayoutSideBySide()}" aria-label="Switch layout" data-ui-tip="SWITCH LAYOUT">⇄</button>
                         <section class="hs-station-section" data-station-section="storage">
@@ -2605,7 +2622,6 @@ extendClass(HomeStationUI, {
                         </section>
                         <section class="hs-station-section" data-station-section="ships">
                             ${this.panelTitle('hsShip', 'OWNED SHIPS · ' + slotsLabel, this._shipTabsHtml(owned))}
-                            ${profileManager.shopAmmoBarHtml('home-station', this._activeShipTab(owned))}
                             <div class="hs-row hs-ship-row">${ownedHtml}</div>
                         </section>
                     </div>
@@ -2745,7 +2761,7 @@ extendClass(HomeStationUI, {
             bodyEl.className = bodyClass;
             bodyEl.innerHTML = body;
         }
-        const undimmedTabs = ['hangar', 'shop', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
+        const undimmedTabs = ['hangar', 'shop', 'tree', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
 
         Array.from(content.classList).filter((c) => c.indexOf('hs-mode-') === 0).forEach((c) => content.classList.remove(c));
         if (this.tab === 'station') content.classList.add('hs-mode-station');
@@ -2808,8 +2824,10 @@ extendClass(HomeStationUI, {
             } else if (btn.hasAttribute('data-area')) {
                 on = !!(activeArea && btn.getAttribute('data-area') === activeArea.id);
             }
+            const wasOn = btn.classList.contains('active');
             btn.classList.toggle('active', on);
             btn.classList.remove('hs-anim-activate', 'holo-on', 'hs-anim-from-left', 'hs-anim-from-right');
+            if (on && !wasOn) btn.classList.add('holo-on'); // press animation on the newly chosen key
             // Keep area → landing-tab cache hot across soft switches (stale data-tab
             // was sending clicks back to the area's ★ default, or worse).
             if (btn.hasAttribute('data-area') && typeof MENU_AREAS !== 'undefined'
@@ -2929,14 +2947,12 @@ extendClass(HomeStationUI, {
             // Cached body DOM already has listeners from the prior visit.
             const t = this.tab;
             if (!(opts && opts.bodyCached)) {
-                if (t === 'shop' || t === 'upgrade' || t === 'craft' || t === 'travel') this.bindShopEvents();
+                if (t === 'shop' || t === 'upgrade' || t === 'tree' || t === 'craft' || t === 'travel') this.bindShopEvents();
                 // The station upgrade tree lives on the UPGRADE tab: its nodes need these handlers (tooltips, select, buy).
-                if (t === 'station' || t === 'shop' || t === 'craft' || t === 'upgrade') this.bindStationEvents();
+                if (t === 'station' || t === 'shop' || t === 'craft' || t === 'upgrade' || t === 'tree') this.bindStationEvents();
                 if (t === 'station') this.bindShipSlotDotHoverHighlight();
                 if (t === 'hangar') { this.bindHangarTabEvents(); this.bindStorageDragAndDrop(); }
                 this.bindCapsuleEvents();
-                // Touching empty slots connect on their own (re-renders itself once per merge).
-                if (t === 'station' || t === 'hangar') { try { if (typeof physicalItem !== 'undefined' && physicalItem.autoMergeGrid && physicalItem.autoMergeGrid(this)) return; } catch (e) { /* never block the render */ } }
                 // Storage grid is rebuilt on soft switch — reattach the 2-column resize grip.
                 if (t === 'station') {
                     this.bindStationColumnResize();
@@ -3134,6 +3150,14 @@ extendClass(HomeStationUI, {
             });
         });
         // Equipped-weapon icon under the ship stats: click opens the shortcut menu for that weapon.
+        this.overlay.querySelectorAll('[data-open-control-config]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                // Controls is a section of the settings menu; the menu jumps to it once mounted.
+                startScreenManager._settingsGoto = 'controls';
+                this.openMainMenuOverlay({ tab: 'settings', force: true });
+            });
+        });
         this.overlay.querySelectorAll('[data-weapon-key-slot]').forEach((btn) => {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -3562,7 +3586,7 @@ extendClass(HomeStationUI, {
     },
 
     hasSubTabs() {
-        return this.tab === 'shop' || this.tab === 'upgrade';
+        return this.tab === 'shop' || this.tab === 'upgrade' || this.tab === 'tree';
     },
 
     isSubTabEl(el) {
@@ -3747,6 +3771,7 @@ extendClass(HomeStationUI, {
             const idx = ids.indexOf(this.upgradeSubTab);
             const next = ids[(idx + dir + ids.length) % ids.length];
             this.upgradeSubTab = next;
+            this._shipModules = '';
             this._resBuyModal = null;
             this.statusMsg = '';
             this._navLevel = 'sub';
@@ -3864,6 +3889,7 @@ extendClass(HomeStationUI, {
 
     formatUpgradeEffect(node, level) {
         if (!node || typeof node.effect !== 'function' || level <= 0) return '—';
+        if (node.skillText) return node.skillText(level);
         if (node.grantsWeapon) return 'WEAPON · ' + String(node.grantsWeapon).replace(/_/g, ' ').toUpperCase();
         const bonus = node.effect(level) || {};
         const parts = [];
@@ -3873,6 +3899,10 @@ extendClass(HomeStationUI, {
         if (bonus.shipSlots) parts.push('+' + bonus.shipSlots + ' SHIP SLOT' + (bonus.shipSlots > 1 ? 'S' : ''));
         if (bonus.craftDiscount) parts.push('-' + Math.round(bonus.craftDiscount * 100) + '% CRAFT');
         if (bonus.dropBonus) parts.push('+' + Math.round(bonus.dropBonus * 1000) / 10 + '% BP DROP');
+        if (node.bonusStat) {
+            const def = FACTION_UPGRADE_BONUS[node.bonusStat];
+            if (def.text) return def.text(bonus[node.bonusStat]);
+        }
         if (bonus.impulseDrive) parts.push('IMPULSE READY');
         if (bonus.warpDrive) parts.push('WARP ' + bonus.warpDrive);
         if (bonus.exploreBudget) parts.push('+' + bonus.exploreBudget + ' EXPLORE');
@@ -3894,6 +3924,10 @@ extendClass(HomeStationUI, {
         const b = node.effect(level) || {};
         const out = [];
         const add = (icon, text) => out.push({ icon, text });
+        if (node.bonusStat && FACTION_UPGRADE_BONUS[node.bonusStat].text) {
+            const def = FACTION_UPGRADE_BONUS[node.bonusStat];
+            return [{ icon: def.icon, text: def.text(b[node.bonusStat]) }];
+        }
         if (b.resourceCap) add('hsStores', '+' + b.resourceCap + ' STORE');
         if (b.storageSlots) add('hsHangar', '+' + b.storageSlots + ' BAY');
         if (b.cargoCap) add('hsCargo', '+' + b.cargoCap + ' CARGO');
@@ -3925,15 +3959,15 @@ extendClass(HomeStationUI, {
         return this.iconHtml(node.icon || 'hsUpgrade', size, 'hs-pixel');
     },
 
-    buildUpgradeSlotBadges(level, maxLevel) {
+    buildUpgradeSlotBadges(level, maxLevel, shown) {
         const max = Math.max(1, Math.round(Number(maxLevel) || 1));
-        const count = Math.min(3, max);
-        const progress = Math.max(0, Math.min(max, Number(level) || 0)) * count / max;
-        const slots = Array.from({ length: count }, (_, i) => {
-            const fill = Math.max(0, Math.min(1, progress - i));
-            return `<span class="hs-upg-slot" style="--upg-fill:${(fill * 100).toFixed(1)}%"></span>`;
-        });
-        return `<span class="hs-upg-slots" aria-hidden="true">${slots.join('')}</span>`;
+        // One box per level, all the same size. A one-off unlock has no steps to show.
+        if (max < 2) return '';
+        const open = Math.min(max, shown || max);
+        const have = Math.max(0, Math.min(open, Number(level) || 0));
+        const slots = Array.from({ length: open }, (_, i) =>
+            `<span class="hs-upg-slot" style="--upg-fill:${i < have ? 100 : 0}%"></span>`);
+        return `<span class="hs-upg-slots" aria-hidden="true">${slots.join('')}${open < max ? `<span class="hs-upg-slot-more">+?</span>` : ''}</span>`;
     },
 
     renderUpgradeSubTabs() {
@@ -3946,11 +3980,12 @@ extendClass(HomeStationUI, {
         }).join('');
     },
 
-    buildUpgradeTooltip(node, level, maxed, locked, check, cost, tipBelow) {
+    buildUpgradeTooltip(node, level, maxed, locked, check, cost, tipBelow, dock) {
         const profile = this.getProfile();
         const row = (label, body, cls) => `<div class="hs-upg-tip-row hs-upg-tip-line${cls ? ' ' + cls : ''}">` +
             `<span class="hs-upg-tip-key">${label}</span><span class="hs-upg-tip-body">${body}</span></div>`;
         const costHtml = cost ? this.renderCostGrid(cost, (profile && profile.resources) || {}, profile) : '';
+        const step = profileManager.upgradeStepCap(node.id, profile);
         let statusLine = '';
         if (maxed) {
             statusLine = row('STATUS', '<span class="hs-upg-tip-val">MAX LEVEL</span>');
@@ -3959,18 +3994,25 @@ extendClass(HomeStationUI, {
             const reqName = req ? req.label : String(node.requires || '').toUpperCase();
             const icon = req ? `<span class="hs-upg-tip-req-icon" aria-hidden="true">${this.upgradeNodeIconHtml(req, 24)}</span>` : '';
             statusLine = row('LOCKED', `<span class="hs-upg-tip-req">${icon}<span class="hs-upg-tip-val">BUILD ${reqName} L${node.requireLevel || 1} FIRST</span></span>`, 'hs-upg-tip-lock');
+        } else if (step.next && level >= step.cap) {
+            const g = step.next;
+            const what = g.kind === 'boss' ? (g.need > 1 ? 'BOSSES' : 'BOSS') : 'MISSIONS';
+            statusLine = row('SEALED', `<span class="hs-upg-tip-val">${g.kind === 'boss' ? 'DEFEAT' : 'COMPLETE'} ${g.need} ${what} (${g.have}/${g.need})</span>`, 'hs-upg-tip-lock');
         } else if (check && check.ok) {
             statusLine = row('UPGRADE', costHtml || '<span class="hs-upg-tip-val">—</span>', 'hs-upg-tip-ok');
         } else {
             statusLine = row('NEED', costHtml || `<span class="hs-upg-tip-val">${(check && check.reason) || '—'}</span>`);
         }
-        return `<div class="hs-upg-tip${tipBelow ? ' below' : ''}" role="tooltip">` +
-            `<div class="hs-upg-tip-title">${node.label} · ${level}/${node.maxLevel}</div>` +
-            `<div class="hs-upg-tip-desc">${node.desc || ''}</div>` +
-            row('NOW', level > 0 ? this.upgradeEffectChipsHtml(node, level) : '<span class="hs-upg-tip-val">NOT BUILT</span>') +
-            (!maxed ? row('NEXT', this.upgradeEffectChipsHtml(node, level + 1)) : '') +
-            statusLine +
-            `</div>`;
+        const head = `<div class="hs-upg-tip-title">${node.label}${node.maxLevel > 1 ? ` · ${level}/${step.cap}` : ''}${dock ? this.buildUpgradeSlotBadges(level, node.maxLevel, step.cap) : ''}</div>` +
+            `<div class="hs-upg-tip-desc">${node.desc || ''}</div>`;
+        const rows = row('NOW', level > 0 ? this.upgradeEffectChipsHtml(node, level) : '<span class="hs-upg-tip-val">NOT BUILT</span>') +
+            (!maxed && level < step.cap ? row('NEXT', this.upgradeEffectChipsHtml(node, level + 1)) : '') +
+            statusLine;
+        // Bottom bar: name and large level steps on the left, the value rows side by side.
+        const body = dock
+            ? `<span class="hs-upg-dock-ico" aria-hidden="true">${this.upgradeNodeIconHtml(node, 64)}</span><div class="hs-upg-dock-head">${head}</div><div class="hs-upg-dock-rows">${rows}</div>`
+            : head + rows;
+        return `<div class="hs-upg-tip${tipBelow ? ' below' : ''}" role="tooltip">${body}</div>`;
     },
 
     ensureUpgradeTipHost() {
@@ -3994,6 +4036,8 @@ extendClass(HomeStationUI, {
             this.hideUpgradeTip();
             return;
         }
+        // With the bottom bar there, the hovered node is shown in it instead of a floating tip.
+        if (this.showUpgradeInDock(btn)) return;
         const host = this.ensureUpgradeTipHost();
         this._upgTipBtn = btn;
         host.innerHTML = source.innerHTML;
@@ -4040,6 +4084,27 @@ extendClass(HomeStationUI, {
         const toCss = (v) => (window.vfToCssPx ? window.vfToCssPx(host, v) : v) / bs;
         host.style.left = Math.round(toCss(left - br.left)) + 'px';
         host.style.top = Math.round(toCss(top - br.top)) + 'px';
+    },
+
+    /** Fill the bottom bar with a node; false when there is no bar. */
+    showUpgradeInDock(btn) {
+        const dock = this.overlay && this.overlay.querySelector('.hs-upg-dock');
+        const node = dock && economyConfig.getStationUpgradeNode(btn.getAttribute('data-upgrade-node'));
+        if (!node) return false;
+        const profile = this.getProfile();
+        const level = profileManager.getStationUpgradeLevel(node.id, profile);
+        const maxed = level >= node.maxLevel;
+        const check = profileManager.canUnlockStationUpgrade(node.id, profile);
+        const locked = !maxed && check.reason === 'LOCKED';
+        const cost = !maxed ? economyConfig.getStationUpgradeCost(node.id, level + 1) : null;
+        this._upgTipBtn = btn;
+        dock.style.setProperty('--upg-branch', btn.style.getPropertyValue('--upg-branch'));
+        // The tree carries its flavoured names on the buttons' own tips.
+        const own = btn.querySelector('.hs-upg-tip-title');
+        dock.innerHTML = this.buildUpgradeTooltip(node, level, maxed, locked, check, cost, false, true)
+            .replace('hs-upg-tip', 'hs-upg-dock-body').replace(' role="tooltip"', '');
+        if (own) dock.querySelector('.hs-upg-tip-title').firstChild.nodeValue = own.textContent;   // keep the level steps beside it
+        return true;
     },
 
     hideUpgradeTip() {
@@ -4130,11 +4195,121 @@ function upgFactionPalette(factionId) {
     });
 }
 
+// The station trees are shown in three clusters, one at a time.
+var UPG_CLUSTERS = [
+    { id: 'base', label: 'BASE', icon: 'hsStores', color: '#ffd24a', trees: ['core', 'vault', 'cargo'] },
+    { id: 'fleet', label: 'FLEET', icon: 'hsShip', color: '#6dff8a', trees: ['fleet', 'design', 'yard', 'drive', 'power'] },
+    { id: 'path', label: 'PATH', icon: 'hsUpgrade', color: '#ff7ac8', trees: ['diplo', 'faction', 'armory'] }
+];
+
+/** Footer values, shared by the bar and its hover preview: [key, icon, label, format]. */
+var UPG_SUMMARY = [
+    ['store', 'hsStores', 'STORE', (s) => String(s.resourceCap)],
+    ['cargo', 'hsCargo', 'CARGO', (s) => String(s.cargoCap)],
+    ['ships', 'hsShip', 'SHIPS', (s) => String(s.shipSlots)],
+    ['craft', 'hsCraft', 'CRAFT', (s) => `-${Math.round((s.craftDiscount || 0) * 100)}%`],
+    ['drop', 'hsBlueprint', 'BP DROP', (s) => `+${Math.round((s.dropBonus || 0) * 1000) / 10}%`],
+    ['warp', 'hsUpgrade', 'WARP', (s) => 'L' + (s.warpDrive || 0)]
+];
+
+/** What each tree is for; shown when its name is hovered. */
+var UPG_TREE_INFO = {
+    core: 'The station itself: the command deck and how it is run.',
+    vault: 'Storage: more room for resources and items.',
+    fleet: 'Your hangar: ship slots and fleet services.',
+    cargo: 'Cargo: how much you bring home from a mission.',
+    drive: 'Station engines and travel between worlds.',
+    power: 'Reactor and power supply.',
+    diplo: 'Diplomacy: factions and trade.',
+    armory: 'Weapons built by the station.',
+    design: 'Hull areas and shapes of your ships.',
+    yard: 'Hull size and new ship classes.',
+    faction: 'Your faction\'s own doctrine with fleet-wide bonuses.'
+};
+
 // HomeStationUI methods, split from home-station.js.
 extendClass(HomeStationUI, {
+    /** Arrows and faded edges wherever the tree goes on; a click scrolls there. */
+    bindUpgradeScrollHints(scroll) {
+        const wrap = scroll && scroll.parentElement;
+        if (!wrap || wrap.dataset.hints) return;
+        wrap.dataset.hints = '1';
+        const sync = () => {
+            const x = scroll.scrollWidth - scroll.clientWidth, y = scroll.scrollHeight - scroll.clientHeight;
+            // Padding and the trailing gap are empty: only hint when real content is out of view.
+            wrap.classList.toggle('has-left', scroll.scrollLeft > 30);
+            wrap.classList.toggle('has-right', x - scroll.scrollLeft > 30);
+            wrap.classList.toggle('has-up', scroll.scrollTop > 30);
+            wrap.classList.toggle('has-down', y - scroll.scrollTop > 56);
+        };
+        scroll.addEventListener('scroll', sync, { passive: true });
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(scroll);
+        wrap.querySelectorAll('[data-upg-more]').forEach((btn) => btn.addEventListener('click', () => {
+            const d = btn.getAttribute('data-upg-more');
+            scroll.scrollBy({
+                left: (d === 'right' ? 1 : d === 'left' ? -1 : 0) * scroll.clientWidth * 0.6,
+                top: (d === 'down' ? 1 : d === 'up' ? -1 : 0) * scroll.clientHeight * 0.6,
+                behavior: 'smooth'
+            });
+        }));
+        requestAnimationFrame(sync);
+    },
+
+    /** Warning before committing to one of the exclusive trees. */
+    openUpgradePathWarning(path, onAccept) {
+        const profile = this.getProfile();
+        const name = (id) => {
+            const fac = UPG_FLAVOR[profile.faction] ? profile.faction : 'terran';
+            return id === 'doctrine' ? FACTION_UPGRADE_TREES[fac][0] : UPG_FLAVOR[fac].trees.diplo;
+        };
+        const other = path === 'diplo' ? 'doctrine' : 'diplo';
+        const modal = document.createElement('div');
+        modal.className = 'hs-res-buy-modal hs-upg-path-modal';
+        modal.setAttribute('role', 'alertdialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.innerHTML =
+            `<div class="hs-res-buy-dialog">` +
+            `<div class="hs-res-buy-head"><h3>ONE PATH ONLY</h3><p class="hs-res-buy-sub">CHOOSE ${name(path)}?</p></div>` +
+            `<p class="hs-upg-path-text"><b>${name(other)}</b> will be closed for this profile. This cannot be undone.</p>` +
+            `<div class="hs-res-buy-actions">` +
+            `<button type="button" class="action-button hs-res-buy-close" data-path-cancel data-nav-item>CANCEL</button>` +
+            `<button type="button" class="action-button" data-path-accept data-nav-item>ACCEPT</button>` +
+            `</div></div>`;
+        this.hideUpgradeTip();
+        this.overlay.appendChild(modal);
+        modal.querySelector('[data-path-cancel]').addEventListener('click', () => modal.remove());
+        modal.querySelector('[data-path-accept]').addEventListener('click', () => { modal.remove(); onAccept(); });
+        modal.querySelector('[data-path-cancel]').focus();
+    },
+
+    /** Hovering a node writes the value after its next level into the footer, in place. */
+    previewStationStats(nodeId) {
+        const profile = this.getProfile();
+        const node = nodeId && economyConfig.getStationUpgradeNode(nodeId);
+        const level = node ? profileManager.getStationUpgradeLevel(nodeId, profile) : 0;
+        const now = profileManager.getStationStats(profile);
+        let next = now;
+        if (node && level < node.maxLevel) {
+            const home = profile.homeStation || {};
+            next = profileManager.getStationStats(Object.assign({}, profile, {
+                homeStation: Object.assign({}, home, { upgrades: Object.assign({}, home.upgrades, { [nodeId]: level + 1 }) })
+            }));
+        }
+        UPG_SUMMARY.forEach(([key, , , format]) => {
+            const chip = this.overlay.querySelector(`[data-upg-stat="${key}"]`);
+            if (!chip) return;
+            const value = format(next);
+            chip.classList.toggle('is-preview', value !== format(now));
+            chip.querySelector('.hs-chip-value').textContent = value;
+        });
+    },
+
     bindUpgradeTipEvents() {
         if (!this.overlay) return;
         this.overlay.querySelectorAll('.hs-upg-node').forEach((btn) => {
+            const id = btn.getAttribute('data-upgrade-node');
+            ['pointerenter', 'focus'].forEach((ev) => btn.addEventListener(ev, () => this.previewStationStats(id)));
+            ['pointerleave', 'blur'].forEach((ev) => btn.addEventListener(ev, () => this.previewStationStats(null)));
             btn.addEventListener('pointerenter', () => this.showUpgradeTip(btn));
             btn.addEventListener('pointerleave', () => {
                 if (this._upgTipBtn === btn) this.hideUpgradeTip();
@@ -4145,25 +4320,39 @@ extendClass(HomeStationUI, {
             });
         });
         const scroll = this.overlay.querySelector('.hs-upg-tree-scroll');
-        // Legend button group: click = scroll to that tree and dim the others; click again = clear.
-        this.overlay.querySelectorAll('.hs-upg-branch-chip').forEach((chip) => {
+        // First render (or a resized window): lay out again with the real pane width.
+        if (scroll && scroll.clientWidth && Math.abs(scroll.clientWidth - (this._upgViewW || 0)) > 24) {
+            this._upgViewW = scroll.clientWidth;
+            // Next frame: the caller is still binding this DOM, a rebuild now would bind buttons twice.
+            requestAnimationFrame(() => { if (scroll.isConnected) this.createUI(); });
+        }
+        this.bindUpgradeScrollHints(scroll);
+        this.overlay.querySelectorAll('[data-upg-cluster]').forEach((chip) => {
             chip.addEventListener('click', (e) => {
                 e.preventDefault();
-                const tree = this.overlay.querySelector('.hs-upg-tree');
-                if (!tree) return;
-                const id = chip.getAttribute('data-upg-branch');
-                const on = tree.getAttribute('data-focus') !== id;
-                if (on) tree.setAttribute('data-focus', id); else tree.removeAttribute('data-focus');
-                this.overlay.querySelectorAll('.hs-upg-branch-chip').forEach((c) => {
-                    const sel = on && c === chip;
-                    c.classList.toggle('on', sel);
-                    c.setAttribute('aria-pressed', sel ? 'true' : 'false');
-                });
-                if (on && scroll) {
-                    const x = Number(chip.getAttribute('data-x')) || 0;
-                    scroll.scrollTo({ left: Math.max(0, x - scroll.clientWidth / 2), behavior: 'smooth' });
-                }
+                const id = chip.getAttribute('data-upg-cluster');
+                if (id === this.upgradeCluster) return;
+                this.upgradeCluster = id;
+                this.selectedUpgradeNode = null;
+                this.createUI();
             });
+        });
+        // First step into an exclusive tree asks before anything is bought.
+        this.overlay.querySelectorAll('.hs-upg-node').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                const id = btn.getAttribute('data-upgrade-node');
+                const path = profileManager.stationPathToChoose(id, this.getProfile());
+                if (!path || this._upgPathAccepted === path) return;
+                const reason = profileManager.canUnlockStationUpgrade(id, this.getProfile()).reason;
+                if (reason && reason !== 'RESOURCES') return;
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                this.openUpgradePathWarning(path, () => {
+                    this._upgPathAccepted = path;
+                    btn.click();
+                    this._upgPathAccepted = null;
+                });
+            }, true);
         });
         if (scroll) {
             scroll.addEventListener('scroll', () => {
@@ -4244,7 +4433,7 @@ extendClass(HomeStationUI, {
         const pal = upgFactionPalette(facId);
         order.forEach((id) => {
             const base = economyConfig.getStationUpgradeNode(id);
-            if (!base) return;
+            if (!base || (base.faction && base.faction !== facId)) return;
             // Faction-flavoured copy (name only; effect / cost callbacks are shared).
             const node = flavor.nodes[id] ? Object.assign({}, base, { label: flavor.nodes[id] }) : base;
             nodes.push(node);
@@ -4260,16 +4449,39 @@ extendClass(HomeStationUI, {
             { id: 'drive', root: 'impulse_drive', color: pal[4], label: flavor.trees.drive },
             { id: 'power', root: 'reactor', color: pal[5], label: flavor.trees.power },
             { id: 'diplo', root: 'embassy', color: pal[6], label: flavor.trees.diplo },
-            { id: 'armory', root: 'armory', color: pal[0], label: flavor.trees.armory || 'ARMORY' }
+            { id: 'armory', root: 'armory', color: pal[0], label: flavor.trees.armory || 'ARMORY' },
+            { id: 'design', root: 'sf_design', color: pal[2], label: 'DESIGN' },
+            { id: 'yard', root: 'sf_size', color: pal[3], label: 'SHIPYARD' },
+            { id: 'faction', root: 'f_' + facId + '_1', color: pal[0], label: FACTION_UPGRADE_TREES[facId][0] }
         ].filter((t) => byId[t.root]);
-        // One colour for every tree: the node SHAPE tells the tree apart (see part-23.css, data-branch).
-        TREES.forEach((t) => { t.color = pal[0]; });
+        // Each tree has its own colour (tab, nodes, links), on top of its own node shape.
+        const TREE_COLORS = { core: '#ffd24a', vault: '#4ad8ff', fleet: '#6dff8a', cargo: '#ff9d3c', drive: '#b98cff', power: '#ff5d5d', diplo: '#ff7ac8', armory: '#e4e8f4', faction: '#c6ff4a', design: '#5ee07a', yard: '#4fa8ff' };
+        TREES.forEach((t) => { t.color = TREE_COLORS[t.id]; });
+        const selRoot = (id) => {
+            let n = byId[id];
+            while (n && !TREES.some((t) => t.root === n.id)) n = byId[n.requires];
+            const tree = n && TREES.find((t) => t.root === n.id);
+            return tree && UPG_CLUSTERS.find((c) => c.trees.indexOf(tree.id) !== -1);
+        };
+        // The open tab (BASE / FLEET / PATH) survives a reload; null = follow the selected node instead.
+        if (this.upgradeCluster === undefined) {
+            try { this.upgradeCluster = localStorage.getItem('vfUpgradeCluster') || undefined; } catch (e) { /* not stored */ }
+        }
+        const cluster = UPG_CLUSTERS.find((c) => c.id === this.upgradeCluster)
+            || selRoot(this.selectedUpgradeNode) || UPG_CLUSTERS[0];
+        this.upgradeCluster = cluster.id;
+        try { localStorage.setItem('vfUpgradeCluster', cluster.id); } catch (e) { /* not stored */ }
+        // Entry animation only for a newly opened cluster, not for every rebuild.
+        const entering = this._upgShownCluster !== cluster.id;
+        if (this._upgViewW) this._upgShownCluster = cluster.id;
+        const seen = this._upgSeenLevels || (this._upgSeenLevels = {});
+        const shown = cluster.trees.map((id) => TREES.find((t) => t.id === id)).filter(Boolean);
 
         const kidsByParent = {};
         nodes.forEach((n) => {
             if (!n.requires || !byId[n.requires]) return;
             // No visual parent link from CORE into other trees — each tree is independent.
-            if (n.requires === 'core' && n.id !== 'core') return;
+            if (n.requires === 'core' && !n.coreChain) return;
             if (!kidsByParent[n.requires]) kidsByParent[n.requires] = [];
             kidsByParent[n.requires].push(n);
         });
@@ -4287,114 +4499,128 @@ extendClass(HomeStationUI, {
             }
         });
 
-        // Pixel layout: each tree fans out in local space, then packed side-by-side.
-        const nodeSize = 96;
+        // Sealed steps keep their place; open ones come first so each cover spans one block.
+        const sealOf = {};
+        nodes.forEach((n) => { const seal = profileManager.upgradeSeal(n.id, profile); if (seal) sealOf[n.id] = seal; });
+        Object.values(kidsByParent).forEach((kids) => kids.sort((x, y) => (sealOf[x.id] ? 1 : 0) - (sealOf[y.id] ? 1 : 0)));
+
+        // Pixel layout: trees grow left to right (one column per level), stacked top to bottom.
+        const nodeSize = 72;
         const half = nodeSize / 2;
-        const padX = 56;
-        const padY = 32;
-        const rowH = 150;
-        const sibGap = 128;
-        const treeGap = 64;
-        const topY = padY + half;
-        const iconPx = 80;
+        const labelW = 80;
+        const padL = labelW + 28;          // tree name column left of every tree
+        const padX = 24;
+        const padY = 8;
+        // The deepest tree (6 levels) spans the measured pane width.
+        const colW = Math.max(124, Math.floor(((this._upgViewW || 0) - 24 - padL - padX - nodeSize) / 5));
+        const sibGap = 100;
+        const treeGap = 20;
+        const iconPx = 56;
 
         const posPx = {}; // id -> { x, y } centre
-        const treeCenters = []; // label x per tree (after packing)
-        let cursorX = padX;
+        const labelPos = []; // label position per tree
+        let cursorY = padY;
 
-        TREES.forEach((t) => {
-            // Local coords: root at lx=0; each sibling pack fans under its parent.
+        shown.forEach((t) => {
+            // Local coords: root at ly=0; each sibling pack fans around its parent.
             const local = {};
-            let minLx = 0;
-            let maxLx = 0;
-            const place = (id, lx, depth) => {
-                local[id] = { lx, ly: depth * rowH };
-                minLx = Math.min(minLx, lx);
-                maxLx = Math.max(maxLx, lx);
+            let minLy = 0;
+            let maxLy = 0;
+            const place = (id, ly, depth) => {
+                local[id] = { ly, lx: depth * colW };
+                minLy = Math.min(minLy, ly);
+                maxLy = Math.max(maxLy, ly);
                 const kids = kidsByParent[id] || [];
-                if (!kids.length) return;
                 const spread = (kids.length - 1) * sibGap;
                 kids.forEach((k, i) => {
-                    place(k.id, lx - spread / 2 + i * sibGap, depth + 1);
+                    place(k.id, ly - spread / 2 + i * sibGap, depth + 1);
                 });
             };
             place(t.root, 0, 0);
 
-            const localW = Math.max(nodeSize, (maxLx - minLx) + nodeSize);
-            const originX = cursorX + half - minLx;
-            treeCenters.push(originX);
+            // Short trees grow tall enough for their upright name.
+            const bandH = Math.max(maxLy - minLy + nodeSize, t.label.length * 21 + 28);
+            const originY = cursorY + half - minLy + Math.round((bandH - (maxLy - minLy + nodeSize)) / 2);
+            labelPos.push({ y: cursorY, h: bandH });
             Object.keys(local).forEach((id) => {
                 posPx[id] = {
-                    x: Math.round(originX + local[id].lx),
-                    y: Math.round(topY + local[id].ly)
+                    x: Math.round(padL + half + local[id].lx),
+                    y: Math.round(originY + local[id].ly)
                 };
             });
-            cursorX += localW + treeGap;
+            cursorY += bandH + treeGap;
         });
 
         let maxX = 0;
-        let maxY = 0;
-        Object.keys(posPx).forEach((id) => {
-            maxX = Math.max(maxX, posPx[id].x);
-            maxY = Math.max(maxY, posPx[id].y);
-        });
-        const treeW = Math.ceil(Math.max(maxX + half + padX, cursorX - treeGap + padX));
-        const treeH = Math.ceil(maxY + half + padY + 32);
+        Object.keys(posPx).forEach((id) => { maxX = Math.max(maxX, posPx[id].x); });
+        const treeW = Math.ceil(maxX + half + padX);
+        const treeH = Math.ceil(cursorY + padY);
 
         const centerOf = (node) => posPx[node.id] || { x: 0, y: 0 };
 
+        const covers = [];
+        Object.keys(kidsByParent).forEach((pid) => {
+            if (!posPx[pid] || sealOf[pid]) return;
+            const hidden = [];
+            const stack = kidsByParent[pid].filter((k) => sealOf[k.id]);
+            const gate = stack.length && sealOf[stack[0].id];
+            while (stack.length) {
+                const n = stack.pop();
+                hidden.push(posPx[n.id]);
+                stack.push(...(kidsByParent[n.id] || []));
+            }
+            if (!hidden.length) return;
+            const xs = hidden.map((p) => p.x);
+            const ys = hidden.map((p) => p.y);
+            covers.push({
+                pid, gate, count: hidden.length,
+                x: Math.min(...xs) - half - 8, y: Math.min(...ys) - half - 8,
+                w: Math.max(...xs) - Math.min(...xs) + nodeSize + 16, h: Math.max(...ys) - Math.min(...ys) + nodeSize + 16
+            });
+        });
+
         const linkParts = [];
         Object.keys(kidsByParent).forEach((pid) => {
+            if (!posPx[pid] || sealOf[pid]) return;
             const parent = byId[pid];
-            const kids = kidsByParent[pid];
             const a = centerOf(parent);
-            const parentBottom = a.y + half + 18;
-            let minChildTop = Infinity;
-            kids.forEach((k) => {
-                minChildTop = Math.min(minChildTop, centerOf(k).y - half);
-            });
-            const gap = Math.max(36, Math.min(72, (minChildTop - parentBottom) * 0.42));
-            const busY = parentBottom + gap;
-            kids.forEach((k) => {
+            // From the node's edge to a bus halfway to the next column, so no line doubles back.
+            const busX = Math.round(a.x + colW / 2);
+            const link = (b, x2, lit, branchId, col) => {
+                const x1 = a.x + half;
+                const d = Math.abs(b.y - a.y) < 8
+                    ? `M ${x1} ${a.y} L ${x2} ${b.y}`
+                    : `M ${x1} ${a.y} L ${busX} ${a.y} L ${busX} ${b.y} L ${x2} ${b.y}`;
+                linkParts.push(
+                    `<path class="hs-upg-link${lit}" data-branch="${branchId}" style="--upg-branch:${col}" d="${d}" fill="none"/>`
+                );
+            };
+            kidsByParent[pid].filter((k) => !sealOf[k.id]).forEach((k) => {
                 const b = centerOf(k);
                 const childLit = profileManager.getStationUpgradeLevel(k.requires, profile) >= (k.requireLevel || 1)
                     ? ' lit'
                     : '';
-                const branchId = branchOf[k.id] || branchOf[pid] || 'core';
-                const col = colorOf[k.id] || colorOf[pid] || 'var(--color-primary)';
-                const x1 = a.x;
-                const y1 = parentBottom;
-                const x2 = b.x;
-                const y2 = b.y - half;
-                const dx = Math.abs(x2 - x1);
-                let d;
-                if (dx < 8) {
-                    d = `M ${Math.round(x1)} ${Math.round(y1)} L ${Math.round(x2)} ${Math.round(y2)}`;
-                } else {
-                    d = `M ${Math.round(x1)} ${Math.round(y1)}` +
-                        ` L ${Math.round(x1)} ${Math.round(busY)}` +
-                        ` L ${Math.round(x2)} ${Math.round(busY)}` +
-                        ` L ${Math.round(x2)} ${Math.round(y2)}`;
-                }
-                linkParts.push(
-                    `<path class="hs-upg-link${childLit}" data-branch="${branchId}" style="--upg-branch:${col}" d="${d}" fill="none"/>`
-                );
+                link(b, b.x - half, childLit, branchOf[k.id] || branchOf[pid] || 'core', colorOf[k.id] || colorOf[pid] || 'var(--color-primary)');
             });
+            const cover = covers.find((c) => c.pid === pid);
+            if (cover) {
+                const y = Math.max(cover.y + half, Math.min(cover.y + cover.h - half, a.y));
+                link({ y }, cover.x, '', branchOf[pid] || 'core', colorOf[pid] || 'var(--color-primary)');
+            }
         });
 
-        // Legend = button group: the shape glyph matches the node shape of that tree; click jumps to / focuses it.
-        const legend = TREES.map((t, ti) =>
-            `<button type="button" class="hs-upg-branch-chip" data-upg-branch="${t.id}" data-x="${Math.round(treeCenters[ti] || 0)}"` +
-            ` style="--upg-branch:${t.color}" aria-pressed="false" title="${t.label}">` +
-            `<i class="hs-upg-shape" data-branch="${t.id}"></i>${t.label}</button>`
-        ).join('');
+        const legend = UPG_CLUSTERS.map((c) => {
+            const on = c === cluster;
+            return `<button type="button" class="hs-upg-branch-chip${on ? ' on' : ''}" data-upg-cluster="${c.id}" data-nav-item` +
+                ` style="--upg-branch:${c.color}" aria-pressed="${on}">${this.iconHtml(c.icon, 32, 'hs-pixel')}<span>${c.label}</span></button>`;
+        }).join('');
 
-        const selectedId = this.selectedUpgradeNode && byId[this.selectedUpgradeNode]
+        const selectedId = this.selectedUpgradeNode && posPx[this.selectedUpgradeNode] && !sealOf[this.selectedUpgradeNode]
             ? this.selectedUpgradeNode
-            : (nodes[0] && nodes[0].id);
+            : (shown[0] && shown[0].root);
 
         const nodeButtons = nodes.map((node) => {
-            if (!posPx[node.id]) return '';
+            if (!posPx[node.id] || sealOf[node.id]) return '';
             const level = profileManager.getStationUpgradeLevel(node.id, profile);
             const maxed = level >= node.maxLevel;
             const check = profileManager.canUnlockStationUpgrade(node.id, profile);
@@ -4405,6 +4631,12 @@ extendClass(HomeStationUI, {
             const branchId = branchOf[node.id] || 'core';
             const col = colorOf[node.id] || 'var(--color-primary)';
             let stateClass = 'hs-upg-node';
+            if (check.reason === 'PATH CLOSED') stateClass += ' pathclosed';
+            if (level < 1) stateClass += ' unbuilt';
+            // Raised since the last render: play the build animation once.
+            const seenKey = (profile.id || profile.name) + ':' + node.id;
+            if (seen[seenKey] !== undefined && level > seen[seenKey]) stateClass += seen[seenKey] < 1 ? ' just-built' : ' just-raised';
+            seen[seenKey] = level;
             if (maxed) stateClass += ' maxed';
             else if (locked) stateClass += ' locked';
             else if (check.ok) stateClass += ' available';
@@ -4418,21 +4650,37 @@ extendClass(HomeStationUI, {
             const tip = this.buildUpgradeTooltip(node, level, maxed, locked, check, cost, false);
 
             return `<button type="button" class="${stateClass}" data-branch="${branchId}"` +
-                ` style="left:${left}px;top:${top}px;width:${nodeSize}px;height:${nodeSize}px;--upg-branch:${col}"` +
+                ` style="left:${left}px;top:${top}px;width:${nodeSize}px;height:${nodeSize}px;--upg-branch:${col};--upg-delay:${Math.round((c.x - padX - half) / colW) * 45}ms"` +
                 ` data-nav-item data-upgrade-node="${node.id}"` +
                 (canBuy ? ` data-upgrade="${node.id}"` : '') +
                 ` aria-label="${node.label} ${level}/${node.maxLevel}">` +
                 `<span class="hs-upg-face" aria-hidden="true"></span>` +
                 `<span class="hs-upg-icon">${this.upgradeNodeIconHtml(node, iconPx)}</span>` +
-                this.buildUpgradeSlotBadges(level, node.maxLevel) +
+                this.buildUpgradeSlotBadges(level, node.maxLevel, profileManager.upgradeStepCap(node.id, profile).cap) +
                 tip +
                 `</button>`;
         }).join('');
 
-        // Per-tree labels above each independent root.
-        const colLabels = TREES.map((t, ti) => {
-            const x = treeCenters[ti] || 0;
-            return `<span class="hs-upg-col-label" style="left:${Math.round(x)}px;--upg-branch:${t.color}">${t.label}</span>`;
+        const sealButtons = covers.map((s) => {
+            const gate = s.gate;
+            const what = gate.kind === 'boss' ? (gate.need > 1 ? 'BOSSES' : 'BOSS') : (gate.need > 1 ? 'MISSIONS' : 'MISSION');
+            const todo = (gate.kind === 'boss' ? 'DEFEAT ' : 'COMPLETE ') + gate.need + ' ' + what;
+            return `<div class="hs-upg-seal" role="img" style="left:${s.x}px;top:${s.y}px;` +
+                `width:${s.w}px;height:${s.h}px;--upg-branch:${colorOf[s.pid]}"` +
+                ` aria-label="${s.count} sealed upgrades. ${todo}, ${gate.have} of ${gate.need}">` +
+                `<span class="hs-upg-seal-lock" aria-hidden="true">${this.iconHtml('navLock', 32, 'hs-pixel')}</span>` +
+                `<span class="hs-upg-seal-info" aria-hidden="true"><span class="hs-upg-seal-need">${todo}</span>` +
+                `<span class="hs-upg-seal-count">${gate.have}/${gate.need} · ${s.count} SEALED</span></span></div>`;
+        }).join('');
+
+        // Name left of each tree; hovering it opens what the tree is for to the right.
+        const paths = profileManager.getStationPaths(profile);
+        const colLabels = shown.map((t, ti) => {
+            const path = t.id === 'diplo' ? 'diplo' : (t.id === 'faction' ? 'doctrine' : null);
+            const closed = path && paths.length && paths.indexOf(path) === -1;
+            const note = !path ? '' : `<small>${closed ? 'CLOSED FOR THIS PROFILE' : (paths.indexOf(path) !== -1 ? 'YOUR PATH' : 'EITHER / OR: ONLY ONE OF THE TWO PATHS')}</small>`;
+            return `<span class="hs-upg-col-label" tabindex="0" style="left:8px;top:${labelPos[ti].y}px;width:${labelW}px;height:${labelPos[ti].h}px;--upg-branch:${t.color}"><b>${t.label}</b>` +
+                `<span class="hs-upg-col-info" role="tooltip"><strong>${t.label}</strong>${UPG_TREE_INFO[t.id] || ''}${note}</span></span>`;
         }).join('');
 
         const sel = byId[selectedId];
@@ -4444,39 +4692,33 @@ extendClass(HomeStationUI, {
             const locked = !maxed && check.reason === 'LOCKED';
             const cost = !maxed ? economyConfig.getStationUpgradeCost(sel.id, level + 1) : null;
             const col = colorOf[sel.id] || 'var(--color-primary)';
-            dock = `<div class="hs-upg-dock" style="--upg-branch:${col}">${this.buildUpgradeTooltip(sel, level, maxed, locked, check, cost, false)
+            dock = `<div class="hs-upg-dock" style="--upg-branch:${col}">${this.buildUpgradeTooltip(sel, level, maxed, locked, check, cost, false, true)
                 .replace('hs-upg-tip', 'hs-upg-dock-body')
                 .replace(' role="tooltip"', '')}</div>`;
         }
 
-        const summaryChip = (icon, label, value) =>
-            `<span class="hs-chip">` +
-            `<span class="hs-chip-icon">${this.iconHtml(icon, 32, 'hs-pixel')}</span>` +
-            `<span class="hs-chip-meta">` +
-            `<span class="hs-chip-label">${label}</span>` +
-            `<span class="hs-chip-value">${value}</span>` +
-            `</span>` +
-            `</span>`;
+        const summary = `<div class="hs-upg-stats">` + UPG_SUMMARY.map(([key, icon, label, format]) => {
+            const value = format(stats);
+            return `<span class="hs-chip${/^([-+]0%|L0)$/.test(value) ? ' is-zero' : ''}" data-upg-stat="${key}">` +
+                `<span class="hs-chip-icon">${this.iconHtml(icon, 32, 'hs-pixel')}</span>` +
+                `<span class="hs-chip-meta">` +
+                `<span class="hs-chip-label">${label}</span>` +
+                `<span class="hs-chip-value">${value}</span>` +
+                `</span></span>`;
+        }).join('') + `</div>`;
 
-        const summary =
-            `<div class="hs-upg-stats">` +
-            summaryChip('hsStores', 'STORE', stats.resourceCap) +
-            summaryChip('hsCargo', 'CARGO', stats.cargoCap) +
-            summaryChip('hsShip', 'SHIPS', stats.shipSlots) +
-            summaryChip('hsCraft', 'CRAFT', `-${Math.round((stats.craftDiscount || 0) * 100)}%`) +
-            summaryChip('hsBlueprint', 'BP DROP', `+${Math.round((stats.dropBonus || 0) * 1000) / 10}%`) +
-            summaryChip('hsUpgrade', 'WARP', 'L' + (stats.warpDrive || 0)) +
-            `</div>`;
-
-        return summary +
-            `<div class="hs-upg-faction-title" style="--upg-branch:${pal[0]}"><i></i>${flavor.title}<i></i></div>` +
+        return `<div class="hs-upg-faction-title" style="--upg-branch:${pal[0]}"><i></i>${flavor.title}<i></i></div>` +
             `<div class="hs-upg-branch-legend" role="group" aria-label="Upgrade trees">${legend}</div>` +
+            `<div class="hs-upg-tree-wrap">` +
             `<div class="hs-upg-tree-scroll">` +
-            `<div class="hs-upg-tree" style="width:${treeW}px;min-width:100%;height:${treeH}px">` +
-            `<svg class="hs-upg-links" width="${treeW}" height="${treeH}" viewBox="0 0 ${treeW} ${treeH}" preserveAspectRatio="xMidYMin meet" shape-rendering="crispEdges" aria-hidden="true">${linkParts.join('')}</svg>` +
-            nodeButtons +
+            `<div class="hs-upg-tree${entering ? ' is-entering' : ''}" style="width:${treeW}px;height:${treeH}px">` +
+            `<svg class="hs-upg-links" width="${treeW}" height="${treeH}" viewBox="0 0 ${treeW} ${treeH}" preserveAspectRatio="xMinYMin meet" shape-rendering="crispEdges" aria-hidden="true">${linkParts.join('')}</svg>` +
+            colLabels + nodeButtons + sealButtons +
             `</div></div>` +
-            dock;
+            ['left', 'right', 'up', 'down'].map((d) => `<button type="button" class="hs-upg-more is-${d}" data-upg-more="${d}" tabindex="-1" aria-label="Scroll ${d}">${{ left: '◀', right: '▶ MORE', up: '▲', down: '▼ MORE' }[d]}</button>`).join('') +
+            `</div>` +
+            dock +
+            summary;
     },
 
     renderShipFrameUpgrades(profile) {
@@ -6606,15 +6848,24 @@ var voxelPortrait = (() => {
 "use strict";
 
 // HomeStationUI methods, split from home-station.js.
+/** Each module kind in its own colour (icons, frame, headings). */
+var MODULE_COLORS = { weapons: '#ff9a3c', defenses: '#4fb3ff', abilities: '#b784ff', energy: '#ffe14a', charge: '#ff6a5a', collector: '#5ee07a' };
+
 extendClass(HomeStationUI, {
-    renderModuleTypeUpgrades(profile) {
+    renderModuleTypeUpgrades(profile, shipId) {
         if (typeof economyConfig === 'undefined' || !economyConfig.moduleUpgradeDefs) {
             return '<p class="hs-muted">Module upgrades unavailable.</p>';
         }
         const wallet = profile.resources || {};
         const defs = economyConfig.moduleUpgradeDefs;
+        // One button per track on the left; the chosen one's card shows on the right.
+        // Only the tracks this hull and its builders have hardware for.
+        const usable = (key) => typeof shipConfigManager === 'undefined' || !shipConfigManager.trackAvailable || shipConfigManager.trackAvailable(shipId, key);
+        const keys = Object.keys(defs).reduce((all, c) => all.concat(Object.keys(defs[c]).map((t) => c + ':' + t)), []).filter(usable);
+        const chosen = keys.indexOf(this._modTrack) !== -1 ? this._modTrack : keys[0];
+        const details = [];
         const sections = Object.keys(defs).map((cat) => {
-            const tracks = Object.keys(defs[cat]).map((track) => {
+            const tracks = Object.keys(defs[cat]).filter((t) => usable(cat + ':' + t)).map((track) => {
                 const meta = defs[cat][track];
                 const level = profileManager.getModuleUpgradeLevel(cat, track, profile);
                 const check = profileManager.canPurchaseModuleUpgrade(cat, track, profile);
@@ -6626,8 +6877,8 @@ extendClass(HomeStationUI, {
                 } else {
                     // Missing resources stays focusable: the click opens the buy modal.
                     const lockAttr = check.ok ? '' : (check.reason === 'RESOURCES' ? 'data-short="1"' : 'disabled');
-                    action = `<button class="action-button hs-line-action" data-mod-up="${cat}:${track}" ${lockAttr}>` +
-                        `UPGRADE` +
+                    action = `<button class="action-button hs-line-action hs-mod-buy" aria-label="Upgrade ${meta.label}" data-mod-up="${cat}:${track}" ${lockAttr}>` +
+                        `${this.renderCostGrid(cost, wallet)}<svg class="hs-mod-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l7-7 7 7"/><path d="M5 20l7-7 7 7"/></svg>` +
                         `</button>`;
                 }
                 const icon = cat === 'weapons' ? 'statWeapon'
@@ -6635,28 +6886,196 @@ extendClass(HomeStationUI, {
                         : (cat === 'charge' ? 'statDamage'
                             : (cat === 'energy' ? 'ability_energy_shield'
                                 : (cat === 'collector' ? 'hsCargo' : 'statAbilities'))));
-                return `<div class="hs-line hs-shop-line">` +
-                    `<span class="hs-line-name">` +
-                    `<span class="hs-chip-icon">${this.iconHtml(icon, 32, 'hs-pixel')}</span>` +
-                    `<span class="hs-line-text">` +
+                const steps = Array.from({ length: meta.maxLevel }, (_, i) => `<i class="${i < level ? 'is-on' : ''}"></i>`).join('');
+                // Name and steps on top, then what the next level brings in numbers, then price and button.
+                const fx = this.moduleTrackNumbers(cat, track, level, maxed, profile);
+                const color = MODULE_COLORS[cat] || '#b784ff';
+                // Icon, name and effect on top; now → next with the gain beside it; price below.
+                const key = cat + ':' + track;
+                const on = key === chosen;
+                details.push(`<div class="hs-area-card hs-mod-card${maxed ? ' is-max' : ''}${on ? ' is-shown' : ''}" data-mod-detail="${key}" style="--st:${color}">` +
+                    `<div class="hs-mod-head"><span class="hs-mod-icon">${this.iconHtml(icon, 32, 'hs-pixel', false, color)}</span>` +
+                    `<span class="hs-mod-title"><strong>${meta.label}</strong><span>${fx.what}</span></span>` +
+                    `</div>` +
+                    `<div class="hs-mod-values"><div class="hs-mod-now">${fx.line}</div>` +
+                    (maxed ? '' : `<b class="hs-mod-up" title="Improvement with the next level">▲ ${fx.gain}</b>`) + `</div>` +
+                    this.renderModuleTargets(shipId, cat, track) +
+                    `<div class="hs-area-card-foot">${action}</div>` +
+                    // Level bar under the button, one segment per step.
+                    `<span class="hs-area-steps hs-mod-bar" aria-label="L${level}/${meta.maxLevel}">${steps}</span>` +
+                    `</div>`);
+                return `<button type="button" class="action-button hs-mod-pick${on ? ' is-open' : ''}" data-mod-pick="${key}" aria-pressed="${on}" style="--st:${color}" data-nav-item>` +
+                    // The emblem fills clockwise with the level.
+                    `<span class="hs-mod-emblem" style="--fill:${Math.round(level / meta.maxLevel * 360)}deg" role="img" aria-label="L${level}/${meta.maxLevel}">` +
+                    `${this.iconHtml(icon, 64, 'hs-pixel', false, color)}${this.iconHtml(icon, 64, 'hs-pixel', false, color)}</span>` +
                     `<strong>${meta.label}</strong>` +
-                    `<span class="hs-line-meta">${meta.desc} · L${level}/${meta.maxLevel}</span>` +
-                    `</span></span>` +
-                    (cost && !maxed ? this.renderCostGrid(cost, wallet) : '<span></span>') +
-                    action +
-                    `</div>`;
+                    // Dot: the next level can be bought right now.
+                    (!maxed && check.ok ? '<i class="hs-mod-dot" title="Upgrade available" aria-label="Upgrade available"></i>' : '') +
+                    `</button>`;
             }).join('');
             const titleIcon = cat === 'weapons' ? 'statWeapon'
                 : (cat === 'defenses' ? 'statArmor'
                     : (cat === 'charge' ? 'statDamage'
                         : (cat === 'collector' ? 'hsCargo'
                             : (cat === 'energy' ? 'ability_energy_shield' : 'statAbilities'))));
-            return `<div class="hs-panel" style="margin-bottom:12px">` +
-                `${this.panelTitle(titleIcon, cat.toUpperCase())}` +
-                tracks +
-                `</div>`;
+            if (!tracks) return '';
+            const titleColor = MODULE_COLORS[cat] || '#b784ff';
+            return `<section class="hs-mod-group">` +
+                `<h4 class="hs-area-title" style="color:${titleColor}">${this.iconHtml(titleIcon, 64, 'hs-pixel', false, titleColor)}<span>${cat.toUpperCase()}</span></h4>` +
+                `<div class="hs-mod-picks">${tracks}</div>` +
+                `</section>`;
         }).join('');
-        return sections;
+        return `<div class="hs-mod-split"><div class="hs-mod-menu">${sections}</div>` +
+            `<div class="hs-mod-detail">${details.join('')}</div></div>`;
+    },
+
+    /** The part type this track works on and this ship's parts of it, perfect matches first and framed. */
+    renderModuleTargets(shipId, cat, track) {
+        if (!shipId || typeof shipConfigManager === 'undefined' || !shipConfigManager.suitsPart) return '';
+        const color = MODULE_COLORS[cat] || '#b784ff';
+        const type = MODULE_TRACK_TYPES[cat + ':' + track];
+        const row = (body) => `<div class="hs-mod-targets" style="--st:${color}"><b>${type ? type[0] : 'BOOSTS'}</b>${body}</div>`;
+        if (cat === 'collector') return row('<span class="hs-mod-all">EVERY SHIP, NO PART NEEDED</span>');
+        if (typeof ensureUniquePartIcons === 'function') ensureUniquePartIcons();
+        const abilities = abilityConfigManager.configs;
+        const part = (id) => !isUpgradedPart(id, abilities[id].name);
+        let ids;
+        if (cat === 'weapons') {
+            ids = shipConfigManager.suitedWeapons(shipId).filter((id) => !isUpgradedPart(id, (weaponConfigManager.getWeapon(id) || {}).name));
+        } else if (cat === 'charge') {
+            ids = Object.keys(abilities).filter((id) => /charge|shield_divert|drive_charge/.test(id) && part(id));
+        } else {
+            ids = Object.keys(abilities).filter((id) => part(id)
+                && (cat === 'energy') === shipLoadoutManager.isEnergyId(id)
+                && (cat === 'energy' || (cat === 'defenses') === shipLoadoutManager.isDefenseId(id))
+                && shipConfigManager.suitsPart(shipId, cat, id));
+        }
+        if (type) ids = ids.filter((id) => type[1](id));
+        const great = (id) => cat !== 'charge' && shipConfigManager.partRating(shipId, cat, id) === 'great';
+        ids.sort((a, b) => great(b) - great(a));
+        const list = [];
+        const chips = ids.map((id) => {
+            const weapon = cat === 'weapons' ? weaponConfigManager.getWeapon(id) || {} : null;
+            const name = partListName((weapon ? weapon.name : abilities[id].name) || id).toUpperCase();
+            const icon = weapon
+                ? (typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml ? iconRenderer.weaponImgHtml(id, 64, 'hs-pixel', false) : '')
+                : this.iconHtml(abilities[id].icon || 'statAbilities', 64, 'hs-pixel', false, color);
+            list.push(`<span class="${great(id) ? 'is-best' : ''}">${icon}<i>${name}${great(id) ? ' ★' : ''}</i></span>`);
+            return `<span class="hs-suit-chip${great(id) ? ' is-best' : ''}">${icon}</span>`;
+        }).join('');
+        return row(chips
+            ? `<span class="hs-mod-row" tabindex="0">${chips}</span><span class="hs-mod-list" role="tooltip">${list.join('')}</span>`
+            : '<span class="hs-mod-all">NONE FITS THIS SHIP</span>');
+    },
+
+    /** Per owned ship: the part types its MODULES upgrades work on. */
+    renderShipSuits(profile, shipId) {
+        if (typeof shipConfigManager === 'undefined' || !shipConfigManager.suitsPart) return '';
+        if (typeof ensureUniquePartIcons === 'function') ensureUniquePartIcons();
+        const abilities = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.configs : {};
+        const name = (id) => partListName((abilities[id] && abilities[id].name) || id.replace(/_/g, ' ')).toUpperCase();
+        const chip = (icon, text) => `<span class="hs-suit-chip" tabindex="0" data-label="${text}" aria-label="${text}">${icon}</span>`;
+        // Switch: the two extremes, or everything that can be mounted.
+        if (this._suitAll === undefined) {
+            try { this._suitAll = localStorage.getItem('vfSuitAll') === '1'; } catch (e) { this._suitAll = false; }
+        }
+        const all = !!this._suitAll;
+        // ALL USABLE is one list; the perfect ones lead it and carry a strong frame.
+        const RATES = all ? [['ok', '✓ ALL USABLE']] : [['great', '★ PERFECT MATCH'], ['no', '✕ INCOMPATIBLE']];
+        const toggle = `<div class="hs-suit-switch" role="group" aria-label="Which parts to list">` +
+            [[false, 'BEST &amp; WORST'], [true, 'ALL USABLE']].map(([value, label]) =>
+                `<button type="button" class="${value === all ? 'is-on' : ''}" data-suit-all="${value ? 1 : 0}" aria-pressed="${value === all}" data-nav-item>${label}</button>`).join('') +
+            `</div>`;
+        const guns = Object.keys(weaponConfigManager.createDefaults ? weaponConfigManager.createDefaults() : {}).filter((id) => !isUpgradedPart(id));
+        const cores = Object.keys(abilities).filter((id) => shipLoadoutManager.isEnergyId(id) && !isUpgradedPart(id, abilities[id].name));
+        const others = Object.keys(abilities).filter((id) => !shipLoadoutManager.isEnergyId(id) && !isUpgradedPart(id, abilities[id].name));
+        const seen = new Map();
+        const variant = (art, id) => {
+            const list = seen.get(art) || seen.set(art, []).get(art);
+            if (list.indexOf(id) === -1) list.push(id);
+            return list.indexOf(id);
+        };
+        const marked = (html, w) => {
+            const n = variant(((html.match(/src="([^"]+)/) || [])[1] || w).replace(/%23[0-9a-fA-F]{6}/g, ""), w);   // same shape, any colour
+            return n ? html + `<sup>${n + 1}</sup>` : html;
+        };
+        const gunChip = (w) => chip(
+            typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml ? marked(iconRenderer.weaponImgHtml(w, 24, 'hs-pixel', false), w) : '',
+            String((weaponConfigManager.getWeapon(w) || {}).name || w).toUpperCase());
+        const abilityChip = (color) => (id) => chip(this.iconHtml(abilities[id].icon || 'statAbilities', 24, 'hs-pixel', false, color), name(id));
+        const coreChip = (id) => chip(this.iconHtml(abilities[id].icon, 24, 'hs-pixel', false, '#ffe14a'), name(id));
+        const cards = (shipId ? [shipId] : profile.ownedShipIds || []).map((ship) => {
+            const weaponIds = Array.from(new Set(shipConfigManager.suitedWeapons(ship).concat(guns)))
+                .filter((id) => !isUpgradedPart(id, (weaponConfigManager.getWeapon(id) || {}).name));
+            const kinds = [
+                ['weapons', 'WEAPONS', '#ff9a3c', weaponIds, gunChip],
+                ['defenses', 'DEFENSES', '#4fb3ff', others.filter((id) => shipLoadoutManager.isDefenseId(id)), abilityChip('#4fb3ff')],
+                ['abilities', 'ABILITIES', '#b784ff', others.filter((id) => !shipLoadoutManager.isDefenseId(id)), abilityChip('#b784ff')],
+                ['energy', 'ENERGY', '#ffe14a', cores, coreChip]
+            ];
+            // One cluster per verdict; inside it the part kinds that have something to show.
+            const clusters = RATES.map(([rate, title]) => {
+                let count = 0;
+                const rows = kinds.map(([cat, label, color, ids, draw]) => {
+                    const rated = (want) => ids.filter((id) => shipConfigManager.partRating(ship, cat, id) === want);
+                    const best = all ? rated('great') : [];
+                    const list = best.concat(rated(rate));
+                    count += list.length;
+                    return list.length ? `<div class="hs-suit-kind" style="--st:${color}"><b>${label}</b><div>${list.map((id) => (best.indexOf(id) !== -1
+                        ? draw(id).replace('class="hs-suit-chip"', 'class="hs-suit-chip is-best"') : draw(id))).join('')}</div></div>` : '';
+                }).join('');
+                return `<div class="hs-suit-cluster is-${rate}"><em>${title}<span>${count}</span></em>` +
+                    `${rows || '<span class="hs-muted">NONE</span>'}</div>`;
+            }).join('');
+            return `<div class="hs-suit-ship hs-suit-clusters${all ? ' is-all' : ''}">${clusters}</div>`;
+        }).join('');
+        return `<section class="hs-mod-group"><h4 class="hs-area-title">SUITED PARTS</h4>${toggle}${cards}</section>`;
+    },
+
+    /** A module track in numbers: what the next level adds, the total now and after it. */
+    moduleTrackNumbers(cat, track, level, maxed, profile) {
+        const real = profileManager.getModuleUpgradeLevel;
+        const own = Object.prototype.hasOwnProperty.call(profileManager, 'getModuleUpgradeLevel');
+        const at = (lv) => {
+            profileManager.getModuleUpgradeLevel = function (c, t, p) {
+                return c === cat && t === track ? lv : real.call(this, c, t, p);
+            };
+            try {
+                return profileManager.getModuleUpgradeBonuses(profile, null);
+            } finally {
+                if (own) profileManager.getModuleUpgradeLevel = real; else delete profileManager.getModuleUpgradeLevel;
+            }
+        };
+        const up = (key) => (b) => Math.round((b[key] - 1) * 100);
+        const down = (key) => (b) => Math.round((1 - b[key]) * 100);
+        const raw = (key) => (b) => Number(b[key]) || 0;
+        // [value from the bonuses, sign, unit, what it is]
+        const def = {
+            'weapons:power': [up('weaponDamageMul'), '+', '%', 'WEAPON DAMAGE'],
+            'weapons:cyclic': [down('weaponCooldownMul'), '−', '%', 'TIME BETWEEN SHOTS'],
+            'weapons:barrel': [raw('weaponProjectileBonus'), '+', '', 'SHOTS PER SALVO'],
+            'defenses:capacity': [up('defenseCapacityMul'), '+', '%', 'SHIELD STRENGTH'],
+            'defenses:harden': [(b) => Math.round(b.defenseHarden * 100), '−', '%', 'DAMAGE TAKEN'],
+            'defenses:recover': [up('defenseRegenMul'), '+', '%', 'SHIELD RECHARGE'],
+            'abilities:efficiency': [down('abilityCooldownMul'), '−', '%', 'ABILITY COOLDOWN'],
+            'abilities:potency': [up('abilityPotencyMul'), '+', '%', 'ABILITY STRENGTH'],
+            'abilities:duration': [up('abilityDurationMul'), '+', '%', 'ABILITY DURATION'],
+            'charge:focus': [(b) => Math.min(44, b.chargeFocus * 12), '−', '%', 'CHARGE TIME'],
+            'charge:output': [(b) => b.chargeOutput * 18, '+', '%', 'CHARGED SHOT DAMAGE'],
+            'energy:capacity': [raw('energyCapacityBonus'), '+', '', 'ENERGY POOL'],
+            'energy:regen': [raw('energyRegenBonus'), '+', '/S', 'ENERGY RECHARGE'],
+            'energy:efficiency': [down('energyDrainMul'), '−', '%', 'POWER DRAIN'],
+            'collector:radius': [raw('collectRadiusBonus'), '+', ' PX', 'PICKUP RADIUS'],
+            'collector:yield': [up('collectYieldMul'), '+', '%', 'RESOURCES PER KILL'],
+            'collector:magnet': [(b) => b.collectMagnet * 100, '+', '%', 'PULL STRENGTH']
+        }[cat + ':' + track];
+        if (!def) return { gain: '—', what: 'NO EFFECT YET', line: '' };
+        const [get, sign, unit, what] = def;
+        const txt = (v) => (v ? sign : '') + Math.round(v * 10) / 10 + unit;
+        const now = get(at(level));
+        if (maxed) return { gain: txt(now), what: what, line: 'FULLY UPGRADED' };
+        const next = get(at(level + 1));
+        return { gain: txt(next - now), what: what, line: `<span><small>NOW</small><em>${txt(now)}</em></span><i>➜</i><span class="is-next"><small>NEXT</small><em>${txt(next)}</em></span>` };
     },
 
     renderUpgradeTab(profile) {
@@ -6665,7 +7084,13 @@ extendClass(HomeStationUI, {
                 `<p class="hs-muted">Upgrade system unavailable.</p></div>`;
         }
         // Old "hangar" sub-tab → SHIPS (hull areas).
-        if (this.upgradeSubTab === 'hangar') this.upgradeSubTab = 'ships';
+        // Old sub-tabs: modules now open from their ship's card.
+        if (this.upgradeSubTab === 'hangar' || this.upgradeSubTab === 'modules') this.upgradeSubTab = 'ships';
+        // The skill tree is its own main tab: no sub-tabs around it.
+        if (this.tab === 'tree') {
+            return `<div class="hs-section hs-panel hs-upgrade-root"><div class="hs-tab-fill">${this.renderStationUpgradeTree(profile)}</div></div>`;
+        }
+        if (this._upgradeSubTabs.indexOf(this.upgradeSubTab) === -1) this.upgradeSubTab = 'ships';
         let inner = '';
         let title = 'STATION UPGRADE TREE';
         let hint = ''; // station tree: no hint line
@@ -6674,25 +7099,12 @@ extendClass(HomeStationUI, {
             showHead = false;
             inner = this.renderEquipmentUpgrades(profile);
         } else if (this.upgradeSubTab === 'ships') {
+            showHead = false;                                   // the tab names it; the cards speak for themselves
             title = 'SHIP HULL UPGRADES';
-            hint = 'Per-ship hull areas — nose, core, aft, wings.';
+            hint = 'Per ship: improve its base stats.';
             inner = this.renderShipFrameUpgrades
                 ? this.renderShipFrameUpgrades(profile)
                 : this.emptyHtml('hsShip', 'NO SHIPS OWNED');
-        } else if (this.upgradeSubTab === 'modules') {
-            title = 'MODULE TRACKS';
-            hint = 'Global weapon / defense / ability / energy tracks.';
-            inner = this.renderModuleTypeUpgrades
-                ? this.renderModuleTypeUpgrades(profile)
-                : '';
-        } else if (this.upgradeSubTab === 'factions') {
-            title = 'FACTIONS UPGRADES';
-            hint = 'Embassy, Trade Desk, War Room — levels and live bonuses.';
-            inner = this.renderTreeFactionUpgrades(profile);
-        } else {
-            // TREE: graphical station nodes only — no title bar, no hint.
-            showHead = false;
-            inner = this.renderStationUpgradeTree(profile);
         }
 
         return `<div class="hs-section hs-panel hs-upgrade-root">` +
@@ -6705,41 +7117,6 @@ extendClass(HomeStationUI, {
             `</div>`;
     },
 
-    /** Factions wing status — nodes are also on the TREE; this tab lists levels + live bonuses. */
-    renderTreeFactionUpgrades(profile) {
-        const ids = ['embassy', 'trade_desk', 'war_room'];
-        const stats = profileManager.getStationStats ? profileManager.getStationStats(profile) : {};
-        const rows = ids.map((id) => {
-            const node = economyConfig.getStationUpgradeNode(id);
-            if (!node) return '';
-            const level = profileManager.getStationUpgradeLevel(id, profile);
-            const maxed = level >= node.maxLevel;
-            const check = profileManager.canUnlockStationUpgrade(id, profile);
-            const locked = !maxed && check.reason === 'LOCKED';
-            const canBuy = !maxed && !locked && check.ok;
-            const effect = level > 0 && this.formatUpgradeEffect
-                ? this.formatUpgradeEffect(node, level)
-                : 'NOT BUILT';
-            return `<div class="hs-line hs-shop-line">` +
-                `<span class="hs-line-name">` +
-                `<span class="hs-chip-icon">${this.iconHtml(node.icon || 'menuPeoples', 32, 'hs-pixel')}</span>` +
-                `<span class="hs-line-text">` +
-                `<strong>${node.label}</strong>` +
-                `<span class="hs-line-meta">L${level}/${node.maxLevel} · ${effect}</span>` +
-                `</span></span>` +
-                (canBuy
-                    ? `<button type="button" class="action-button hs-line-action" data-upgrade="${id}" data-nav-item>UPGRADE</button>`
-                    : `<span class="hs-muted hs-line-action">${maxed ? 'MAX' : (locked ? 'LOCKED' : 'NEED')}</span>`) +
-                `</div>`;
-        }).join('');
-        const bonusLine = [
-            stats.repGainMul > 1 ? ('REP ×' + (Math.round(stats.repGainMul * 100) / 100)) : '',
-            stats.tradeBonus > 0 ? ('TRADE +' + Math.round(stats.tradeBonus * 100) + '%') : '',
-            stats.contractRepBonus > 0 ? ('CONTRACT REP +' + stats.contractRepBonus) : ''
-        ].filter(Boolean).join(' · ') || 'BUILD EMBASSY ON THE TREE TO START';
-        return `<p class="hs-muted hs-hint">Embassy → Trade Desk / War Room also on TREE. Live bonuses: ${bonusLine}</p>` +
-            `<div class="hs-upg-branch-body">${rows}</div>`;
-    },
 
     renderTravelTab(profile) {
         const current = (typeof profileManager !== 'undefined')
@@ -6813,7 +7190,7 @@ extendClass(HomeStationUI, {
 
         return `<div class="hs-section hs-panel">` +
             `${this.panelTitle('hsTravel', 'GALAXY TRAVEL')}` +
-            `<p class="hs-muted hs-hint">Move the home station between galaxies. Buy portal modules in the shop — they go into inventory. Install them here to unlock that galaxy route. Warp Drive can also unlock destinations by level.</p>` +
+            `<p class="hs-muted hs-hint">Move the home station between galaxies. Buy portal modules at trading posts that stock them — they go into inventory. Install them here to unlock that galaxy route. Warp Drive can also unlock destinations by level.</p>` +
             `<p class="hs-line">CURRENT: <strong>${String(current).replace(/_/g, ' ').toUpperCase()}</strong> · WARP L${levels.warp_drive || 0}</p>` +
             `<div class="hs-tab-fill">${cards}</div>` +
             `</div>`;
@@ -7143,12 +7520,8 @@ extendClass(HomeStationUI, {
         // number used to appear even with nothing equipped — an unarmed ship can't deal that
         // damage, it only happens to match the laser's fallback shot fired in combat).
         const equippedWeapons = (merged.loadout && merged.loadout.weapons) || [];
-        const liveDamage = merged.weaponConfig
-            ? equippedWeapons.reduce((sum, w) => {
-                const d = merged.weaponConfig[w] && merged.weaponConfig[w].damage;
-                return sum + (d != null ? Number(d) : 0);
-            }, 0)
-            : cfg.damage;
+        const live = this.shipStatValues(id);
+        const liveDamage = live.damage;
         // Per-weapon breakdown: only worth a tooltip when there's more than one separate weapon
         // contributing to the total — a single weapon's damage already IS the shown number.
         const damageTip = (merged.weaponConfig && equippedWeapons.length > 1)
@@ -7160,7 +7533,7 @@ extendClass(HomeStationUI, {
         // Armor: the flat armor stat (hull + ability bonuses) plus the damage-reduction % from
         // equipped defense modules (massive/heavy armor plating) — both are "how much less
         // damage gets through", so a defense part now actually moves this number too.
-        const liveArmor = (Number(merged.armor) || 0) + (Number(merged.damageReduction) || 0);
+        const liveArmor = live.armor;
         const tier = Math.max(0, Math.round(Number(cfg.tier) || 0));
         const ir = typeof iconRenderer !== 'undefined' ? iconRenderer : null;
         const tierStarIco = ir && ir.imgHtml
@@ -7170,7 +7543,7 @@ extendClass(HomeStationUI, {
             ? (' <span class="hs-ship-tier-stars">' + Array.from({ length: tier }, () =>
                 `<span class="hs-ship-tier-star">${tierStarIco}</span>`).join('') + '</span>')
             : '';
-        const tipText = [['TIER', tier], ['HP', merged.maxHealth], ['ARMOR', liveArmor], ['DAMAGE', liveDamage], ['SPEED', merged.speed], ['ENERGY', merged.maxEnergy]]
+        const tipText = [['TIER', tier], ['HP', merged.maxHealth], ['ARMOR', liveArmor], ['DAMAGE', liveDamage], ['THRUST', window.vfStats.thrust(merged.speed)], ['ENERGY', merged.maxEnergy]]
             .map((x) => x[0] + ' ' + val(x[1])).join(' · ')
             + (merged.shieldMax ? ' · SHIELD ' + merged.shieldMax : '');
         // Tier lives as stars after the name — no separate star+value column.
@@ -7255,11 +7628,11 @@ extendClass(HomeStationUI, {
                     return `<div class="hs-ship-meta-col" data-stat-col="${key}">${statHtml}${dotsHtml}</div>`;
                 };
                 return `<div class="hs-ship-meta">` +
-                    col('damage', stat('statDamage', 'Damage', liveDamage, '#ff5a3c', damageTip, 'damage'), weaponDots) +
-                    col('health', stat('statHealth', 'Health', merged.maxHealth, '#5cff7a', null, 'health'), []) +
-                    col('armor', stat('statArmor', 'Armor', liveArmor, '#5ce1ff', null, 'armor'), defenseDots) +
-                    col('speed', stat('statSpeed', 'Speed', merged.speed, '#c58bff', null, 'speed'), abilityDots) +
-                    col('energy', stat('statEnergy', 'Energy', merged.maxEnergy, '#ffd24a', null, 'energy'), energyDots) +
+                    col('damage', stat('statDamage', 'Damage', liveDamage, window.vfStats.color('damage'), damageTip, 'damage'), weaponDots) +
+                    col('health', stat('statHealth', 'Health', merged.maxHealth, window.vfStats.color('hull'), null, 'health'), []) +
+                    col('armor', stat('statArmor', 'Armor', liveArmor, window.vfStats.color('armor'), null, 'armor'), defenseDots) +
+                    col('speed', stat('statSpeed', 'Thrust', window.vfStats.thrust(merged.speed), window.vfStats.color('speed'), null, 'speed'), abilityDots) +
+                    col('energy', stat('statEnergy', 'Energy', merged.maxEnergy, window.vfStats.color('energy'), null, 'energy'), energyDots) +
                     (note ? `<span class="hs-ship-meta-note">${note}</span>` : '') +
                     `</div>` +
                     (this.shipWeaponKeysHtml ? this.shipWeaponKeysHtml(id) : '');
@@ -7306,14 +7679,6 @@ extendClass(HomeStationUI, {
             if (this.markAffectedStatsForPart) this.markAffectedStatsForPart(item.getAttribute('data-part-kind'),
                 (typeof profileManager !== 'undefined' && profileManager.parsePartInstanceId
                     ? (profileManager.parsePartInstanceId(id).defId || id) : id), item);
-            // Storage weapon hover: punch ship damage green/red vs the mounted gun.
-            if (item.getAttribute('data-part-kind') === 'weapon' && this.markShipStatCompareForWeapon) {
-                const shipId = item.getAttribute('data-drag-ship')
-                    || item.getAttribute('data-ship')
-                    || (typeof profileManager !== 'undefined' && profileManager.getActiveProfile
-                        ? ((profileManager.getActiveProfile() || {}).activeShipId || '') : '');
-                if (shipId) this.markShipStatCompareForWeapon(shipId, id);
-            }
         });
         this.overlay.addEventListener('pointerout', (e) => {
             const source = (e.target && e.target.closest) ? e.target.closest('.hs-ship-slot-dot[data-module-id], [data-part-id]') : null;
@@ -7453,7 +7818,6 @@ extendClass(HomeStationUI, {
             const n = map[id] || 0;
             const label = (typeof economyConfig !== 'undefined') ? economyConfig.getResourceLabel(id) : id.toUpperCase();
             const cap = Math.max(1, profileManager.getResourceCap(profile, id, stats) || 80);
-            const width = Math.round(Math.min(95, 80 * Math.min(1.5, Math.sqrt(Math.max(1, cap / baseCap)))));
             const clv = profileManager.getChamberLevel(profile, id);
             const cmax = clv >= profileManager.CHAMBER_MAX;
             const ccost = profileManager.getChamberUpgradeCost(profile, id);
@@ -7462,23 +7826,45 @@ extendClass(HomeStationUI, {
             const color = (typeof economyConfig !== 'undefined' && economyConfig.resourceColors && economyConfig.resourceColors[id]) || 'var(--color-primary)';
             const full = n >= cap ? ' is-full' : '';
             const empty = n <= 0 ? ' is-empty' : '';
-            // Default capacity Grenze at the top of the glass; lower only after store upgrades.
-            const capMarkPct = Math.max(1, Math.min(100, Math.round((baseCap / cap) * 100)));
-            // Generative silo casing with the resource chunks piled up to the fill level baked in.
-            const casing = (typeof physicalItem !== 'undefined')
-                ? physicalItem.wrapChamber(id, 48, 140, color, pct, capMarkPct)
-                : '';
+            const casing = this.resourceStoreObject(id, pct, color);
             return `<div class="hs-res-subcard${full}${empty}" style="--chamber-c:${color}" title="${label} ${n}/${cap}">` +
                 `<span class="hs-res-chamber-tag">` +
                 `<span class="hs-res-chamber-icon" aria-hidden="true">${this.iconHtml(this.resourceIconKey(id), 12, 'hs-pixel hs-pixel-12', false)}</span>` +
                 `<span class="hs-res-chamber-label">${label}</span>` +
                 `</span>` +
-                `<span class="hs-res-chamber-tube" style="--tube-w:${width}%">${casing}</span>` +
+                `<span class="hs-res-store">${casing}${upBtn}</span>` +
                 `<span class="hs-res-chamber-value">${n}<span class="hs-res-chamber-cap">/${cap}</span></span>` +
-                upBtn +
                 `</div>`;
         });
         return `<div class="hs-res-chambers">${cells.join('')}</div>`;
+    },
+
+    /** The ship's ammo chamber as a silo like the resource stores; a click refills it. */
+    renderShipAmmoGauge(shipId) {
+        const chamber = profileManager.ammoChamber(shipId);
+        if (!chamber) return '';
+        const def = VF_SUPPLY.ammo;
+        const pct = Math.max(0, Math.min(100, Math.round(chamber.rounds / chamber.max * 100)));
+        // Magazine seen from the side: ten cartridges, the empty ones stay dark (fed from the top).
+        const loaded = chamber.rounds > 0 ? Math.max(1, Math.round(pct / 10)) : 0;
+        const rounds = Array.from({ length: 10 }, (_, i) => `<i class="${i >= 10 - loaded ? 'is-loaded' : ''}"></i>`).join('');
+        const plus = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? String(this.iconHtml('hsShop', 20, 'hs-pixel hs-pixel-20', false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '+';
+        const can = profileManager.canAffordCredits(def.buy) && chamber.rounds < chamber.max;
+        const offer = profileManager.ammoUpgradeOffer(shipId);
+        const up = `<button type="button" class="hs-ammo-up" data-ammo-up="${shipId}" data-nav-item` +
+            `${offer && profileManager.canAffordCredits(offer.cost) ? '' : ' disabled'} data-ui-tip="${offer
+                ? 'AMMO CHAMBER L' + offer.level + ' · +' + offer.step + ' ROUNDS · ' + offer.cost + ' CREDITS'
+                : 'AMMO CHAMBER MAXED'}">${offer ? this.iconHtml('hsUpgrade', 14, 'hs-pixel hs-pixel-12', false) + '<b>' + offer.cost + '</b>' : 'MAX'}</button>`;
+        return `<div class="hs-ammo-col">${up}<button type="button" class="hs-res-subcard hs-ammo-gauge${pct >= 100 ? ' is-full' : ''}${pct <= 0 ? ' is-empty' : ''}" style="--chamber-c:${def.color}" ` +
+            `data-buy-supply="ammo" data-ammo-ship="${shipId}" data-nav-item data-ui-tip="BUY +${VF_AMMO_REFILL} ROUNDS · ${def.buy} CREDITS" ` +
+            `aria-label="Refill ammo chamber for ${def.buy} credits, ${chamber.rounds} of ${chamber.max} rounds"${can ? '' : ' disabled'}>` +
+            `<span class="hs-res-chamber-tag"><span class="hs-res-chamber-icon" aria-hidden="true">${this.supplyIconHtml ? this.supplyIconHtml('ammo') : ''}</span>` +
+            `<span class="hs-res-chamber-label">AMMO</span></span>` +
+            `<span class="hs-mag" aria-hidden="true"><span class="hs-mag-body">${rounds}</span></span>` +
+            `<span class="hs-res-chamber-value">${chamber.rounds}<span class="hs-res-chamber-cap">/${chamber.max}</span></span>` +
+            `<span class="hs-ammo-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>` +
+            `<span class="hs-ammo-price" aria-hidden="true">${plus}<b>+</b></span></button></div>`;
     },
 
     /**
@@ -7486,7 +7872,66 @@ extendClass(HomeStationUI, {
      * through the same data-upgrade / data-upgrade-node handlers as the UPGRADE tab.
      */
     renderStoreUpgrades(profile) {
-        return `<div class="hs-store-upgrades"><button type="button" class="hs-store-upg-tree action-button" data-tab="upgrade">OPEN SKILL TREE ›</button></div>`;
+        return `<div class="hs-store-upgrades"><button type="button" class="hs-store-upg-tree action-button" data-tab="tree" data-upg-focus="storage">OPEN SKILL TREE ›</button></div>`;
+    },
+
+    /** One physical container per resource; its contents rise with the fill level. */
+    resourceStoreObject(id, pct, color) {
+        const clip = 'vfst-' + id;
+        const mix = (p, c) => `color-mix(in srgb, ${color} ${p}%, ${c})`;
+        const metal = 'color-mix(in srgb, var(--faction-accent, var(--color-primary)) 32%, #7a8296)';
+        const dark = 'color-mix(in srgb, var(--faction-accent, var(--color-primary)) 20%, #2b2f3b)';
+        const poly = (pts, fill) => `<polygon points="${pts}" style="fill:${fill};stroke:#05060a;stroke-width:1.2"/>`;
+        const box = (x, y, w, h, fill, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r || 0}" style="fill:${fill};stroke:#05060a;stroke-width:1.5"/>`;
+        const flat = (x, y, w, h, fill, op) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${fill};opacity:${op}"/>`;
+        // Inside of the glass: x 10..90, y 24..150. Contents are drawn full and clipped from the bottom.
+        const TOP = 26, BOTTOM = 150;
+        const level = BOTTOM - (BOTTOM - TOP) * (pct > 0 ? Math.max(7, pct) : 0) / 100;
+        const spread = (n, i) => ((i * 37 + n * 17) % 11) - 5;
+        const pile = (step, shape) => {
+            let out = '';
+            for (let y = BOTTOM - step / 3, row = 0; y > TOP - step / 2; y -= step * 0.8, row++) {
+                for (let x = 12 + (row % 2) * step / 2, i = 0; x < 94; x += step, i++) {
+                    out += shape(x + spread(row, i) / 3, y + spread(i, row) / 3, (row * 3 + i) % 4);
+                }
+            }
+            return out;
+        };
+        let inside;
+        if (id === 'scrap') {
+            inside = flat(10, level + 6, 80, 150, mix(30, '#111'), 1) + pile(17, (x, y, k) => [
+                poly(`${x - 9},${y - 3} ${x + 6},${y - 9} ${x + 10},${y + 4} ${x - 5},${y + 8}`, mix(90, '#444')),
+                `<circle cx="${x}" cy="${y}" r="8" style="fill:none;stroke:${mix(80, '#333')};stroke-width:5;stroke-dasharray:3.4 2"/><circle cx="${x}" cy="${y}" r="6" style="fill:${mix(60, '#333')}"/><circle cx="${x}" cy="${y}" r="2.5" style="fill:#05060a"/>`,
+                box(x - 11, y - 4, 22, 8, mix(72, '#666'), 3),
+                poly(`${x - 8},${y + 7} ${x},${y - 9} ${x + 9},${y + 6}`, mix(55, '#555'))
+            ][k]);
+        } else if (id === 'ore') {
+            inside = flat(10, level + 6, 80, 150, mix(28, '#110'), 1) + pile(17, (x, y, k) => poly(
+                `${x - 11},${y + 2} ${x - 6},${y - 8 - k} ${x + 5},${y - 9} ${x + 11},${y - 1} ${x + 6},${y + 9} ${x - 5},${y + 9}`, mix(96 - k * 15, '#2a1c08')) +
+                poly(`${x - 6},${y - 7 - k} ${x + 5},${y - 9} ${x},${y - 1}`, mix(70, '#fff')));
+        } else if (id === 'crystal') {
+            const shard = (x, base, h, w, p) => poly(`${x - w},${base} ${x - w},${base - h + w * 1.3} ${x},${base - h} ${x + w},${base - h + w * 1.3} ${x + w},${base}`, mix(p, '#0d2438')) +
+                poly(`${x - w},${base - h + w * 1.3} ${x},${base - h} ${x},${base}  ${x - w},${base}`, mix(p - 10, '#fff'));
+            // The cluster grows with the store: its tallest shard ends at the fill level.
+            const h = BOTTOM - level;
+            inside = h > 0 ? [[26, .66, 10, 65], [74, .72, 11, 70], [50, 1, 15, 92], [16, .4, 7, 55], [85, .44, 7, 60], [37, .52, 9, 85], [63, .6, 9, 88]]
+                .map(([x, f, w, p]) => shard(x, BOTTOM + 2, Math.max(w * 1.6, h * f), w, p)).join('') : '';
+        } else {
+            const wave = `M10 ${level + 4}Q30 ${level - 5} 50 ${level + 2}T90 ${level + 1}V150H10Z`;
+            inside = `<path d="${wave}" style="fill:${mix(80, '#1a0b24')}"/><path d="${wave}" transform="translate(0,12)" style="fill:${mix(70, '#fff')};opacity:.35"/>` +
+                [[28, 138, 4], [62, 124, 6], [44, 104, 3], [70, 88, 4], [33, 70, 5], [56, 52, 3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:#fff;opacity:.55"/>`).join('') +
+                `<path d="M52 40L38 82L58 88L42 146" style="fill:none;stroke:#fff;stroke-width:2.5;opacity:.8"/>`;
+        }
+        const glass = box(10, 22, 80, 130, `color-mix(in srgb, ${color} 7%, #0a0c12)`, 6);
+        const shine = flat(15, 28, 7, 118, '#fff', .14) + flat(26, 28, 2, 118, '#fff', .1) + flat(80, 28, 5, 118, '#000', .28);
+        const gauge = [58, 90, 122].map((y) => flat(78, y, 10, 1.5, '#fff', .35)).join('');
+        const cap = box(30, 1, 40, 8, dark, 2) + box(6, 8, 88, 16, metal, 4) + flat(9, 10, 82, 3, '#fff', .3) + box(8, 20, 84, 6, dark, 1);
+        const foot = box(8, 148, 84, 6, dark, 1) + box(4, 152, 92, 15, metal, 4) + flat(7, 154, 86, 3, '#fff', .25) +
+            box(34, 157, 32, 6, '#07080c', 2) + flat(36, 158.5, 28 * pct / 100, 3, color, 1) + box(10, 166, 18, 4, dark, 1) + box(72, 166, 18, 4, dark, 1);
+        const bolts = [[13, 16], [87, 16], [12, 160], [88, 160]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4" style="fill:#dfe5f0;stroke:#05060a"/>`).join('');
+        return `<svg class="hs-store-obj is-${id}" viewBox="0 0 100 171" aria-hidden="true">` + glass +
+            `<clipPath id="${clip}"><rect x="11" y="${id === 'crystal' ? 24 : Math.max(24, level - 10)}" width="78" height="${150 - (id === 'crystal' ? 24 : Math.max(24, level - 10))}"/></clipPath>` +
+            (pct > 0 ? `<g clip-path="url(#${clip})">${inside}</g>` : '') + shine + gauge + cap + foot + bolts + `</svg>`;
     },
 
     /** Signature of everything the chambers show (amounts + cap) — cheap change detection. */
@@ -8306,6 +8751,34 @@ extendClass(HomeStationUI, {
     },
 });
 
+// OPEN SKILL TREE under the stores leads to the vault branch: the nodes that raise those resource caps.
+document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-upg-focus]') : null;
+    if (!btn || typeof homeStationUI === 'undefined') return;
+    const id = btn.getAttribute('data-upg-focus');
+    homeStationUI.selectedUpgradeNode = id;
+    homeStationUI.upgradeCluster = null;
+    let tries = 0;
+    const show = () => {
+        const node = document.querySelector(`.hs-upg-node[data-upgrade-node="${id}"]`);
+        if (!node) { if (++tries < 40) setTimeout(show, 50); return; }
+        node.scrollIntoView({ block: 'center', inline: 'center' });
+        node.classList.add('is-linked');
+        if (homeStationUI.showUpgradeInDock) homeStationUI.showUpgradeInDock(node);
+        setTimeout(() => node.classList.remove('is-linked'), 3000);
+    };
+    setTimeout(show, 0);
+}, true);
+
+// Ammo chamber upgrade button above the magazine.
+document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-ammo-up]');
+    if (!b || b.disabled) return;
+    const res = profileManager.buyAmmoUpgrade(b.getAttribute('data-ammo-up'));
+    if (homeStationUI.showStatusToast) homeStationUI.showStatusToast(res.ok ? 'AMMO CHAMBER UPGRADED · L' + res.level : res.reason);
+    if (res.ok) homeStationUI.createUI();
+});
+
 
 /* --- js/ui/home-station/supply-cells.js --- */
 "use strict";
@@ -8568,12 +9041,12 @@ extendClass(HomeStationUI, {
             `</div>`;
     },
 
-    resolveResourceTradeQty(profile, resourceId, bag, mode) {
+    resolveResourceTradeQty(profile, resourceId, bag, mode, quantity) {
         const stockMap = bag === 'cargo'
             ? ((profile.cargo && profile.cargo.resources) || {})
             : (profile.resources || {});
         const stock = Math.max(0, Math.round(Number(stockMap[resourceId]) || 0));
-        const selected = this.shopResourceQty;
+        const selected = quantity || this.shopResourceQty;
         if (selected !== 'all') {
             return Math.max(1, Math.round(Number(selected) || 1));
         }
@@ -8583,9 +9056,10 @@ extendClass(HomeStationUI, {
         const credits = (typeof profileManager !== 'undefined' && profileManager.getCredits)
             ? profileManager.getCredits(profile)
             : Math.max(0, Math.round(Number((profile && profile.credits) || 0)));
-        const cap = (typeof profileManager !== 'undefined' && profileManager.getResourceBagCap)
+        // Same per-resource limit as the silo and buyShopResource.
+        const cap = bag === 'cargo'
             ? profileManager.getResourceBagCap(bag, profile)
-            : 80;
+            : profileManager.getResourceCap(profile, resourceId);
         const room = Math.max(0, cap - stock);
         if (room < 1 || typeof economyConfig === 'undefined') return 0;
         const unitCost = economyConfig.getResourceBuyCost(resourceId, 1);
@@ -8639,51 +9113,50 @@ extendClass(HomeStationUI, {
                 sellPay: sellPay
             };
         });
-        if (this.shopSort === 'cost') {
-            entries.sort((a, b) => (a.costTotal || 0) - (b.costTotal || 0) || a.name.localeCompare(b.name));
-        } else if (this.shopSort === 'tier') {
-            entries.sort((a, b) => (b.stock || 0) - (a.stock || 0) || a.name.localeCompare(b.name));
-        } else {
-            entries.sort((a, b) => a.name.localeCompare(b.name));
-        }
         const qtyLabel = qtyMode === 'all' ? 'ALL' : ('×' + qtyMode);
-        return entries.map((e) => {
-            const afford = e.buyCost ? this.canAffordCredits(e.buyCost, profile) : false;
-            const canSell = e.stock >= 1 && e.sellQty > 0;
-            const buyHtml = e.buyCost
-                ? `<span class="hs-cost-grid hs-res-buy-grid">` +
-                    `<span class="hs-cost-cell hs-res-credits${credits < (e.buyCost.credits || 0) ? ' hs-cost-short' : ''}">` +
-                    `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20')}</span>` +
-                    `<span class="hs-cost-amt">${e.buyCost.credits || 0}</span>` +
-                    `</span></span>`
-                : '<span class="hs-muted">—</span>';
-            const sellHtml = e.sellPay
-                ? `<span class="hs-cost-grid hs-res-sell-grid">` +
-                    `<span class="hs-cost-cell hs-res-credits">` +
-                    `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20')}</span>` +
-                    `<span class="hs-cost-amt">+${e.sellPay.credits || 0}</span>` +
-                    `</span></span>`
-                : '<span class="hs-muted">—</span>';
-            const metaQty = qtyMode === 'all'
-                ? (`ALL · buy ${e.buyQty} / sell ${e.sellQty}`)
-                : (qtyLabel + ' · ' + bag.toUpperCase());
-            return `<div class="hs-line hs-shop-line hs-shop-res-line">` +
-                `<span class="hs-line-name">` +
-                `<span class="hs-chip-icon">${this.iconHtml(this.resourceIconKey(e.id), 32, 'hs-pixel')}</span>` +
-                `<span class="hs-line-text">` +
-                `<strong>${e.name}</strong>` +
-                `<span class="hs-line-meta">${metaQty}</span>` +
-                `</span></span>` +
-                `<span class="hs-res-stock-col hs-res-stock">${e.stock}</span>` +
-                `<span class="hs-res-price-pair">` +
-                `<span class="hs-res-price-buy">${buyHtml}</span>` +
-                `<span class="hs-res-price-sell">${sellHtml}</span>` +
+        const coin = this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20');
+        const stats = profileManager.getStationStats(profile);
+        const baseCap = (economyConfig.stationBaseStats && economyConfig.stationBaseStats.resourceCap) || 80;
+        const cards = entries.map((e) => {
+            // Same store limits and silo art as the station's resource chambers.
+            const cap = Math.max(1, (bag === 'cargo' ? stats.cargoCap : profileManager.getResourceCap(profile, e.id, stats)) || 80);
+            const pct = Math.max(0, Math.min(100, Math.round(e.stock / cap * 100)));
+            const color = (economyConfig.resourceColors && economyConfig.resourceColors[e.id]) || 'var(--color-primary)';
+            const casing = typeof physicalItem !== 'undefined'
+                ? physicalItem.wrapChamber(e.id, 48, 140, color, pct, Math.max(1, Math.min(100, Math.round(baseCap / cap * 100))))
+                : '';
+            const button = (mode, q) => {
+                const buying = mode === 'buy';
+                let qty = e.tradeable ? this.resolveResourceTradeQty(profile, e.id, bag, mode, q) : 0;
+                // A purchase only fills the remaining room, so price exactly that.
+                if (buying) qty = Math.min(qty, Math.max(0, cap - e.stock));
+                // A blocked purchase (full store, no credits) still shows its price:
+                // the requested amount, for ALL whatever would fill the store.
+                const priceQty = !buying ? qty : (qty || (q === 'all' ? Math.max(0, cap - e.stock) : q));
+                const value = !e.tradeable || (!buying && !qty) ? null : buying
+                    ? (economyConfig.getResourceBuyCost(e.id, priceQty) || { credits: 0 }).credits
+                    : (economyConfig.getResourceSellPayout(e.id, qty) || {}).credits;
+                const short = buying && value > credits;
+                const ok = buying ? e.tradeable && qty > 0 && !short : value != null && e.stock >= qty;
+                return `<button class="action-button hs-line-action${buying ? '' : ' hs-sell-btn'}${short ? ' hs-cost-short' : ''}" ` +
+                    `data-${mode}-res="${e.id}" data-qty="${q}" aria-label="${mode} ${q} ${e.name}" ${ok ? '' : 'disabled'}>` +
+                    `<span class="vfs-res-price">${coin}<b>${value == null ? '—' : (buying ? '' : '+') + value}</b></span></button>`;
+            };
+            const row = (mode) => `<span class="vfs-res-trade is-${mode}"><em>${mode.toUpperCase()}</em>` +
+                `${this._resourceQtyOptions.map((q) => button(mode, q)).join('')}</span>`;
+            return `<div class="hs-shop-line hs-shop-res-line vfs-res-card vfs-res-${e.id}">` +
+                `<span class="vfs-res-gauge">` +
+                `<span class="vfs-res-head"><span class="vfs-res-ico" aria-hidden="true">${this.iconHtml(this.resourceIconKey(e.id), 20, 'hs-pixel hs-pixel-20', false)}</span>` +
+                `<strong class="vfs-res-name">${e.name}</strong></span>` +
+                `<span class="vfs-res-tank" role="meter" aria-label="${e.name} fill level" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${e.stock}">${casing}</span>` +
+                `<span class="vfs-res-stock"><b>${e.stock}</b><small>/${cap}</small></span>` +
                 `</span>` +
                 `<span class="hs-line-actions">` +
-                `<button class="action-button hs-line-action" data-buy-res="${e.id}" ${afford ? '' : 'disabled'}>BUY</button>` +
-                `<button class="action-button hs-line-action hs-sell-btn" data-sell-res="${e.id}" ${canSell ? '' : 'disabled'}>SELL</button>` +
-                `</span></div>`;
+                `<span class="vfs-res-trade is-head" aria-hidden="true"><em></em>` +
+                `${this._resourceQtyOptions.map((q) => `<b>${q === 'all' ? 'ALL' : '×' + q}</b>`).join('')}</span>` +
+                `${row('buy')}${row('sell')}</span></div>`;
         }).join('');
+        return `<div class="vfs-res-grid">${cards}</div>`;
     },
 });
 
@@ -8731,7 +9204,7 @@ extendClass(HomeStationUI, {
         if (this.shopCategory === 'portals') {
             stockHint = `<p class="hs-muted hs-hint">Portal modules go into inventory when bought. Install them in STATION → TRAVEL to unlock that galaxy. Only factions you have met in combat are listed.</p>`;
         } else if (this.shopCategory === 'resources') {
-            stockHint = `<p class="hs-muted hs-hint">CREDITS = money (uncapped). SCRAP / ORE / CRYSTAL / VOLTEX = materials. Buy &amp; sell materials for credits from STATION or CARGO.</p>`;
+            stockHint = `<p class="hs-muted hs-hint">CREDITS = money (uncapped). SCRAP / ORE / CRYSTAL / VOLTEX = materials. Buy &amp; sell materials for credits, stored on the STATION.</p>`;
         } else if (this.shopCategory === 'styles') {
             stockHint = `<p class="hs-muted hs-hint">The first 3 styles of every part and component are free. Unlock more looks here, then pick them in the HANGAR.</p>`;
         } else {
@@ -8742,7 +9215,7 @@ extendClass(HomeStationUI, {
             if (this.shopCategory === 'parts') stockHint = this.renderTradingPostHint(post);
         }
         let head = this.shopCategory === 'resources'
-            ? this.renderShopResourceHeader()
+            ? ''
             : this.renderShopCostHeader();
         if (this.isShopSellMode()) {
             title += ' · SELL';
@@ -8750,15 +9223,16 @@ extendClass(HomeStationUI, {
             head = this.renderShopSellHeader();
             stockHint = `<p class="hs-muted hs-hint">Sell back for 50% of the price in credits. Your starter and active ship cannot be sold; only uncrafted blueprints are listed.</p>`;
         }
+        // The active tab already names the resource market; no title or hint needed.
+        const plainResources = this.shopCategory === 'resources' && !post && !this.isShopSellMode();
         const undock = post
             ? `<button type="button" class="hs-shop-cat" id="hsUndock" data-nav-item>` +
                 `<span class="hs-chip-icon">${this.iconHtml('hsStation', 32, 'hs-pixel')}</span><span>← UNDOCK</span></button>`
             : '';
         return `<div class="hs-section hs-panel hs-shop-root${post ? ' hs-trading-post' : ''}">` +
-            `${this.renderShopWalletBar(profile)}` +
-            `<div class="hs-shop-cats">${undock}${this.renderShopCategoryTabs()}</div>` +
-            `${this.panelTitle(titleIcon, title)}` +
-            `${stockHint}` +
+            `${undock || this.getAvailableShopCategories().length > 1
+                ? `<div class="hs-shop-cats">${undock}${this.renderShopCategoryTabs()}</div>` : ''}` +
+            `${plainResources ? '' : this.panelTitle(titleIcon, title) + stockHint}` +
             `${this.renderShopToolbar()}` +
             `${profileManager.shopAmmoBarHtml('home-station')}` +
             `<div class="hs-tab-fill hs-shop-list">` +
@@ -8879,7 +9353,7 @@ extendClass(HomeStationUI, {
                 ? abilityConfigManager.configs[key] : null;
             if (cfg) {
                 if (cfg.description) lines.push(String(cfg.description));
-                // Concrete numbers for this specific ship, not the ability's flat %: a +8% SPEED
+                // Concrete numbers for this specific ship, not the ability's flat %: a damage bonus
                 // ability reads differently on a fast ship than a slow one, so compute the actual
                 // delta from this ship's own base speed (ability-stats.js's ABILITY_STAT_EFFECTS).
                 const eff = typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getAbilityStatEffect
@@ -8887,10 +9361,8 @@ extendClass(HomeStationUI, {
                 const baseCfg = (eff && typeof shipConfigManager !== 'undefined')
                     ? shipConfigManager.getConfig(this.hangarShipId) : null;
                 let statLine = null;
-                if (eff && eff.speedMul && baseCfg) {
-                    const base = Number(baseCfg.speed) || 0;
-                    const delta = Math.round((base * eff.speedMul - base) * 10) / 10;
-                    statLine = (delta >= 0 ? '+' : '') + delta + ' SPEED';
+                if (eff && eff.speedMul) {
+                    statLine = window.vfStats.thrustDelta(eff.speedMul, baseCfg && baseCfg.speed) + ' THRUST';
                 } else if (eff && eff.damageMul && baseCfg) {
                     const base = Number(baseCfg.damage) || 0;
                     const delta = Math.round(base * eff.damageMul - base);
@@ -9183,7 +9655,7 @@ extendClass(HomeStationUI, {
 // HomeStationUI methods: docking at a galaxy trading post. Dock opens a
 // fullscreen victory-trader modal (#vf-trading-post-shop) over the play map —
 // portrait, wallet, stock grids, ship/station bags, detail pane, per-category
-// skins. The first dock unlocks the trader for the home station shop. UNDOCK /
+// skins. A post's goods are sold only while docked there. UNDOCK /
 // Escape closes the modal.
 extendClass(HomeStationUI, {
     TPS_CELL_PX: 48,
@@ -9225,8 +9697,8 @@ extendClass(HomeStationUI, {
         const cats = post.categories || ['resources', 'parts'];
         // Open on the trader's specialty rather than the shared resource market.
         this.shopCategory = cats.find((c) => c !== 'resources') || 'resources';
-        const isNew = typeof profileManager !== 'undefined' && profileManager.unlockTrader
-            && profileManager.unlockTrader(post.id);
+        // Remember the visit (the station menu shop itself stays resources-only).
+        if (typeof profileManager !== 'undefined' && profileManager.unlockTrader) profileManager.unlockTrader(post.id);
         this.shopFilter = 'all';
         this._tpsModalOpen = true;
         this._tpsFitCellPx = null;
@@ -9237,7 +9709,7 @@ extendClass(HomeStationUI, {
                 || 'mars';
             soundManager.startShopMusic(planet, { resume: 'map' });
         }
-        const msg = 'DOCKED AT ' + post.name + (isNew ? ' · TRADER UNLOCKED AT HOME STATION' : '');
+        const msg = 'DOCKED AT ' + post.name;
         if (this.showStatusToast) this.showStatusToast(msg);
         else this.statusMsg = msg;
     },
@@ -9345,6 +9817,7 @@ extendClass(HomeStationUI, {
             this._tpsOverlayPrev = this.overlay;
         }
         this.overlay = root;
+        if (this.bindCapsuleEvents) this.bindCapsuleEvents();
         if (this.bindStationEvents) this.bindStationEvents();
         if (this.bindShopStyleEvents) this.bindShopStyleEvents();
         if (this.bindShopSellEvents) this.bindShopSellEvents();
@@ -10390,115 +10863,127 @@ extendClass(HomeStationUI, {
         const log = pm && pm.getMissionLog ? pm.getMissionLog(profile) : { main: null, side: [], active: null, currentMain: null };
         const offers = pm && pm.getSideQuestOffers ? pm.getSideQuestOffers(profile) : [];
         const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-        const done = Number(profile.missionsCompleted) || 0;
+        const icon = (key, size) => this.iconHtml(key, size || 28, 'hs-pixel', false);
         const active = log.active;
         const pending = active && active.completed ? active : null;
-        const kindTag = (k) => {
-            const map = { planet: 'PLANET', find_planet: 'LOCATE', station: 'STATION', find_galaxy: 'GALAXY' };
-            return map[k] || 'TARGET';
-        };
+        const KINDS = { planet: ['PLANET', 'menuPlanets'], find_planet: ['LOCATE', 'navCompass'], station: ['STATION', 'hsStation'], find_galaxy: ['GALAXY', 'navMap'] };
+        const TYPES = { PATROL: ['navShield', '#4ad8ff'], ESCORT: ['hsCargo', '#ffd24a'], LIBERATE: ['navSword', '#ff5d5d'] };
+        const DIFF = { EASY: '#6dff8a', NORMAL: '#4ad8ff', HARD: '#ffb13c', EXPERT: '#ff5d5d', NIGHTMARE: '#c88cff' };
+        const STATE = { done: ['✓', 'DONE'], ready: ['★', 'REWARD READY'], active: ['▶', 'IN PROGRESS'], open: ['●', 'ACCEPTED'], offer: ['+', 'AVAILABLE'], locked: ['🔒', 'LOCKED'] };
         const targetText = (m) => {
-            if (!m) return '';
             if (m.targetKind === 'station') return m.stationName || m.planetName || 'STATION';
             if (m.targetKind === 'find_galaxy') return m.galaxyName || 'UNKNOWN GALAXY';
-            return m.planetName || m.objective || (m.planetId || '').toUpperCase();
+            return m.planetName || m.objective || String(m.planetId || '').toUpperCase();
         };
-        const rewardHtml = (reward) => this.renderContractRewards
-            ? this.renderContractRewards(reward)
-            : (this.renderMissionReward ? this.renderMissionReward(reward) : '');
+        const rewardHtml = (reward) => this.renderMissionReward(reward, 20);
+        const diffChip = (d) => {
+            const key = String(d || '').toUpperCase();
+            return key ? `<span class="vfm-chip" style="--c:${DIFF[key] || '#9aa0ac'}">${esc(key)}</span>` : '';
+        };
+        // What the player actually has to do. Only the tracked mission counts when a stage is cleared.
+        const todo = (m, state, step) => {
+            const where = m.planetName || String(m.planetId || '').toUpperCase() || targetText(m);
+            const goal = {
+                planet: `Press LAUNCH, pick ${where} on the map and clear one stage there.`,
+                station: `Clear one stage on ${where} – the planet of station ${m.stationName || targetText(m)}.`,
+                find_planet: `Explore the map until ${where} shows up, then clear one stage there.`,
+                find_galaxy: `Warp to ${m.galaxyName || 'the target galaxy'} (needs a better warp drive: UPGRADE → DRIVE), then clear one stage there.`
+            }[m.targetKind || 'planet'] || `Clear one stage on ${where}.`;
+            return {
+                done: 'Completed and paid.',
+                ready: 'Done! Press CLAIM to get the reward' + (step ? ' and unlock the next step.' : '.'),
+                active: goal,
+                open: 'Press TRACK first, then: ' + goal,
+                offer: 'Press ACCEPT, then: ' + goal,
+                locked: 'Unlocks when you have claimed step ' + (step - 1) + '.'
+            }[state];
+        };
+        const card = (m, state, actions, extra, step) => {
+            const kind = KINDS[m.targetKind] || KINDS.planet;
+            const [mark, label] = STATE[state];
+            return `<article class="vfm-card is-${state}">` +
+                `<span class="vfm-mark" aria-hidden="true">${mark}</span>` +
+                `<span class="vfm-kind">${icon(kind[1], 40)}</span>` +
+                `<div class="vfm-info">` +
+                `<strong>${esc(m.name)}</strong>` +
+                `<span class="vfm-target">${kind[0]} · ${esc(targetText(m))}</span>` +
+                `<span class="vfm-todo">${esc(todo(m, state, step))}</span>` +
+                `<span class="vfm-tags"><span class="vfm-state">${label}</span>${extra || ''}${diffChip(m.difficulty)}</span>` +
+                `</div>` +
+                (m.reward && state !== 'done' ? `<div class="vfm-reward">${rewardHtml(m.reward)}</div>` : '<div></div>') +
+                `<div class="vfm-actions">${actions || ''}</div></article>`;
+        };
+        // A reward that is still waiting would be overwritten by tracking something else.
+        const lock = pending ? ' disabled title="Claim your reward first"' : '';
+        const typeChip = (t) => {
+            const [ic, color] = TYPES[String(t || '').toUpperCase()] || TYPES.PATROL;
+            return `<span class="vfm-chip" style="--c:${color}">${icon(ic, 16)}${esc(String(t || 'SIDE').toUpperCase())}</span>`;
+        };
+
+        const claimHtml = pending
+            ? `<section class="vfm-claim">` +
+              `<span class="vfm-claim-icon">${icon('navTrophy', 64)}</span>` +
+              `<div class="vfm-info"><strong>REWARD READY</strong><span class="vfm-target">${esc(pending.name || pending.type || 'MISSION')} COMPLETED</span></div>` +
+              `<div class="vfm-reward">${this.renderMissionReward(pending.reward, 32)}</div>` +
+              `<button type="button" class="action-button vfm-claim-btn" data-log-claim-reward data-nav-item>CLAIM</button></section>`
+            : '';
 
         // —— MAIN QUEST ——
-        let mainHtml = '';
-        if (log.main && log.main.missions && log.main.missions.length) {
-            const idx = Math.max(0, Number(log.main.missionIndex) || 0);
-            const steps = log.main.missions.map((m, i) => {
-                const st = m.done || i < idx ? 'done' : (i === idx ? 'active' : 'locked');
-                const isFocus = !!(active && active.main && active.storyMissionId === m.id);
-                return `<li class="hs-log-step is-${st}${isFocus ? ' is-focus' : ''}" title="${esc(m.hint || m.objective || '')}">` +
-                    `<span class="hs-log-step-idx">${i + 1}</span>` +
-                    `<span class="hs-log-step-body">` +
-                    `<b>${esc(m.name)}</b>` +
-                    `<small>${kindTag(m.targetKind)} · ${esc(targetText(m))}</small>` +
-                    `</span>` +
-                    `<span class="hs-log-step-diff">${esc(String(m.difficulty || '').toUpperCase())}</span>` +
-                    `</li>`;
-            }).join('');
-            const cur = log.currentMain;
-            const trackBtn = cur && !(active && active.main)
-                ? `<button type="button" class="action-button hs-line-action" data-log-track-main data-nav-item title="Track main quest">TRACK</button>`
-                : (cur ? `<span class="hs-mi is-on" title="Tracking">${this.iconHtml('navFlag', 24, 'hs-pixel', false)}</span>` : '');
-            mainHtml = `<section class="hs-log-block hs-log-main">` +
-                `<header class="hs-log-head">` +
-                `<span class="hs-log-badge">MAIN QUEST</span>` +
-                `<strong class="hs-log-title">${esc(log.main.title)}</strong>` +
-                `${trackBtn}` +
-                `</header>` +
-                (log.main.blurb ? `<p class="hs-muted hs-log-blurb">${esc(log.main.blurb)}</p>` : '') +
-                (cur && cur.objective ? `<p class="hs-log-objective"><b>OBJECTIVE</b> ${esc(cur.objective)}</p>` : '') +
-                (cur && cur.hint ? `<p class="hs-muted hs-log-hint">${esc(cur.hint)}</p>` : '') +
-                `<ol class="hs-log-steps">${steps}</ol>` +
-                `</section>`;
-        } else {
-            mainHtml = `<section class="hs-log-block hs-log-main">` +
-                `<header class="hs-log-head"><span class="hs-log-badge">MAIN QUEST</span><strong class="hs-log-title">NONE</strong></header>` +
-                `<p class="hs-muted">No story path on this pilot — start a new profile to pick one.</p></section>`;
-        }
+        const missions = (log.main && log.main.missions) || [];
+        const idx = Math.max(0, Number(log.main && log.main.missionIndex) || 0);
+        const stepState = (m, i) => {
+            if (m.done || i < idx) return 'done';
+            if (i > idx) return 'locked';
+            if (pending && pending.storyMissionId === m.id) return 'ready';
+            return active && active.main ? 'active' : 'open';
+        };
+        const doneCount = missions.filter((m, i) => stepState(m, i) === 'done').length;
+        const bar = missions.map((m, i) => `<i class="is-${stepState(m, i)}"><span>${i + 1}. ${esc(m.name)}</span></i>`).join('');
+        const steps = missions.map((m, i) => {
+            const state = stepState(m, i);
+            const track = i === idx && state === 'open'
+                ? `<button type="button" class="action-button hs-line-action" data-log-track-main data-nav-item${lock}>TRACK</button>` : '';
+            return card(Object.assign({}, m, state === 'active' && active ? { reward: active.reward } : null), state, track,
+                `<span class="vfm-step">STEP ${i + 1}</span>`, i + 1);
+        }).join('');
+        const cur = log.currentMain;
+        const mainHtml = missions.length
+            ? `<section class="vfm-block"><header class="vfm-head">${icon('navFlag', 32)}<h4>${esc(log.main.title)}</h4>` +
+              `<span class="vfm-count">${doneCount} OF ${missions.length} STEPS DONE</span></header>` +
+              `<p class="vfm-hint">Your story. Finish the steps in order: clear the target, then claim the reward here.</p>` +
+              `<div class="vfm-bar">${bar}</div>` +
+              `<div class="vfm-list">${steps}</div></section>`
+            : `<section class="vfm-block"><header class="vfm-head">${icon('navFlag', 32)}<h4>MAIN QUEST</h4></header>` +
+              `<p class="vfm-hint">No story path on this pilot — start a new profile to pick one.</p></section>`;
 
         // —— SIDE QUESTS (accepted) ——
-        const sideRows = (log.side || []).map((s) => {
-            const isFocus = !!(active && active.sideId === s.id);
-            return `<div class="hs-line hs-log-side${isFocus ? ' is-active' : ''}">` +
-                `<span class="hs-line-name">` +
-                `<span class="hs-mission-type">${esc(String(s.type || 'SIDE').toUpperCase())}</span>` +
-                `<strong class="hs-mission-goal">${esc(s.name)}</strong>` +
-                `<small class="hs-muted">${kindTag(s.targetKind)} · ${esc(targetText(s))} · via ${esc(s.sourceName || s.source || '')}</small>` +
-                `</span>` +
-                `<span class="hs-mission-reward">${rewardHtml(s.reward)}</span>` +
-                `<span class="hs-mission-actions">` +
-                (isFocus
-                    ? `<span class="hs-mi is-on" title="Tracking">${this.iconHtml('navFlag', 24, 'hs-pixel', false)}</span>`
-                    : `<button type="button" class="action-button hs-line-action" data-log-track-side="${esc(s.id)}" data-nav-item title="Track">TRACK</button>`) +
-                `<button type="button" class="action-button secondary hs-line-action" data-log-abandon-side="${esc(s.id)}" data-nav-item title="Abandon">${this.iconHtml('navDoor', 24, 'hs-pixel', false)}</button>` +
-                `</span></div>`;
+        const side = log.side || [];
+        const sideRows = side.map((q) => {
+            const focus = !!(active && active.sideId === q.id);
+            const state = focus ? (pending ? 'ready' : 'active') : 'open';
+            const actions = (focus ? '' : `<button type="button" class="action-button hs-line-action" data-log-track-side="${esc(q.id)}" data-nav-item${lock}>TRACK</button>`) +
+                (state === 'ready' ? '' : `<button type="button" class="action-button secondary hs-line-action" data-log-abandon-side="${esc(q.id)}" data-nav-item title="Abandon">✕</button>`);
+            return card(q, state, actions, typeChip(q.type));
         }).join('');
-
-        const sideHtml = `<section class="hs-log-block hs-log-sidequests">` +
-            `<header class="hs-log-head"><span class="hs-log-badge">SIDE QUESTS</span>` +
-            `<strong class="hs-log-title">${(log.side || []).length}/5</strong></header>` +
-            `<div class="hs-mission-list">${sideRows || this.emptyHtml('navScroll', 'NO SIDE QUESTS ACCEPTED')}</div>` +
-            `</section>`;
+        const sideHtml = `<section class="vfm-block"><header class="vfm-head">${icon('navScroll', 32)}<h4>SIDE QUESTS</h4>` +
+            `<span class="vfm-count">${side.length}/5</span></header>` +
+            `<p class="vfm-hint">Extra jobs. Only the one you TRACK counts when you clear a stage.</p>` +
+            `<div class="vfm-list">${sideRows || this.emptyHtml('navScroll', 'NO SIDE QUESTS ACCEPTED')}</div></section>`;
 
         // —— OFFERS at current location ——
         const loc = pm && pm.getShipLocation ? pm.getShipLocation(pm.getCurrentGalaxyId(profile), profile) : null;
-        const locLabel = loc
-            ? (loc.kind === 'post' ? 'STATION' : 'PLANET') + ' OFFERS'
-            : 'BOARD OFFERS';
-        const offerRows = offers.map((o) =>
-            `<div class="hs-line hs-log-offer">` +
-            `<span class="hs-line-name">` +
-            `<span class="hs-mission-type">${esc(String(o.type || 'SIDE').toUpperCase())}</span>` +
-            `<strong class="hs-mission-goal">${esc(o.name)}</strong>` +
-            `<small class="hs-muted">${kindTag(o.targetKind)} · ${esc(targetText(o))} · ${esc(o.sourceName || '')}</small>` +
-            `</span>` +
-            `<span class="hs-mission-reward">${rewardHtml(o.reward)}</span>` +
-            `<span class="hs-mission-actions">` +
-            `<button type="button" class="action-button hs-line-action" data-log-accept="${esc(o.id)}" data-nav-item title="Accept sidequest">ACCEPT</button>` +
-            `</span></div>`
-        ).join('');
+        const locLabel = loc ? (loc.kind === 'post' ? 'STATION OFFERS' : 'PLANET OFFERS') : 'BOARD OFFERS';
+        const offerRows = offers.map((o) => card(o, 'offer',
+            `<button type="button" class="action-button hs-line-action" data-log-accept="${esc(o.id)}" data-nav-item${lock}>ACCEPT</button>`,
+            typeChip(o.type))).join('');
+        const offersHtml = `<section class="vfm-block"><header class="vfm-head">${icon('hsExplore', 32)}<h4>${locLabel}</h4>` +
+            `<span class="vfm-count">${offers.length}</span></header>` +
+            `<div class="vfm-list">${offerRows || this.emptyHtml('navScroll', 'NO OFFERS HERE')}</div></section>`;
 
-        const offersHtml = `<section class="hs-log-block hs-log-offers">` +
-            `<header class="hs-log-head"><span class="hs-log-badge">${esc(locLabel)}</span>` +
-            `<strong class="hs-log-title">AVAILABLE</strong></header>` +
-            `<p class="hs-muted hs-hint">Accept sidequests here, at docked stations, or on planets. Main quest stays in the log.</p>` +
-            `<div class="hs-mission-list">${offerRows || this.emptyHtml('navScroll', 'NO OFFERS HERE')}</div>` +
-            `</section>`;
-
-        const canClaim = !!(loc && loc.kind === 'post');
-        const pendingHtml = pending ? `<section class="hs-log-block hs-log-pending"><header class="hs-log-head"><span class="hs-log-badge">COMPLETED</span><strong class="hs-log-title">REWARD READY</strong></header><p class="hs-muted">${esc(pending.name || pending.type || 'MISSION')} — ${canClaim ? 'collect your reward at this station.' : 'return to a station to collect your reward.'}</p><span class="hs-mission-reward">${rewardHtml(pending.reward)}</span>${canClaim ? '<button type="button" class="action-button" data-log-claim-reward data-nav-item>CLAIM REWARD</button>' : ''}</section>` : '';
         return `<div class="hs-section hs-panel hs-missions-root hs-mission-log">` +
             `${this.panelTitle('hsExplore', 'MISSIONS')}` +
-            `<p class="hs-muted hs-hint">Main quest from your start profile · sidequests at stations &amp; planets · ${done} completed.</p>` +
-            `<div class="hs-tab-fill hs-log-body">${pendingHtml}${mainHtml}${sideHtml}${offersHtml}</div>` +
+            `<p class="hs-muted hs-hint">${Number(profile.missionsCompleted) || 0} missions completed.</p>` +
+            `<div class="hs-tab-fill hs-log-body">${claimHtml}${mainHtml}${sideHtml}${offersHtml}</div>` +
             `</div>`;
     },
 
@@ -10516,12 +11001,6 @@ extendClass(HomeStationUI, {
         const pm = profileManager;
         this.overlay.querySelectorAll('[data-log-claim-reward]').forEach((btn) => {
             btn.addEventListener('click', () => {
-                const profile = pm.getActiveProfile();
-                const location = profile && pm.getShipLocation(pm.getCurrentGalaxyId(profile), profile);
-                if (!location || location.kind !== 'post') {
-                    this.playButtonResult(btn, false, 'DOCK AT A STATION');
-                    return;
-                }
                 const active = pm.getMissionLog().active;
                 const result = active && (active.main || active.side || active.story)
                     ? pm.claimMissionLogReward() : pm.claimMissionReward();
@@ -10570,6 +11049,21 @@ extendClass(HomeStationUI, {
             });
         });
     },
+});
+
+// Redraw the open mission log as soon as a mission changes (stage cleared, reward paid).
+['resolveMissionCompletion', 'completeMissionFor', 'claimMissionLogReward', 'claimMissionReward'].forEach((name) => {
+    if (typeof ProfileManager === 'undefined') return;
+    const base = ProfileManager.prototype[name];
+    if (typeof base !== 'function') return;
+    ProfileManager.prototype[name] = function (...args) {
+        const result = base.apply(this, args);
+        if (result) setTimeout(() => {
+            if (typeof homeStationUI !== 'undefined' && homeStationUI.tab === 'missions'
+                && homeStationUI.overlay && homeStationUI.overlay.offsetWidth) homeStationUI.createUI();
+        });
+        return result;
+    };
 });
 
 
@@ -10848,7 +11342,7 @@ extendClass(HomeStationUI, {
             `</div>` +
             `<div class="hs-stat-group is-stats" role="group" aria-label="Ship stats">` +
             this.hangarStatTile('hsShip', 'SIZE', `${layout.width}<span class="hs-stat-x">×</span>${layout.height}`, 'Hull footprint in voxels', '') +
-            this.hangarStatTile('statSpeed', 'SPEED', `${previewSpeed}`, 'Move speed (after abilities)', '', ' is-speed') +
+            this.hangarStatTile('statSpeed', 'THRUST', window.vfStats.thrust(previewSpeed), 'Engine power: how fast the ship flies (after abilities)', '', ' is-speed') +
             this.hangarStatTile('statEnergy', 'POWER', `${netSign}${powerBudget.net}<span class="hs-stat-of">/s</span>`, powerLine, '',
                 powerBudget.net < 0 ? ' is-negative' : '',
                 (typeof iconRenderer !== 'undefined' && iconRenderer.getModuleKindColor) ? iconRenderer.getModuleKindColor('energy') : null) +
@@ -12896,14 +13390,8 @@ extendClass(HomeStationUI, {
 /* --- js/ui/home-station/ship-anatomy-modal.js?v=hangar-1 --- */
 "use strict";
 
-// HomeStationUI methods: a standalone "ship anatomy" modal — the same canvas-drawn
-// hull/wing/spine editing the full HANGAR tab's bay stage has (drag a wing to rotate
-// it, drag a joint to scale it, toggle hull areas), opened from the STATION view
-// without navigating away. It reuses the hangar bay's own ids (#hsHangarBayCanvas,
-// #hsHangarBayStage, …) and drawing/drag functions (drawHangarBay, bindHangarWingDrag,
-// onHangarDragDown/Up) unchanged — those already read/write the same profile +
-// shipLoadoutManager state the HANGAR tab's own editor does, so a change made here
-// shows up there too (and vice versa) with no separate state to keep in sync.
+// HomeStationUI methods: the "ship anatomy" modal, opened from the STATION view without
+// navigating away. Its editor is the wizard's CONFIGURE SHIP (see anatomy-parts-editor.js).
 extendClass(HomeStationUI, {
     /** True while the hangar bay stage is live on screen — either the full HANGAR tab
      *  or this modal — so the many `this.tab === 'hangar'` redraw gates elsewhere also
@@ -12917,27 +13405,51 @@ extendClass(HomeStationUI, {
         if (this._anatomyModalShipId) return false;
         return !this._hangarLeftCollapsed;
     },
-    /** On-ship slot pins for the anatomy modal (same markup as the hangar bay
-     *  layer, without needing the hangar tab's side rails). */
-    renderAnatomyModalSlotsHtml(shipId) {
-        if (!shipId || typeof shipLoadoutManager === 'undefined' || !shipLoadoutManager.buildHangarSlots) return '';
-        const merged = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel)
-            ? shipConfigManager.getMergedModel(shipId) : null;
-        const modelClass = this.shipModelClass
-            ? this.shipModelClass(shipId, typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null)
-            : null;
-        const hangarSlots = shipLoadoutManager.buildOuterHangarSlots(shipId, modelClass, merged);
-        const loadout = shipLoadoutManager.getLoadout(shipId) || {};
-        const inventory = shipLoadoutManager.getInventory
-            ? shipLoadoutManager.getInventory(shipId) : loadout;
-        const equippedByKind = { weapon: {}, defense: {}, ability: {}, energy: {} };
-        (loadout.weapons || []).forEach((id) => { equippedByKind.weapon[id] = true; });
-        (loadout.defenses || []).forEach((id) => { equippedByKind.defense[id] = true; });
-        (loadout.abilities || []).forEach((id) => { equippedByKind.ability[id] = true; });
-        (loadout.energy || []).forEach((id) => { equippedByKind.energy[id] = true; });
-        if (!this.renderHangarSlotDropdown) return '';
-        return (hangarSlots.slots || []).map((slot) =>
-            this.renderHangarSlotDropdown(slot, inventory, equippedByKind)).join('');
+    /** NOSE / WINGS / AFT switch: the area's editor icon in its editor colour; switched off it is hollow. */
+    anatomyAreaBtnHtml(shipId, area) {
+        const A = {
+            front: { name: 'NOSE', color: '#ff5c6c', rows: ['...#...', '..###..', '..###..', '.#####.', '.#####.', '#######', '.......'] },
+            wing: { name: 'WINGS', color: '#5ee07a', rows: ['.......', '##...##', '###.###', '#######', '###.###', '#.....#', '.......'] },
+            back: { name: 'AFT', color: '#c07bff', rows: ['#######', '#######', '.##.##.', '.##.##.', '..#.#..', '.......', '..#.#..'] }
+        }[area];
+        const on = shipLoadoutManager.isAreaEnabled(shipId, area);
+        const cells = A.rows.map((row, y) => Array.from(row).map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
+        const locked = !on && !profileManager.isShipAreaUnlocked(area);
+        const label = A.name + (locked ? ' LOCKED · UNLOCK IN UPGRADE → TREE → FLEET' : on ? ' ON' : ' OFF');
+        return `<button type="button" class="hs-anatomy-area-btn${on ? ' is-on' : ''}" data-anatomy-modal-area="${area}" style="--area:${locked ? '#6b7486' : A.color}${locked ? ';opacity:0.55' : ''}" ` +
+            `title="${label}" aria-label="${label}" aria-pressed="${on}">` +
+            `<svg viewBox="0 0 7 7" width="21" height="21" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${cells}"/></svg><span>${A.name}${locked ? ' 🔒' : ''}</span></button>`;
+    },
+
+    /** Switches nose, wings or aft; what was mounted there stays usable. */
+    toggleAnatomyArea(shipId, area) {
+        const on = shipLoadoutManager.isAreaEnabled(shipId, area);
+        if (on && area !== 'back') {
+            // The first gun moves onto the core instead of being lost with its area.
+            const L = JSON.parse(JSON.stringify(shipLoadoutManager.getLoadout(shipId)));
+            const own = (L.weaponMounts || {})['0'];
+            const there = area === 'front'
+                ? !own || own.area === 'front' || (own.area === 'hull' && own.seg === 'front')
+                : !!own && (own.area === 'wing' || (own.area === 'hull' && own.seg === 'wingLeft'));
+            if (there) {
+                L.weaponMounts = Object.assign({}, L.weaponMounts, { 0: { area: 'center', split: !!(own && own.split), off: 0.2, ny: 0.3, fixed: true } });
+                shipLoadoutManager.setLoadout(shipId, L);
+            }
+        }
+        if (!shipLoadoutManager.setAreaEnabled(shipId, area, !on).ok) return;
+        if (this._anatomyEditor) {
+            this._anatomyEditor._editSel = null;
+            this._anatomyEditor.loadAnatomy();
+        }
+        this.refreshAnatomyAreaBtns(shipId);
+    },
+
+    refreshAnatomyAreaBtns(shipId) {
+        const modal = this.overlay && this.overlay.querySelector('[data-anatomy-modal]');
+        if (!modal) return;
+        modal.querySelectorAll('[data-anatomy-modal-area]').forEach((btn) => {
+            btn.outerHTML = this.anatomyAreaBtnHtml(shipId, btn.getAttribute('data-anatomy-modal-area'));
+        });
     },
 
     renderShipAnatomyModalHtml(shipId) {
@@ -12945,20 +13457,15 @@ extendClass(HomeStationUI, {
             `<div class="hs-anatomy-modal">` +
             `<div class="hs-anatomy-modal-head">` +
             `<span class="hs-anatomy-modal-title">${this.shipName(shipId)} · ANATOMY</span>` +
+            `<span class="hs-anatomy-areas" role="group" aria-label="Ship areas">` +
+            ['front', 'wing', 'back'].map((area) => this.anatomyAreaBtnHtml(shipId, area)).join('') +
+            `</span>` +
             `<button type="button" class="hs-anatomy-modal-reset action-button" data-anatomy-modal-reset title="Reset the whole anatomy to its defaults">RESET ANATOMY</button>` +
             `<button type="button" class="hs-anatomy-modal-close" data-anatomy-modal-close aria-label="Close">✕</button>` +
             `</div>` +
-            `<div class="hs-hangar-bay-stage is-anatomy-modal" id="hsHangarBayStage">` +
-            `<canvas id="hsHangarBayCanvas" class="hs-hangar-bay-canvas" width="420" height="320" aria-label="Ship anatomy"></canvas>` +
-            `<div class="hs-bay-zoom" role="group" aria-label="Zoom">` +
-            `<input type="range" id="hsBayZoomSlider" class="hs-bay-zoom-slider" min="0" max="100" step="1" value="63" aria-label="Zoom" title="Zoom (mouse wheel works too)">` +
-            `<output id="hsBayZoomOut" class="hs-bay-zoom-out">100%</output>` +
-            `<button type="button" class="hs-bay-zoom-btn is-fit" data-bay-zoom="fit" title="Fit ship" aria-label="Fit ship">FIT</button>` +
-            `</div>` +
-            `<div class="hs-hangar-slot-layer" id="hsHangarSlotLayer">` +
-            `<svg class="hs-hangar-link-svg" id="hsHangarLinkSvg" aria-hidden="true"></svg>` +
-            this.renderAnatomyModalSlotsHtml(shipId) +
-            `</div>` +
+            `<div class="hs-anatomy-stage">` +
+            `<canvas class="ps-parts-canvas" aria-label="Ship anatomy"></canvas>` +
+            `<div class="ps-shape-bar"></div>` +
             `</div>` +
             `</div></div>`;
     },
@@ -12979,8 +13486,6 @@ extendClass(HomeStationUI, {
         this.hangarShipId = shipId;
         this._anatomyModalShipId = shipId;
         this._hangarFit = null;
-        this._hangarBayZoom = 1;
-        this._hangarZoomTarget = 1;
         const root = this.overlay.querySelector('.vf-browser-shell .home-station-content')
             || this.overlay.querySelector('.home-station-content');
         if (!root) {
@@ -12988,19 +13493,16 @@ extendClass(HomeStationUI, {
             return;
         }
         root.insertAdjacentHTML('beforeend', this.renderShipAnatomyModalHtml(shipId));
+        // A page reload comes back into the editor.
+        if (typeof menuStateManager !== 'undefined') menuStateManager.save({ anatomy: shipId });
         this.bindShipAnatomyModalEvents();
-        // Pins + bay ResizeObserver (same path the HANGAR tab uses).
-        if (this.bindHangarSlotEvents) this.bindHangarSlotEvents();
-        // Two frames: first lets the modal layout size the stage, second fits
-        // the ship (a single frame often measured a 0×0 canvas and left wings tiny).
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                if (this._anatomyModalShipId !== shipId) return;
-                this._hangarFit = null;
-                if (this.hangarBayZoomStep) this.hangarBayZoomStep('fit');
-                else if (this.drawHangarBay) this.drawHangarBay();
-            });
-        });
+        // The editor ships with the profile bundle.
+        const start = () => {
+            const modal = this.overlay && this.overlay.querySelector('[data-anatomy-modal]');
+            if (modal && this._anatomyModalShipId === shipId) this.startAnatomyEditor(shipId, modal);
+        };
+        if (typeof profileSelectionManager !== 'undefined') start();
+        else window.ensureVfProfiles(start);
     },
 
     closeShipAnatomyModal(opts) {
@@ -13014,11 +13516,8 @@ extendClass(HomeStationUI, {
             document.removeEventListener('keydown', this._anatomyModalKeyHandler);
             this._anatomyModalKeyHandler = null;
         }
-        // Modal owned the bay ResizeObserver — drop it unless the hangar tab is live.
-        if (this.tab !== 'hangar' && this._hangarBayResizeObs) {
-            this._hangarBayResizeObs.disconnect();
-            this._hangarBayResizeObs = null;
-        }
+        this._anatomyEditor = null;
+        if (had && typeof menuStateManager !== 'undefined') menuStateManager.save({ anatomy: null });
         // The station ship row's own thumb/stats may have changed (e.g. an area
         // toggled off changes stats) — refresh it now that the modal is gone.
         if (had && this.tab === 'station' && !(opts && opts.skipRefresh)) this.createUI();
@@ -13032,28 +13531,329 @@ extendClass(HomeStationUI, {
         modal.addEventListener('click', (e) => {
             if (e.target === modal) this.closeShipAnatomyModal();
         });
+        // Shape / link chips under the ship: the editor redraws them, so the dialog listens for them.
+        modal.addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-ps-style]');
+            if (chip && this._anatomyEditor) this._anatomyEditor.setPartsStyle(chip.getAttribute('data-ps-style'), chip.getAttribute('data-ps-value'));
+        });
+        // One listener on the dialog: the switches are redrawn after every change.
+        modal.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-anatomy-modal-area]');
+            if (btn && this._anatomyModalShipId) this.toggleAnatomyArea(this._anatomyModalShipId, btn.getAttribute('data-anatomy-modal-area'));
+        });
         const resetBtn = modal.querySelector('[data-anatomy-modal-reset]');
         if (resetBtn) resetBtn.addEventListener('click', () => {
             const sid = this._anatomyModalShipId || this.hangarShipId;
             if (!sid || !window.confirm('Reset the whole anatomy of this ship to its defaults?')) return;
             ['area', 'wing', 'spine'].forEach((scope) => this.resetAnatomyPanel(scope, sid));
-            this.overlay.querySelectorAll('.hs-floating-area-style, .hs-floating-connection-style').forEach((el) => el.remove());
+            if (this._anatomyEditor) this._anatomyEditor.loadAnatomy();
+            this.refreshAnatomyAreaBtns(sid);
             if (this.showStatusToast) this.showStatusToast('ANATOMY RESET');
         });
-        const fitBtn = modal.querySelector('[data-bay-zoom="fit"]');
-        if (fitBtn) fitBtn.addEventListener('click', () => this.hangarBayZoomStep('fit'));
-        const slider = modal.querySelector('#hsBayZoomSlider');
-        if (slider) slider.addEventListener('input', () => this.hangarBayZoomStep('set', slider.value));
         this._anatomyModalKeyHandler = (e) => {
             if (e.key === 'Escape') this.closeShipAnatomyModal();
         };
         document.addEventListener('keydown', this._anatomyModalKeyHandler);
-        // Slot pins must be draggable here too — the hangar tab binds these on
-        // its own mount, but the anatomy modal is a separate stage.
-        if (this.bindHangarSlotPinDrag) this.bindHangarSlotPinDrag();
-        if (this.ensureHangarMirrorPinGrab) this.ensureHangarMirrorPinGrab();
-        if (this.bindHangarSlotHoverLink) this.bindHangarSlotHoverLink();
     },
+});
+
+
+/* --- js/ui/home-station/anatomy-parts-editor.js?v=1 --- */
+"use strict";
+
+// The ANATOMY modal runs the CONFIGURE SHIP editor of the profile wizard (parts-editor.js / parts-preview.js).
+// This host inherits that editor and swaps the wizard's start options for the ship's real loadout.
+extendClass(HomeStationUI, {
+    createAnatomyEditor(shipId, root) {
+        const slm = shipLoadoutManager;
+        const host = Object.create(profileSelectionManager);
+        const copy = (v) => JSON.parse(JSON.stringify(v || {}));
+        const profile = () => (typeof profileManager !== 'undefined' && profileManager.hasActiveProfile()
+            ? profileManager.getActiveProfile() : null);
+        const loadout = () => copy(slm.getLoadout(shipId));
+        const gunOf = (L, i) => (L.weaponSlots || [])[i] || null;
+
+        /** The loadout as it looks with the editor's current (maybe not yet saved) values. */
+        const edited = () => {
+            const o = host._startOpts, L = loadout();
+            ['segmentOffset', 'segmentScale', 'moduleOffsets', 'weaponMounts'].forEach((k) => { L[k] = copy(o[k]); });
+            slm.applyLinkStyles(L, o.styles);
+            if (o.wingSpread != null) L.wingOffsetX = o.wingSpread;
+            if (o.wingRotation != null) L.wingRotation = o.wingRotation;
+            return L;
+        };
+
+        Object.assign(host, {
+            overlay: root,
+            _partsConfig: true,
+            _partsCardsTop: 8,
+            _editSel: null,
+            _shipProfile: typeof profileManager !== 'undefined' ? profileManager.getActiveProfile() : null,     // tree limits
+            _partsLock: null, _partsZoom: 0, _partsPan: { x: 0, y: 0 }, _partsHold: null, _partsSettle: null,
+            _partsSnapped: null, _partsMouse: null, _partsBg: null, _partsFull: null, _partsPix: null,
+            _partsHull: null, _partsGhost: null, _partsMask: null, _partsAxisX: null, _partsSliders: [], _partsLinkTabs: [],
+            _partsHoverSeg: null, _partsHoverJoint: null, _partsHoverSlot: null, _partsPadSlot: null, _partsPadGrab: false,
+
+            /** Reads the editor values from the saved loadout (on open and after a reset). */
+            loadAnatomy() {
+                const L = loadout(), p = profile();
+                const saved = (p && p.segmentShapeVariants && p.segmentShapeVariants[shipId]) || {};
+                const shapes = {};
+                ['front', 'center', 'back', 'wing'].forEach((k) => { if (saved[k] != null) shapes[k] = saved[k]; });
+                this.pendingFaction = String(L.faction || (p && p.faction) || 'terran').toLowerCase();
+                this._startOpts = {
+                    segmentOffset: copy(L.segmentOffset), segmentScale: copy(L.segmentScale),
+                    moduleOffsets: copy(L.moduleOffsets), weaponMounts: copy(L.weaponMounts),
+                    segmentShapes: shapes, styles: {}, wingSpread: L.wingOffsetX, wingRotation: L.wingRotation,
+                    parts: {}, merge: {},
+                    off: copy(L.disabledAreas)          // part of the picture's cache key
+                };
+                this._partsSnapped = null;
+                this.refreshParts();
+                this.renderPartsShapeBar();
+            },
+            savePilotState() {
+                slm.setLoadout(shipId, edited());
+                const p = profile();
+                if (!p) return;
+                const all = p.segmentShapeVariants || (p.segmentShapeVariants = {});
+                const own = all[shipId] || (all[shipId] = {});
+                const shapes = this._startOpts.segmentShapes || {};
+                [['front'], ['center'], ['back'], ['wing', 'wingLeft', 'wingRight']].forEach((ids) => {
+                    ids.forEach((id) => {
+                        if (shapes[ids[0]] == null) delete own[id];
+                        else own[id] = shapes[ids[0]];
+                    });
+                });
+                profileManager.save();
+            },
+            startShipId() { return shipId; },
+            partsModel(over) {
+                const model = Object.assign({}, shipConfigManager.getMergedModel(shipId), { id: shipId });
+                const L = edited();
+                if (over) {
+                    const guns = (L.weaponSlots || []).slice();
+                    Object.keys(over).forEach((key) => { guns[Number(key.split(':')[1])] = over[key]; });
+                    L.weaponSlots = Array.from(guns, (g) => g || null);
+                    L.weapons = L.weaponSlots.filter(Boolean);
+                }
+                model.editLoadout = L;
+                model.previewSegmentShapes = copy(this._startOpts.segmentShapes);
+                slm.applyLayoutToModel(model, shipId);
+                model.faction = this.pendingFaction;
+                return model;
+            },
+            startSlotPlan() {
+                const model = shipConfigManager.getMergedModel(shipId);
+                const n = slm.weaponMountSlots(slm.getSlotCaps(shipId, model && model.modelClass).weapons);
+                // A slot swallowed by a merged M/L slot is not a mount of its own.
+                return Array.from({ length: n }, (_, index) => ({ kind: 'weapon', index }))
+                    .filter((s) => !(slm.isSlotAbsorbed && slm.isSlotAbsorbed(shipId, 'weapon', s.index)));
+            },
+            startGunId() { return (loadout().weaponSlots || []).find(Boolean) || 'laser'; },
+            ensureParts() {
+                const L = loadout(), picks = {};
+                this.startSlotPlan().forEach((s) => { const id = gunOf(L, s.index); if (id) picks['weapon:' + s.index] = id; });
+                (L.abilities || []).forEach((id, i) => { if (id) picks['ability:' + i] = id; });
+                (L.energy || []).forEach((id, i) => { if (id) picks['energy:' + i] = id; });
+                this._startOpts.parts = picks;
+                return picks;
+            },
+            partsSlotLevel(key) {
+                const i = Number(String(key).split(':')[1]);
+                return slm.getSlotSizeLevel ? slm.getSlotSizeLevel(shipId, 'weapon', i)
+                    : (i === 0 ? 1 : 0) + (slm.getSlotUpgradeLevel ? slm.getSlotUpgradeLevel(shipId, 'weapon', i) : 0);
+            },
+            partsInvItems() {
+                const picks = this.ensureParts();
+                const guns = this.startSlotPlan().map((s) => ({ id: 'weapon:' + s.index, kind: 'weapon', index: s.index, level: this.partsSlotLevel('weapon:' + s.index) }));
+                return guns.concat(Object.keys(picks).filter((k) => k.indexOf('weapon:') !== 0)
+                    .map((id) => ({ id, kind: id.split(':')[0], index: Number(id.split(':')[1]), level: 0 })));
+            },
+            syncPartsSplit() {},
+            refreshParts() { this.ensureParts(); this._partsPreviewModel = this.partsModel(); },
+            renderPartsInfo() { this.refreshParts(); }
+        });
+        return host;
+    },
+
+    /** Binds the editor to the modal canvas and keeps it painted while the modal is open. */
+    startAnatomyEditor(shipId, root) {
+        const cv = root.querySelector('.ps-parts-canvas');
+        const host = this.createAnatomyEditor(shipId, root);
+        this._anatomyEditor = host;
+        host.loadAnatomy();
+        host.bindPartsDrag(cv);
+        this.bindAnatomyPad(host, root);
+        // Zoom and pan outlive a page reload, together with the base they count from.
+        const memo = typeof menuStateManager !== 'undefined' ? menuStateManager : null;
+        const view = memo && memo.get().anatomyView;
+        if (view && view.v === 5 && view.ship === shipId && view.lock) {
+            host._partsLock = view.lock;
+            host._partsZoom = view.zoom;
+            host._partsPan = Object.assign({}, view.pan);
+        }
+        let kept = '';
+        const keepView = () => {
+            if (!memo || !host._partsLock) return;
+            const now = { v: 5, ship: shipId, lock: host._partsLock, zoom: host._partsZoom || 0, pan: host._partsPan };
+            const text = JSON.stringify(now);
+            if (text !== kept) { kept = text; memo.save({ anatomyView: now }); }
+        };
+        // Reading clientWidth every frame made the browser restyle the page each time; only resizes matter.
+        // Backing = real screen pixels: the station shell is CSS-scaled, a layout-sized canvas would be
+        // squeezed by the browser and the art pixels would come out uneven.
+        let size = null, measuredAt = 0;
+        const measure = () => {
+            const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+            size = [Math.round(r.width * d), Math.round(r.height * d)];
+        };
+        const watch = new ResizeObserver(() => { measuredAt = 0; });
+        watch.observe(cv);
+        host.fillShare = 0.36;                                                // room for the nose above the centred core
+        const loop = () => {
+            if (!cv.isConnected) { watch.disconnect(); return; }
+            requestAnimationFrame(loop);
+            const gm = typeof graphicsManager !== 'undefined' ? graphicsManager : null;
+            const now = performance.now();                                     // the shell's scale changes without a resize of the canvas box
+            if (now - measuredAt > 500) { measuredAt = now; measure(); }
+            const [W, H] = size || [0, 0];
+            if (!gm || W < 40 || H < 40) return;
+            if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+            host.drawPartsConfig(cv, gm, host._partsPreviewModel || host.partsModel(), W, H);
+            keepView();
+        };
+        requestAnimationFrame(loop);
+    },
+
+    /**
+     * Keyboard / controller (D-pad = arrows, A = Enter, B = Escape). ▲▼ picks a row (header switches, areas,
+     * guns, styles), ◀▶ the entry, A uses it. An area opens MOVE / SIZE / SPREAD / ROTATE (A = next tool),
+     * a gun is grabbed and moved. B steps back, at the top it closes the editor.
+     */
+    bindAnatomyPad(host, root) {
+        const hint = document.createElement('div');
+        hint.className = 'hs-anatomy-padhint';
+        root.querySelector('.hs-anatomy-stage').appendChild(hint);
+        let row = null, col = 0, tool = -1, lampGrab = false;                 // row null = the controller was not used yet
+        const clone = (v) => JSON.parse(JSON.stringify(v || {}));
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        const segments = () => host._partsView.model.layout.segments || [];
+        const areas = () => {
+            const have = segments().map((g) => g.id);
+            const links = host.partsJoints(host._partsView.model).map((j) => j.id);
+            return ['front', 'spineFront', 'center', 'spineBack', 'back', 'wingLeft', 'wingLink'].filter((id) => have.indexOf(id) >= 0 || links.indexOf(id) >= 0);
+        };
+        const rows = () => {
+            const list = [
+                { kind: 'head', items: Array.from(root.querySelectorAll('.hs-anatomy-modal-head button')) },
+                { kind: 'area', items: areas() },
+                { kind: 'gun', items: host.partsGuns().map((m) => m.slotIndex) },
+                { kind: 'lamp', items: [0, 1] }
+            ];
+            root.querySelectorAll('.ps-shape-bar > div').forEach((d) => list.push({ kind: 'style', items: Array.from(d.querySelectorAll('button')) }));
+            return list.filter((r) => r.items.length);
+        };
+        const toolsOf = (id) => (id === 'wingLink' ? ['THICKNESS', 'POSITION'] : /^spine/.test(id) ? ['THICKNESS'] : id === 'wingLeft' ? ['MOVE', 'SIZE', 'SPREAD', 'ROTATE'] : ['MOVE', 'SIZE']);
+        const paint = (stay = tool >= 0) => {
+            root.querySelectorAll('.ps-pad-focus').forEach((b) => b.classList.remove('ps-pad-focus'));
+            host._partsPadSlot = null;
+            const all = rows(), r = row && all.find((x) => x.kind === row.kind && (x.kind !== 'style' || all.indexOf(x) === row.at));
+            if (!r) { hint.textContent = ''; return; }
+            // Links appear and vanish while areas move: a running tool stays on its area, not on its place in the list.
+            if (r.kind === 'area' && stay) col = Math.max(0, r.items.indexOf(host._editSel));
+            col = clamp(col, 0, r.items.length - 1);
+            const item = r.items[col];
+            if (r.kind === 'head' || r.kind === 'style') item.classList.add('ps-pad-focus');
+            if (r.kind === 'gun') host._partsPadSlot = item;
+            if (r.kind === 'area' && host._editSel !== item) { host._editSel = item; host.renderPartsShapeBar(); }
+            const id = host._editSel;
+            hint.textContent = tool >= 0 ? host.partsAreaName(id) + ' · ' + toolsOf(id)[tool] + ' · D-PAD: CHANGE · A: NEXT TOOL · B: DONE'
+                : host._partsPadGrab ? 'WEAPON · D-PAD: MOVE · A / B: DROP'
+                    : lampGrab ? 'FLOODLIGHT · D-PAD: MOVE · A / B: DROP'
+                    : r.kind === 'lamp' ? '▲▼ ROW · ◀▶ ' + (col ? 'RIGHT' : 'LEFT') + ' FLOODLIGHT · A: GRAB · B: CLOSE'
+                    : '▲▼ ROW · ◀▶ PICK · A: ' + (r.kind === 'area' ? 'EDIT' : r.kind === 'gun' ? 'GRAB' : 'PRESS') + ' · B: CLOSE';
+        };
+        /** One controller step of the running tool; dx right, dy down. */
+        const change = (dx, dy) => {
+            const o = host._startOpts, id = host._editSel, name = toolsOf(id)[tool], m = host._partsView.model;
+            const key = host.partsAreaKey(id), H = m.coreHeight || 1, W = m.coreWidth || 1;
+            const was = host.partsShapeState();
+            const spread = Number(m.layout.loadout && m.layout.loadout.wingOffsetX) || 0;
+            if (id === 'wingLink') {
+                const span = graphicsManager.shipAssetLoader.wingLinkSpan(m.layout), h = span.core.height, d = dy || -dx;
+                o.styles = Object.assign({}, o.styles, name === 'THICKNESS'
+                    ? { wingLinkWidth: clamp((span.bottom - span.top) / h - d * 0.1, 0.2, 4) }
+                    : { wingLinkAt: (span.top + span.bottom) / 2 - span.core.y - h / 2 + (dy || dx) });
+            } else if (/^spine/.test(id)) {
+                if (dx) { const k = id + 'Width'; o.styles = Object.assign({}, o.styles, { [k]: clamp((Number((o.styles || {})[k]) || 1) + dx * 0.1, 0.2, 4) }); }
+            } else if (name === 'MOVE') {
+                if (key === 'wing') {
+                    if (dy) { const all = clone(o.segmentOffset); all.wing = { x: 0, y: clamp((Number((all.wing || {}).y) || 0) + dy / H, -3, 3) }; o.segmentOffset = all; }
+                    if (dx) o.wingSpread = clamp(spread - dx / W, -4, 4);          // the left wing: right = inwards
+                } else if (dy) {
+                    host.moveSpineArea({ id: key, h: H, all: clone(o.segmentOffset), segs: segments().map((g) => ({ id: g.id, y: g.y, height: g.height })) }, dy);
+                }
+            } else if (name === 'SIZE') {
+                const from = { offsets: clone(o.segmentOffset), spread }, before = clone(o.segmentScale);
+                const all = clone(before), was = Object.assign({ x: 1, y: 1 }, all[key]);
+                all[key] = { x: clamp(was.x * (1 + 0.1 * dx), 0.25, 20), y: clamp(was.y * (1 - 0.1 * dy), 0.25, 20) };
+                o.segmentScale = all;
+                const next = host.partsMakeRoom(from);
+                if (key === 'wing' && dx) host.partsHoldWing(next, before, spread);
+            } else if (name === 'SPREAD') {
+                o.wingSpread = clamp(spread + (dx || -dy) / W, -4, 4);
+            } else o.wingRotation = (((((Number(o.wingRotation) || 0) + (dx || -dy) * 5) + 180) % 360 + 360) % 360) - 180;
+            host.partsWithinMax(was, host.partsModel());
+            host.savePilotState();
+            host.refreshParts();
+        };
+        const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const onKey = (e) => {
+            if (!root.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+            const WASD = { w: 'ArrowUp', a: 'ArrowLeft', s: 'ArrowDown', d: 'ArrowRight' };
+            const dir = DIR[e.key] || (!e.ctrlKey && !e.metaKey && !e.altKey && DIR[WASD[String(e.key).toLowerCase()]]);
+            const ok = e.key === 'Enter' || e.key === ' ', back = e.key === 'Escape' || e.key === 'Backspace';
+            if ((!dir && !ok && !back) || !host._partsView) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!row) {
+                if (back) { this.closeShipAnatomyModal(); return; }
+                row = { kind: 'area', at: 1 };
+                col = Math.max(0, areas().indexOf('center'));
+                paint();
+                return;
+            }
+            const all = rows();
+            let at = all.findIndex((x, i) => x.kind === row.kind && (x.kind !== 'style' || i === row.at));
+            if (at < 0) at = Math.min(row.at, all.length - 1);
+            const r = all[at], wasTool = tool >= 0;
+            if (tool >= 0) {
+                if (dir) change(dir[0], dir[1]);
+                else if (ok) tool = (tool + 1) % toolsOf(host._editSel).length;
+                else tool = -1;
+            } else if (host._partsPadGrab) {
+                if (dir) host.nudgePartsGun(r.items[col], dir[0], dir[1]);
+                else host._partsPadGrab = false;
+            } else if (lampGrab) {
+                const [fx, fy] = host.partsLampSpots()[col];
+                if (dir) host.movePartsLamp(col, ...host.partsLampOrbit(fx, fy, Math.sign(dir[0] + dir[1])), false);         // ▶▼ clockwise
+                else { lampGrab = false; host.movePartsLamp(col, fx, fy, true); }                                            // set down: on again
+            } else if (back) { this.closeShipAnatomyModal(); return; }
+            else if (dir && dir[1]) {
+                at = (at + dir[1] + all.length) % all.length;
+                row = { kind: all[at].kind, at };
+                col = all[at].kind === 'area' ? Math.max(0, all[at].items.indexOf(host._editSel)) : 0;
+            } else if (dir) col = (col + dir[0] + r.items.length) % r.items.length;
+            else if (r.kind === 'area') tool = 0;
+            else if (r.kind === 'gun') { host.anchorPartsGuns(); host._partsPadGrab = true; }
+            else if (r.kind === 'lamp') lampGrab = true;
+            else r.items[col].click();
+            if (root.isConnected) paint(wasTool || tool >= 0);
+            if (host._partsPadGrab) host._partsPadSlot = r.items[col];
+        };
+        window.addEventListener('keydown', onKey, true);
+    }
 });
 
 
@@ -13082,11 +13882,14 @@ extendClass(HomeStationUI, {
             const set = slm.getWeaponKeySet(L, i);
             const key = set.length === 1 ? (set[0] === 'space' ? 'SPC' : set[0].toUpperCase()) : '×' + set.length;
             const name = this.hangarModuleLabel ? this.hangarModuleLabel(id) : String(id);
-            html += `<button type="button" class="hs-ship-icon-btn hs-ship-wk is-active" data-weapon-key-ship="${shipId}" data-weapon-key-slot="${i}" data-nav-item ` +
+            html += `<button type="button" class="hs-ship-icon-btn hs-ship-wk is-active" data-weapon-key-ship="${shipId}" data-weapon-key-slot="${i}" data-nav-item style="--wk-c:${(typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponUiColor && weaponConfigManager.getWeaponUiColor(id)) || '#ff6a4a'}" ` +
                 `data-ui-tip="${String(name).toUpperCase()} — SHORTCUT ${set.length === 1 ? this.fireKeyPadLabel(set[0]) : key} · CLICK TO CHANGE" aria-label="${name} shortcut ${key}">` +
                 `${this.moduleIconHtml ? this.moduleIconHtml('weapon', id, 24, 'hs-pixel', false) : ''}<span class="hs-wk-badge">${key}</span></button>`;
         });
-        return html ? `<div class="hs-ship-weapon-keys">${html}</div>` : '';
+        const ico = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? this.iconHtml('hsSettings', 20, 'hs-pixel hs-pixel-20', false) : '';
+        html += `<button type="button" class="hs-ship-icon-btn hs-ship-ctrlcfg" data-open-control-config data-nav-item ` +
+            `data-ui-tip="KEYBOARD AND CONTROLLER CONFIG">${ico}<span>CONTROLS</span><b aria-hidden="true">›</b></button>`;
+        return `<div class="hs-ship-weapon-keys">${html}</div>`;
     },
 
     /**
@@ -13290,6 +14093,23 @@ extendClass(HomeStationUI, {
             if (this.createUI && this.tab !== 'hangar') this._keysDirty = true;
         });
     }
+});
+
+// Hovering a weapon key button lifts that weapon in the inventory and dims everything else.
+document.addEventListener('pointerover', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-weapon-key-slot]');
+    document.querySelectorAll('.is-wk-hit, .is-wk-dim').forEach((n) => n.classList.remove('is-wk-hit', 'is-wk-dim'));
+    if (!btn) return;
+    const ship = btn.getAttribute('data-weapon-key-ship');
+    const hits = Array.from(document.querySelectorAll('.hs-storage-cell.is-ship-slot.is-equipped[data-part-kind="weapon"]' +
+        `[data-slot-index="${btn.getAttribute('data-weapon-key-slot')}"]`))
+        .filter((c) => c.getAttribute('data-drag-ship') === ship);
+    hits.forEach((c) => {
+        c.classList.add('is-wk-hit');
+        c.closest('.hs-storage-grid').querySelectorAll('.hs-storage-cell').forEach((o) => {
+            if (o !== c) o.classList.add('is-wk-dim');
+        });
+    });
 });
 
 
@@ -16036,22 +16856,7 @@ extendClass(HomeStationUI, {
         const replacedId = (moduleId && prevId && prevId !== moduleId) ? prevId : null;
         const res = shipLoadoutManager.setSlotModule(this.hangarShipId, kind, slotIndex, moduleId);
         if (!res.ok) {
-            let msg = 'SLOT UPDATE FAILED';
-            if (res.reason === 'NEED_WEAPON') msg = 'NEED AT LEAST ONE WEAPON';
-            if (res.reason === 'NEED_ENERGY') msg = 'NEED AN ENERGY CORE';
-            if (res.reason === 'NEED_CHARGE_SHOT') msg = 'NEED CHARGE SHOT FIRST';
-            if (res.reason === 'NEED_CHARGE_DRIVE') msg = 'NEED CHARGE DRIVE FIRST';
-            if (res.reason === 'NO_SLOT') msg = 'NO SLOT';
-            if (res.reason === 'TOO_BIG') {
-                // Size is per slot: nose gun starts M, everything else S;
-                // each can be upgraded — say which applies here.
-                const slm = shipLoadoutManager;
-                const split = slm.isSplitSlot && slm.isSplitSlot(this.hangarShipId, kind, slotIndex);
-                msg = this.hangarModuleLabel(moduleId) + ' (' + slm.slotSizeLabel(res.need) + ')'
-                    + ' DOESN\'T FIT · SLOT IS ' + slm.slotSizeLabel(res.have)
-                    + (split ? ' (SPLIT) · MOVE IT TO THE CENTRE OR UPGRADE THE SLOT' : ' · UPGRADE THE SLOT');
-            }
-            if (res.reason === 'AREA_OFF') msg = 'THAT AREA IS OFF';
+            const msg = this.slotFailText(res, this.hangarShipId, kind, moduleId, slotIndex);
             if (sourceEl) this.playButtonResult(sourceEl, false, msg);
             else {
                 // The hangar has no status line: show it as a toast.
@@ -16826,7 +17631,8 @@ extendClass(HomeStationUI, {
     },
     /** Stat type colour (matches the .hs-hangar-weapon-stat[data-stat] CSS). */
     hangarStatColor(type) {
-        return { damage: '#ff6a4a', shotspeed: '#4ad8ff', firerate: '#ffa04a', speed: '#6dff8a', armor: '#7aa8ff', energy: '#ffd24a', power: '#c9a0ff' }[type] || null;
+        const id = { damage: 'damage', shotspeed: 'shotSpeed', firerate: 'fireRate', speed: 'speed', armor: 'armor', energy: 'energy', power: 'dodge' }[type];
+        return id ? window.vfStats.color(id) : null;
     },
     /** Ability row stat line: its stat effects as icon + change (ability-stats.js). */
     hangarAbilityStatsHtml(id) {
@@ -16841,7 +17647,7 @@ extendClass(HomeStationUI, {
         const stat = (icon, tip, value, bad, type) =>
             `<span class="hs-hangar-weapon-stat${bad ? ' is-bad' : ''}" data-stat="${type}" data-ui-tip="${tip}">${this.iconHtml(icon, 16, 'hs-pixel', false, this.hangarStatColor(type))}${value}</span>`;
         let html = '';
-        if (e.speedMul) html += stat('statSpeed', 'MOVE SPEED', pct(e.speedMul), e.speedMul < 1, 'speed');
+        if (e.speedMul) html += stat('statSpeed', 'THRUST', window.vfStats.thrustDelta(e.speedMul, (this.getHangarPreviewModel(this.hangarShipId) || {}).baseSpeed), e.speedMul < 1, 'speed');
         if (e.damageMul) html += stat('statDamage', 'WEAPON DAMAGE', pct(e.damageMul), e.damageMul < 1, 'damage');
         if (e.fireRateMul) html += stat('shotRapid', 'FIRE RATE', pct(e.fireRateMul), e.fireRateMul < 1, 'firerate');
         if (e.armor) html += stat('statArmor', 'ARMOR', (e.armor > 0 ? '+' : '') + e.armor, e.armor < 0, 'armor');
@@ -16871,7 +17677,7 @@ extendClass(HomeStationUI, {
             const then = Math.round(base * slm.getAbilityStatMods(next).speedMul * 100) / 100;
             const d = Math.round((then - now) * 100) / 100;
             if (!el.hasAttribute('data-orig')) el.setAttribute('data-orig', el.innerHTML);
-            el.innerHTML = `${then}` + (d ? `<span class="hs-stat-delta ${d > 0 ? 'is-up' : 'is-down'}">${d > 0 ? '+' : ''}${d}</span>` : '');
+            el.innerHTML = window.vfStats.thrust(then) + (d ? `<span class="hs-stat-delta ${d > 0 ? 'is-up' : 'is-down'}">${d > 0 ? '+' : ''}${Math.round(d * 100)}</span>` : '');
         });
         cell.addEventListener('pointerleave', () => {
             const el = valueEl();
@@ -16982,20 +17788,20 @@ extendClass(HomeStationUI, {
             if (sm[4]) html += chip('statWeapon', 'AMMO ' + sm[4], 'power');
             return wrap(html);
         }
-        const statIcon = { SPEED: 'statSpeed', DAMAGE: 'statDamage', ARMOR: 'statArmor', 'FIRE RATE': 'shotRapid' };
-        const statType = { SPEED: 'speed', DAMAGE: 'damage', ARMOR: 'armor', 'FIRE RATE': 'firerate' };
-        const parts = text.split(' · ').map((part) => part.match(/^([+-]\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/));
+        const statIcon = { 'MW THRUST': 'statSpeed', DAMAGE: 'statDamage', ARMOR: 'statArmor', 'FIRE RATE': 'shotRapid' };
+        const statType = { 'MW THRUST': 'speed', DAMAGE: 'damage', ARMOR: 'armor', 'FIRE RATE': 'firerate' };
+        const parts = text.split(' · ').map((part) => part.match(/^([+−-]\d+(?:\.\d+)?) (MW THRUST|DAMAGE|ARMOR|FIRE RATE)$/));
         if (parts.length && parts.every(Boolean)) {
             return wrap(parts.map((pm) => {
-                const n = Number(pm[1]);
+                const n = Number(String(pm[1]).replace('−', '-'));
                 const worse = Number.isFinite(n) && n < 0;
                 const better = Number.isFinite(n) && n > 0;
-                return chip(statIcon[pm[2]], pm[1], statType[pm[2]], worse, better);
+                return chip(statIcon[pm[2]], pm[2] === 'MW THRUST' ? pm[1] + ' MW' : pm[1], statType[pm[2]], worse, better);
             }).join(''));
         }
         // Found-loot ranges: "+1.8…+2.2 ARMOR" / "-0.2…-0.18 SPEED"
         const rangeParts = text.split(' · ').map((part) =>
-            part.match(/^([+-]?\d+(?:\.\d+)?)…([+-]?\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/));
+            part.match(/^([+-]?\d+(?:\.\d+)?)…([+-]?\d+(?:\.\d+)?) (MW THRUST|DAMAGE|ARMOR|FIRE RATE)$/));
         if (rangeParts.length && rangeParts.every(Boolean)) {
             return wrap(rangeParts.map((pm) => {
                 const lo = Number(pm[1]);
@@ -17042,7 +17848,7 @@ extendClass(HomeStationUI, {
             }
             const pot = m.potencyMul || 1;
             return text.split(' · ').map((part) => {
-                const dm = part.match(/^([+-]\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/);
+                const dm = part.match(/^([+−-]\d+(?:\.\d+)?) (MW THRUST|DAMAGE|ARMOR|FIRE RATE)$/);
                 if (dm) return scaleSigned(dm[1], pot) + ' ' + dm[2];
                 const sh = part.match(/^(SHIELD|REGEN|DMG REDUCTION|REFLECT|MAX ENERGY)\s+(\+?\d+(?:\.\d+)?)(\/s)?$/i);
                 if (sh) return sh[1].toUpperCase() + ' ' + scaleSigned(sh[2], pot) + (sh[3] || '');
@@ -17167,10 +17973,29 @@ extendClass(HomeStationUI, {
      * still packs after the slots. Positions are pinned (storagePos) so a re-render
      * never auto-reflows items the player already placed.
      */
-    renderBayShipInventoryGrid(profile, shipId) {
+    /** Part picture as in the pilot wizard's inventory: own art per part (part-art.js), kind icon as corner badge. */
+    partTileArt(kind, id, w, h, tw, th, color) {
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        const kindColor = { weapon: '#ff6a4a', defense: '#7aa8ff', energy: '#ffd24a', ability: '#6dff8a' }[kind] || color;
+        let icon = '';
+        if (ir) {
+            const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+            icon = kind === 'weapon' && ir.weaponImgHtml ? ir.weaponImgHtml(id, 18, 'hs-pixel', false)
+                : ir.imgHtml((slm && slm.resolveModuleIcon && slm.resolveModuleIcon({ kind, id })) || 'statWeapon', 18, 'hs-pixel', kindColor, false);
+        }
+        const badge = `<span class="ps-art-badge" style="--pk-c:${kindColor}">${String(icon || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')}</span>`;
+        return typeof physicalItem !== 'undefined' ? physicalItem.wrap(kind, id, w, h, color, badge, { plain: true }) : badge;
+    },
+
+    /** opts.selectKey: when set (EQUIPMENT tab), parts select for the detail panel instead of moving. */
+    renderBayShipInventoryGrid(profile, shipId, opts) {
+        const selectMode = !!(opts && opts.selectKey !== undefined);
+        const selectAttr = (key) => `data-equip-select="${key}"`;
+        const selectedCls = (key) => (selectMode && opts.selectKey === key ? ' is-selected' : '');
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         if (!slm || !shipId || !this._storageGridHtml) {
-            return this.renderShipStorage ? this.renderShipStorage(profile, shipId, { extraGridClass: 'hs-pick-grid', tipAction: false }) : '';
+            return this.renderShipStorage
+                ? this.renderShipStorage(profile, shipId, Object.assign({ extraGridClass: 'hs-pick-grid', tipAction: false }, opts)) : '';
         }
         const modelClass = this.shipModelClass
             ? this.shipModelClass(shipId, typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null)
@@ -17217,7 +18042,22 @@ extendClass(HomeStationUI, {
             return !cellsOf(col, row, w, h).some((k) => claimed.has(k));
         };
         const mark = (col, row, w, h) => { cellsOf(col, row, w, h).forEach((k) => claimed.add(k)); };
+        // Tiles other items are pinned to: an item without a tile of its own must not take one, or
+        // every following item shifts along (the grid scrambled on packing).
+        const reserved = new Set();
+        Object.keys(posMap).forEach((k) => {
+            const pin = posMap[k];
+            if (pin && pin[0] > 0 && pin[1] > 0) reserved.add(pin[0] + ',' + pin[1]);
+        });
         const placeNext = (w, h) => {
+            for (let r = 1; r <= rows - h + 1; r++) {
+                for (let c = 1; c <= cols - w + 1; c++) {
+                    if (fits(c, r, w, h) && !cellsOf(c, r, w, h).some((k) => reserved.has(k))) {
+                        mark(c, r, w, h);
+                        return [c, r];
+                    }
+                }
+            }
             for (let guard = 0; guard < 400; guard++) {
                 for (let r = 1; r <= rows - h + 1; r++) {
                     for (let c = 1; c <= cols - w + 1; c++) {
@@ -17302,16 +18142,23 @@ extendClass(HomeStationUI, {
                 const partSpan = spanOf(partLv);
                 const pw = partSpan[0] * cs + (partSpan[0] - 1) * gap - 6;
                 const ph = partSpan[1] * cs + (partSpan[1] - 1) * gap - 6;
-                const body = (typeof physicalItem !== 'undefined')
-                    ? physicalItem.wrap(sl.kind, sl.id, Math.max(8, pw), Math.max(8, ph), pk, '', { plain: true }) : '';
+                const body = this.partTileArt(sl.kind, sl.id, Math.max(8, pw), Math.max(8, ph), partSpan[0], partSpan[1], pk);
                 const partBox = `<span class="hs-storage-slot-part" style="width:${partSpan[0] * cs + (partSpan[0] - 1) * gap}px;height:${partSpan[1] * cs + (partSpan[1] - 1) * gap}px">${body}</span>`;
                 const tip = String(this.hangarModuleTip ? this.hangarModuleTip(sl.kind, sl.id) : label)
                     .replace(/"/g, '&quot;') + '\nEQUIPPED · SLOT ' + sz;
+                // EQUIPMENT tab: the n-th mounted copy of a part is the n-th unit filed on this ship.
+                let selKey = bucket + ':' + sl.id;
+                if (selectMode && profileManager.getPartInstanceLayout) {
+                    const units = (profileManager.getPartInstanceLayout(profile, bucket, sl.id).ships || {})[shipId] || [];
+                    const unit = units[equippedKeys[bucket + ':' + sl.id] - 1];
+                    if (unit != null) selKey += '#' + unit;
+                }
+                const slotAction = selectMode ? selectAttr(selKey) : `data-slot-pick="${sl.kind}"`;
                 // Equipped mounts are not free-drag cargo — keep them on their slot tile.
                 cellSpecs.push({
                     span: span,
                     pos: pos,
-                    html: `<button type="button" class="hs-storage-cell is-ship-slot is-equipped" data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-part-id="${sl.id}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${label} — equipped">` +
+                    html: `<button type="button" class="hs-storage-cell is-ship-slot is-equipped${selectedCls(selKey)}" ${slotAction} data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-part-id="${sl.id}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${label} — equipped">` +
                         `${partBox}${kindBadge(sl.kind)}<span class="hs-storage-slot-size">${sz}</span></button>`
                 });
                 return;
@@ -17352,6 +18199,19 @@ extendClass(HomeStationUI, {
                     const units = (bucket !== 'blueprints' && this._expandPartUnits)
                         ? this._expandPartUnits(bucket, defId, entry[bucket][id] || 1)
                         : [{ bucket: bucket, id: id, defId: defId }];
+                    // Loose copies carry the unit numbers after the equipped ones (same numbering as selling
+                    // and upgrades) — counting from #0 would name the equipped copy.
+                    if (bucket !== 'blueprints' && profileManager.getPartInstanceLayout
+                        && profileManager._ownedStorageCount(profile, bucket, defId) > 0) {
+                        const layout = profileManager.getPartInstanceLayout(profile, bucket, defId);
+                        const loose = ((layout.ships && layout.ships[shipId]) || [])
+                            .slice(profileManager._equippedStorageCount(profile, shipId, bucket, defId));
+                        units.forEach((u, i) => {
+                            if (loose[i] == null) return;
+                            u.unit = loose[i];
+                            u.id = defId + '#' + loose[i];
+                        });
+                    }
                     units.forEach((u) => {
                         const unitKey = bucket + ':' + u.id;
                         const moveKey = bucket + ':' + (u.defId || defId);
@@ -17368,8 +18228,9 @@ extendClass(HomeStationUI, {
                         }
                         const meta = this._storageItemMeta(bucket, u.defId || defId);
                         const span = this._storageItemSpan ? this._storageItemSpan(bucket, u.defId || defId) : [1, 1];
-                        const body = (typeof physicalItem !== 'undefined')
-                            ? physicalItem.wrap(meta.kind, meta.physId, span[0] * cs - 6, span[1] * cs - 6, meta.color, '', { plain: true }) : '';
+                        const body = bucket === 'blueprints'
+                            ? (typeof physicalItem !== 'undefined' ? physicalItem.wrap(meta.kind, meta.physId, span[0] * cs - 6, span[1] * cs - 6, meta.color, '', { plain: true }) : '')
+                            : this.partTileArt(meta.kind, meta.physId, span[0] * cs - 6, span[1] * cs - 6, span[0], span[1], meta.color);
                         const tip = String(this.hangarModuleTip ? this.hangarModuleTip(meta.kind, meta.physId) : meta.label)
                             .replace(/"/g, '&quot;');
                         // A def-level pin (bucket:defId, written when a part is taken out of a slot) applies to
@@ -17380,7 +18241,7 @@ extendClass(HomeStationUI, {
                         cellSpecs.push({
                             span: span,
                             pos: pos,
-                            html: `<button type="button" class="hs-storage-cell" data-part-kind="${meta.kind}" data-part-id="${meta.physId}" data-move-to-station="${unitKey}" data-ship="${shipId}" data-drag-key="${unitKey}" data-drag-source="ship" data-drag-ship="${shipId}" draggable="true" style="__SPAN__--pk-c:${meta.slotColor || meta.color}" data-ui-tip-compact data-ui-tip-head="${meta.label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${meta.label}">${body}</button>`
+                            html: `<button type="button" class="hs-storage-cell${selectedCls(unitKey)}" data-part-kind="${meta.kind}" data-part-id="${meta.physId}" ${selectMode ? selectAttr(unitKey) : `data-move-to-station="${unitKey}"`} data-ship="${shipId}" data-drag-key="${unitKey}" data-drag-source="ship" data-drag-ship="${shipId}" draggable="${!selectMode}" style="__SPAN__--pk-c:${meta.slotColor || meta.color}" data-ui-tip-compact data-ui-tip-head="${meta.label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${meta.label}">${body}</button>`
                         });
                     });
                 });
@@ -17389,7 +18250,31 @@ extendClass(HomeStationUI, {
         if (this.supplyCellSpecs) cellSpecs.push(...this.supplyCellSpecs(profile, shipId));
         const used = cellSpecs.reduce((n, c) => n + c.span[0] * c.span[1], 0);
         // The inventory size belongs to the hull (frame level) only: equipping, packing or moving items never changes it.
-        void used;
+        // Scattered tiles can leave no room for a tall part although enough tiles are free — then
+        // close the gaps (big parts first) instead of adding a row.
+        const baseRows = Math.max(baseGrid.rows || 2, 2);
+        if (rows > baseRows && used <= cols * baseRows) {
+            const taken = new Set();
+            const area = (c) => c.span[0] * c.span[1];
+            const packedPos = cellSpecs.slice().sort((a, b) => area(b) - area(a)).map((spec) => {
+                const [w, h] = spec.span;
+                for (let r = 1; r + h - 1 <= baseRows; r++) for (let c = 1; c + w - 1 <= cols; c++) {
+                    const keys = cellsOf(c, r, w, h);
+                    if (keys.some((k) => taken.has(k))) continue;
+                    keys.forEach((k) => taken.add(k));
+                    return [spec, [c, r]];
+                }
+                return null;
+            });
+            if (packedPos.every(Boolean)) {
+                rows = baseRows;
+                packedPos.forEach(([spec, pos]) => {
+                    spec.pos = pos;
+                    const key = (/data-drag-key="([^"]+)"/.exec(spec.html) || [])[1];
+                    if (key) profileManager.setStoragePos(profile, 'ship', shipId, key, pos[0], pos[1]);
+                });
+            }
+        }
         return this._storageGridHtml(
             cellSpecs,
             { cols: cols, rows: rows },
@@ -19056,6 +19941,7 @@ extendClass(HomeStationUI, {
             loadout.wingJointSides = null;
             loadout.spineConnectionWidthEnd = 0;
             loadout.spineJoints = null;
+            loadout.spineJointScale = {};
             loadout.hideWingConnection = false;
             loadout.hideSpineFront = false;
             loadout.hideSpineBack = false;
@@ -19527,7 +20413,8 @@ extendClass(HomeStationUI, {
     /** Ship model with the current hangar layout applied (what the game flies). */
     getHangarPreviewModel(shipId) {
         let model = this.getHangarShipModel(shipId);
-        if (typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) {
+        // Already laid out (modular): a second pass would add every bonus again.
+        if (!model.modular && typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.applyLayoutToModel) {
             model = Object.assign({}, model);
             shipLoadoutManager.applyLayoutToModel(model, shipId);
         }
@@ -21021,6 +21908,7 @@ extendClass(HomeStationUI, {
         this.overlay.querySelectorAll('[data-upgrade-sub]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 this.upgradeSubTab = btn.getAttribute('data-upgrade-sub') || 'station';
+                this._shipModules = '';
                 this.persistTab();
                 this._resBuyModal = null;
                 this.statusMsg = '';
@@ -21342,7 +22230,7 @@ extendClass(HomeStationUI, {
                 const id = btn.getAttribute('data-buy-res');
                 const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
                 const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy');
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'buy', btn.dataset.qty);
                 if (qty < 1) {
                     this.playButtonResult(btn, false, 'NO ROOM OR CREDITS');
                     return;
@@ -21364,7 +22252,7 @@ extendClass(HomeStationUI, {
                 const id = btn.getAttribute('data-sell-res');
                 const bag = this.shopFilter === 'cargo' ? 'cargo' : 'station';
                 const profile = this.getProfile();
-                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell');
+                const qty = this.resolveResourceTradeQty(profile, id, bag, 'sell', btn.dataset.qty);
                 if (qty < 1) {
                     this.playButtonResult(btn, false, 'EMPTY');
                     return;
@@ -21963,7 +22851,16 @@ extendClass(HomeStationUI, {
         if (at !== -1 && cell.classList.contains('is-equipped')) { this._applyStorageSlotChoice(shipId, kind, at, '', cell, id); return; }
         const fits = (i) => !slm.partFitsSlot || slm.partFitsSlot(shipId, kind, id, i).ok;
         let target = -1;
-        for (let i = 0; i < cap; i++) { if (!(list[i] || null) && fits(i)) { target = i; break; } }
+        // Slots swallowed by a merge / capsule stack are not on the grid: a part put there would vanish.
+        const gone = (i) => !!(slm.isSlotAbsorbed && slm.isSlotAbsorbed(shipId, kind, i));
+        const pill = (i) => !!((slm.isSlotPacked && slm.isSlotPacked(shipId, kind, i)) || (slm.isSlotPackedStack && slm.isSlotPackedStack(shipId, kind, i)));
+        for (let i = 0; i < cap; i++) { if (!(list[i] || null) && !gone(i) && !pill(i) && fits(i)) { target = i; break; } }
+        // No open slot: unpack a single pill (stacks stay as they are).
+        for (let i = 0; target === -1 && i < cap; i++) {
+            if ((list[i] || null) || gone(i) || (slm.isSlotPackedStack && slm.isSlotPackedStack(shipId, kind, i)) || !pill(i)) continue;
+            slm.setSlotPacked(shipId, kind, i, false);
+            if (fits(i)) target = i; else slm.setSlotPacked(shipId, kind, i, true);
+        }
         // No free slot: leave everything as it is (no swapping).
         if (target === -1) { this.playButtonResult(cell, false, 'NO FREE ' + kind.toUpperCase() + ' SLOT'); return; }
         this._applyStorageSlotChoice(shipId, kind, target, id, cell);
@@ -22007,22 +22904,34 @@ extendClass(HomeStationUI, {
                 if (slm.isSlotPacked(shipId, m[1], idx) || slm.isSlotPackedStack(shipId, m[1], idx)) { box[k].w = 1; box[k].h = 1; return; }
                 const sp = spanOf((slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, m[1], idx));
                 box[k].w = sp[0]; box[k].h = sp[1];
+                // Shrunk under a drop: keep the tile the part was dragged onto, not the top one.
+                const d = this._dropTile, o = lay[k];
+                if (d && d.key === k) {
+                    box[k].col = Math.min(Math.max(o.col, d.col - sp[0] + 1), o.col + o.w - sp[0]);
+                    box[k].row = Math.min(Math.max(o.row, d.row - sp[1] + 1), o.row + o.h - sp[1]);
+                }
             });
             const taken = (c, r, w, h, skip) => c < 1 || r < 1 || c + w - 1 > cols || r + h - 1 > rows
                 || Object.keys(box).some((k) => k !== skip && c < box[k].col + box[k].w && box[k].col < c + w && r < box[k].row + box[k].h && box[k].row < r + h);
-            Object.keys(near).forEach((slotNm) => {
+            // Biggest freed slot first: cut from an L, the M needs the free column before the S takes a tile.
+            const sizeOf = (nm) => { const m = /^(\w+):(\d+)$/.exec(nm); return m ? (slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, m[1], Number(m[2])) : 0; };
+            Object.keys(near).sort((a, b) => sizeOf(b) - sizeOf(a)).forEach((slotNm) => {
                 const sk = 'slot:' + slotNm, hk = 'slot:' + near[slotNm];
                 if (box[sk] || !box[hk]) return;   // not freed now / host unknown
                 const m = /^(\w+):(\d+)$/.exec(slotNm);
                 const sp = spanOf(m ? (slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, m[1], Number(m[2])) : 0);
                 const h = box[hk];
                 let spot = null;
-                [[h.col, h.row + h.h], [h.col + h.w, h.row]].some((c) => { if (!taken(c[0], c[1], sp[0], sp[1])) { spot = c; return true; } return false; });
+                // The tiles the host just gave up come first.
+                const was = lay[hk];
+                for (let r = was.row; r < was.row + was.h && !spot; r++) for (let c = was.col; c < was.col + was.w && !spot; c++) if (!taken(c, r, sp[0], sp[1])) spot = [c, r];
+                if (!spot) [[h.col, h.row + h.h], [h.col + h.w, h.row]].some((c) => { if (!taken(c[0], c[1], sp[0], sp[1])) { spot = c; return true; } return false; });
                 for (let r = 1; r <= rows && !spot; r++) for (let c = 1; c <= cols && !spot; c++) if (!taken(c, r, sp[0], sp[1])) spot = [c, r];
                 if (spot) { box[sk] = { col: spot[0], row: spot[1], w: sp[0], h: sp[1] }; delete near[slotNm]; }
             });
             const pos = {};
             Object.keys(box).forEach((k) => { pos[k] = [box[k].col, box[k].row]; });
+            if (this._dropPin) pos[this._dropPin.key] = [this._dropPin.col, this._dropPin.row];
             profileManager.freezeStoragePositions(prof, 'ship', shipId, pos);
         } catch (e) { /* never block the change itself */ }
     },
@@ -22069,6 +22978,32 @@ extendClass(HomeStationUI, {
         return cols * rows - used;
     },
 
+    /** Why a part could not go into a slot, in words. */
+    slotFailText(res, shipId, kind, moduleId, slotIndex) {
+        const slm = shipLoadoutManager;
+        const part = moduleId ? this.hangarModuleLabel(moduleId) : 'THIS PART';
+        const cfg = typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null;
+        const ship = String((cfg && (cfg.name || cfg.label)) || 'THIS SHIP').toUpperCase();
+        const texts = {
+            'NOT USABLE ON THIS SHIP': part + ' CAN\'T BE MOUNTED ON ' + ship,
+            NEED_WEAPON: 'NEED AT LEAST ONE WEAPON',
+            NEED_ENERGY: 'NEED AN ENERGY CORE',
+            NEED_CHARGE_SHOT: part + ' NEEDS CHARGE SHOT FIRST',
+            NEED_CHARGE_DRIVE: part + ' NEEDS CHARGE DRIVE FIRST',
+            NO_SLOT: ship + ' HAS NO ' + String(kind).toUpperCase() + ' SLOT',
+            AREA_OFF: 'THE SHIP AREA OF THIS SLOT IS SWITCHED OFF',
+            'SLOT MERGED': 'THIS SLOT IS MERGED INTO ANOTHER SLOT',
+            FULL: 'ALL ' + String(kind).toUpperCase() + ' SLOTS ARE FULL',
+            INVALID: 'NOT A VALID PART FOR A ' + String(kind).toUpperCase() + ' SLOT'
+        };
+        if (res.reason === 'TOO_BIG') {
+            const split = slm.isSplitSlot && slm.isSplitSlot(shipId, kind, slotIndex);
+            return part + ' (' + slm.slotSizeLabel(res.need) + ') DOESN\'T FIT · SLOT IS ' + slm.slotSizeLabel(res.have)
+                + (split ? ' (SPLIT) · MOVE IT TO THE CENTRE OR UPGRADE THE SLOT' : ' · UPGRADE THE SLOT');
+        }
+        return texts[res.reason] || (part + ' NOT MOUNTED · ' + String(res.reason || 'UNKNOWN REASON'));
+    },
+
     _applyStorageSlotChoice(shipId, kind, slotIndex, moduleId, sourceEl, clearedId, toStationDirect) {
         let sendToStation = false;
         // Pin everything where it is now, so the re-render after equipping / unequipping can't re-sort the grid.
@@ -22097,14 +23032,7 @@ extendClass(HomeStationUI, {
         const replacedId = (moduleId && prevId && prevId !== moduleId) ? prevId : null;
         const res = shipLoadoutManager.setSlotModule(shipId, kind, slotIndex, moduleId);
         if (!res.ok) {
-            let msg = 'SLOT UPDATE FAILED';
-            if (res.reason === 'NEED_WEAPON') msg = 'NEED AT LEAST ONE WEAPON';
-            if (res.reason === 'NEED_ENERGY') msg = 'NEED AN ENERGY CORE';
-            if (res.reason === 'NEED_CHARGE_SHOT') msg = 'NEED CHARGE SHOT FIRST';
-            if (res.reason === 'NEED_CHARGE_DRIVE') msg = 'NEED CHARGE DRIVE FIRST';
-            if (res.reason === 'NO_SLOT') msg = 'NO SLOT';
-            if (res.reason === 'TOO_BIG') msg = this.hangarModuleLabel(moduleId) + ' DOESN\'T FIT · UPGRADE THE SLOT';
-            if (res.reason === 'AREA_OFF') msg = 'THAT AREA IS OFF';
+            const msg = this.slotFailText(res, shipId, kind, moduleId, slotIndex);
             if (sourceEl) this.playButtonResult(sourceEl, false, msg);
             if (this.showStatusToast) this.showStatusToast(msg);
             return;
@@ -22634,9 +23562,19 @@ extendClass(HomeStationUI, {
                 if (ownHit) return;
                 const prof = this.getProfile();
                 this._freezeGridLayout(grid, 'ship', shipId);
+                // Onto a tile it cannot go into (other slot type, loose part): the mounted tile moves there
+                // and whatever was in the way makes room. A free tile below still unmounts the part.
+                const onLoose = Object.keys(lay).some((k) => k !== key && k.indexOf('slot:') !== 0
+                    && dropTarget.col < lay[k].col + lay[k].w && lay[k].col < dropTarget.col + dropTarget.w
+                    && dropTarget.row < lay[k].row + lay[k].h && lay[k].row < dropTarget.row + dropTarget.h);
+                if (hitKey ? hitKey.split(':')[1] !== kind1 : onLoose) {
+                    if (physicalItem.reflowGrid(shipId, lay, key, dropTarget.col, dropTarget.row,
+                        Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')))) this.createUI();
+                    else this.setStatus('NO ROOM');
+                    return;
+                }
                 if (hitKey) {
                     const hp = hitKey.split(':');
-                    if (hp[1] !== kind1) { if (this.showStatusToast) this.showStatusToast('WRONG SLOT TYPE'); return; }
                     // MOVE the part between two slots of this ship: the source slot gets the target's part (swap) or becomes
                     // empty — never a second copy. Nothing is filed into cargo, so nothing can be duplicated or lost.
                     const slm = shipLoadoutManager;
@@ -22657,8 +23595,11 @@ extendClass(HomeStationUI, {
                 }
                 const bk = kind1 === 'weapon' ? 'weapons' : (kind1 === 'defense' ? 'defenses' : (kind1 === 'energy' ? 'energy' : 'abilities'));
                 // Pin first: _applyStorageSlotChoice files the part into ship cargo and re-renders.
-                profileManager.setStoragePos(prof, 'ship', shipId, bk + ':' + mod1, dropTarget.col, dropTarget.row);
-                this._applyStorageSlotChoice(shipId, kind1, idx1, '', srcEl, mod1);
+                // _pinAfterSlotChange rewrites the whole pin map, so it has to carry this pin along.
+                this._dropPin = { key: bk + ':' + mod1, col: dropTarget.col, row: dropTarget.row };
+                profileManager.setStoragePos(prof, 'ship', shipId, this._dropPin.key, dropTarget.col, dropTarget.row);
+                try { this._applyStorageSlotChoice(shipId, kind1, idx1, '', srcEl, mod1); }
+                finally { this._dropPin = null; }
                 return;
             }
             const parts = key.split(':');
@@ -22706,7 +23647,22 @@ extendClass(HomeStationUI, {
                 const kind = sc ? sc.getAttribute('data-part-kind') : '';
                 const tShip = grid.getAttribute('data-ship') || '';
                 const profile1 = this.getProfile();
-                if (kind !== sp[1] || bucket === 'blueprints') { if (this.showStatusToast) this.showStatusToast('WRONG SLOT TYPE'); return; }
+                if (kind !== sp[1] || bucket === 'blueprints') {
+                    if (source === 'ship' && shipId === tShip && physicalItem.reflowGrid(tShip, lay, key, dropTarget.col, dropTarget.row,
+                        Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')))) this.createUI();
+                    else if (source === 'station' && bucket !== 'blueprints') {
+                        // From the station onto another kind's slot: it goes to that tile and the slot makes way.
+                        const tr0 = this._transferStorageItem(profile1, 'station', null, 'ship', tShip, bucket, id);
+                        if (!tr0.ok) { if (this.showStatusToast) this.showStatusToast(tr0.reason || 'MOVE FAILED'); return; }
+                        const k0 = tr0.instanceKey || key;
+                        lay[k0] = { col: dropTarget.col, row: 0, w: dropTarget.w, h: dropTarget.h };
+                        physicalItem.reflowGrid(tShip, lay, k0, dropTarget.col, dropTarget.row,
+                            Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')));
+                        profileManager.save();
+                        this.createUI();
+                    } else if (this.showStatusToast) this.showStatusToast(kind ? 'WRONG SLOT TYPE · ' + kind.toUpperCase() + ' PART ON ' + sp[1].toUpperCase() + ' SLOT' : 'WRONG SLOT TYPE');
+                    return;
+                }
                 const parsed = profileManager.parsePartInstanceId ? profileManager.parsePartInstanceId(id) : { defId: id };
                 const defId = parsed.defId || id;
                 if (srcG) this._freezeGridLayout(srcG, source === 'ship' ? 'ship' : 'station', source === 'ship' ? shipId : null);
@@ -22732,7 +23688,9 @@ extendClass(HomeStationUI, {
                 }
                 const tr = this._transferStorageItem(profile1, source, shipId, 'ship', tShip, bucket, id);
                 if (!tr.ok) { if (this.showStatusToast) this.showStatusToast(tr.reason || 'MOVE FAILED'); return; }
-                this._applyStorageSlotChoice(tShip, kind, slotIdx, defId, sc);
+                // A smaller part on a bigger slot takes the tile it was dropped on.
+                this._dropTile = { key: hit, col: dropTarget.col, row: dropTarget.row };
+                try { this._applyStorageSlotChoice(tShip, kind, slotIdx, defId, sc); } finally { this._dropTile = null; }
                 // Equip refused for any other reason: the part goes straight back where it came from.
                 if (slm1.getSlotList(slm1.getLoadout(tShip), kind)[slotIdx] !== defId
                     && !slm1.getSlotList(slm1.getLoadout(tShip), kind).includes(defId)) {
@@ -22751,11 +23709,6 @@ extendClass(HomeStationUI, {
                 }
                 profileManager.save();
                 return;
-            }
-            if (source === 'ship' && shipId === (grid.getAttribute('data-ship') || '')) {
-                // Cargo rearranged within a slot grid must not land on a slot tile.
-                const lay2 = this._readStorageLayout(grid);
-                if (Object.keys(lay2).some((k) => k.indexOf('slot:') === 0 && dropTarget.col < lay2[k].col + lay2[k].w && lay2[k].col < dropTarget.col + dropTarget.w && dropTarget.row < lay2[k].row + lay2[k].h && lay2[k].row < dropTarget.row + dropTarget.h)) return;
             }
         }
         const targetShip = grid.getAttribute('data-ship') || '';
@@ -22784,6 +23737,9 @@ extendClass(HomeStationUI, {
                         && dropTarget.row < o.row + o.h && o.row < dropTarget.row + dropTarget.h;
                 });
                 if (!this._canSwapInto(layout, key, dropTarget, overlaps, dragged, Number(grid.getAttribute('data-inv-cols')) || 8)) {
+                    // No 1:1 swap (several or bigger tiles in the way): they move to free spots instead.
+                    if (scope === 'ship' && physicalItem.reflowGrid(scopeShip, layout, key, dropTarget.col, dropTarget.row,
+                        Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')))) { this.createUI(); return; }
                     if (typeof soundManager !== 'undefined' && soundManager.playUIDeny) soundManager.playUIDeny();
                     this.setStatus('NO ROOM TO SWAP');
                     return;
@@ -23339,6 +24295,15 @@ extendClass(HomeStationUI, {
 /* --- js/ui/home-station/area-upgrades.js?v=nocenter-1 --- */
 "use strict";
 
+/** What each base stat does, in the player's words. */
+var SHIP_STAT_INFO = {
+    hull: 'The ship\'s health. At 0 it is destroyed.',
+    armor: 'Lowers the damage of every hit.',
+    damage: 'How hard your weapons hit.',
+    thrust: 'How fast the ship moves.',
+    energy: 'The pool your shots and systems draw from.'
+};
+
 // HomeStationUI: hull area upgrades (slot size S → M → L), shown in the
 // hangar head bar and in the upgrade tab's SHIPS list.
 extendClass(HomeStationUI, {
@@ -23365,7 +24330,19 @@ extendClass(HomeStationUI, {
                 ? '<span class="hs-muted hs-line-action">MAX</span>'
                 : `<button type="button" class="action-button hs-line-action" data-area-up="${shipId}|${area.id}" ${lockAttr}` +
                     ` title="${area.label}: ${size} → ${('LV' + (lv + 1))}${bonusText}">` +
-                    `${size} → ${('LV' + (lv + 1))}</button>`;
+                    `<span>${size} → ${('LV' + (lv + 1))}</span>${compact || !cost ? '' : this.renderCostGrid(cost, wallet)}</button>`;
+            if (!compact) {
+                // One card per area: big ship picture, level steps, what it holds, then price and button.
+                const steps = Array.from({ length: max }, (_, i) => `<i class="${i < lv ? 'is-on' : ''}"></i>`).join('');
+                return `<div class="hs-area-card${maxed ? ' is-max' : ''}" data-area="${area.id}">` +
+                    `<div class="hs-area-card-head"><strong>${area.label}</strong><span class="hs-area-steps" aria-label="${size}">${steps}</span></div>` +
+                    `<canvas class="hs-area-thumb" width="200" height="140" data-area-thumb="${shipId}|${area.id}"` +
+                    ` aria-label="${area.label} on ${this.shipName(shipId)}"></canvas>` +
+                    `<div class="hs-area-card-info"><span>${kindsIn[area.id]}</span>` +
+                    `<b>${maxed ? 'FULLY UPGRADED' : 'NEXT: ' + (bonusText ? bonusText.trim() : 'BIGGER SLOTS') + ' · +8 HP · +1 ARMOR'}</b></div>` +
+                    `<div class="hs-area-card-foot">${action}</div>` +
+                    `</div>`;
+            }
             return `<div class="hs-area-row${compact ? ' is-compact' : ''}" data-area="${area.id}">` +
                 (compact ? '' : `<canvas class="hs-area-thumb" width="72" height="48" data-area-thumb="${shipId}|${area.id}"` +
                     ` aria-label="${area.label} on ${this.shipName(shipId)}"></canvas>`) +
@@ -23430,30 +24407,187 @@ extendClass(HomeStationUI, {
         return '<svg viewBox="0 0 16 16" width="44" height="44" shape-rendering="crispEdges" aria-hidden="true">' + (art[areaId] || art.center) + '</svg>';
     },
 
-    /** Upgrade tab → SHIPS: per ship, its four hull areas. */
+    /** Upgrade tab → SHIPS: per ship, its values and base stat upgrades. */
     renderShipFrameUpgrades(profile) {
         const owned = profile.ownedShipIds || [];
         if (!owned.length) {
             return this.emptyHtml('hsShip', 'NO SHIPS OWNED');
         }
-        const max = (typeof economyConfig !== 'undefined') ? (economyConfig.maxShipFrameLevel || 8) : 8;
         return owned.map((id) => {
-            const level = profileManager.getShipFrameLevel(id, profile);
-            const caps = (typeof shipLoadoutManager !== 'undefined')
-                ? shipLoadoutManager.getSlotCaps(id, this.shipModelClass(id, typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(id) : null) || 'starfighter')
-                : { weapons: 1, defenses: 1, abilities: 1, energy: 1 };
+            const [openId, openView] = this.shipModulesOpen().split('|');
+            const view = openId === id ? openView || 'modules' : '';
+            const button = (key, label) => `<button type="button" class="action-button${view === key ? ' is-open' : ''}"` +
+                ` data-ship-modules="${id}|${key}" aria-expanded="${view === key}" data-nav-item>` +
+                `${this.iconHtml({ stats: 'navChart', modules: 'hsCraft', parts: 'hsComponents' }[key], 32, 'hs-pixel')}<span>${label}</span></button>`;
             return `<div class="hs-area-ship">` +
-                `<div class="hs-line hs-shop-line">` +
-                `<span class="hs-line-name">` +
-                `<canvas class="hs-area-thumb is-ship" width="72" height="48" data-area-thumb="${id}|"></canvas>` +
-                `<span class="hs-line-text">` +
-                `<strong>${this.shipName(id)}</strong>` +
-                `<span class="hs-line-meta">AREAS ${level}/${max} · SLOTS W${caps.weapons}/D${caps.defenses}/A${caps.abilities}/E${caps.energy || 1}</span>` +
-                this.renderShipClassAffinity(id) +
-                `</span></span></div>` +
-                this.renderAreaUpgradeRows(id, profile, false) +
+                `<div class="hs-area-head">` +
+                `<canvas class="hs-area-thumb is-ship" width="200" height="200" data-area-thumb="${id}|"></canvas>` +
+                `<div class="hs-area-head-text">` +
+                `<strong class="hs-area-head-name">${this.shipTypeIconHtml(id, 48)}${this.shipName(id)}</strong>` +
+                `<div class="hs-area-head-groups">` +
+                this.shipHeadGroup('STATS', this.renderShipStatChips(id, profile)) +
+                `</div>` +
+                `</div>` +
+                `<div class="hs-area-head-actions">${button('stats', 'BASE STATS')}${button('modules', 'MODULES')}${button('parts', 'SUITED PARTS')}</div>` +
+                `</div>` +
+                // Under the card: only what a button opened.
+                (view === 'modules' ? this.renderModuleTypeUpgrades(profile, id)
+                    : view === 'parts' ? this.renderShipSuits(profile, id)
+                        : view === 'stats' ? `<h4 class="hs-area-title">BASE STATS</h4>` +
+                            `<div class="hs-area-cards is-stats">${this.renderShipStatCards(id, profile)}</div>` : '') +
                 `</div>`;
         }).join('');
+    },
+
+    /** The block open under a ship card, 'shipId|view' ('' = none); closed again on every entry. */
+    shipModulesOpen() {
+        return this._shipModules || '';
+    },
+
+    /** The type's silhouette; own types use their base type's. */
+    shipTypeIconHtml(shipId, size) {
+        const cfg = typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : {};
+        const map = window.VF_VECTOR_ICONS.map;
+        const id = [shipId, cfg.baseId, 'player'].find((t) => map['shipType_' + t]);
+        return this.iconHtml('shipType_' + id, size, 'hs-pixel');
+    },
+
+    /** Which parts move this stat on this ship, best first; unusable ones struck through. */
+    shipStatPartsTip(shipId, stat) {
+        if (typeof shipConfigManager === 'undefined' || !shipConfigManager.partRating) return '';
+        if (typeof ensureUniquePartIcons === 'function') ensureUniquePartIcons();
+        const abilities = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.configs : {};
+        const fx = typeof ABILITY_STAT_EFFECTS !== 'undefined' ? ABILITY_STAT_EFFECTS : {};
+        const pct = (mul) => (mul >= 1 ? '+' : '−') + Math.abs(Math.round((mul - 1) * 100)) + '%';
+        const rows = [];
+        const TINT = { defenses: '#4fb3ff', abilities: '#b784ff', energy: '#ffe14a' };
+        // Every row carries its part's icon; the colour says which kind of part it is.
+        const icon = (cat, id) => (cat === 'weapons'
+            ? (typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml ? iconRenderer.weaponImgHtml(id, 24, 'hs-pixel', false) : '')
+            : this.iconHtml((abilities[id] && abilities[id].icon) || 'statAbilities', 24, 'hs-pixel', false, TINT[cat]));
+        const add = (cat, id, name, effect) => !isUpgradedPart(id, name) && rows.push({ cat, icon: icon(cat, id), name: partListName(name).toUpperCase(), effect, rate: shipConfigManager.partRating(shipId, cat, id) });
+        const cat = (id) => (shipLoadoutManager.isDefenseId(id) ? 'defenses' : 'abilities');
+        const each = (test, effect) => Object.keys(abilities).forEach((id) => {
+            if (!shipLoadoutManager.isEnergyId(id) && test(id, fx[id] || {})) add(cat(id), id, abilities[id].name || id, effect(fx[id] || {}, id));
+        });
+        if (stat === 'damage') {
+            const guns = new Set(shipConfigManager.suitedWeapons(shipId).concat(Object.keys(weaponConfigManager.createDefaults ? weaponConfigManager.createDefaults() : {})));
+            guns.forEach((id) => {
+                const w = weaponConfigManager.getWeapon(id) || {};
+                add('weapons', id, w.name || id, w.damage ? w.damage + ' DMG' : 'WEAPON');
+            });
+            each((id, e) => e.damageMul, (e) => pct(e.damageMul));
+        } else if (stat === 'armor') {
+            each((id, e) => e.armor || /armor/.test(id), (e) => (e.armor ? '+' + e.armor : 'LESS DAMAGE'));
+        } else if (stat === 'thrust') {
+            each((id, e) => e.speedMul, (e) => pct(e.speedMul));
+        } else if (stat === 'energy') {
+            Object.keys(abilities).filter((id) => shipLoadoutManager.isEnergyId(id)).forEach((id) => add('energy', id, abilities[id].name || id, ''));
+        }
+        const groups = [['great', '★ PERFECT MATCH'], ['ok', '✓ COMPATIBLE'], ['no', '✕ INCOMPATIBLE']].map(([rate, title]) => {
+            const list = rows.filter((r) => r.rate === rate);
+            return list.length ? `<span class="hs-fit is-${rate}"><em>${title}</em>` +
+                list.map((r) => `<span class="is-${r.cat}">${r.icon}<i>${r.name}</i><small class="${String(r.effect).charAt(0) === '−' ? 'is-minus' : ''}">${r.effect}</small></span>`).join('') + `</span>` : '';
+        }).join('');
+                return `<span class="hs-fit-tip" role="tooltip"><span class="hs-fit-what" role="note">${this.iconHtml('navInfo', 32, 'hs-pixel', false, '#4fb3ff')}<span><b>${stat.toUpperCase()}</b>${SHIP_STAT_INFO[stat] || ''}</span></span>${groups || '<span class="hs-fit"><em>NO PART CHANGES THIS STAT</em></span>'}</span>`;
+    },
+
+    /** Icon, value and name in the stat's colour. */
+    shipHeadChip(icon, title, value, color, label, tip) {
+        return `<span class="hs-head-tile" tabindex="0" style="--st:${color}" aria-label="${title}">${this.iconHtml(icon, 32, 'hs-pixel', false, color)}<b>${value}</b><small>${label}</small>${tip || ''}</span>`;
+    },
+
+    /** A titled cluster of header tiles. */
+    shipHeadGroup(title, tiles) {
+        return `<div class="hs-head-group"><span class="hs-head-group-title">${title}</span><div>${tiles}</div></div>`;
+    },
+
+    /** The ship's base stats for its header, same numbers as the BASE STATS cards. */
+    renderShipStatChips(shipId, profile) {
+        const now = this.shipStatValues(shipId);
+        const keys = { hull: 'health', armor: 'armor', damage: 'damage', energy: 'energy', thrust: 'speed' };
+        return profileManager.shipStatUpgradeDefs().map((d) => {
+            const v = Number(now[keys[d.id]]) || 0;
+            const shown = d.id === 'thrust' ? window.vfStats.thrust(v) : String(Math.round(v * 10) / 10);
+            return this.shipHeadChip(window.vfStats.icon(d.stat), d.label, shown, window.vfStats.color(d.stat), d.label, this.shipStatPartsTip(shipId, d.id));
+        }).join('');
+    },
+
+    /** The same values with nothing mounted: hull plus its bought upgrades. */
+    shipBaseStatValues(shipId) {
+        const slm = shipLoadoutManager;
+        const bare = Object.assign({}, slm.getLoadout(shipId), { weapons: [], weaponSlots: [], defenses: [], abilities: [], energy: [] });
+        const own = Object.prototype.hasOwnProperty.call(slm, 'getLoadout');
+        const real = slm.getLoadout;
+        slm.getLoadout = function (id) {
+            return String(id) === String(shipId) ? JSON.parse(JSON.stringify(bare)) : real.call(this, id);
+        };
+        try {
+            return this.shipStatValues(shipId);
+        } finally {
+            if (own) slm.getLoadout = real; else delete slm.getLoadout;
+        }
+    },
+
+    /** One card per base stat: value now → next, level steps, price and button. */
+    renderShipStatCards(shipId, profile) {
+        const wallet = profile.resources || {};
+        const levels = profileManager.getShipStatLevels(shipId, profile);
+        const now = this.shipStatValues(shipId);          // same numbers as the ship card
+        const bare = this.shipBaseStatValues(shipId);     // hull and upgrades only, no parts
+        return profileManager.shipStatUpgradeDefs().map((d) => {
+            const max = profileManager.maxShipStatLevel(shipId, d.id);
+            const lv = levels[d.id] || 0;
+            const maxed = lv >= max;
+            const key = { hull: 'health', armor: 'armor', damage: 'damage', energy: 'energy', thrust: 'speed' }[d.id];
+            const total = Number(now[key]) || 0;
+            const base = Number(bare[key]) || 0;
+            const show = (v) => (d.id === 'thrust' ? window.vfStats.thrust(v) : String(Math.round(v * 10) / 10));
+            const color = window.vfStats.color(d.stat);
+            // Damage comes from the guns: the ship's own share is the bonus it gives them.
+            const isDamage = d.id === 'damage';
+            // The ship's own value at any step of this stat.
+            const at = (k) => (isDamage ? '+' + Math.round(d.per * k * 1000) / 10 + '%'
+                : show(d.id === 'thrust' ? base / (1 + d.per * lv) * (1 + d.per * k) : base + d.per * (k - lv)));
+            const big = at(lv);
+            const parts = Math.round((total - base) * 10) / 10;
+            const sum = isDamage ? `WEAPONS <b>${show(total)}</b>`
+                : `${parts >= 0 ? '+' : '−'} ${show(Math.abs(parts))} PARTS = <b>${show(total)}</b>`;
+            const steps = Array.from({ length: max }, (_, i) =>
+                `<i class="${i < lv ? 'is-on' : ''}" data-info="STEP ${i + 1} · ${at(i + 1)}"></i>`).join('');
+            const check = profileManager.canPurchaseShipStatUpgrade(shipId, d.id, profile);
+            const action = maxed
+                ? '<span class="hs-muted hs-line-action">MAX</span>'
+                : `<button type="button" class="action-button hs-line-action" data-nav-item data-stat-up="${shipId}|${d.id}"` +
+                    ` ${check.ok ? '' : (check.reason === 'RESOURCES' ? 'data-short="1"' : 'disabled')}><span>UPGRADE</span>${this.renderCostGrid(check.cost, wallet)}</button>`;
+            return `<div class="hs-area-card is-stat${maxed ? ' is-max' : ''}" style="--st:${color}">` +
+                `<div class="hs-area-card-head">${this.iconHtml(window.vfStats.icon(d.stat), 32, 'hs-pixel', false, color)}<strong>${d.label}</strong></div>` +
+                `<div class="hs-stat-big"><b>${big}</b></div>` +
+                `<span class="hs-area-steps is-fine" aria-label="${lv} of ${max}">${steps}</span><span class="hs-stat-level">${lv}/${max}</span>` +
+                `<div class="hs-stat-sum">${sum}</div>` +
+                `<div class="hs-area-card-info"><span>${d.text} PER LEVEL</span></div>` +
+                `<div class="hs-area-card-foot">${action}</div>` +
+                `</div>`;
+        }).join('');
+    },
+
+    buyShipStat(shipId, statId) {
+        const res = profileManager.purchaseShipStatUpgrade(shipId, statId);
+        const def = profileManager.shipStatUpgradeDefs().find((d) => d.id === statId);
+        const label = this.shipName(shipId) + ' · ' + def.label;
+        if (res.ok) {
+            this._hangarLastModel = null;
+            this.statusMsg = label + ' → LV' + res.level;
+            this.createUI();
+        } else if (res.reason === 'RESOURCES') {
+            this.openResourceBuyModal({
+                title: label + ' → LV' + (res.nextLevel || 1),
+                cost: res.cost,
+                action: { type: 'stat-upgrade', id: shipId, stat: statId }
+            });
+        } else {
+            this.setStatus(res.reason || 'FAILED');
+        }
     },
 
     /** "+20% LASER · BURST" — the weapon families this hull type favours. */
@@ -23476,7 +24610,6 @@ extendClass(HomeStationUI, {
         // Until ship assets are loaded the renderers only produce a stand-in shape;
         // keep the placeholder icon instead (scheduleShipThumbs retries).
         if (!loader || !loader.loaded) return;
-        const accent = this.getHangarPreviewAccent ? this.getHangarPreviewAccent() : '#ffffff';
         const models = {};
         this.overlay.querySelectorAll('canvas[data-area-thumb]').forEach((c) => {
             const [shipId, areaId] = (c.getAttribute('data-area-thumb') || '').split('|');
@@ -23489,8 +24622,8 @@ extendClass(HomeStationUI, {
             // Match the CSS layout box (offset*, not getBoundingClientRect — the
             // home-station glass host is transform:scale'd). Table thumbs are
             // larger than the legacy 56×44 canvas attributes.
-            const cssW = Math.max(1, c.offsetWidth || c.width);
-            const cssH = Math.max(1, c.offsetHeight || c.height);
+            const cssW = Math.max(1, c.clientWidth || c.width);
+            const cssH = Math.max(1, c.clientHeight || c.height);
             if (c.width !== cssW) c.width = cssW;
             if (c.height !== cssH) c.height = cssH;
             const ctx = c.getContext('2d');
@@ -23501,57 +24634,46 @@ extendClass(HomeStationUI, {
             if (ctx.msImageSmoothingEnabled !== undefined) ctx.msImageSmoothingEnabled = false;
             const mw = Math.max(8, model.width || 20);
             const mh = Math.max(8, model.height || 16);
-            // Same combat footprint fit as in-game (PLAYER_FOOTPRINT), then integer
-            // nearest-neighbor zoom into the thumb — keeps voxels chunky like flight,
-            // not the fine lattice that filled 140×110 1:1.
-            const pad = 1;
-            const maxW = Math.max(1, c.width - pad * 2);
-            const maxH = Math.max(1, c.height - pad * 2);
-            // 36 (was 18): render the hull at 2x detail — the station panel is scaled up, so the
-            // old 18px source looked far too coarse.
-            const footW = 36;
-            const unit = footW / 36;
-            const combatFit = Math.max(0.25, Math.min(unit, (footW * 1.3) / mw, (footW * 1.3) / mh));
+            // Drawn at the size it is shown, like the hangar: magnifying a tiny render gave coarse blocks.
+            const combatFit = Math.max(0.25, Math.min((c.width * 0.9) / mw, (c.height * 0.9) / mh));
             const bw = Math.max(1, Math.ceil(mw * combatFit));
             const bh = Math.max(1, Math.ceil(mh * combatFit));
             const base = document.createElement('canvas');
-            base.width = bw;
-            base.height = bh;
+            const room = Math.max(bw, bh);                    // parts may stick out of the model box
+            base.width = bw + room * 2;
+            base.height = bh + room * 2;
             const bctx = base.getContext('2d');
             if (!bctx) return;
             bctx.imageSmoothingEnabled = false;
             try {
-                loader.renderShip(bctx, model, 0, 0, combatFit, null, 0, { allowColorMountSprites: true });
+                loader.renderShip(bctx, model, room, room, combatFit, null, 0, { allowColorMountSprites: true });
             } catch (e) { return; }
-            // Table thumbs (no area outline): crop transparent padding so the
-            // hull fills the box. Area rows keep the full model bounds.
-            let srcX = 0, srcY = 0, srcW = bw, srcH = bh;
-            if (!areaId) {
-                try {
-                    const px = bctx.getImageData(0, 0, bw, bh).data;
-                    let minX = bw, minY = bh, maxX = -1, maxY = -1;
-                    for (let y = 0; y < bh; y++) {
-                        for (let x = 0; x < bw; x++) {
-                            if (px[(y * bw + x) * 4 + 3]) {
-                                if (x < minX) minX = x;
-                                if (y < minY) minY = y;
-                                if (x > maxX) maxX = x;
-                                if (y > maxY) maxY = y;
-                            }
+            // Crop to the painted hull so it sits in the middle of the box.
+            let srcX = room, srcY = room, srcW = bw, srcH = bh;
+            try {
+                const px = bctx.getImageData(0, 0, base.width, base.height).data;
+                let minX = base.width, minY = base.height, maxX = -1, maxY = -1;
+                for (let y = 0; y < base.height; y++) {
+                    for (let x = 0; x < base.width; x++) {
+                        if (px[(y * base.width + x) * 4 + 3] > 40) {
+                            if (x < minX) minX = x;
+                            if (y < minY) minY = y;
+                            if (x > maxX) maxX = x;
+                            if (y > maxY) maxY = y;
                         }
                     }
-                    if (maxX >= minX && maxY >= minY) {
-                        srcX = minX;
-                        srcY = minY;
-                        srcW = maxX - minX + 1;
-                        srcH = maxY - minY + 1;
-                    }
-                } catch (e) { /* keep full bounds */ }
-            }
-            const fill = Math.min(maxW / srcW, maxH / srcH);
-            const zoom = Math.max(1, Math.floor(fill));
-            const rw = Math.max(1, srcW * zoom);
-            const rh = Math.max(1, srcH * zoom);
+                }
+                if (maxX >= minX && maxY >= minY) {
+                    srcX = minX;
+                    srcY = minY;
+                    srcW = maxX - minX + 1;
+                    srcH = maxY - minY + 1;
+                }
+            } catch (e) { /* keep the model box */ }
+            const fill = Math.min((c.width - 2) / srcW, (c.height - 2) / srcH);
+            const zoom = fill < 1 ? fill : Math.floor(fill);
+            const rw = Math.max(1, Math.round(srcW * zoom));
+            const rh = Math.max(1, Math.round(srcH * zoom));
             const ox = Math.floor((c.width - rw) / 2);
             const oy = Math.floor((c.height - rh) / 2);
             const scale = (rw / srcW) * combatFit;
@@ -23567,18 +24689,89 @@ extendClass(HomeStationUI, {
             }
             if (!areaId || !model.layout) return;
             const ids = areaId === 'wing' ? ['wingLeft', 'wingRight'] : [areaId];
-            ctx.strokeStyle = accent;
-            ctx.lineWidth = 1;
-            (model.layout.segments || []).filter((seg) => ids.indexOf(seg.id) !== -1).forEach((seg) => {
-                ctx.strokeRect(Math.round(ox + seg.x * scale) + 0.5, Math.round(oy + seg.y * scale) + 0.5,
-                    Math.max(1, Math.round(seg.width * scale) - 1), Math.max(1, Math.round(seg.height * scale) - 1));
+            // The area = the hull's painted pixels inside its segment boxes: the line follows the real shape.
+            const own = document.createElement('canvas');
+            own.width = base.width;
+            own.height = base.height;
+            const octx = own.getContext('2d');
+            const boxes = (model.layout.segments || []).filter((seg) => ids.indexOf(seg.id) !== -1);
+            if (!boxes.length) return;
+            octx.beginPath();
+            boxes.forEach((seg) => {
+                const x = Math.round(room + seg.x * combatFit);
+                const y = Math.round(room + seg.y * combatFit);
+                octx.rect(x, y, Math.round(room + (seg.x + seg.width) * combatFit) - x, Math.round(room + (seg.y + seg.height) * combatFit) - y);
             });
+            octx.clip();
+            octx.drawImage(base, 0, 0);
+            this.markThumbArea(ctx, own, { srcX, srcY, srcW, srcH, ox, oy, rw, rh });
         });
+    },
+
+    /** Dim everything but the area and trace its exact edge with a crisp line. */
+    markThumbArea(ctx, own, at) {
+        const W = ctx.canvas.width;
+        const H = ctx.canvas.height;
+        const mask = document.createElement('canvas');
+        mask.width = W;
+        mask.height = H;
+        const m = mask.getContext('2d');
+        m.imageSmoothingEnabled = false;
+        m.drawImage(own, at.srcX, at.srcY, at.srcW, at.srcH, at.ox, at.oy, at.rw, at.rh);
+        const px = m.getImageData(0, 0, W, H).data;
+        const lit = (x, y) => x >= 0 && y >= 0 && x < W && y < H && px[(y * W + x) * 4 + 3] > 120;
+        const img = ctx.getImageData(0, 0, W, H);
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                if (!lit(x, y)) img.data[(y * W + x) * 4 + 3] *= 0.28;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        // Two-pixel line just outside the area, so none of its own pixels are covered.
+        ctx.fillStyle = '#ffffff';
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                if (!lit(x, y)) continue;
+                if (!lit(x - 1, y)) ctx.fillRect(x - 2, y, 2, 1);
+                if (!lit(x + 1, y)) ctx.fillRect(x + 1, y, 2, 1);
+                if (!lit(x, y - 1)) ctx.fillRect(x, y - 2, 1, 2);
+                if (!lit(x, y + 1)) ctx.fillRect(x, y + 1, 1, 2);
+            }
+        }
     },
 
     bindAreaUpgradeButtons() {
         if (!this.overlay) return;
         this.drawAreaThumbs();
+        // Pick a module track: swap the detail card in place, no rebuild.
+        this.overlay.querySelectorAll('[data-mod-pick]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const key = btn.getAttribute('data-mod-pick');
+                const split = btn.closest('.hs-mod-split');
+                this._modTrack = key;
+                split.querySelectorAll('[data-mod-pick]').forEach((b) => {
+                    b.classList.toggle('is-open', b === btn);
+                    b.setAttribute('aria-pressed', String(b === btn));
+                });
+                split.querySelectorAll('[data-mod-detail]').forEach((c) => {
+                    c.classList.toggle('is-shown', c.getAttribute('data-mod-detail') === key);
+                });
+            });
+        });
+        this.overlay.querySelectorAll('[data-suit-all]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this._suitAll = btn.getAttribute('data-suit-all') === '1';
+                try { localStorage.setItem('vfSuitAll', this._suitAll ? '1' : '0'); } catch (e) { /* not stored */ }
+                this.createUI();
+            });
+        });
+        this.overlay.querySelectorAll('[data-ship-modules]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-ship-modules');       // 'shipId|view'
+                this._shipModules = this.shipModulesOpen() === id ? '' : id;
+                this.createUI();
+            });
+        });
         this.overlay.querySelectorAll('[data-area-toggle]').forEach((input) => {
             input.addEventListener('change', () => {
                 const [id, area] = (input.getAttribute('data-area-toggle') || '').split('|');
@@ -23589,6 +24782,9 @@ extendClass(HomeStationUI, {
                 this._hangarRecenter = true;
                 this.createUI();
             });
+        });
+        this.overlay.querySelectorAll('[data-stat-up]').forEach((btn) => {
+            btn.addEventListener('click', () => this.buyShipStat(...(btn.getAttribute('data-stat-up') || '').split('|')));
         });
         this.overlay.querySelectorAll('[data-area-up]').forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -23934,6 +25130,114 @@ var homeStationUI = new HomeStationUI();
 window.homeStationUI = homeStationUI;
 
 
+/* --- js/ui/home-station/item-glyphs.js --- */
+"use strict";
+
+// One motif per part, shared by the inventory hardware art (physical-item.js) and the pilot wizard art.
+(function () {
+    // Glyphs 12×12: '#' body, 'o' light, '-' shade.
+    const G = {
+        laser:        '....oo....../....##....../....##....../....##....../....##....../...####...../...#oo#...../...####...../..######..../..#-##-#..../..######..../.##....##...',
+        burst_carbine:'..oo.oo.oo../..##.##.##../..##.##.##../..##.##.##../..########../...######.../...#oooo#.../...######.../....####..../....#--#..../...##..##.../..##....##..',
+        lance_driver: '.....oo...../....o##o..../.....##...../.....##...../.....##...../....-##-..../.....##...../....-##-..../.....##...../...######.../...##oo##.../..########..',
+        fang_repeater:'.o........o./.##......##./.##......##./..##....##../..##....##../..###..###../...######.../..##oooo##../..########../...#-##-#.../...######.../....#..#....',
+        siege_maw:    '...oooooo.../..o######o../..#------#../..#------#../..########../.##########./.##oo##oo##./.##########./.###----###./..########../..##....##../.###....###.',
+        spore_needle: '.....o....../.....#....../.o...#...o../.#...#...#../.#..###..#../..#.#o#.#.../..#######.../...#ooo#..../...#ooo#..../....###...../...#.#.#..../..#..#..#...',
+        tide_arc:     '....oooo..../..oo####oo../.o##....##o./.##......##./.#...oo...#./...o####o.../..o##..##o../..##....##../.....##...../....####..../...######.../...##--##...',
+        grave_scatter:'o....oo....o/.#...##...#./..#..##..#../...#.##.#.../....####..../....####..../...######.../...#o--o#.../...######.../....####..../...##..##.../...#....#...',
+        hex_lance:    '.....oo...../....o##o..../...##..##.../...#.oo.#.../...##..##.../....####..../.....##...../..#..##..#../...######.../.....##...../....####..../...##..##...',
+        pulse_array:  '.....oo...../.oo..##..oo./.##..##..##./.##..##..##./.##.####.##./.##.#oo#.##./.##########./.##########./..#--##--#../..########../...#....#.../..##....##..',
+        core_driver:  '...o.oo.o.../...#.##.#.../...#.##.#.../...######.../..##oooo##../..#o####o#../..#o####o#../..##oooo##../...######.../..########../.##.####.##./.#...##...#.',
+        rapid:        '.o..o..o..o./.#..#..#..#./.#..#..#..#./.##########./..########../..#-#-#-##../..########../...######.../...#oooo#.../...######.../....#..#..../...##..##...',
+        spread:       'o....o.....o/.#...#....#./..#..#...#../..#..#..#.../...#.#.#..../....###...../...#####..../..##ooo##.../..#######.../...#---#..../...#####..../..##...##...',
+        missile:      '.....oo...../....o##o..../....####..../....#--#..../....####..../....#oo#..../....####..../...######.../..###..###../..##....##../.....oo...../....o..o....',
+        ion:          '....ooo...../...o###o..../..o#...#o.../..#..o..#.../..o#...#o.../...o###o..../.....#....../...#.#.#..../...#####..../....###...../...##.##..../..##...##...',
+        gun:          '....oo....../....##....../...####...../...####...../..##oo##..../..######..../..##--##..../..######..../...####...../...#..#...../..##..##..../............',
+        shield_generator:'............/..oooooooo../.o########o./.##--oo--##./.##-o##o-##./.##-o##o-##./.##--oo--##./..##----##../..###..###../...######.../....####..../.....##.....',
+        picket_shield:'o....oo....o/##..o##o..##/##.##--##.##/#####--#####/##o######o##/##.##oo##.##/##.#o##o#.##/##.##oo##.##/.#..####..#./.#...##...#./............/............',
+        ember_shield: '.....o....../....o#...o../...##o..o#../..o###o.##../..######o#../.##-##-####./.#--o#--###./.#-ooo#--##./.##-ooo-###./..##-o-###../...######.../............',
+        leech_shield: '...oooooo.../..##----##../.##..oo..##./.#..o##o..#./.#.o####o.#./.#.##oo##.#./.##.####.##./..##.##.##../...##..##.../..#.####.#../.#...##...#./............',
+        prism_bloom_shield:'.....oo...../..o..##..o../..##.##.##../...######.../.o.##oo##.o./.####oo####./.o.##oo##.o./...######.../..##.##.##../..o..##..o../.....oo...../............',
+        mirror_node_shield:'.oooooooooo./.#--------#./.#------oo#./.#-----oo-#./.#----oo--#./.#---oo---#./.#--oo----#./.#-oo-----#./.#oo------#./.##########./...##..##.../..###..###..',
+        ablative_armor:'............/.oooooooooo./.##########./.----------./.oooooooooo./.##########./.----------./..oooooooo../..########../...------.../....oooo..../....####....',
+        slag_armor:   '..o...o...o./.##o.##o.##o/.###########/.##-###-###./.#---#---##./.##-###-###./.####-######/.###---####./..###-####../..#########./...##.##.#../............',
+        bark_armor:   '....oooo..../..o##--##o../.##-##-#-##./.#--#--##-#./##-##-##--##/#-##--#--#-#/##--#-##-###/.##-##--##-./.#-##-##-##./..##--####../....####..../............',
+        rivet_armor:  '.##########./.#o##--##o#./.###----###./.####--####./.#--------#./.#--------#./.####--####./.###----###./.#o##--##o#./.##########./............/............',
+        lattice_armor:'.....oo...../...##..##.../.##..##..##./.#.##..##.#./.#..####..#./.#..####..#./.#.##..##.#./.##..##..##./...##..##.../.....##...../............/............',
+        reflex_shell: '....oooo..../..##----##../.#-oooooo-#./#-o######o-#/#-o#----#o-#/#-o#-oo-#o-#/#-o#----#o-#/#-o######o-#/.#-oooooo-#./..##----##../....####..../............',
+        drone_call:   'oo......oo../##......##../.##....##.../..##..##..../...####...../...#oo#...../...#oo#...../...####...../..##..##..../.##....##.../##......##../oo......oo..',
+        freeze_shots: '.....oo...../..o..##..o../...#.##.#.../....####..../.##.####.##./o##########o/o##########o/.##.####.##./....####..../...#.##.#.../..o..##..o../.....oo.....',
+        bio_spores:   '..oo......../.o##o...oo../.####..o##o./..##...####./........##../....oooo..../...o####o.../...##oo##.../...##oo##.../....####..../.oo......oo./.##......##.',
+        ember_burst:  'o....o....o./.#...#...#../..#..#..#.../...o###o..../..o##o##o.../.o##ooo##o../.##ooooo##../.##ooooo##../..##ooo##.../...#####..../..#######.../.###...###..',
+        scrap_mines:  '.....oo...../.#...##...#./..#.####.#../...######.../..###oo###../o###oooo###o/o###oooo###o/..###oo###../...######.../..#.####.#../.#...##...#./.....oo.....',
+        targeting_suite:'....####..../..##.oo.##../.#...##...#./.#.......##./##..#oo#..##/#oo.o##o.oo#/#oo.o##o.oo#/##..#oo#..##/.#.......##./.#...##...#./..##.oo.##../....####....',
+        vector_jets:  '....####..../...##oo##.../..##o##o##../..########../...#----#.../..##.##.##../.##..##..##./.#...oo...#./o....oo....o/.....oo...../............/............',
+        ram_burners:  '.##########./.##########./.#oo####oo#./..##----##../...######.../...oooooo.../..o.oooo.o../....oooo..../...o.oo.o.../.....oo...../......o...../............',
+        servo_thrust: '...o.##.o.../.o.######.o./..###--###../..##....##../o##..oo..##o/##-.o##o.-##/##-.o##o.-##/o##..oo..##o/..##....##../..###--###../.o.######.o./...o.##.o...',
+        overclock_loop:'....####..../..##....##../.#...o....#./.#...o....#./#....o.....#/#....ooooo.#/#..........#/#.........##/.#.......###/.#........#./..##....##../....####....',
+        blood_fury:   '.....o....../.....#....../....###...../...##o##..../..##ooo##.../..#ooooo#.../.##ooooo##../.##o###o##../.###o#o###../..#######.../...#####..../............',
+        seer_pod:     '............/....oooo..../..##----##../.#--oooo--#./#--o####o--#/#-o##..##o-#/#--o####o--#/.#--oooo--#./..##----##../....oooo..../............/............',
+        drift_tendrils:'....####..../...##oo##.../...##oo##.../....####..../.##..##..##./##...##...##/.##..##..##./..##.##.##../..#..#...#../.#...#....#./.o...o....o./............',
+        looter_rig:   '.....oo...../....#..#..../....#..#..../.##########./.#oooooooo#./.##########./.#--------#./.#--##o#--#./.#--##o#--#./.#--------#./.##########./............',
+        ghost_sails:  '.....#....../....o#....../...oo#o...../..ooo#oo..../.oooo#ooo.../ooooo#oooo../.....#....../.##########./..########../...######.../............/............',
+        rapid_fire:   '..o..o..o.../.##.##.##.../.##.##.##.../.##.##.##.../.--.--.--.../.##.##.##.../.##.##.##.../............/.oo.oo.oo.../.##.##.##.../.##.##.##.../............',
+        powerful_cannon:'....oooo..../....####..../....####..../...######.../...#oooo#.../...######.../..########../..#------#../..########../.##########./.###....###./............',
+        weapon_systems:'...#.##.#.../..########../.###----###./##--oooo--##/.#-oo##oo-#./##-o####o-##/##-o####o-##/.#-oo##oo-#./##--oooo--##/.###----###./..########../...#.##.#...',
+        evasion_boost:'............/.o....o...../.##...##..../..##...##.../...##...##../....##...##./....##...##./...##...##../..##...##.../.##...##..../.o....o...../............',
+        dodge_reflex: '......oo..../.....##...../....##....../...##......./..#######.../.....##...../....##....../...##......./..oo......../............/oo.......oo./##.......##.',
+        dodge_sidestep:'............/...o....o.../..##....##../.##......##./############/o##########o/.##......##./..##....##../...o....o.../............/............/............',
+        dodge_gyro_roll:'....####..../..##....##../.#..oooo..#./.#.o....o.#./#..o.##.o..#/#..o.##.o..#/#..o....o.../.#..oooo..#./.#.......###/..##....####/....####..#./............',
+        dodge_phase_skin:'....#.#...../...#o#o#..../..#o#o#o#.../.#o#o#o#o#../.o#o#o#o#o../.#o#o#o#o#../.o#o#o#o#o../..#o#o#o#.../..o#o#o#o.../...o.o.o..../............/............',
+        dodge_ghost_drive:'....oooo..../..oo####oo../.o########o./.##--##--##./.##--##--##./.##########./.##########./.####oo####./.##########./.##.##.##.#./.#..#..#..#./............',
+        dodge_afterimage:'o...-...#.../oo..--..##../ooo.---.###./oooo--------/ooo.---.###./oo..--..##../o...-...#.../............/.o..--..##../............/............/............',
+        dodge_blink_jets:'......oooo../.....oooo.../....oooo..../...oooo...../..ooooooo.../.....####.../....####..../...###....../..###......./.##........./#.........../............',
+        dodge_predictive:'....oooo..../..oo....oo../.o..####..o./.o.#....#.o./o.#..##..#.o/o.#.#oo#.#.o/o.#..##..#.o/.o.#....#.o./.o..####..o./..oo....oo../....oooo..../............',
+        dodge_void_slip:'....####..../..##----##../.#--####--#./#--##..##--#/#-##.oo.##-#/#-##.oo.##-#/#--##..##--#/.#--####--#./..##----##../....####..../............/............',
+        dodge_mirage: '...##......./..####....../...##.....oo/..####...oooo/.##..##...oo./.#....#..oooo/.........oo..oo/............/....--....../...----...../....--....../...-..-.....',
+        spread_scatter: 'o....oo....o/.o...##...o./..o..##..o../............/.....##...../....####..../...######.../..#######.../...######.../....####..../...##..##.../..##....##..',
+        rapid_pulse: '....oooo..../............/...oooooo.../............/....####..../....####..../...#oooo#.../...######.../...#oooo#.../...######.../....####..../...##..##...',
+        plasma_lance: '.....oo...../....o##o..../...o####o.../....o##o..../.....##...../.....##...../...#.##.#.../...######.../.....##...../....####..../...######.../..##....##..',
+        missile_swarm: '.o...o....o./###.###..###/#-#.#-#..#-#/###.###..###/.#...#....#./.o..o..o..o./....###...../....#-#...../....###...../...#####..../..#######.../..##...##...',
+        ion_lance: '.....oo...../...oo##oo.../.....##...../...oo##oo.../.....##...../...oo##oo.../.....##...../....####..../...##oo##.../...######.../....####..../...##..##...',
+        wave_ripple: '..oooooooo../.o........o./....oooo..../...o....o.../.....oo...../....o##o..../....####..../...##--##.../..########../..##----##../...######.../....#..#....',
+        nova_flare: '.o...oo...o./..o.o##o.o../...o####o.../.oo######oo./...o####o.../..o.o##o.o../.o...##...o./.....##...../....####..../...#oooo#.../...######.../..##....##..',
+        heavy_armor: '.##########./############/##oooooooo##/##o######o##/##o##--##o##/##o######o##/##oooooooo##/.##########./..########../...######.../....####..../............',
+        massive_armor: '############/#oo######oo#/#o########o#/###--##--###/############/###--##--###/############/###--##--###/#o########o#/#oo######oo#/############/............',
+        energy_shield: '....oooo..../..oo....oo../.o..####..o./o..##..##..o/o.##.oo.##.o/o.##.oo.##.o/o..##..##..o/.o..####..o./..oo....oo../....oooo..../............/............',
+        capacitor_shield_regen: '.##########./.#--------#./.#-oo##oo-#./.#-oo##oo-#./.#-######-#./.#-oo##oo-#./.#-oo##oo-#./..#--------#/...#------#./....#----#../.....####.../............',
+        adaptive_shield: '..########../.##oooo----#/#ooooo------#/#ooooo------#/#ooooo------#/.#oooo-----#./.#oooo-----#./..#ooo----#../...#oo---#.../....#o--#..../.....##...../............',
+        mirror_shield: '.##########./.#ooo-----#./.#oo-----o#./.#o-----oo#./.#-----ooo#./.#----ooo-#./..#--ooo-#../..#-ooo--#../...#oo--#.../....#--#..../.....##...../............',
+        absorber_shield: 'o..........o/.o...##...o./..o.####.o../...##..##.../.###.oo.###./.##.oooo.##./.###.oo.###./...##..##.../..o.####.o../.o...##...o./o..........o/............',
+        prism_shield: '.....##...../....#oo#..../...#oo--#.../..#oo----#../.#oo------#./#oo--------#/.#-------##./..#-----##../...#---##.../....#-##..../.....##...../............',
+        shield_regen: '..########../.#--------#./#----oo----#/#----oo----#/#--oooooo--#/#--oooooo--#/#----oo----#/.#---oo---#./..#------#../...#----#.../....####..../............',
+        charge_shield_sync: '..########../.#---ooo--#./#---ooo----#/#--ooo-----#/#-oooooo---#/#----ooo---#/.#--ooo---#./.#-ooo----#./..#o-----#../...#----#.../....####..../............',
+        shield_divert: '..####....../.#----#...../#------#..o./#------#.ooo/#------#o.o./#------#..o./#------#..o./.#----#...o./..#--#ooooo./...##......./............/............',
+        carapace_armor: '....####..../..##----##../.#--------#./.##########./#----------#/############/#----##----#/#----##----#/.#---##---#./..##-##-##../....####..../............',
+        player_control: '............/.....oo...../....o##o..../.....##...../.....##...../.....##...../..########../.##oo##--##./.#oooo#----#/.##oo##--##./..########../............',
+        high_speed: '............/oo....o...../.oo....##.../oo....####../......######/....########/......######/oo....####../.oo....##.../oo....o...../............/............',
+        agile_maneuver: '......####../........###./.......#.##./......#..#../.....#....../....#......./...#......../.o#........./###........./##.o......../###........./............',
+        versatile_weapons: 'o....##....o/#...####...#/#....##....#/##...##...##/.##..##..##./..##.##.##../...######.../....####..../..##oooo##../..#o----o#../..##oooo##../............',
+        devastating_cannon: '..oooooooo../..########../..#------#../..########../..#------#../..########../.##########./##oo####oo##/############/.##--##--##./.###....###./............',
+        balanced_combat: '.....##...../.....##...../.##########./#....##....#/#....##....#/###..##..###/ooo..##..ooo/.o...##...o./.....##...../...######.../..########../............',
+        boss_ai: '#..........#/##........##/.##########./#----------#/#-oo----oo-#/#-oo----oo-#/#----##----#/#-#-#-#-#--#/.##########./..#.#..#.#../............/............',
+        time_freeze: '.##########./..#oooooo#../...#oooo#.../....#oo#..../.....##...../.....##...../....#..#..../...#....#.../..#..oo..#../.##########./............/............',
+        phase_shift: '##.##.o.o.../##.##..o.o../##.##.o.o.../##.##..o.o../##.##.o.o.../##.##..o.o../##.##.o.o.../##.##..o.o../##.##.o.o.../##.##..o.o../............/............',
+        blink: '........oo../.......oo.../......oo..../.....oo...../....oooooo../...oooooo.../......oo..../.....oo...../....oo....../...oo......./..o........./............',
+        decoy: '..##....oo../.####..o..o./.####..o..o./..##....oo../.####...oo../######.o..o./######.o..o./.####..o..o./..##....oo../.#..#..o..o./............/............',
+        mirror_burst: 'o....##....o/.o...##...o./..o..##..o../...o.##.o.../....o##o..../....o##o..../...o.##.o.../..o..##..o../.o...##...o./o....##....o/............/............',
+        emp_pulse: '....oooo..../..oo....oo../.o...##...o./o...##.....o/o..##......o/o..#####...o/o.....##...o/o....##....o/.o..##....o./..oo....oo../....oooo..../............',
+        charge_shot: '............/.o..o......./..o..o.####./......######/ooooo##oooo#/ooooo##oooo#/......######/..o..o.####./.o..o......./............/............/............',
+        overcharge_core: '..o..oo..o../...o.oo.o.../....####..../.o.##oo##.o./o.##o##o##.o/oo#o####o#oo/o.##o##o##.o/.o.##oo##.o./....####..../...o.oo.o.../..o..oo..o../............',
+        charge_drive: '..########../..#------#../..########../...######.../....####..../...oooooo.../..o.oooo.o../....oooo..../.....oo...../..o..oo..o../......o...../............',
+        drive_charge_dampen: '.##########./.#--------#./.##########./...##..##.../...##..##.../..--------../...##..##.../..--------../...##..##.../.##########./.#--------#./.##########.',
+        spike_drive: '.....##...../.....##...../....####..../...######.../..##.##.##../.#...##...#./....####..../...######.../...#oooo#.../....oooo..../.....oo...../......o.....',
+        energy:       '....####..../..########../..#------#../..#-oooo-#../..#------#../..#-oooo-#../..#------#../..#-oooo-#../..#------#../..########../..########../............'
+    };
+    const ALIAS = { laser_twin: 'fang_repeater', railgun: 'lance_driver', claw_beam: 'fang_repeater', spike_burst: 'grave_scatter', burst: 'burst_carbine', pierce: 'lance_driver', wave: 'tide_arc', nova: 'core_driver', plasma: 'siege_maw' };
+    window.vfItemGlyphs = { G, ALIAS };
+})();
+
+
 /* --- js/ui/home-station/physical-item.js?v=faction-part-1 --- */
 "use strict";
 
@@ -24138,6 +25442,26 @@ var physicalItem = (() => {
         if (!(opts && opts.clean)) for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);   // drop shadow
         const cx = Math.floor(cw / 2);
 
+        // The part's own motif as raised metal inside the box x, y, w × h.
+        const table = window.vfItemGlyphs;
+        const base = defId.replace(/_[ml]$/, '').replace(/^energy_core(_.*)?$/, 'energy');
+        const glyph = table && (table.G[base] || table.G[table.ALIAS[base]]);
+        const relief = (x, y, w, h) => {
+            const rows = glyph.split('/');
+            while (rows.length && !/[#o-]/.test(rows[rows.length - 1])) rows.pop();
+            const cells = (dx, dy, paint) => rows.forEach((row, j) => [...row.slice(0, 12)].forEach((ch, i) => {
+                if (ch === '.') return;
+                const px = Math.round(x + i * w / 12), py = Math.round(y + j * h / rows.length);
+                paint(ch, px + dx, py + dy, Math.max(1, Math.round(x + (i + 1) * w / 12) - px), Math.max(1, Math.round(y + (j + 1) * h / rows.length) - py));
+            }));
+            cells(1, 1, (ch, px, py, pw, ph) => rect(px, py, pw, ph, [3, 3, 6], 0.85));
+            cells(0, 0, (ch, px, py, pw, ph) => {
+                const tone = ch === 'o' ? mix(kc, [255, 255, 255], 0.65) : ch === '-' ? mix(mat, [8, 9, 16], 0.35) : mix(mat, kc, 0.6);
+                rect(px, py, pw, ph, tone);
+                rect(px, py, pw, 1, mix(tone, [255, 255, 255], 0.35));
+            });
+        };
+
         if (kind === 'weapon') {
             const top = my + 1, brTop = my + Math.round(bh * (fid === 'machine' ? 0.48 : 0.55));
             const breech = () => {
@@ -24265,6 +25589,10 @@ var physicalItem = (() => {
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
                 const ringW = Math.max(5, Math.round(bw * 0.55));
                 for (let r = 0; r < 3; r++) rect(cx - Math.floor(ringW / 2), top + 5 + r * Math.max(3, Math.round(bh * 0.1)), ringW, 1, kc, 0.7);
+            } else if (glyph && defId.replace(/_[ml]$/, '') !== 'laser') {
+                // Guns without a hand-drawn shape wear their own outline.
+                const gw = Math.max(12, Math.round(bw * 0.7));
+                relief(cx - Math.floor(gw / 2), top, gw, brTop - top + 2);
             } else {
                 // laser default — long emitter + cooling fins
                 const bwid = Math.max(4, Math.round(bw * 0.3));
@@ -24456,6 +25784,13 @@ var physicalItem = (() => {
                 }
             }
         }
+        // Every defense / ability / energy part carries its own motif on the casing.
+        if (kind !== 'weapon' && glyph) {
+            const size = Math.max(12, Math.round(Math.min(bw, bh) * 0.72));
+            relief(cx - Math.floor(size / 2), my + Math.floor((bh - size) / 2), size, size);
+            const tier = /_t(\d)/.exec(defId);
+            for (let i = 0; kind === 'energy' && tier && i < Number(tier[1]); i++) rect(mx + 2 + i * 3, my + bh - 4, 2, 2, [255, 210, 74]);
+        }
         // Friction marks and exposed fasteners vary by faction without adding
         // repeated bands: claws, rivets, a soft energy rim, or machine clamps.
         // Clean icons get none of these: next to the bare part they read as loose pixel fragments.
@@ -24512,10 +25847,6 @@ var physicalItem = (() => {
         const pipeX = mx + bw - 4;
         rect(pipeX, my - 1, 2, 3, shade(frame, 0.6));
         rect(pipeX - 3, my - 1, 3, 2, shade(frame, 0.6));
-        // Side lamps, glowing in the resource color.
-        [my + 3, my + Math.round(bh * 0.35)].forEach((y) => {
-            dot(mx - 1, y, kc, 0.9); dot(mx + bw, y, kc, 0.9);
-        });
         // Glass viewport.
         const vx = mx + 3, vy = my + 3, vw = bw - 6, vh = bh - 9;
         rect(vx, vy, vw, vh, [10, 12, 18]);
@@ -24541,15 +25872,6 @@ var physicalItem = (() => {
         }
         // Glass highlight streak + rim light.
         rect(vx + 1, vy + 1, 1, Math.round(vh * 0.4), [255, 255, 255], 0.18);
-        rect(vx, vy, vw, 1, shade(frame, 0.7));
-        // Capacity Grenze: default (base) cap mark — at the top when unupgraded.
-        const markPct = Math.max(0, Math.min(100, Number(capMarkPct) || 100));
-        const markY = vy + vh - Math.round(vh * (markPct / 100));
-        const markClamped = Math.max(vy, Math.min(vy + vh - 1, markY));
-        rect(vx + 1, markClamped, vw - 2, 1, [140, 148, 160], 0.95);
-        for (let x = vx + 1; x < vx + vw - 1; x += 2) {
-            dot(x, markClamped, [210, 216, 224], 0.85);
-        }
         // Baseplate with a lit status slot, colored by fill state.
         rect(mx + 2, my + bh - 4, bw - 4, 3, shade(frame, 0.5));
         rect(mx + 4, my + bh - 3, bw - 8, 1, pct >= 100 ? mix(kc, [255, 255, 255], 0.4) : kc, 0.9);
@@ -24645,7 +25967,7 @@ physicalItem.gridTarget = function (cell, x, y) {
     // .hs-storage-grid elements stacked under one .hs-bay-inv): pick whichever grid the item's
     // centre is actually over right now, not just the grid it started in, or any drag that
     // crosses that boundary resolves against the wrong grid's rect and silently misses.
-    const scope = cell.closest('.hs-bay-inv, .vf-iss-panel, .victory-loadout, .hs-ship-storage-row, .hs-tps-ship-inv, .hs-tps-station-inv, .hs-ship-table');
+    const scope = cell.closest('.hs-bay-inv, .vf-iss-panel, .victory-loadout, .hs-ship-storage-row, .hs-tps-ship-inv, .hs-tps-station-inv, .hs-ship-table, .hs-equip-inv');
     const candidates = scope ? Array.from(scope.querySelectorAll('.hs-storage-grid[data-inv-cols][data-inv-rows]')) : [origin];
     const grid = candidates.find((g) => {
         const { rect: r, step } = stepOf(g);
@@ -24695,11 +26017,12 @@ physicalItem.previewInGrid = function (cell, x, y) {
     const step = cs + gap;
     // Dragging over a hull slot: show the item sitting INSIDE that slot (slot-sized frame, part
     // centred at its own footprint), outlined green when it would be equipped, red for the wrong type.
-    const slotHit = t.all.find((c) => {
+    let slotHit = t.all.find((c) => {
         if (c === cell || !c.classList.contains('is-ship-slot')) return false;
         const [c0, r0, cw, ch] = t.at(c);
         return t.col < c0 + cw && c0 < t.col + t.w && t.row < r0 + ch && r0 < t.row + t.h;
     }) || null;
+    if (slotHit && slotHit.getAttribute('data-part-kind') !== (cell && cell.getAttribute('data-part-kind'))) slotHit = null;
     let col = t.col, row = t.row, w = t.w, h = t.h, state = '';
     if (slotHit) {
         const [c0, r0, cw, ch] = t.at(slotHit);
@@ -24790,6 +26113,9 @@ physicalItem.unpackOneFromStack = function (ui, cell) {
     const kind = cell.getAttribute('data-part-kind');
     const host = Number(cell.getAttribute('data-slot-index'));
     const r0 = cell.getBoundingClientRect();
+    // Splitting a stack needs one more tile: the hold never grows for it.
+    if (g0 && Number(cell.getAttribute('data-capsule-n')) > 1
+        && !g0.querySelector('.hs-storage-cell:not([data-part-kind]):not([data-part-id])')) { toast('INVENTORY FULL'); return false; }
     const t = physicalItem.gridTarget(cell, r0.left, r0.top);
     const profile = ui.getProfile ? ui.getProfile() : null;
     if (!t || !profile || !profile.id && false) return false;
@@ -24839,39 +26165,6 @@ physicalItem.mergeAfterUnpack = function (ui, t, shipId, kind, idx, col, row) {
     ents.push({ idx: idx, col: col, row: row, w: 1, h: 1 });
     return physicalItem.autoMergeAdjacent(ui, shipId, kind, ents);
 };
-/** Whole-grid check (runs after each render of a ship slot grid): empty same-kind slots that touch connect on their own
- *  (two S stacked = M, two M side by side = L). Packed capsules / stacks never take part. Re-renders once per merge. */
-physicalItem.autoMergeGrid = function (ui) {
-    if (!ui || !ui.overlay || (ui._autoMergeDepth || 0) >= 6 || typeof shipLoadoutManager === 'undefined') return false;
-    const grids = Array.from(ui.overlay.querySelectorAll('.hs-storage-grid[data-storage-target="ship"][data-ship-slots="1"]'))
-        .filter((g) => !g.closest('.hs-bay-inv') && !g.closest('.hs-pick-inv'));
-    for (const g of grids) {
-        const sh = g.getAttribute('data-ship');
-        const sample = g.querySelector('.hs-storage-cell');
-        if (!sh || !sample) continue;
-        const r0 = sample.getBoundingClientRect();
-        const t = physicalItem.gridTarget(sample, r0.left, r0.top);
-        if (!t) continue;
-        for (const kind of ['weapon', 'defense', 'ability', 'energy']) {
-            const ents = [];
-            t.all.forEach((c) => {
-                if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
-                const [c0, r0b, cw, ch] = t.at(c);
-                ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0b, w: cw, h: ch });
-            });
-            if (ents.length < 2) continue;
-            const am = physicalItem.autoMergeAdjacent(ui, sh, kind, ents);
-            if (am) {
-                ui._autoMergeDepth = (ui._autoMergeDepth || 0) + 1;
-                try { if (ui.showStatusToast) ui.showStatusToast('SLOTS CONNECTED → ' + 'SML'[am.size]); ui.createUI(); } finally { ui._autoMergeDepth -= 1; }
-                return true;
-            }
-        }
-    }
-    return false;
-};
-/** After empty slots were moved: two empty same-kind slots that now touch form a bigger slot
- *  (two S stacked = M, two M side by side = L) and connect on their own. entries: [{ idx, col, row, w, h }]. */
 physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
     const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
     if (!slm || !slm.mergeEmptySlots) return null;   // weapon slots never merge: always S
@@ -24891,6 +26184,48 @@ physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
 };
 /** Packed single slot, stacked capsule or slot of a spread capsule: they stack by drag and never merge into M / L. */
 var isCapsuleCell = (c) => !!(c && (c.hasAttribute('data-packed') || c.getAttribute('data-capsule') === 'closed' || c.getAttribute('data-capsule') === 'open'));
+/**
+ * Move one tile to (col, row) and let whatever lies there make way: each displaced tile takes the free spot
+ * nearest to where it was. layout = {key: {col, row, w, h}}. False only when they really cannot all fit.
+ */
+physicalItem.reflowGrid = function (shipId, layout, key, col, row, cols, rows) {
+    const me = layout[key];
+    if (!me || typeof profileManager === 'undefined') return false;
+    col = Math.max(1, Math.min(cols - me.w + 1, col));
+    row = Math.max(1, Math.min(rows - me.h + 1, row));
+    if (col === me.col && row === me.row) return false;
+    const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+    const moved = { col, row, w: me.w, h: me.h };
+    const others = Object.keys(layout).filter((k) => k !== key);
+    // First only the tiles in the way move; if that leaves no room for a tall / big one, everything
+    // may shuffle (big ones first, each as close to its old tile as possible).
+    const place = (fixed) => {
+        const taken = [moved].concat(fixed.map((k) => layout[k]));
+        const pos = { [key]: [col, row] };
+        fixed.forEach((k) => { pos[k] = [layout[k].col, layout[k].row]; });
+        const rest = others.filter((k) => fixed.indexOf(k) === -1).sort((a, b) => layout[b].w * layout[b].h - layout[a].w * layout[a].h);
+        for (const k of rest) {
+            const it = layout[k];
+            let best = null, dist = Infinity;
+            for (let r = 1; r + it.h - 1 <= rows; r++) for (let c = 1; c + it.w - 1 <= cols; c++) {
+                const spot = { col: c, row: r, w: it.w, h: it.h };
+                if (taken.some((t) => hit(t, spot))) continue;
+                // The tile the dragged item just left counts as nearest (a plain swap stays a swap).
+                const d = (c === me.col && r === me.row) ? -1 : Math.abs(c - it.col) + Math.abs(r - it.row);
+                if (d < dist) { dist = d; best = spot; }
+            }
+            if (!best) return null;
+            taken.push(best);
+            pos[k] = [best.col, best.row];
+        }
+        return pos;
+    };
+    const pos = place(others.filter((k) => !hit(layout[k], moved))) || place([]);
+    if (!pos) return false;
+    const profile = profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+    profileManager.freezeStoragePositions(profile, 'ship', shipId, pos);
+    return true;
+};
 /** Drop an inventory item with its top-left at client (x, y). Returns true when it landed in the grid. */
 physicalItem.dropInGrid = function (ui, cell, x, y) {
     physicalItem.previewInGrid(null);
@@ -24929,54 +26264,22 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
                 if (r.ok) { toast(isCapsuleCell(cell) ? 'STACKED ×' + r.n : 'SLOTS CONNECTED → ' + 'SML'[r.size]); ui.createUI(); return true; }
                 toast(r.reason);
             }
-            // Only S slots move. Dragging a bigger empty slot splits ONE S slot off it: the host stays put,
-            // one step smaller, and the released slot lands on the tile you dropped it on.
+            // An M / L slot moves as a whole and lands where it is dropped (splitting is the right click).
+            // Onto mounted parts or differently sized tiles: they make way.
             {
-                const sh = t.grid.getAttribute('data-ship') || shipId0;
-                const effFn = shipLoadoutManager.getSlotEffectiveSizeLevel || shipLoadoutManager.getSlotSizeLevel;
-                const lv = effFn.call(shipLoadoutManager, sh, kind, idx);
-                if (lv > 0 && !isCapsuleCell(cell)) {   // a packed stack moves as a whole; only open M/L slots split
-                    const spanOf = (l) => [[1, 1], [1, 2], [2, 2]][Math.max(0, Math.min(2, l | 0))];
-                    const [oc, or0, ow, oh] = t.at(cell);
-                    // Dropped back inside its own footprint: not a split.
-                    if (t.col < oc + ow && oc < t.col + t.w && t.row < or0 + oh && or0 < t.row + t.h) return false;
-                    // The released slot is a single tile: it needs that tile free.
-                    const blockedBy = t.all.some((c) => {
-                        if (c === cell) return false;
-                        const [c0, r0, cw, ch] = t.at(c);
-                        return t.col < c0 + cw && c0 < t.col + t.w && t.row < r0 + ch && r0 < t.row + t.h;
-                    });
-                    if (blockedBy) { toast('NO FREE TILE THERE'); return false; }
-                    let donor = shipLoadoutManager.splitLastSlot ? shipLoadoutManager.splitLastSlot(sh, kind, idx) : null;
-                    // A slot that only counts as M: cut it into two real S slots; the new one is a grid-only slot.
-                    if (donor == null && shipLoadoutManager.splitBaseSlot) donor = shipLoadoutManager.splitBaseSlot(sh, kind, idx);
-                    if (donor == null) { toast('THIS EMPTY SLOT CANNOT BE SPLIT'); return false; }
-                    const keyOf2 = (c) => c.getAttribute('data-drag-key') || (
-                        (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) +
-                        ':' + c.getAttribute('data-part-id'));
-                    const pos = {};
-                    t.all.forEach((c) => { const [c0, r0] = t.at(c); pos[keyOf2(c)] = [c0, r0]; });
-                    pos['slot:' + kind + ':' + donor] = [t.col, t.row];
-                    profileManager.freezeStoragePositions(profile, 'ship', sh, pos);
-                    // The held piece may touch another empty slot of its kind: connect right away.
-                    const ents = [];
-                    t.all.forEach((c) => {
-                        if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
-                        const [c0, r0, cw, ch] = t.at(c);
-                        ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0, w: cw, h: ch });
-                    });
-                    ents.push({ idx: donor, col: t.col, row: t.row, w: t.w, h: t.h });
-                    const am = physicalItem.autoMergeAdjacent(ui, sh, kind, ents);
-                    if (am) { toast('SLOTS CONNECTED → ' + 'SML'[am.size]); ui.createUI(); return true; }
-                    toast('SLOT SPLIT · ' + 'SML'[lv - 1] + ' + ' + 'SML'[lv - 1]);
-                    ui.createUI();
-                    return true;
+                const [, , mw, mh] = t.at(cell);
+                const uneven = overlapsAt.length > 1 || overlapsAt.some((c) => {
+                    const [, , cw, ch] = t.at(c);
+                    return cw !== mw || ch !== mh || (c.classList.contains('is-ship-slot') && !c.classList.contains('is-empty'));
+                });
+                if (uneven) {
+                    const layout = {};
+                    t.all.forEach((c) => { const [c0, r0, cw, ch] = t.at(c); layout[c.getAttribute('data-drag-key')] = { col: c0, row: r0, w: cw, h: ch }; });
+                    const ok = physicalItem.reflowGrid(t.grid.getAttribute('data-ship') || shipId0, layout, slotKey, t.col, t.row,
+                        Number(t.grid.getAttribute('data-inv-cols')), Number(t.grid.getAttribute('data-inv-rows')));
+                    if (ok) ui.createUI(); else toast('NO ROOM');
+                    return ok;
                 }
-            }
-            // Equipped frames stay put; empty frames may swap with each other.
-            if (hitSlot && hitSlot !== cell && !hitSlot.classList.contains('is-empty')) return false;
-            if (overlapsAt.some((c) => c.classList.contains('is-ship-slot') && c !== cell && !c.classList.contains('is-empty'))) {
-                return false;
             }
             const keyOf = (c) => c.getAttribute('data-drag-key') || (
                 (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) +
@@ -25163,8 +26466,9 @@ document.addEventListener('dragstart', (e) => {
 document.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest && e.target.closest(
         '.hs-bay-inv [data-part-id], .hs-bay-inv .hs-storage-cell.is-ship-slot.is-empty[data-drag-key], '
-        // OWNED SHIPS cards (station tab): empty hull slots can be rearranged there too.
-        + '.hs-ship-table .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key]'
+        // OWNED SHIPS cards (station tab) and the EQUIPMENT tab: empty hull slots can be rearranged there too.
+        + '.hs-ship-table .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key], '
+        + '.hs-equip-inv .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key]'
     );
     // Slot-picker modal (.hs-pick-inv) owns its own drag/click → install into THAT slot.
     if (!cell || cell.closest('.hs-pick-inv')
@@ -25200,6 +26504,7 @@ function toggleHangarInventorySlot(cell) {
 }
 document.addEventListener('contextmenu', (e) => {
     const cell = e.target.closest && e.target.closest('.hs-bay-inv [data-part-id]');
+    if (cell && cell.closest('#vf-in-stage-shop')) return;      // the shop toggles on its own
     // Right-click a part sitting in a hull slot: take it out onto the next free non-slot tile.
     if (cell && !cell.closest('.hs-pick-inv') && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-equipped')
         && typeof homeStationUI !== 'undefined') {
@@ -25254,6 +26559,71 @@ document.addEventListener('click', (e) => {
 // The inventory switch and its filter are remembered across reloads; restored synchronously
 // in HomeStationUI.createUI() (create-ui.js) before the first render/draw, since this
 // DOMContentLoaded listener fired too late and raced the hangar tab's own first paint.
+
+/** Left click on an empty slot: grow it (S+S stacked → M, M+M side by side → L); at the largest possible size back to S. */
+physicalItem.cycleSlotSize = function (ui, cell) {
+    const slm = shipLoadoutManager;
+    const grid = cell.closest('.hs-storage-grid');
+    const r = cell.getBoundingClientRect();
+    const t = grid && physicalItem.gridTarget(cell, r.left, r.top);
+    if (!t) return false;
+    const sh = cell.getAttribute('data-drag-ship') || grid.getAttribute('data-ship');
+    const kind = cell.getAttribute('data-part-kind') || cell.getAttribute('data-slot-pick');
+    const idx = Number(cell.getAttribute('data-slot-index'));
+    const [col, row, w, h] = t.at(cell);
+    const toast = (m) => { if (ui.showStatusToast) ui.showStatusToast(m); };
+    const keyOf = (c) => c.getAttribute('data-drag-key') || ((physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) + ':' + c.getAttribute('data-part-id'));
+    const pos = {};
+    t.all.forEach((c) => { const [c0, r0] = t.at(c); pos[keyOf(c)] = [c0, r0]; });
+    // Partner: an empty slot of the same kind and footprint, the nearest one first.
+    const dist = (c) => { const [c0, r0] = t.at(c); return Math.abs(c0 - col) + Math.abs(r0 - row); };
+    const partner = t.all.filter((c) => {
+        if (c === cell || !c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty')
+            || c.getAttribute('data-part-kind') !== kind || c.hasAttribute('data-packed') || c.hasAttribute('data-capsule')) return false;
+        const [, , cw, ch] = t.at(c);
+        return cw === w && ch === h;
+    }).sort((x, y) => dist(x) - dist(y))[0];
+    if (partner) {
+        const [oCol, oRow] = t.at(partner), oIdx = Number(partner.getAttribute('data-slot-index'));
+        const [host, donor] = oRow < row || oCol < col ? [oIdx, idx] : [idx, oIdx];
+        const res = slm.mergeEmptySlots(sh, kind, host, donor);
+        if (res.ok) {
+            pos['slot:' + kind + ':' + host] = [Math.min(col, oCol), Math.min(row, oRow)];
+            delete pos['slot:' + kind + ':' + donor];
+            profileManager.freezeStoragePositions(ui.getProfile(), 'ship', sh, pos);
+            ui.createUI();
+            return true;
+        }
+        if (res.reason !== 'MAX SIZE') { toast(res.reason); return false; }
+    }
+    // Largest size reached (or nothing to join): split back down to single S slots.
+    const pieces = [idx];
+    const freed = [];
+    for (let i = 0; i < pieces.length; i++) {
+        for (let guard = 0; guard < 8; guard++) {
+            let donor = slm.splitLastSlot(sh, kind, pieces[i]);
+            if (donor == null) donor = slm.splitBaseSlot(sh, kind, pieces[i]);
+            if (donor == null) break;
+            pieces.push(donor);
+            freed.push(donor);
+        }
+    }
+    if (!freed.length) { toast('NO SECOND EMPTY ' + String(kind).toUpperCase() + ' SLOT TO JOIN'); return false; }
+    const tiles = [];
+    for (let y = row; y < row + h; y++) for (let x = col; x < col + w; x++) tiles.push([x, y]);
+    [idx].concat(freed).forEach((n, i) => { if (tiles[i]) pos['slot:' + kind + ':' + n] = tiles[i]; });
+    profileManager.freezeStoragePositions(ui.getProfile(), 'ship', sh, pos);
+    ui.createUI();
+    return true;
+};
+document.addEventListener('click', (e) => {
+    const cell = e.target.closest && e.target.closest('.hs-storage-grid .hs-storage-cell.is-ship-slot.is-empty:not([data-packed]):not([data-capsule]):not([data-equip-select])');
+    if (!cell || e.button !== 0 || cell.closest('.hs-bay-inv') || typeof homeStationUI === 'undefined') return;
+    if (homeStationUI._storageDragEndT && performance.now() - homeStationUI._storageDragEndT < 400) return;
+    e.preventDefault();
+    e.stopPropagation();
+    physicalItem.cycleSlotSize(homeStationUI, cell);
+}, true);
 
 
 /* --- js/ui/in-stage-shop/core.js --- */
@@ -25397,7 +26767,7 @@ var InStageShop = class InStageShop {
         this._visitBag = snap.visitBag || null;
         this._partsOffer = (snap.partsOffer || []).map((e) => this._rehydratePartItem(e));
         this._perksOffer = (snap.perksOffer || []).slice();
-        this.cartBuys = new Set(snap.cartBuys || []);
+        this.cartBuys = new Set();
         this.markedForSale = new Set(snap.markedForSale || []);
         this.focusIndex = Math.max(0, Number(snap.focusIndex) || 0);
         this._faceState = 0;
@@ -26082,17 +27452,6 @@ var InStageShop = class InStageShop {
 
     creditHoverFromTarget(target) {
         if (!target || !target.closest) return null;
-        const buyNow = target.closest('[data-shop-buy-now]');
-        if (buyNow) {
-            const item = this.resolveBuyKey(buyNow.getAttribute('data-shop-buy-now'));
-            if (!item) return null;
-            const cost = Math.max(0, Math.round(Number(item.cost) || 0));
-            if (!cost) return null;
-            return {
-                delta: -cost,
-                next: Math.max(0, this.getCredits() - cost)
-            };
-        }
         const buy = target.closest('[data-shop-buy]');
         if (buy) {
             const item = this.resolveBuyKey(buy.getAttribute('data-shop-buy'));
@@ -26186,7 +27545,6 @@ var InStageShop = class InStageShop {
                 previewDelta: preview ? preview.delta : 0
             });
         }
-        this.refreshDetailBuyButton();
     }
 
     toggleMarkForSale(cell) {
@@ -26204,6 +27562,18 @@ var InStageShop = class InStageShop {
         if (this.markedForSale.has(mark)) {
             this.markedForSale.delete(mark);
         } else {
+            // The last energy core stays — counting marked cores keeps one back.
+            const core = 'energy:energy_core';
+            if (dragKey.split('#')[0] === core && typeof profileManager !== 'undefined') {
+                const P = this.getProfile();
+                const marked = Array.from(this.markedForSale)
+                    .filter((m) => this.parseSaleMarkKey(m).dragKey.split('#')[0] === core).length;
+                if (marked >= profileManager._ownedStorageCount(P, 'energy', 'energy_core') - 1) {
+                    this.flashFace('sad');
+                    this.lastMsg = 'LAST ENERGY CORE';
+                    return false;
+                }
+            }
             this.markedForSale.add(mark);
         }
         this.applySaleMarks();
@@ -26434,6 +27804,8 @@ var InStageShop = class InStageShop {
     bindInventoryInteractions(root) {
         if (!root || typeof homeStationUI === 'undefined') return;
         this._syncHomeStationOverlay();
+        // Capsules (click spreads, right-click packs) work here as in the hangar.
+        if (homeStationUI.bindCapsuleEvents) homeStationUI.bindCapsuleEvents();
         const bags = root.querySelectorAll('.vf-iss-ship-inv, .vf-iss-station-inv');
         bags.forEach((bag) => {
             bag.querySelectorAll('.hs-storage-cell[data-drag-key]').forEach((cell) => {
@@ -26446,194 +27818,6 @@ var InStageShop = class InStageShop {
                 });
             });
         });
-    }
-
-    /** Drop zones for dragging stock onto ship / station (or complete) for instant buy. */
-    _shopBuyDropTarget(x, y) {
-        const el = document.elementFromPoint(x, y);
-        if (!el || !el.closest) return null;
-        const root = document.getElementById('vf-in-stage-shop');
-        if (!root || !root.contains(el)) return null;
-        const complete = el.closest('[data-shop-complete]');
-        if (complete && !complete.disabled) return { kind: 'complete', el: complete };
-        const bag = el.closest('.vf-iss-ship-inv, .vf-iss-station-inv, .vf-iss-station, section.vf-iss-station');
-        if (bag) return { kind: 'bag', el: bag };
-        return null;
-    }
-
-    _clearShopBuyDropMarks(root) {
-        if (!root) return;
-        root.querySelectorAll('.is-shop-buy-over, .is-shop-buy-denied').forEach((n) => {
-            n.classList.remove('is-shop-buy-over', 'is-shop-buy-denied');
-        });
-    }
-
-    _shopBuyDragAfford(item, cost) {
-        const c = Math.max(0, Math.round(Number(cost) || 0));
-        if (!item || !c) return false;
-        return typeof profileManager !== 'undefined' && profileManager.canAffordCredits
-            ? profileManager.canAffordCredits(c)
-            : this.getCredits() >= c;
-    }
-
-    _markShopBuyDrop(root, x, y, item, cost) {
-        this._clearShopBuyDropMarks(root);
-        const hit = this._shopBuyDropTarget(x, y);
-        if (!hit || !hit.el) return null;
-        const afford = this._shopBuyDragAfford(item, cost);
-        hit.el.classList.add('is-shop-buy-over');
-        hit.el.classList.toggle('is-shop-buy-denied', !afford);
-        return { hit: hit, afford: afford };
-    }
-
-    /** Drag stock onto ship / station for purchase preview; drop buys immediately. */
-    bindStockDrag(root) {
-        if (!root) return;
-        root.querySelectorAll('.vf-iss-stock-grid [data-shop-buy]').forEach((cell) => {
-            cell.setAttribute('draggable', 'false');
-            cell.addEventListener('dragstart', (e) => e.preventDefault());
-            cell.addEventListener('pointerdown', (ev) => this._stockDragStart(ev, cell, root));
-        });
-    }
-
-    _stockDragStart(downEv, cell, root) {
-        if (downEv.button !== undefined && downEv.button !== 0) return;
-        const buyKey = cell.getAttribute('data-shop-buy') || '';
-        if (!buyKey) return;
-        const item = this.resolveBuyKey(buyKey);
-        const cost = Math.max(
-            0,
-            Math.round(Number((item && item.cost) || cell.getAttribute('data-shop-cost')) || 0)
-        );
-        const startX = downEv.clientX;
-        const startY = downEv.clientY;
-        const THRESH = 6;
-        let dragging = false;
-        let ghost = null;
-        let place = null;
-        let rafId = 0;
-        let lastMove = null;
-        let detailPreviewOn = false;
-
-        const walletPreviewForDrag = (x, y, afford) => {
-            if (!item || !cost || !afford) {
-                this.updateWalletProjection();
-                return;
-            }
-            this.updateWalletProjection({
-                delta: -cost,
-                next: Math.max(0, this.getCredits() - cost)
-            });
-        };
-
-        const startDrag = () => {
-            dragging = true;
-            cell.classList.add('is-dragging');
-            document.body.classList.add('hs-part-grabbing');
-            if (typeof uiTooltip !== 'undefined' && uiTooltip && uiTooltip.hide) uiTooltip.hide();
-            ghost = document.createElement('div');
-            ghost.className = 'hs-storage-drag-ghost vf-iss-stock-drag-ghost';
-            const ghostInner = cell.cloneNode(true);
-            ghostInner.classList.add('hs-storage-drag-ghost-inner');
-            const mark = ghostInner.querySelector('.vf-iss-cart-mark');
-            if (mark) mark.remove();
-            const badges = ghostInner.querySelector('.vf-iss-stock-hover-badges');
-            if (badges) {
-                badges.classList.add('is-drag-visible');
-                const costEl = badges.querySelector('.vf-iss-stock-cost');
-                if (costEl && cost) costEl.innerHTML = this.creditAmountHtml(cost, { size: 11 });
-            }
-            ghost.appendChild(ghostInner);
-            ghost.style.cssText = 'position:fixed;left:0;top:0;margin:0;pointer-events:none;z-index:10050;';
-            document.body.appendChild(ghost);
-            const o = ghost.getBoundingClientRect();
-            ghost.style.left = '100px';
-            const k = (ghost.getBoundingClientRect().left - o.left) / 100 || 1;
-            place = (x, y) => {
-                ghost.style.left = `${(x - o.left) / k - (cell.offsetWidth / 2)}px`;
-                ghost.style.top = `${(y - o.top) / k - (cell.offsetHeight / 2)}px`;
-            };
-            ghost.style.width = cell.offsetWidth + 'px';
-            ghost.style.height = cell.offsetHeight + 'px';
-        };
-
-        const applyMove = (ev) => {
-            if (!dragging) {
-                if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < THRESH) return;
-                startDrag();
-            }
-            if (place) place(ev.clientX, ev.clientY);
-            const marked = this._markShopBuyDrop(root, ev.clientX, ev.clientY, item, cost);
-            const onDropZone = !!(marked && marked.hit);
-            if (onDropZone !== detailPreviewOn) {
-                detailPreviewOn = onDropZone;
-                if (onDropZone) this.showDetail(this.detailFromStockItem(item));
-            }
-            walletPreviewForDrag(ev.clientX, ev.clientY, marked && marked.afford);
-        };
-
-        const onMove = (ev) => {
-            lastMove = ev;
-            if (!rafId) {
-                rafId = requestAnimationFrame(() => {
-                    rafId = 0;
-                    if (lastMove) applyMove(lastMove);
-                });
-            }
-        };
-
-        const cleanup = () => {
-            if (rafId) cancelAnimationFrame(rafId);
-            rafId = 0;
-            lastMove = null;
-            document.removeEventListener('pointermove', onMove);
-            document.removeEventListener('pointerup', onUp);
-            document.removeEventListener('pointercancel', onCancel);
-            document.removeEventListener('keydown', onEsc, true);
-            try {
-                if (downEv.target && downEv.target.releasePointerCapture) {
-                    downEv.target.releasePointerCapture(downEv.pointerId);
-                }
-            } catch (err) { /* ignore */ }
-            cell.classList.remove('is-dragging');
-            document.body.classList.remove('hs-part-grabbing');
-            this._clearShopBuyDropMarks(root);
-            if (ghost) { ghost.remove(); ghost = null; }
-            this.updateWalletProjection();
-        };
-
-        const onUp = (ev) => {
-            const wasDragging = dragging;
-            const drop = wasDragging ? this._shopBuyDropTarget(ev.clientX, ev.clientY) : null;
-            cleanup();
-            if (!wasDragging || !drop || !item) return;
-            const suppressClick = (e) => { e.preventDefault(); e.stopPropagation(); };
-            cell.addEventListener('click', suppressClick, { capture: true, once: true });
-            setTimeout(() => cell.removeEventListener('click', suppressClick, true), 0);
-            if (!this._shopBuyDragAfford(item, cost)) {
-                this.flashFace('sad');
-                this.lastMsg = 'NOT ENOUGH CREDITS';
-                return;
-            }
-            this.buyItemNow(item);
-        };
-
-        const onCancel = () => cleanup();
-        const onEsc = (e) => {
-            if (e.key !== 'Escape') return;
-            e.stopPropagation();
-            cleanup();
-        };
-
-        try {
-            if (downEv.target && downEv.target.setPointerCapture) {
-                downEv.target.setPointerCapture(downEv.pointerId);
-            }
-        } catch (err) { /* ignore */ }
-        document.addEventListener('pointermove', onMove);
-        document.addEventListener('pointerup', onUp);
-        document.addEventListener('pointercancel', onCancel);
-        document.addEventListener('keydown', onEsc, true);
     }
 
     getCredits() {
@@ -26660,12 +27844,7 @@ var InStageShop = class InStageShop {
         return this.flatPerks().find((i) => i.kind === kind && i.id === id) || null;
     }
 
-    /** Left-click stock: toggle cart line — credits move only on COMPLETE TRADE. */
-    purchaseItem(item) {
-        return this.toggleCartBuy(item);
-    }
-
-    /** Detail pane: charge credits and grant immediately (no cart / COMPLETE TRADE). */
+    /** Right-click / controller A: charge credits and grant immediately. */
     buyItemNow(item) {
         if (!item || typeof profileManager === 'undefined') {
             this.flashFace('sad');
@@ -26675,7 +27854,6 @@ var InStageShop = class InStageShop {
         if (!profileManager.canAffordCredits(cost)) {
             this.flashFace('sad');
             this.lastMsg = 'NOT ENOUGH CREDITS';
-            this.refreshDetailBuyButton();
             return false;
         }
         if (!this._fulfillCartBuy(item)) {
@@ -26692,53 +27870,12 @@ var InStageShop = class InStageShop {
         return true;
     }
 
-    detailBuyButtonHtml(item) {
-        if (!item || item.cost == null) return '';
-        const key = this.stockBuyKey(item);
-        if (!key) return '';
-        const cost = Math.max(0, Math.round(Number(item.cost) || 0));
-        const afford = typeof profileManager !== 'undefined' && profileManager.canAffordCredits
-            ? profileManager.canAffordCredits(cost)
-            : this.getCredits() >= cost;
-        const dis = afford ? '' : ' disabled';
-        return `<div class="vf-iss-detail-actions">` +
-            `<button type="button" class="vf-iss-detail-buy" data-shop-buy-now="${key}" data-nav-item tabindex="-1"${dis}>` +
-            `<span class="vf-iss-detail-buy-label">BUY NOW</span>` +
-            `<span class="vf-iss-detail-buy-cost">${this.creditAmountHtml(cost, { size: 14 })}</span>` +
-            `</button></div>`;
-    }
-
-    refreshDetailBuyButton() {
-        const btn = document.querySelector('#vf-in-stage-shop [data-shop-buy-now]');
-        if (!btn) return;
-        const item = this.resolveBuyKey(btn.getAttribute('data-shop-buy-now'));
-        if (!item) return;
-        const cost = Math.max(0, Math.round(Number(item.cost) || 0));
-        const afford = typeof profileManager !== 'undefined' && profileManager.canAffordCredits
-            ? profileManager.canAffordCredits(cost)
-            : this.getCredits() >= cost;
-        btn.disabled = !afford;
-    }
-
+    /** Press on whatever the cursor is on: buy stock, mark an item for sale, or click the button. */
     buyFocused() {
-        const list = this.focusables();
-        const el = list[this.focusIndex];
+        const el = this.focusables()[this.focusIndex];
         if (!el) return;
-        if (el.hasAttribute('data-shop-close')) {
-            this.close();
-            return;
-        }
-        if (el.hasAttribute('data-shop-complete')) {
-            this.completeTrade();
-            return;
-        }
-        if (el.hasAttribute('data-shop-buy-now')) {
-            this.buyItemNow(this.resolveBuyKey(el.getAttribute('data-shop-buy-now')));
-            return;
-        }
-        const key = el.getAttribute('data-shop-buy');
-        if (!key) return;
-        this.purchaseItem(this.resolveBuyKey(key));
+        if (el.hasAttribute('data-shop-buy')) this.buyItemNow(this.resolveBuyKey(el.getAttribute('data-shop-buy')));
+        else el.click();
     }
 
     applyPending() {
@@ -27092,7 +28229,7 @@ var InStageShop = class InStageShop {
             `</div>` +
             `<canvas class="vf-iss-detail-ship-canvas" data-shop-ship-canvas width="200" height="120" aria-hidden="true"></canvas>` +
             `<div class="vf-iss-detail-slots">${slotsHtml || '<div class="vf-iss-detail-rig-empty">NO SLOTS</div>'}</div>` +
-            `<p class="vf-iss-detail-rig-hint">LEFT-CLICK INV · SELL · RIGHT-CLICK · ASSIGN</p>` +
+            `<p class="vf-iss-detail-rig-hint">RIGHT-CLICK STOCK · BUY — LEFT-CLICK INV · SELL — RIGHT-CLICK INV · ASSIGN</p>` +
             `</section>`;
     }
 
@@ -27168,6 +28305,8 @@ var InStageShop = class InStageShop {
 
     detailStatRowsHtml(lines, compareMeta) {
         const meta = compareMeta || {};
+        const table = this.detailPartTableHtml(lines, meta);
+        if (table) return table;
         const ui = typeof homeStationUI !== 'undefined' ? homeStationUI : null;
         const shipId = meta.shipId || (this.getProfile() && this.getProfile().activeShipId);
         const partDefId = (meta.partId && typeof profileManager !== 'undefined' && profileManager.partDefId)
@@ -27205,6 +28344,67 @@ var InStageShop = class InStageShop {
         return out.join('');
     }
 
+    /**
+     * Parts as one table, same look as on the PARTS step: icon, name, value and the change against what is
+     * fitted. The shop class roll band sits under the stat it varies. null for anything that is no part.
+     */
+    detailPartTableHtml(lines, meta) {
+        const psm = typeof profileSelectionManager !== 'undefined' ? profileSelectionManager : null;
+        if (!psm || !psm.partDetails || !meta.partId || !meta.kind || typeof shipLoadoutManager === 'undefined') return null;
+        const defId = (typeof profileManager !== 'undefined' && profileManager.partDefId && profileManager.partDefId(meta.partId)) || meta.partId;
+        const mul = meta.statMul || {};
+        const num = (v) => Math.round(v * 10) / 10;
+        /** label -> value of a part, fire rate instead of cooldown so that "more" is always better. */
+        const values = (id, roll) => {
+            const out = new Map(psm.partDetails(meta.kind, id).rows);
+            if (meta.kind !== 'weapon') return out;
+            const cooldown = parseFloat(out.get('COOLDOWN'));
+            const shots = Number(out.get('SHOTS')) || 1;
+            if (out.has('DAMAGE')) out.set('DAMAGE', Math.round(out.get('DAMAGE') * (roll.dmgMul || 1)));
+            if (out.has('SHOT SPEED')) out.set('SHOT SPEED', num(out.get('SHOT SPEED') * (roll.spdMul || 1)));
+            if (cooldown) {
+                const cd = cooldown * (roll.cdMul || 1);
+                out.delete('COOLDOWN');
+                out.set('FIRE RATE', num(1000 / cd) + '/S');
+                out.set('DPS', Math.round((Number(out.get('DAMAGE')) || 0) * shots * 1000 / cd));
+            }
+            return out;
+        };
+        const mine = values(defId, mul);
+        if (!mine.size) return null;
+        const shipId = meta.shipId || (this.getProfile() && this.getProfile().activeShipId);
+        const otherId = shipId ? this.shopEquippedCompareId(shipId, meta.kind, meta.partId) : null;
+        const other = otherId && otherId !== meta.partId
+            ? values((profileManager.partDefId && profileManager.partDefId(otherId)) || otherId, {}) : null;
+        const src = (lines || []).map(String);
+        const range = src.find((l) => /^CLASS RANGE ·/i.test(l)) || '';
+        const band = (key) => (new RegExp(key + ' ([^·]+)').exec(range) || [])[1];
+        const BAND = { DAMAGE: 'DMG', 'SHOT SPEED': 'SPD', 'FIRE RATE': 'RATE' };
+        const LESS_IS_BETTER = { 'ENERGY / SHOT': true };
+        const order = ['DPS', 'DAMAGE', 'SHOTS', 'FIRE RATE', 'SHOT SPEED', 'ENERGY / SHOT', 'AMMO'];
+        const rank = (k) => (order.indexOf(k) + 1) || 99;
+        const rows = [...mine.keys()].sort((x, y) => rank(x) - rank(y)).map((label) => {
+            const value = mine.get(label);
+            const color = window.vfStats.match(label).color;
+            const a = parseFloat(value), b = other ? parseFloat(other.get(label)) : NaN;
+            const d = Number.isFinite(a) && Number.isFinite(b) ? num(a - b) : 0;
+            const good = LESS_IS_BETTER[label] ? d < 0 : d > 0;
+            const delta = d ? `<em class="${good ? 'is-up' : 'is-down'}">${d > 0 ? '▲ +' : '▼ '}${d}</em>` : '<em></em>';
+            const roll = BAND[label] && band(BAND[label]);
+            return `<div class="vf-iss-row" style="--st:${color}">${psm.partStatIconHtml(label)}<span>${label}` +
+                (roll ? `<small>ROLL ${roll.trim()}</small>` : '') + `</span><b>${value}</b>${delta}</div>`;
+        });
+        const cls = src.find((l) => /^CLASS ·/i.test(l));
+        const size = src.find((l) => /^SIZE · /.test(l));
+        const notes = src.filter((l) => /^(REVERTS|DURATION|AMMO \d|MARKED FOR SALE|MK\d)/i.test(l) || / VERSION:/.test(l));
+        const esc = (t) => t.replace(/</g, '&lt;');
+        return `<div class="vf-iss-table">` +
+            (cls || size ? `<div class="vf-iss-chips">${cls ? `<i>${esc(cls.replace(/^CLASS · /i, ''))}</i>` : ''}${size ? `<i>SIZE ${esc(size.replace(/^SIZE · /, ''))}</i>` : ''}</div>` : '') +
+            rows.join('') +
+            (other ? '<p class="vf-iss-vs">▲▼ AGAINST THE FITTED PART</p>' : '') +
+            notes.map((l) => `<p>${esc(l)}</p>`).join('') + `</div>`;
+    }
+
     /** Paint the right-hand detail pane for a stock item or inventory cell. */
     showDetail(payload) {
         const root = document.querySelector('#vf-in-stage-shop #vf-iss-detail-item');
@@ -27232,8 +28432,7 @@ var InStageShop = class InStageShop {
             tag +
             cost +
             `</div></div>` +
-            `<div class="vf-iss-detail-stats">${this.detailStatRowsHtml(payload.lines || [], payload.compareMeta)}</div>` +
-            (payload.item ? this.detailBuyButtonHtml(payload.item) : '');
+            `<div class="vf-iss-detail-stats">${this.detailStatRowsHtml(payload.lines || [], payload.compareMeta)}</div>`;
     }
 
     /** Right-click inventory: equip into the first fitting slot, or unequip when already mounted. */
@@ -27364,7 +28563,12 @@ var InStageShop = class InStageShop {
 
     bindDetailHover(root) {
         if (!root) return;
+        let last = null;
         const update = (target) => {
+            // Once per tile: rebuilding the detail pane on every mouse move lags.
+            const tile = (target && target.closest && target.closest('[data-shop-buy], .hs-storage-cell[data-drag-key]')) || target;
+            if (tile === last) return;
+            last = tile;
             const buy = target && target.closest && target.closest('[data-shop-buy]');
             if (buy) {
                 this.showDetail(this.detailFromStockItem(
@@ -27385,7 +28589,7 @@ var InStageShop = class InStageShop {
         };
         root.addEventListener('mousemove', (e) => update(e.target));
         root.addEventListener('focusin', (e) => update(e.target));
-        root.addEventListener('mouseleave', () => this.updateWalletProjection());
+        root.addEventListener('mouseleave', () => { last = null; this.updateWalletProjection(); });
     }
 
     /** Pixel silhouette matching in-world power-up pickups (POWER_UPS). */
@@ -27444,68 +28648,101 @@ var InStageShop = class InStageShop {
         }
     }
 
-    /** Focusable: stock cells + complete + close. */
+    /** Everything the cursor can reach: stock, filters, ship and station tiles, trade and close. */
+    get NAV_SELECTOR() {
+        return '[data-shop-buy], [data-shop-filter], [data-buy-supply], .vf-iss-ship-inv .hs-storage-cell[data-drag-key], ' +
+            '.vf-iss-station-inv .hs-storage-cell[data-drag-key], [data-shop-complete], [data-shop-close]';
+    }
+
     focusables() {
         const root = document.getElementById('vf-in-stage-shop');
         if (!root) return [];
-        return Array.from(root.querySelectorAll(
-            '[data-shop-buy], [data-shop-buy-now], [data-shop-complete], [data-shop-close]'
-        ));
+        return Array.from(root.querySelectorAll(this.NAV_SELECTOR))
+            .filter((el) => !el.disabled && el.getClientRects().length);
     }
 
     updateFocusDisplay() {
+        const root = document.getElementById('vf-in-stage-shop');
         const list = this.focusables();
         if (!list.length) return;
-        if (this.focusIndex < 0) this.focusIndex = list.length - 1;
-        if (this.focusIndex >= list.length) this.focusIndex = 0;
-        list.forEach((el, i) => {
-            const on = i === this.focusIndex;
-            el.classList.toggle('nav-focused', on);
-            el.classList.toggle('is-focused', on);
-            if (on) {
-                try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
-                if (typeof gamepadCursor !== 'undefined' && gamepadCursor.follow) {
-                    gamepadCursor.follow(el);
-                }
-                if (el.hasAttribute('data-shop-buy') || el.hasAttribute('data-shop-buy-now')) {
-                    const raw = el.getAttribute('data-shop-buy') || el.getAttribute('data-shop-buy-now');
-                    this.showDetail(this.detailFromStockItem(this.resolveBuyKey(raw)));
-                }
-            }
-        });
+        this.focusIndex = Math.max(0, Math.min(this.focusIndex, list.length - 1));
+        root.querySelectorAll('.nav-focused').forEach((el) => el.classList.remove('nav-focused', 'is-focused'));
+        const el = list[this.focusIndex];
+        el.classList.add('nav-focused', 'is-focused');
+        try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = el.getBoundingClientRect();
+        this._focusPos = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        if (typeof gamepadCursor !== 'undefined' && gamepadCursor.follow) gamepadCursor.follow(el);
+        if (el.hasAttribute('data-shop-buy')) {
+            this.showDetail(this.detailFromStockItem(this.resolveBuyKey(el.getAttribute('data-shop-buy'))));
+        } else if (el.hasAttribute('data-drag-key')) {
+            this.showDetail(this.detailFromInvCell(el));
+        }
     }
 
+    /** After a re-render the cursor stays where it was on screen. */
+    restoreFocus() {
+        const p = this._focusPos;
+        if (p) {
+            let best = Infinity;
+            this.focusables().forEach((el, i) => {
+                const r = el.getBoundingClientRect();
+                const d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y);
+                if (d < best) { best = d; this.focusIndex = i; }
+            });
+        }
+        this.updateFocusDisplay();
+    }
+
+    /** Move to the nearest target in the pressed direction, as seen on screen. */
     moveFocus(dx, dy) {
         const list = this.focusables();
-        if (!list.length) return;
-        const cols = this._stockCols || 3;
-        const stockCount = this.flatStock().length;
-        // Last item is CLOSE — treat as its own row.
-        let idx = this.focusIndex;
-        if (idx >= stockCount) {
-            if (dy < 0 || dx !== 0) idx = Math.min(stockCount - 1, Math.max(0, idx));
-            else return;
-        } else {
-            const col = idx % cols;
-            const row = Math.floor(idx / cols);
-            let nc = col + dx;
-            let nr = row + dy;
-            if (dy > 0 && (row + 1) * cols >= stockCount) {
-                // Drop to CLOSE
-                this.focusIndex = stockCount; // close button index among focusables if present
-                // focusables = stock + close → close at stockCount
-                this.updateFocusDisplay();
-                return;
-            }
-            if (nc < 0) nc = cols - 1;
-            if (nc >= cols) nc = 0;
-            const next = nr * cols + nc;
-            if (next < 0) idx = stockCount; // wrap to close
-            else if (next >= stockCount) idx = Math.min(stockCount - 1, Math.max(0, next));
-            else idx = next;
+        const cur = list[this.focusIndex];
+        if (!cur) return this.updateFocusDisplay();
+        const a = cur.getBoundingClientRect();
+        let best = -1;
+        let bestScore = Infinity;
+        list.forEach((el, i) => {
+            if (el === cur) return;
+            const b = el.getBoundingClientRect();
+            const ox = (b.left + b.width / 2) - (a.left + a.width / 2);
+            const oy = (b.top + b.height / 2) - (a.top + a.height / 2);
+            const ahead = dx ? (b.left + b.width / 2 - (dx > 0 ? a.right : a.left)) * dx
+                : (b.top + b.height / 2 - (dy > 0 ? a.bottom : a.top)) * dy;
+            if (ahead <= 0) return;
+            const gap = dx ? Math.max(0, b.top - a.bottom, a.top - b.bottom)
+                : Math.max(0, b.left - a.right, a.left - b.right);
+            const score = Math.abs(dx ? ox : oy) + (gap > 0 ? 300 + gap * 4 : 0) + Math.abs(dx ? oy : ox) * 0.3;
+            if (score < bestScore) { bestScore = score; best = i; }
+        });
+        if (best >= 0) { this.focusIndex = best; this.updateFocusDisplay(); }
+    }
+
+    /** LB / RB: jump between STOCK, SHIP and STATION. */
+    jumpZone(step) {
+        const zones = ['.vf-iss-stock', '.vf-iss-ship-inv', '.vf-iss-station-inv'];
+        const list = this.focusables();
+        const cur = list[this.focusIndex];
+        let z = zones.findIndex((sel) => cur && cur.closest(sel));
+        for (let n = 0; n < zones.length; n++) {
+            z = (z + step + zones.length) % zones.length;
+            const i = list.findIndex((el) => el.closest(zones[z]) && !el.hasAttribute('data-shop-filter'));
+            if (i >= 0) { this.focusIndex = i; this.updateFocusDisplay(); return; }
         }
-        this.focusIndex = idx;
-        this.updateFocusDisplay();
+    }
+
+    /** Controller buttons beyond A / B: X = equip, unequip, pack; LB / RB = change area. */
+    padButton(name) {
+        if (name === 'lb') return this.jumpZone(-1);
+        if (name === 'rb') return this.jumpZone(1);
+        const el = this.focusables()[this.focusIndex];
+        if (el && el.hasAttribute('data-drag-key')) {
+            const r = el.getBoundingClientRect();
+            el.dispatchEvent(new MouseEvent('contextmenu', {
+                bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 4
+            }));
+        }
     }
 
     /**
@@ -27544,10 +28781,11 @@ var InStageShop = class InStageShop {
 
     shopHelpTipText() {
         return [
-            'STOCK — click toggles cart (credits on COMPLETE TRADE)',
-            'INVENTORY — left-click sell mark, right-click assign',
+            'STOCK — right-click or controller A buys',
+            'INVENTORY — left-click / A sell mark, right-click / X assign or pack',
+            'CONTROLLER — D-pad / stick moves, LB / RB changes area, B closes',
             'Drag items between ship / station bags to sort',
-            'Settle sells and buys with COMPLETE TRADE'
+            'Settle sells with COMPLETE TRADE'
         ].join('\n');
     }
 
@@ -27634,8 +28872,8 @@ var InStageShop = class InStageShop {
             // First paint guess: main column beside DETAIL (~1.6/2.5 of body).
             const usableW = Math.max(320, Math.floor(hostW * 0.58));
             const usableH = Math.max(240, Math.floor(hostH * 0.62));
-            const cols = Math.max(this.STOCK_COLS || 7, 8) * 2;
-            const rows = 3 + 3;
+            const cols = 10;
+            const rows = 4 + 4;
             const gap = this.SHOP_GAP_PX;
             const fromW = Math.floor((usableW - gap * (cols - 1) - 12) / cols);
             const fromH = Math.floor((usableH - gap * (rows - 1) - 72) / rows);
@@ -27681,6 +28919,14 @@ var InStageShop = class InStageShop {
         const availH = main.clientHeight;
         if (availW < 80 || availH < 80) return this.SHOP_CELL_PX;
 
+        // Same room and same grid shapes -> same answer: skip the search (each step is a full layout).
+        const fitKey = availW + 'x' + availH + '|' + Array.from(host.querySelectorAll('[data-inv-cols]'),
+            (g) => g.getAttribute('data-inv-cols') + 'x' + g.getAttribute('data-inv-rows')).join(',');
+        if (fitKey === this._fitKey) {
+            this.applyShopCellSize(host, this._fitKeyCell);
+            return this._fitKeyCell;
+        }
+
         const bags = host.querySelectorAll('.vf-iss-ship-inv, .vf-iss-station-inv');
         const prevBag = [];
         bags.forEach((bag) => {
@@ -27712,6 +28958,8 @@ var InStageShop = class InStageShop {
             }
         }
         this.applyShopCellSize(host, best);
+        this._fitKey = fitKey;
+        this._fitKeyCell = best;
         main.style.overflow = prevOverflow;
         prevBag.forEach((p) => {
             p.el.style.maxHeight = p.maxHeight;
@@ -27845,7 +29093,9 @@ var InStageShop = class InStageShop {
     /** One shelf for both types; temporary items carry the clock badge (stockCellHtml). */
     stockGridHtml() {
         const bag = this.shopStockLayout();
-        const cols = bag.cols * 2;
+        // Exactly as wide as SHIP + STATION below (their widths depend on hull and station): one aligned block.
+        const colsOf = (html) => Number((/data-inv-cols="(\d+)"/.exec(html || '') || [])[1]) || 0;
+        const cols = Math.max(10, colsOf(this.shipInventoryHtml()) + colsOf(this.stationInventoryHtml()));
         this._stockCols = cols;
         const layout = this.slotLayout();
         const cs = layout.cell;
@@ -27918,7 +29168,7 @@ var InStageShop = class InStageShop {
         if (!profile || typeof homeStationUI === 'undefined' || !homeStationUI.renderStationStorage) {
             return this.emptyBagHtml('STATION EMPTY');
         }
-        const bagCols = this.shopStockLayout().cols;
+        const bagCols = 6;
         const { html } = this.withShopSlotSize(() => homeStationUI.renderStationStorage(profile, {
             tipAction: false,
             compactSpans: false,
@@ -27946,12 +29196,33 @@ var InStageShop = class InStageShop {
     }
 
     /** Ship + station bags (+ queued stage buys). */
+    /** Only some traders sell hull slots (about every third planet, always the same ones). */
+    sellsSlots() {
+        const name = String(this.planetContext().name || '');
+        let h = 0;
+        for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+        return h % 3 === 0;
+    }
+
+    slotOfferHtml() {
+        const shipId = (this.getProfile() || {}).activeShipId;
+        const offer = shipId && this.sellsSlots() && profileManager.getShopSlotOffer(shipId);
+        if (!offer) return '';
+        const poor = this.getCredits() < offer.price;
+        return `<div class="vf-iss-slot-offer"><span>NEW SLOT · ${offer.price}c</span>` +
+            ['weapon', 'defense', 'ability', 'energy'].map((kind) =>
+                `<button type="button" data-shop-slot="${kind}" data-nav-item tabindex="-1"${poor ? ' disabled' : ''}>` +
+                `${this._slotArmed === kind ? 'CONFIRM?' : kind.toUpperCase()}</button>`).join('') +
+            `</div>`;
+    }
+
     inventoryColumnsHtml() {
         const layout = this.slotLayout();
         return `<div class="vf-iss-bags">` +
             `<section class="vf-iss-col vf-iss-ship">` +
             `<h3 class="vf-iss-col-title">SHIP</h3>` +
             `<div class="vf-iss-ship-inv hs-slot-picker">${this.shipInventoryHtml()}</div>` +
+            this.slotOfferHtml() +
             `</section>` +
             `<section class="vf-iss-col vf-iss-station">` +
             `<h3 class="vf-iss-col-title">STATION</h3>` +
@@ -28096,22 +29367,16 @@ var InStageShop = class InStageShop {
                     this.persistShopSession();
                     return;
                 }
-                const buyNowBtn = e.target.closest('[data-shop-buy-now]');
-                if (buyNowBtn) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const list = this.focusables();
-                    const idx = list.indexOf(buyNowBtn);
-                    if (idx >= 0) this.focusIndex = idx;
-                    this.buyItemNow(this.resolveBuyKey(buyNowBtn.getAttribute('data-shop-buy-now')));
-                    return;
-                }
-                const buyBtn = e.target.closest('[data-shop-buy]');
-                if (buyBtn) {
-                    const list = this.focusables();
-                    const idx = list.indexOf(buyBtn);
-                    if (idx >= 0) this.focusIndex = idx;
-                    this.purchaseItem(this.resolveBuyKey(buyBtn.getAttribute('data-shop-buy')));
+                const slotBtn = e.target.closest('[data-shop-slot]');
+                if (slotBtn) {
+                    const kind = slotBtn.getAttribute('data-shop-slot');
+                    // Expensive: the first click only arms the button.
+                    if (this._slotArmed !== kind) { this._slotArmed = kind; this.renderDom(); return; }
+                    this._slotArmed = null;
+                    const res = profileManager.buyShopSlot(this.getProfile().activeShipId, kind);
+                    this.lastMsg = res.ok ? `BOUGHT · −${res.price}c · ${kind.toUpperCase()} SLOT` : res.reason;
+                    this.renderDom();
+                    this.persistShopSession();
                     return;
                 }
                 if (e.target.closest('[data-shop-complete]')) {
@@ -28124,23 +29389,29 @@ var InStageShop = class InStageShop {
                 const cell = e.target.closest(
                     '.vf-iss-ship-inv .hs-storage-cell[data-drag-key], .vf-iss-station-inv .hs-storage-cell[data-drag-key]'
                 );
+                const stock = e.target.closest('[data-shop-buy]');
+                if (stock) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.buyItemNow(this.resolveBuyKey(stock.getAttribute('data-shop-buy')));
+                    return;
+                }
                 if (!cell) return;
                 e.preventDefault();
                 e.stopPropagation();
                 this.toggleInventoryAssign(cell);
             });
             el.addEventListener('mousemove', (e) => {
-                const btn = e.target.closest(
-                    '[data-shop-buy], [data-shop-buy-now], [data-shop-complete], [data-shop-close]'
-                );
-                if (btn) {
-                    const list = this.focusables();
-                    const idx = list.indexOf(btn);
-                    if (idx >= 0 && idx !== this.focusIndex) {
-                        this.focusIndex = idx;
-                        this.updateFocusDisplay();
-                    }
-                }
+                // The mouse only remembers where it is (for the next pad press): no focus, scroll or detail work
+                // here — CSS hover already highlights, and that work made every mouse move lag.
+                const btn = e.target.closest(this.NAV_SELECTOR);
+                if (!btn || btn === this._hoverEl) return;
+                this._hoverEl = btn;
+                const idx = this.focusables().indexOf(btn);
+                if (idx < 0) return;
+                this.focusIndex = idx;
+                this._focusPos = { x: e.clientX, y: e.clientY };
+                el.querySelectorAll('.nav-focused').forEach((n) => n.classList.remove('nav-focused', 'is-focused'));
             });
             this.bindDetailHover(el);
         }
@@ -28165,7 +29436,6 @@ var InStageShop = class InStageShop {
             `</div></div>` +
             `<div class="vf-iss-head-actions">` +
             `${this.shopHelpButtonHtml()}` +
-            `<button type="button" class="vf-iss-close" data-shop-close data-nav-item tabindex="-1">CLOSE [E / B]</button>` +
             `</div></header>` +
             this.walletRowHtml() +
             pendingNote +
@@ -28177,6 +29447,7 @@ var InStageShop = class InStageShop {
             `</section>` +
             this.inventoryColumnsHtml() +
             `<footer class="vf-iss-foot">` +
+            `<button type="button" class="vf-iss-close" data-shop-close data-nav-item tabindex="-1">CLOSE [E / B]</button>` +
             `<button type="button" class="vf-iss-complete" data-shop-complete data-nav-item tabindex="-1" disabled><span class="vf-iss-complete-main">COMPLETE TRADE</span></button>` +
             `</footer>` +
             `</div>` +
@@ -28191,20 +29462,13 @@ var InStageShop = class InStageShop {
             voxelPortrait.scan(el);
         }
         this.bindInventoryInteractions(el);
-        this.bindStockDrag(el);
         this.paintDetailShipCanvas(el);
         this.applySaleMarks();
         this.applyCartMarks();
         this.updateCompleteButton();
         this.updateWalletProjection();
         this.focusIndex = Math.min(keepFocus, Math.max(0, this.focusables().length - 1));
-        this.updateFocusDisplay();
-        const focused = this.focusables()[this.focusIndex];
-        if (focused && focused.hasAttribute('data-shop-buy')) {
-            this.showDetail(this.detailFromStockItem(
-                this.resolveBuyKey(focused.getAttribute('data-shop-buy'))
-            ));
-        }
+        this.restoreFocus();
         this.bindShopResize(el);
         // Grow bags to fill main (beside DETAIL) without scrolling; re-renders once.
         if (!this._fittingLock) {
@@ -28530,7 +29794,7 @@ extendClass(HomeStationUI, {
             `</div>` +
             `<div class="hs-panel hs-equip-col hs-panel-storage">` +
             this.panelTitle('hsShip', 'SHIP STORAGE') +
-            `<div class="hs-row">${this.renderShipStorage(profile, shipId, { selectKey: this.expandedEquipItem })}</div>` +
+            `<div class="hs-row">${this.renderBayShipInventoryGrid(profile, shipId, { selectKey: this.expandedEquipItem })}</div>` +
             `</div>` +
             `</div>` +
             selected +
@@ -28541,8 +29805,89 @@ extendClass(HomeStationUI, {
     /** Clear up/down marks on ship-card stat chips. */
     clearShipStatCompareMarks() {
         if (!this.overlay) return;
+        this.overlay.querySelectorAll('.hs-ship-stat[data-was]').forEach((el) => {
+            el.querySelector('b').textContent = el.getAttribute('data-was');
+            el.removeAttribute('data-was');
+            el.style.width = '';
+        });
         this.overlay.querySelectorAll('.hs-ship-stat.is-worse, .hs-ship-stat.is-better, .hs-ship-stat.is-affected').forEach((el) => {
             el.classList.remove('is-worse', 'is-better', 'is-affected');
+        });
+    },
+
+    /** The ship-card numbers, keyed like their data-stat attribute. */
+    shipStatValues(shipId) {
+        const cfg = (typeof shipConfigManager !== 'undefined') ? shipConfigManager.getConfig(shipId) : {};
+        const m = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel)
+            ? shipConfigManager.getMergedModel(shipId) : cfg;
+        const guns = (m.loadout && m.loadout.weapons) || [];
+        return {
+            damage: m.weaponConfig
+                ? Math.round(guns.reduce((n, w) => n + (Number(m.weaponConfig[w] && m.weaponConfig[w].damage) || 0), 0)
+                    * (Number(m.abilityDamageMul) || 1) * 10) / 10
+                : cfg.damage,
+            health: m.maxHealth,
+            armor: (Number(m.armor) || 0) + (Number(m.damageReduction) || 0),
+            speed: m.speed,
+            energy: m.maxEnergy
+        };
+    },
+
+    /** The numbers the ship would have with the part mounted: a free slot is filled, else the first swapped. */
+    shipStatValuesWith(shipId, kind, defId) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const bucket = { weapon: 'weapons', defense: 'defenses', ability: 'abilities', energy: 'energy' }[kind];
+        if (!slm || !bucket) return null;
+        const next = JSON.parse(JSON.stringify(slm.getLoadout(shipId)));
+        const caps = slm.getSlotCaps(shipId, slm.resolveModelClass(shipId));
+        if (kind === 'weapon') {
+            const slots = (next.weaponSlots || next.weapons || []).slice();
+            const count = slm.weaponMountSlots ? slm.weaponMountSlots(caps.weapons) : slots.length;
+            let at = 0;
+            while (at < count && slots[at]) at++;
+            slots[at < count ? at : 0] = defId;
+            next.weaponSlots = Array.from(slots, (w) => w || null);
+            next.weapons = next.weaponSlots.filter(Boolean);
+        } else {
+            const list = (next[bucket] || []).filter(Boolean);
+            if (list.length < (caps[bucket] || 0)) list.push(defId);
+            else list[0] = defId;
+            next[bucket] = list;
+        }
+        const own = Object.prototype.hasOwnProperty.call(slm, 'getLoadout');
+        const real = slm.getLoadout;
+        slm.getLoadout = function (id) {
+            return String(id) === String(shipId) ? JSON.parse(JSON.stringify(next)) : real.call(this, id);
+        };
+        try {
+            return this.shipStatValues(shipId);
+        } finally {
+            if (own) slm.getLoadout = real; else delete slm.getLoadout;
+        }
+    },
+
+    /** Show the new value in place on every ship-card stat the part would change. */
+    previewShipStats(shipId, kind, defId, root) {
+        const after = this.shipStatValuesWith(shipId, kind, defId);
+        if (!after) return;
+        const before = this.shipStatValues(shipId);
+        const round = (v) => Math.round((Number(v) || 0) * 100) / 100;
+        Object.keys(after).forEach((stat) => {
+            const was = round(before[stat]);
+            const now = round(after[stat]);
+            if (was === now) return;
+            (root || this.overlay).querySelectorAll(`.hs-ship-table-name .hs-ship-stat[data-stat="${stat}"]`).forEach((el) => {
+                el.classList.remove('is-affected', 'is-worse', 'is-better');
+                el.classList.add(now < was ? 'is-worse' : 'is-better');
+                const num = el.querySelector('b');
+                if (!num) return;
+                if (!el.hasAttribute('data-was')) {
+                    // Hold the chip at its size: only the number inside changes.
+                    if (el.offsetWidth) el.style.width = el.offsetWidth + 'px';
+                    el.setAttribute('data-was', num.textContent);
+                }
+                num.textContent = stat === 'speed' ? window.vfStats.thrust(now) : String(now);
+            });
         });
     },
 
@@ -28564,35 +29909,26 @@ extendClass(HomeStationUI, {
         return out;
     },
 
-    /** Light up the ship-card stats the hovered part affects. */
+    /** Light up the ship-card stats the hovered part affects, with the values it would bring. */
     markAffectedStatsForPart(kind, id, scopeEl) {
         if (!this.overlay) return;
+        const card = scopeEl && scopeEl.closest ? scopeEl.closest('.hs-ship-card') : null;
+        const root = card || this.overlay;
         this.affectedStatsOfPart(kind, id).forEach((stat) => {
-            const card = scopeEl && scopeEl.closest ? scopeEl.closest('.hs-ship-card') : null;
-            const root = card || this.overlay;
             root.querySelectorAll(`.hs-ship-table-name .hs-ship-stat[data-stat="${stat}"]`).forEach((el) => el.classList.add('is-affected'));
         });
+        if (scopeEl && scopeEl.classList && scopeEl.classList.contains('is-equipped')) return;
+        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+        const shipId = (scopeEl && scopeEl.getAttribute && (scopeEl.getAttribute('data-drag-ship') || scopeEl.getAttribute('data-ship')))
+            || (p && p.activeShipId) || '';
+        if (shipId) this.previewShipStats(shipId, kind, id, root);
     },
 
-    /** Mark ship-card damage when a weapon would upgrade/downgrade vs the mounted gun. */
+    /** Preview for a weapon that is not mounted on this ship yet. */
     markShipStatCompareForWeapon(shipId, defId) {
-        if (!this.overlay || !shipId || !defId || typeof weaponConfigManager === 'undefined') return;
+        if (!this.overlay || !shipId || !defId) return;
         if (this._itemIsEquippedOnShip && this._itemIsEquippedOnShip(shipId, 'weapons', defId)) return;
-        const L = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager.getLoadout(shipId) : null;
-        const mounted = (L && (L.weaponSlots || L.weapons)) || [];
-        const compareId = mounted.find((w) => w) || null;
-        if (!compareId || compareId === defId) return;
-        const w = weaponConfigManager.getWeapon(defId);
-        const c = weaponConfigManager.getWeapon(compareId);
-        if (!w || !c) return;
-        const mine = Number(w.damage) || 0;
-        const theirs = Number(c.damage) || 0;
-        if (mine === theirs) return;
-        const el = this.overlay.querySelector(
-            `.hs-ship-table-name .hs-ship-stat[data-stat="damage"]`
-        );
-        if (!el) return;
-        el.classList.add(mine < theirs ? 'is-worse' : 'is-better');
+        this.previewShipStats(shipId, 'weapon', defId);
     },
 
     /** Highlight ship-card numbers for the selected storage part (equipment tab). */

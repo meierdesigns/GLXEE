@@ -219,8 +219,9 @@ extendClass(ShipConfigManager, {
             const activeWeapon = (L.weapons && L.weapons[0]) || weaponKey;
             merged.defaultWeapon = activeWeapon;
             merged.weaponConfig = Object.assign({}, merged.weaponConfig || {});
-            const bonuses = (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses)
-                ? profileManager.getModuleUpgradeBonuses()
+            // MODULES upgrades only work on the part types that suit this ship.
+            const bonuses = (typeof profileManager !== 'undefined' && profileManager.getShipModuleBonuses)
+                ? profileManager.getShipModuleBonuses(cfg.id, { defenses: L.defenses, abilities: L.abilities })
                 : null;
             const weaponOcc = {};
             const resolveInstance = (bucket, defId) => {
@@ -261,9 +262,11 @@ extendClass(ShipConfigManager, {
                 const tuneDmgMul = 0.85 + tune * 0.3;
                 const tuneCdMul = 1.15 - tune * 0.3;
                 if (bonuses) {
-                    const dmgMul = bonuses.weaponDamageMul * ((itemBonus && itemBonus.damageMul) || 1)
+                    const gun = this.suitsPart(cfg.id, 'weapons', w) ? onlyTrackedBonuses(bonuses, 'weapons', [w])
+                        : { weaponDamageMul: 1, weaponCooldownMul: 1, weaponProjectileBonus: 0 };
+                    const dmgMul = gun.weaponDamageMul * ((itemBonus && itemBonus.damageMul) || 1)
                         * ((modeDef && modeDef.damageMul) || 1) * tuneDmgMul;
-                    const cdMul = bonuses.weaponCooldownMul * ((itemBonus && itemBonus.cooldownMul) || 1)
+                    const cdMul = gun.weaponCooldownMul * ((itemBonus && itemBonus.cooldownMul) || 1)
                         * ((modeDef && modeDef.cooldownMul) || 1) * tuneCdMul;
                     if (entry.damage != null) {
                         entry.damage = Math.max(1, Math.round(Number(entry.damage) * dmgMul));
@@ -283,10 +286,10 @@ extendClass(ShipConfigManager, {
                     if (entry.spreadAngle != null && modeDef && modeDef.spreadMul) {
                         entry.spreadAngle = Number(entry.spreadAngle) * modeDef.spreadMul;
                     }
-                    if (bonuses.weaponProjectileBonus > 0) {
+                    if (gun.weaponProjectileBonus > 0) {
                         entry.projectileCount = Math.max(
                             1,
-                            Math.round(Number(entry.projectileCount) || 1) + bonuses.weaponProjectileBonus
+                            Math.round(Number(entry.projectileCount) || 1) + gun.weaponProjectileBonus
                         );
                     }
                 }

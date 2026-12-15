@@ -17,7 +17,7 @@ class HomeStationUI {
         this._escMenuCoolKeyUp = null;
         this.onClose = null;
         this.tab = 'station'; // station | upgrade | hangar | shop | craft | travel | explorations | play
-        this.upgradeSubTab = 'station'; // station | ships | modules | factions | equipment
+        this.upgradeSubTab = 'ships'; // station | ships | modules | factions | equipment
         this.shopCategory = 'resources'; // resources | ships | blueprints | parts | portals | styles
         this.shopFilter = 'all';
         this.shopSort = 'name'; // name | cost | tier
@@ -75,7 +75,7 @@ class HomeStationUI {
         } catch (e) { /* ignore */ }
         this.applyMenuOrder();
         // Hangar + factions upgrades live inside the station tree page.
-        this._upgradeSubTabs = ['station', 'ships', 'modules', 'factions', 'equipment'];
+        this._upgradeSubTabs = ['ships', 'equipment'];
         this.selectedUpgradeNode = null;
         this.expandedEquipItem = null;
         this._upgTipHost = null;
@@ -130,6 +130,7 @@ class HomeStationUI {
         ];
         this._tabMeta = {
             station: { label: 'STATION', icon: 'hsStation' },
+            tree: { label: 'SKILL TREE', icon: 'hsStation' },
             upgrade: { label: 'UPGRADE', icon: 'hsUpgrade' },
             hangar: { label: 'HANGAR', icon: 'hsHangar' },
             shop: { label: 'SHOP', icon: 'hsShop' },
@@ -326,7 +327,7 @@ class HomeStationUI {
 
     /** Build the tab rows from MENU_ORDER (js/ui/menu-order.js). */
     applyMenuOrder() {
-        const stationTabs = ['play', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts', 'upgrade', 'hangar', 'missions', 'craft', 'shop'];
+        const stationTabs = ['play', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts', 'tree', 'upgrade', 'hangar', 'missions', 'craft', 'shop'];
         const order = (typeof MENU_ORDER !== 'undefined') ? MENU_ORDER : { main: stationTabs, esc: [] };
         const isStationTab = (id) => stationTabs.indexOf(id) !== -1;
         // Tabs reachable from the ESC/menu tab row instead of the main row.
@@ -361,21 +362,11 @@ class HomeStationUI {
 
     /**
      * Shop categories on offer right now: a docked trading post shows its own
-     * specialty; the home station starts with resources only and gains the
-     * categories of every trader unlocked by docking (dev mode: everything).
+     * specialty; the home station menu only ever trades resources.
      */
     getAvailableShopCategories() {
         const post = this.getVisitedTradingPost && this.getVisitedTradingPost();
-        let cats;
-        if (post) {
-            cats = post.categories || ['resources', 'parts'];
-        } else if (typeof startScreenManager !== 'undefined' && startScreenManager.devMode) {
-            cats = this._shopCategories.slice();
-        } else if (typeof profileManager !== 'undefined' && profileManager.getUnlockedShopCategories) {
-            cats = profileManager.getUnlockedShopCategories();
-        } else {
-            cats = ['resources'];
-        }
+        const cats = post ? (post.categories || ['resources', 'parts']) : ['resources'];
         return this._shopCategories.filter((id) => cats.indexOf(id) !== -1);
     }
 
@@ -397,25 +388,16 @@ class HomeStationUI {
     }
 
     tabIconHtml(iconKey, noTip) {
-        return this.iconHtml(this.tabIconKey(iconKey), 32, 'hs-tab-pixel', noTip ? false : this.tabMetaLabel(iconKey));
+        return this.iconHtml(iconKey, 32, 'hs-tab-pixel', noTip ? false : this.tabMetaLabel(iconKey));
     }
 
     /**
      * Main nav icon: the 32×32 art (2×2 px per cell at 64 px). Falls back to the regular tab icon.
      */
     navIconHtml(areaId, fallbackKey) {
-        const hd = { station: 'navStation32', hangar: 'navHangar32', factions: 'navFactions32', explore: 'navExplore32', explorations: 'navExplore32', menu: 'navMenu32' }[areaId];
-        if (hd && typeof IconSprites !== 'undefined' && IconSprites[hd]) {
-            return this.iconHtml(hd, 64, 'hs-tab-pixel', false);
-        }
-        // No 32x32 art: one Scale2x pass of the cleaned 16x16 icon, so every nav card has the same fine 2 px cells.
-        const base = this.tabIconKey(fallbackKey);
-        if (typeof IconSprites !== 'undefined' && typeof iconRenderer !== 'undefined' && iconRenderer.scale2x && IconSprites[base]) {
-            const key = base + '__nav32';
-            if (!IconSprites[key]) IconSprites[key] = iconRenderer.scale2x(IconSprites[base]);
-            return this.iconHtml(key, 64, 'hs-tab-pixel', false);
-        }
-        return this.tabIconHtml(fallbackKey, true);
+        // Same line-icon set as the sub bar (vector art via the icon renderer), not the old pixel sprites.
+        const key = { station: 'hsStation', hangar: 'hsHangar', factions: 'navFactions32', explore: 'navExplore32', explorations: 'navExplore32', menu: 'navMenu32' }[areaId] || fallbackKey;
+        return this.iconHtml(key, 64, 'hs-tab-pixel', false);
     }
 
     tabMetaLabel(iconKey) {

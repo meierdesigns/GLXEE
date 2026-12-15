@@ -24,11 +24,11 @@ const controlBindings = (() => {
     };
     const combat = {
         none: 'Unassigned',
-        up: 'Move ↑', down: 'Move ↓', left: 'Move ←', right: 'Move →',
-        fire: 'Primary fire', fireA: 'Fire A', fireS: 'Fire S', fireD: 'Fire D',
+        up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right',
+        fire: 'All shots', fireA: 'Shot 1 (primary)', fireS: 'Shot 2 (secondary)', fireD: 'Shot 3 (third)',
         boost: 'Boost', ability: 'Ability', perk: 'Use perk', next: 'Next weapon',
-        reload: 'Reload all', reloadA: 'Reload A', reloadS: 'Reload S', reloadD: 'Reload D',
-        pause: 'Pause', cycle: 'Cycle gun', temp: 'Temp modifier', tempSlot: 'Temp slot'
+        reload: 'Reload all', reloadA: 'Reload shot 1', reloadS: 'Reload shot 2', reloadD: 'Reload shot 3',
+        pause: 'Pause', cycle: 'Cycle gun', temp: 'Temp modifier', tempSlot: 'Temp weapon slot'
     };
     const menu = { none: 'Unassigned', confirm: 'Confirm', back: 'Back', up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
     const actions = { combat, menu };
@@ -104,6 +104,13 @@ const controlBindings = (() => {
                 return { ok: false, message: 'Assign ' + menu[old] + ' to another button first.' };
             }
             map[index] = id;
+            return { ok: true, saved: persist() };
+        },
+        /** Exchange two controller buttons; nothing gets lost, so Confirm / Back stay assigned. */
+        swapButtons(mode, a, b) {
+            const map = pads[mode];
+            if (!map || a === b || ![a, b].every((i) => Number.isInteger(i) && i >= 0 && i < buttons.length)) return { ok: false };
+            [map[a], map[b]] = [map[b], map[a]];
             return { ok: true, saved: persist() };
         },
         reset(mode) {

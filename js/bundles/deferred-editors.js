@@ -16749,7 +16749,7 @@ extendClass(ShipViewerUI, {
         ctx.font = '10px monospace';
         ctx.textAlign = 'left';
         ctx.fillText(s.name || 'SHIP', 8, 14);
-        ctx.fillText(`SPD ${s.speed}`, 8, 28);
+        ctx.fillText(`THRUST ${window.vfStats.thrust(s.speed)}`, 8, 28);
         ctx.fillText(`HP ${s.maxHealth}`, 8, 42);
     },
 
@@ -16861,7 +16861,7 @@ extendClass(ShipViewerUI, {
                 </div>
                 <div class="cv-stat-cluster">
                     <div class="cv-stat-cluster-title">Mobility</div>
-                    ${this.statRowHtml('statSpeed', 'Speed', s.speed)}
+                    ${this.statRowHtml('statSpeed', 'Thrust', window.vfStats.thrust(s.speed))}
                 </div>
                 <div class="cv-stat-cluster">
                     <div class="cv-stat-cluster-title">Abilities</div>
@@ -31543,7 +31543,7 @@ var BackdropEditorUI = class BackdropEditorUI {
             menu: { desc: 'grand main hall, the first impression of the faction, imposing and welcoming', mood: 'proud, cinematic, calm', light: 'dramatic key light from tall windows, long shadows', feats: 'monumental central doorway, banners, a huge viewport, polished floor reflections', cams: ['corridor', 'wide', 'low'], height: 30, lens: 15, focus: 'deep' },
             station: { desc: 'main concourse of a space station, a living crossroads', mood: 'busy, lively, open', light: 'bright mixed light from shop signs and skylights', feats: 'galleries on several levels, escalators, hanging signs, crowds of silhouettes, a big window to space', cams: ['balcony', 'high', 'wide'], height: 75, lens: 30, focus: 'center' },
             hangar: { desc: 'enormous ship hangar bay with parked spacecraft', mood: 'industrial, echoing, tense', light: 'hard floodlights, hazard stripes, steam in the beams', feats: 'landing pads, gantry cranes, fuel hoses, a large bay door open to space, docked ships', cams: ['low', 'worm', 'wide'], height: 15, lens: 10, focus: 'deep' },
-            workshop: { desc: 'top-down ship repair workshop floor', mood: 'industrial, focused', light: 'even overhead lamp light', feats: 'floor plates, workbenches with tools, toolboxes, fuel drums, crates, spare hull plates, cables', cams: ['high'], height: 100, lens: 60, focus: 'center' },
+            workshop: { desc: 'a ship repair platform floating in open space, seen from directly above', mood: 'industrial, focused', light: 'bright even work lamps, well lit', feats: 'riveted steel platform plates, two floodlights on brackets outside the platform edges, stars and faint nebula all around', cams: ['high'], height: 100, lens: 60, focus: 'center' },
             shop: { desc: 'cramped trading shop interior, a cosy market stall', mood: 'warm, intimate, mysterious', light: 'warm pools of light from lamps and glowing wares, dark corners', feats: 'shelves full of goods, a counter with a shopkeeper silhouette, hanging cables, price signs, crates', cams: ['detail', 'door', 'corner'], height: 45, lens: 55, focus: 'left' },
             craft: { desc: 'crafting workshop full of tools and half-built machines', mood: 'focused, hot, creative', light: 'sparks and welding glare, orange workbench lamps', feats: 'workbenches, anvil or fabricator, tool walls, robotic arm, scattered parts, a half-built module', cams: ['corner', 'iso', 'side'], height: 60, lens: 45, focus: 'right' },
             upgrade: { desc: 'upgrade bay where a ship is dismantled and rebuilt in a gantry', mood: 'technical, expectant, clean', light: 'cold white scanning beams from above, projected blueprints', feats: 'a ship held in a gantry, holographic schematics, lifting rails, parts racks', cams: ['towering', 'high', 'low'], height: 55, lens: 20, focus: 'center' },
@@ -31959,7 +31959,8 @@ var BackdropEditorUI = class BackdropEditorUI {
             P.push((LOOK[st.look] || LOOK.pixel) + ', top-down game background, 16:9, orthographic bird\'s-eye view from directly above, camera pointing straight down at the floor, flat 2D layout, no perspective, no horizon, no walls seen from the side');
             P.push(room.desc + (idn && st.factionPower >= 20 ? ', built in the ' + fac + ' style: ' + idn.id : ', ' + fac + ' faction'));
             P.push(room.feats + ', all seen from above, placed along the edges');
-            P.push('large empty clear floor area in the middle, no ships, no vehicles, no characters, no text, no UI');
+            P.push('empty octagonal assembly platform with a yellow hazard rim in the middle, nothing standing on it, no ships, no vehicles, no characters, no text, no UI');
+            P.push('bright, well lit, medium-light floor');
             P.push('dominant colours: ' + [nm(st.colHull, pal.hull) + ' floor', nm(st.colAccent, pal.accent) + ' accents', nm(st.colShadow, pal.edge) + ' shadows'].join(', '));
             if (st.extra && st.extra.trim()) P.push(st.extra.trim());
             return P.filter(Boolean).join('. ');

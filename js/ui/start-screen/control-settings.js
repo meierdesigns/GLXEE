@@ -9,6 +9,23 @@ const CONTROL_ACTION_ICONS = {
     pause: 'Ⅱ', confirm: '✓', back: '↶'
 };
 
+// Which shot or slot an action is: a short coloured tag on top of the icon.
+const CONTROL_ACTION_TAGS = { fire: 'ALL', fireA: '1', fireS: '2', fireD: '3', reload: 'ALL', reloadA: '1', reloadS: '2', reloadD: '3' };
+// Pill colour per tag owner (same values as the outline in CSS); the icon is drawn in it.
+const CONTROL_TAG_COLORS = { fire: '#ffffff', reload: '#ffffff', fireA: '#ffd24a', reloadA: '#ffd24a', fireS: '#4ad8ff', reloadS: '#4ad8ff', fireD: '#ff7ac8', reloadD: '#ff7ac8', tempSlot: '#6dff8a' };
+// D-pad buttons (12-15) hold the temporary weapon slots.
+const CONTROL_SLOT_TAGS = { 12: 'T1', 13: 'T2', 14: 'T3', 15: 'T4' };
+
+// The pad dropdown lists its choices in these columns.
+const CONTROL_ACTION_GROUPS = [
+    ['FIRE', ['fire', 'fireA', 'fireS', 'fireD', 'cycle']],
+    ['RELOAD', ['reload', 'reloadA', 'reloadS', 'reloadD']],
+    ['SHIP', ['boost', 'ability', 'perk', 'next']],
+    ['WEAPONS', ['temp', 'tempSlot']],
+    ['MOVE', ['up', 'down', 'left', 'right']],
+    ['MENU', ['confirm', 'back', 'pause', 'none']]
+];
+
 const controlSettings = {
     dialog: null,
     view: 'controller',
@@ -42,7 +59,29 @@ const controlSettings = {
         panel.querySelector('[aria-selected="true"]').focus();
     },
 
+    /** Where the player was: tab, list device, pad context and selected key. */
+    restorePlace() {
+        if (this.placeRestored) return;
+        this.placeRestored = true;
+        let place = null;
+        try { place = JSON.parse(localStorage.getItem('vf-control-settings-place')); } catch (e) { /* defaults */ }
+        if (!place) return;
+        const pick = (key, allowed) => { if (allowed.includes(place[key])) this[key] = place[key]; };
+        pick('view', ['keyboard', 'controller', 'list']);
+        pick('listDevice', ['keyboard', 'controller']);
+        pick('padMode', ['combat', 'menu']);
+        pick('selectedKey', controlBindings.keyOptions.map(([code]) => code));
+    },
+
+    savePlace() {
+        const { view, listDevice, padMode, selectedKey } = this;
+        try {
+            localStorage.setItem('vf-control-settings-place', JSON.stringify({ view, listDevice, padMode, selectedKey }));
+        } catch (e) { /* the place is kept for this session */ }
+    },
+
     createPanel() {
+        this.restorePlace();
         const panel = document.createElement('div');
         panel.className = 'vf-controls-panel';
         panel.innerHTML = `
@@ -94,6 +133,8 @@ const controlSettings = {
         });
         // Native form controls own their keys in both Settings and the pause dialog.
         for (const type of ['keydown', 'keyup']) panel.addEventListener(type, (e) => e.stopPropagation());
+        // Any click or choice inside may move the player; note the place after it was applied.
+        for (const type of ['click', 'change']) panel.addEventListener(type, () => setTimeout(() => this.savePlace()), true);
         this.render(panel);
         return panel;
     },
@@ -132,10 +173,12 @@ const controlSettings = {
         return select;
     },
 
-    setActionIcon(icon, action) {
+    setActionIcon(icon, action, index) {
         const name = action || 'none';
-        if (icon.dataset.action === name) return;
+        const tag = name === 'tempSlot' ? (CONTROL_SLOT_TAGS[index] || 'T') : (CONTROL_ACTION_TAGS[name] || '');
+        if (icon.dataset.action === name && icon.dataset.tag === tag) return;
         icon.dataset.action = name;
+        icon.dataset.tag = tag;
         const key = CONTROL_ACTION_ICONS[name];
         if (!key || key.length === 1) {
             icon.textContent = key || '–';
@@ -143,10 +186,10 @@ const controlSettings = {
         }
         const size = icon.classList.contains('vf-control-cap-icon') ? 48 : 18;
         icon.innerHTML = typeof iconRenderer !== 'undefined'
-            ? iconRenderer.imgHtml(key, size, 'vf-control-icon-image', undefined, false) : '•';
-        if (/^(fire|reload)[ASD]$/.test(name)) {
+            ? iconRenderer.imgHtml(key, size, 'vf-control-icon-image', CONTROL_TAG_COLORS[name], false) : '•';
+        if (tag) {
             const group = document.createElement('small');
-            group.textContent = name.at(-1);
+            group.textContent = tag;
             icon.appendChild(group);
         }
     },
@@ -232,34 +275,77 @@ const controlSettings = {
                 this.setActionIcon(icon, binding);
             }
         };
-        const codes = (letters) => Array.from(letters, (letter) => 'Key' + letter);
-        const rows = [
-            ['Escape', ...Array.from('1234567890', (n) => 'Digit' + n)],
-            codes('QWERTYUIOP'),
-            codes('ASDFGHJKL'),
-            ['ShiftLeft', ...codes('ZXCVBNM'), 'ShiftRight'],
-            ['Space', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight']
+        // Full ANSI/ISO board: [code, width in key units, legend for keys that cannot be bound].
+        const letters = (text) => Array.from(text, (letter) => ['Key' + letter, 1]);
+        const fixed = (code, width, legend) => [code, width, legend];
+        const main = [
+            [['Escape', 1.5], ...Array.from({ length: 12 }, (_, i) => fixed('F' + (i + 1), 1.125, 'F' + (i + 1)))],
+            [fixed('Backquote', 1, '`'), ...Array.from('1234567890', (n) => ['Digit' + n, 1]), fixed('Minus', 1, '-'), fixed('Equal', 1, '='), fixed('Backspace', 2, '⌫')],
+            [fixed('Tab', 1.5, 'Tab'), ...letters('QWERTYUIOP'), fixed('BracketLeft', 1, '['), fixed('BracketRight', 1, ']'), fixed('Backslash', 1.5, '\\')],
+            [fixed('CapsLock', 1.75, 'Caps'), ...letters('ASDFGHJKL'), fixed('Semicolon', 1, ';'), fixed('Quote', 1, "'"), fixed('Enter', 2.25, 'Enter')],
+            [['ShiftLeft', 2.25], ...letters('ZXCVBNM'), fixed('Comma', 1, ','), fixed('Period', 1, '.'), fixed('Slash', 1, '/'), ['ShiftRight', 2.75]],
+            [fixed('ControlLeft', 1.5, 'Ctrl'), fixed('MetaLeft', 1.25, 'Win'), fixed('AltLeft', 1.25, 'Alt'), ['Space', 7], fixed('AltRight', 1.25, 'AltGr'), fixed('MetaRight', 1.25, 'Win'), fixed('ControlRight', 1.5, 'Ctrl')]
         ];
-        for (const row of rows) {
-            const line = document.createElement('div');
-            line.className = 'vf-keyboard-row';
-            for (const code of row) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'vf-key-cap';
-                button.dataset.keyCode = code;
-                const legend = document.createElement('span');
-                legend.className = 'vf-control-key-badge';
-                const icon = this.makeIcon(undefined, true);
-                button.append(legend, icon);
-                button.addEventListener('click', () => {
-                    selectedKey = this.selectedKey = code;
-                    sync();
-                });
-                buttons.set(code, { button, legend, icon });
-                line.appendChild(button);
+        const gap = [null, 1];
+        const arrows = [[], [], [], [], [gap, ['ArrowUp', 1], gap], [['ArrowLeft', 1], ['ArrowDown', 1], ['ArrowRight', 1]]];
+        let dragged = false;
+        const addRows = (block, rows) => {
+            for (const row of rows) {
+                const line = document.createElement('div');
+                line.className = 'vf-keyboard-row';
+                for (const [code, width, fixedLegend] of row) {
+                    if (!code) {
+                        const spacer = document.createElement('span');
+                        spacer.style.flex = width + ' 1 0';
+                        line.appendChild(spacer);
+                        continue;
+                    }
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'vf-key-cap';
+                    button.dataset.keyCode = code;
+                    button.style.flex = width + ' 1 0';
+                    const legend = document.createElement('span');
+                    legend.className = 'vf-control-key-badge';
+                    if (fixedLegend) {
+                        // Shown so the board looks complete; the game cannot bind it.
+                        legend.textContent = fixedLegend;
+                        button.disabled = true;
+                        button.tabIndex = -1;
+                        button.append(legend);
+                        line.appendChild(button);
+                        continue;
+                    }
+                    const icon = this.makeIcon(undefined, true);
+                    button.append(legend, icon);
+                    button.addEventListener('click', () => {
+                        if (dragged) { dragged = false; return; }
+                        selectedKey = this.selectedKey = code;
+                        sync();
+                    });
+                    button.addEventListener('pointerdown', (e) => {
+                        dragged = false;
+                        this.dragCap(e, button, keyboard, '.vf-key-cap', () => { dragged = true; }, (drop) => {
+                            // setKey swaps: whatever sat on the target moves back to this key.
+                            const to = drop.dataset.keyCode;
+                            const saved = controlBindings.setKey(controlBindings.actionForKey(code), to);
+                            announce(saved ? 'Swapped.' : 'Swapped for this session.');
+                            selectedKey = this.selectedKey = to;
+                            sync();
+                        });
+                    });
+                    buttons.set(code, { button, legend, icon });
+                    line.appendChild(button);
+                }
+                if (!row.length) line.classList.add('is-empty');
+                block.appendChild(line);
             }
-            keyboard.appendChild(line);
+        };
+        for (const [name, rows] of [['vf-keyboard-main', main], ['vf-keyboard-arrows', arrows]]) {
+            const block = document.createElement('div');
+            block.className = name;
+            addRows(block, rows);
+            keyboard.appendChild(block);
         }
         const reset = this.makeReset(() => {
             const saved = controlBindings.reset('keyboard');
@@ -282,15 +368,34 @@ const controlSettings = {
         const list = document.createElement('div');
         list.className = 'vf-controls-list';
         const rows = document.createElement('div');
-        const device = this.makeSelect('List device', [['keyboard', 'Keyboard'], ['controller', 'Controller']],
-            this.listDevice, (field) => {
-                this.listDevice = field.value;
+        // Two choices only: a switch, not a dropdown.
+        const device = document.createElement('div');
+        device.className = 'vf-device-switch';
+        device.setAttribute('role', 'group');
+        device.setAttribute('aria-label', 'List device');
+        const options = [['keyboard', 'Keyboard'], ['controller', 'Controller']].map(([id, text]) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.textContent = text;
+            option.addEventListener('click', () => {
+                if (this.listDevice === id) return;
+                this.listDevice = id;
                 showDevice();
             });
+            device.appendChild(option);
+            return [id, option];
+        });
         const showDevice = () => {
-            rows.replaceChildren(device.value === 'keyboard' ? this.buildKeyboardList(announce) : this.buildPadList(announce));
+            for (const [id, option] of options) option.setAttribute('aria-pressed', String(id === this.listDevice));
+            rows.replaceChildren(this.listDevice === 'keyboard' ? this.buildKeyboardList(announce) : this.buildPadList(announce));
         };
-        list.append(this.makeRow('Device', device), rows);
+        const head = document.createElement('div');
+        head.className = 'vf-control-binding';
+        const title = document.createElement('span');
+        title.className = 'vf-control-row-title';
+        title.textContent = 'Device';
+        head.append(title, device);
+        list.append(head, rows);
         showDevice();
         return list;
     },
@@ -346,21 +451,105 @@ const controlSettings = {
             }));
     },
 
+    /** The grouped choice list for one controller button: icon pill and name per action. */
+    buildActionMenu(mode, index, pick) {
+        const el = document.createElement('div');
+        el.className = 'vf-pad-menu';
+        el.setAttribute('role', 'listbox');
+        el.setAttribute('aria-label', controlBindings.buttons[index]);
+        const head = document.createElement('strong');
+        head.textContent = controlBindings.buttons[index];
+        el.appendChild(head);
+        const current = controlBindings.padAction(mode, index);
+        const choices = controlBindings.actions[mode];
+        for (const [title, ids] of CONTROL_ACTION_GROUPS) {
+            const list = ids.filter((id) => Object.hasOwn(choices, id) && (id !== 'tempSlot' || PAD_TEMP_BUTTONS[index]));
+            if (!list.length) continue;
+            const group = document.createElement('div');
+            group.className = 'vf-pad-menu-group';
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', title);
+            const name = document.createElement('em');
+            name.textContent = title;
+            group.appendChild(name);
+            for (const action of list) {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.setAttribute('role', 'option');
+                item.setAttribute('aria-selected', String(action === current));
+                const icon = this.makeIcon();
+                this.setActionIcon(icon, action, index);
+                item.append(icon, choices[action]);
+                item.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); pick(action); });
+                group.appendChild(item);
+            }
+            el.appendChild(group);
+        }
+        return el;
+    },
+
     makePadBinding(mode, index, announce) {
-        const choices = Object.entries(controlBindings.actions[mode])
-            .filter(([action]) => action !== 'tempSlot' || PAD_TEMP_BUTTONS[index]);
         const label = controlBindings.buttons[index];
-        const select = this.makeSelect(label, choices, controlBindings.padAction(mode, index), (field) => {
-            const result = controlBindings.setButton(mode, index, field.value);
-            row.syncControlBindings();
-            announce(result.message || (result.saved ? 'Saved.' : 'Applied for this session.'));
-        });
-        const row = this.makeRow(label, select, controlBindings.padAction(mode, index));
-        this.observeBindings(row, () => {
+        // A dropdown of its own: native options cannot show the icon pills.
+        const field = document.createElement('button');
+        field.type = 'button';
+        field.className = 'vf-action-field';
+        field.setAttribute('aria-haspopup', 'listbox');
+        field.setAttribute('aria-expanded', 'false');
+        const icon = this.makeIcon();
+        const text = document.createElement('span');
+        field.append(icon, text);
+        const show = () => {
             const action = controlBindings.padAction(mode, index);
-            select.value = action;
-            this.setActionIcon(row.querySelector('.vf-control-icon'), action);
+            this.setActionIcon(icon, action, index);
+            text.textContent = controlBindings.actions[mode][action];
+            field.setAttribute('aria-label', label + ': ' + text.textContent);
+        };
+        const row = this.makeRow(label, field); // the pill sits with the action on the right only
+        const sync = show;
+        field.addEventListener('click', (e) => {
+            e.preventDefault();
+            const panel = field.closest('.vf-controls-panel');
+            if (!panel) return;
+            const open = panel.querySelector('.vf-pad-menu');
+            const wasOwn = open?.owner === field;
+            open?.close();
+            if (wasOwn) return;
+            const menu = this.buildActionMenu(mode, index, (action) => {
+                const result = controlBindings.setButton(mode, index, action);
+                announce(result.message || (result.saved ? 'Saved.' : 'Applied for this session.'));
+                menu.close();
+                sync();
+                field.focus();
+            });
+            const outside = (ev) => { if (!menu.contains(ev.target) && !field.contains(ev.target)) menu.close(); };
+            menu.owner = field;
+            menu.close = () => {
+                menu.remove();
+                field.setAttribute('aria-expanded', 'false');
+                document.removeEventListener('pointerdown', outside, true);
+            };
+            menu.addEventListener('keydown', (ev) => {
+                if (ev.key !== 'Escape') return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                menu.close();
+                field.focus();
+            });
+            panel.appendChild(menu);
+            field.setAttribute('aria-expanded', 'true');
+            document.addEventListener('pointerdown', outside, true);
+            // Below the field, right-aligned with it; above when the window ends first.
+            const box = panel.getBoundingClientRect(), f = field.getBoundingClientRect();
+            const z = box.width / panel.offsetWidth || 1;
+            const h = menu.offsetHeight * z;
+            const top = f.bottom + h + 4 <= window.innerHeight ? f.bottom + 4 : Math.max(4, f.top - h - 4);
+            menu.style.left = Math.max(4, (f.right - box.left) / z - menu.offsetWidth) + 'px';
+            menu.style.top = (top - box.top) / z + 'px';
+            menu.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
         });
+        this.observeBindings(row, sync);
+        sync();
         return row;
     },
 
@@ -394,8 +583,19 @@ const controlSettings = {
 
         const inspector = this.makeCard('Controller');
         inspector.classList.add('vf-pad-inspector');
-        const assignment = document.createElement('div');
-        assignment.className = 'vf-pad-assignment';
+        // Body parts that are not buttons: sticks (their click is L3 / R3), D-pad cross, guide button.
+        const deco = (name, text) => {
+            const part = document.createElement('span');
+            part.className = 'vf-pad-deco is-' + name;
+            part.setAttribute('aria-hidden', 'true');
+            if (text) { const label = document.createElement('small'); label.textContent = text; part.appendChild(label); }
+            diagram.appendChild(part);
+            return part;
+        };
+        const leftStick = deco('stick-l', 'L STICK');
+        deco('stick-r', 'R STICK');
+        deco('dpad', 'D-PAD');
+        deco('guide');
         const stickHint = document.createElement('p');
         stickHint.className = 'vf-controls-hint';
         const buttons = new Map();
@@ -407,16 +607,87 @@ const controlSettings = {
             for (const [index, button] of buttons) {
                 const action = controlBindings.padAction(mode, index);
                 const label = controlBindings.buttons[index] + ' · ' + controlBindings.actions[mode][action];
-                button.title = label;
                 button.setAttribute('aria-label', label);
+                button.querySelector('.vf-pad-flyout').textContent = controlBindings.actions[mode][action];
                 button.setAttribute('aria-pressed', String(index === selectedIndex));
-                this.setActionIcon(button.querySelector('.vf-control-icon'), action);
+                this.setActionIcon(button.querySelector('.vf-control-icon'), action, index);
             }
         };
+        // Each cap is its own dropdown: the list opens beside it.
+        let menu = null;
+        let closeTimer = 0;
+        const holdMenu = () => clearTimeout(closeTimer);
+        const leaveMenu = () => { holdMenu(); closeTimer = setTimeout(() => closeMenu(), 250); };
+        const closeMenu = (refocus) => {
+            holdMenu();
+            if (!menu) return;
+            const owner = menu.owner;
+            menu.el.remove();
+            menu = null;
+            document.removeEventListener('pointerdown', outside, true);
+            owner.setAttribute('aria-expanded', 'false');
+            if (refocus) owner.focus();
+        };
+        const outside = (e) => {
+            if (menu && !menu.el.contains(e.target) && !menu.owner.contains(e.target)) closeMenu();
+        };
+        const openMenu = (index, owner, focus) => {
+            closeMenu();
+            const el = this.buildActionMenu(mode, index, (action) => {
+                const result = controlBindings.setButton(mode, index, action);
+                announce(result.message || (result.saved ? 'Saved.' : 'Applied for this session.'));
+                closeMenu(true);
+                updateLabels();
+            });
+            el.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopPropagation();
+                closeMenu(true);
+            });
+            diagram.appendChild(el);
+            menu = { el, owner };
+            owner.setAttribute('aria-expanded', 'true');
+            // Unfold to the right of the cap, using the whole scroll pane; left only if the right has no room.
+            let pane = diagram.parentElement;
+            while (pane && !/(auto|scroll|hidden)/.test(getComputedStyle(pane).overflowX + getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+            const view = pane ? pane.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+            const box = diagram.getBoundingClientRect(), cap = owner.getBoundingClientRect();
+            const z = box.width / diagram.offsetWidth || 1;
+            el.style.maxHeight = Math.floor((view.bottom - view.top) / z - 8) + 'px';
+            let left = cap.right + 4 * z;
+            if (left + el.offsetWidth * z > view.right) left = cap.left - (el.offsetWidth + 4) * z;
+            const top = Math.max(view.top + 4, Math.min(cap.top - 40 * z, view.bottom - el.offsetHeight * z - 4));
+            el.style.left = (Math.max(view.left + 4, left) - box.left) / z + 'px';
+            el.style.top = (top - box.top) / z + 'px';
+            el.addEventListener('pointerenter', holdMenu);
+            el.addEventListener('pointerleave', leaveMenu);
+            document.addEventListener('pointerdown', outside, true);
+            if (focus) el.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        };
+        // Drag one cap onto another to swap what they do.
+        let dragged = false;
+        const startDrag = (e, from, source) => this.dragCap(e, source, diagram, '.vf-pad-cap', () => {
+            dragged = true;
+            closeMenu();
+        }, (drop) => {
+            const to = [...buttons].find(([, cap]) => cap === drop)[0];
+            // A temp weapon slot only exists on buttons that can carry one.
+            const fits = (action, index) => action !== 'tempSlot' || PAD_TEMP_BUTTONS[index];
+            if (!fits(controlBindings.padAction(mode, from), to) || !fits(controlBindings.padAction(mode, to), from)) {
+                announce('A temp weapon slot cannot sit on that button.');
+                return;
+            }
+            const result = controlBindings.swapButtons(mode, from, to);
+            if (result.ok) announce(result.saved ? 'Swapped.' : 'Swapped for this session.');
+            selectedIndex = this.padButton = to;
+            updateLabels();
+        });
         const sync = (context = mode) => {
             mode = context;
-            assignment.replaceChildren(this.makePadBinding(mode, selectedIndex, announce));
+            closeMenu();
             updateLabels();
+            leftStick.firstChild.textContent = mode === 'combat' ? 'L STICK · MOVE' : 'L STICK · NAVIGATE';
             stickHint.textContent = mode === 'combat'
                 ? 'Left stick moves. Set temporary weapons in the ship’s Shortcuts.'
                 : 'Left stick navigates menus.';
@@ -430,15 +701,34 @@ const controlSettings = {
             const badge = document.createElement('span');
             badge.className = 'vf-control-key-badge';
             badge.textContent = capLabels[index];
-            button.append(this.makeIcon(undefined, true), badge);
-            button.addEventListener('click', () => {
+            button.setAttribute('aria-haspopup', 'listbox');
+            button.setAttribute('aria-expanded', 'false');
+            const flyout = document.createElement('span');
+            flyout.className = 'vf-pad-flyout';
+            flyout.setAttribute('aria-hidden', 'true');
+            button.append(this.makeIcon(undefined, true), badge, flyout);
+            const unfold = (focus) => {
+                holdMenu();
+                if (menu && menu.owner === button && menu.el.isConnected) {
+                    if (focus) menu.el.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+                    return;
+                }
                 selectedIndex = this.padButton = index;
                 sync();
+                openMenu(index, button, focus);
+            };
+            // Hover only unfolds the label (CSS); the list opens on click.
+            button.addEventListener('pointerenter', () => { if (menu && menu.owner === button) holdMenu(); });
+            button.addEventListener('pointerleave', () => { if (menu && menu.owner === button) leaveMenu(); });
+            button.addEventListener('click', (e) => {
+                if (dragged) { dragged = false; return; } // the release of a drag is not a click
+                unfold(e.detail === 0); // keyboard / pad: move into the list
             });
+            button.addEventListener('pointerdown', (e) => { dragged = false; startDrag(e, index, button); });
             buttons.set(index, button);
             diagram.appendChild(button);
         }
-        inspector.append(this.makePadMode(sync), assignment, stickHint, this.makeReset(() => {
+        inspector.append(this.makePadMode(sync), stickHint, this.makeReset(() => {
             const saved = controlBindings.reset(mode);
             announce(saved ? 'Controller defaults restored.' : 'Controller defaults restored for this session.');
         }));
@@ -446,6 +736,54 @@ const controlSettings = {
         this.observeBindings(shell, updateLabels);
         sync();
         return shell;
+    },
+
+    /** Drag a cap (key or pad button) onto another one inside the same board. */
+    dragCap(e, source, board, selector, begin, drop) {
+        if (e.button !== 0) return;
+        const start = { x: e.clientX, y: e.clientY };
+        let ghost = null, target = null;
+        const capAt = (x, y) => {
+            const cap = document.elementFromPoint(x, y)?.closest(selector);
+            return cap && cap !== source && !cap.disabled && board.contains(cap) ? cap : null;
+        };
+        const move = (ev) => {
+            if (!ghost) {
+                if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+                const icon = source.querySelector('.vf-control-icon');
+                if (!icon || icon.dataset.action === 'none') return; // nothing to carry
+                begin();
+                ghost = icon.cloneNode(true);
+                ghost.classList.add('vf-pad-ghost');
+                board.appendChild(ghost);
+                board.classList.add('is-dragging');
+                source.classList.add('is-drag-source');
+            }
+            const box = board.getBoundingClientRect(), z = box.width / board.offsetWidth || 1;
+            ghost.style.setProperty('left', (ev.clientX - box.left) / z + 'px', 'important');
+            ghost.style.setProperty('top', (ev.clientY - box.top) / z + 'px', 'important');
+            const next = capAt(ev.clientX, ev.clientY);
+            if (next !== target) {
+                target?.classList.remove('is-drop-target');
+                target = next;
+                target?.classList.add('is-drop-target');
+            }
+        };
+        const end = (ev) => {
+            source.removeEventListener('pointermove', move);
+            source.removeEventListener('pointerup', end);
+            source.removeEventListener('pointercancel', end);
+            const onto = ghost && ev.type === 'pointerup' ? capAt(ev.clientX, ev.clientY) : null;
+            ghost?.remove();
+            board.classList.remove('is-dragging');
+            source.classList.remove('is-drag-source');
+            target?.classList.remove('is-drop-target');
+            if (onto) drop(onto);
+        };
+        source.setPointerCapture(e.pointerId);
+        source.addEventListener('pointermove', move);
+        source.addEventListener('pointerup', end);
+        source.addEventListener('pointercancel', end);
     },
 
     handlePadKey(type, key) {
@@ -466,6 +804,14 @@ const controlSettings = {
         if (!scope) return false;
         if (type !== 'keydown') return true;
         if (key === 'Escape') {
+            const open = scope.querySelector('.vf-pad-menu');
+            if (open) {
+                const owner = scope.querySelector('.vf-pad-cap[aria-expanded="true"]');
+                open.remove();
+                owner?.setAttribute('aria-expanded', 'false');
+                owner?.focus();
+                return true;
+            }
             if (focused?.closest('.vf-pad-assignment, .vf-key-assignment')) {
                 scope.querySelector(':is(.vf-pad-cap, .vf-key-cap)[aria-pressed="true"]')?.focus();
                 return true;
@@ -487,8 +833,8 @@ const controlSettings = {
             focused.dispatchEvent(new Event('change'));
         } else if (key === 'Enter' && focused?.tagName === 'BUTTON') {
             focused.click();
-            if (focused.matches('.vf-pad-cap, .vf-key-cap')) {
-                scope.querySelector(':is(.vf-pad-assignment, .vf-key-assignment) select')?.focus();
+            if (focused.matches('.vf-key-cap')) {
+                scope.querySelector('.vf-key-assignment select')?.focus();
             }
         }
         return true;

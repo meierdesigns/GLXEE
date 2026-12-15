@@ -17,21 +17,11 @@ extendClass(ProfileSelectionManager, {
         const ir = typeof iconRenderer !== 'undefined' ? iconRenderer : null;
         const wcm = typeof weaponConfigManager !== 'undefined' ? weaponConfigManager : null;
         const R = ratings || (this.FACTION_RATINGS && this.FACTION_RATINGS[id]) || (this.FACTION_RATINGS && this.FACTION_RATINGS.terran) || null;
-        // Colours and icons as in the hangar stat lines (hangarStatColor) and the credits display.
+        // Colours and icons come from the central stat system (js/core/stat-system.js).
         // Column order follows the faction buttons above: each stat sits under the faction it stands for
         // (Terran defense, Kronax damage, Voidborn evasion, Pirate speed, Machine economy).
-        const statDefs = [
-            ['defense', 'DEFENSE', 'statArmor', '#7aa8ff'],
-            ['damage', 'DAMAGE', 'statDamage', '#ff6a4a'],
-            ['evasion', 'EVASION', 'ability_evasion_boost', '#c9a0ff'],
-            ['speed', 'SPEED', 'statSpeed', '#6dff8a'],
-            ['economy', 'ECONOMY', 'navCoin', '#ffd24a']
-        ];
-        // Each column takes the colour of the faction it sits under.
-        ['terran', 'kronax', 'voidborn', 'pirate', 'machine'].forEach((f, i) => {
-            const c = /^#([0-9a-f]{6})$/i.exec(this.getFactionColor(f) || '');       // brightened: the raw colours are too dark for text on the card
-            if (c) statDefs[i][3] = '#' + [0, 2, 4].map((o) => Math.round(parseInt(c[1].substr(o, 2), 16) * 0.65 + 255 * 0.35).toString(16).padStart(2, '0')).join('');
-        });
+        const statDefs = [['defense', 'DEFENSE'], ['damage', 'DAMAGE'], ['evasion', 'EVASION'], ['speed', 'SPEED'], ['economy', 'ECONOMY']]
+            .map(([k, label]) => [k, label, window.vfStats.match(label).icon, window.vfStats.match(label).color]);
         const statColor = (label) => (statDefs.find((d) => d[1] === label) || [])[3];
         const tipAttrs = (head, lines) => {
             const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -148,11 +138,9 @@ extendClass(ProfileSelectionManager, {
             const cd = Number(cfg.cooldown) || 0;
             const shotCount = Number(cfg.bulletCount) > 1 ? Number(cfg.bulletCount) : help[2];
             const mul = bonus ? 1.2 : (weak ? 0.8 : 1);
-            const lv = this.weaponLevels(dmg * mul, shotCount, cd);
             const lines = [
                 help[0],
-                `DAMAGE: ${lv.damage}/5`,
-                `FIRE RATE: ${lv.rate}/5`,
+                ...window.vfStats.weaponLines(Object.assign({}, cfg, { bulletCount: shotCount }), mul),
                 help[1] ? `GOOD AGAINST: ${help[1]}` : '',
                 bonus ? 'FACTION: +20% damage' : (weak ? 'FACTION: −20% damage' : '')
             ];
@@ -197,7 +185,7 @@ extendClass(ProfileSelectionManager, {
                 use.some((l) => l.indexOf('USE:') === 0) ? '' : 'USE: passive, always on'
             ].concat(use, [
                 fx.dodge ? `DODGE: ${Math.round(fx.dodge * 100)}% chance to avoid a hit` : '',
-                fx.speedMul ? `MOVE SPEED: ${pct(fx.speedMul)}` : '',
+                fx.speedMul ? `THRUST: ${window.vfStats.thrustDelta(fx.speedMul)}` : '',
                 fx.damageMul ? `WEAPON DAMAGE: ${pct(fx.damageMul)}` : '',
                 fx.fireRateMul ? `FIRE RATE: ${pct(fx.fireRateMul)}` : '',
                 fx.armor ? `ARMOR: +${fx.armor}` : ''
@@ -346,9 +334,9 @@ extendClass(ProfileSelectionManager, {
         const sp = panel('style');
         if (sp) sp.innerHTML = `<div class="pfx pfx-style"><p class="pfx-lead">${meta.playstyle || ''}</p>
             <div class="pfx-bars">${this.pfxBar('DAMAGE', 'statDamage', R.damage, 5, R.damage + '/5')}
-                ${this.pfxBar('DEFENSE', 'statShield', R.defense, 5, R.defense + '/5')}
+                ${this.pfxBar('DEFENSE', 'statArmor', R.defense, 5, R.defense + '/5')}
                 ${this.pfxBar('SPEED', 'statSpeed', R.speed, 5, R.speed + '/5')}
-                ${this.pfxBar('EVASION', 'statSpeed', R.evasion, 5, R.evasion + '/5')}
+                ${this.pfxBar('EVASION', 'ability_evasion_boost', R.evasion, 5, R.evasion + '/5')}
                 ${this.pfxBar('ECONOMY', 'resScrap', R.economy, 5, R.economy + '/5')}</div>
             <div class="pfx-foot"><span class="pfx-foot-label">DIFFICULTY</span><b>${R.level}</b></div></div>`;
 
@@ -386,7 +374,7 @@ extendClass(ProfileSelectionManager, {
                     <span class="pfx-chips">${tags.map((t) => `<span class="pfx-chip">${t}</span>`).join('')}</span></div>
                 <p class="pfx-lead">${meta.weaponNote || w.description || ''}</p>
                 <div class="pfx-bars">${this.pfxBar('DAMAGE', 'statDamage', Math.min(5, w.damage / 8), 5, w.damage)}
-                    ${this.pfxBar('FIRE RATE', 'statSpeed', Math.min(5, rate), 5, rate.toFixed(1) + '/S')}
+                    ${this.pfxBar('FIRE RATE', 'shotRapid', Math.min(5, rate), 5, rate.toFixed(1) + '/S')}
                     ${this.pfxBar('PROJECTILE', 'statSpeed', Math.min(5, w.speed / 4), 5, w.speed)}
                     ${this.pfxBar('ENERGY', 'statEnergy', Math.max(1, 5 - w.energyCost / 2), 5, w.energyCost + ' / SHOT')}</div>` +
                 (unlockCards ? `<div class="pfx-unlocks"><span class="pfx-group-label">UNLOCKABLE</span>${unlockCards}</div>` : '') +

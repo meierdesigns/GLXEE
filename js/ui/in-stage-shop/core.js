@@ -138,7 +138,7 @@ class InStageShop {
         this._visitBag = snap.visitBag || null;
         this._partsOffer = (snap.partsOffer || []).map((e) => this._rehydratePartItem(e));
         this._perksOffer = (snap.perksOffer || []).slice();
-        this.cartBuys = new Set(snap.cartBuys || []);
+        this.cartBuys = new Set();
         this.markedForSale = new Set(snap.markedForSale || []);
         this.focusIndex = Math.max(0, Number(snap.focusIndex) || 0);
         this._faceState = 0;
@@ -823,17 +823,6 @@ class InStageShop {
 
     creditHoverFromTarget(target) {
         if (!target || !target.closest) return null;
-        const buyNow = target.closest('[data-shop-buy-now]');
-        if (buyNow) {
-            const item = this.resolveBuyKey(buyNow.getAttribute('data-shop-buy-now'));
-            if (!item) return null;
-            const cost = Math.max(0, Math.round(Number(item.cost) || 0));
-            if (!cost) return null;
-            return {
-                delta: -cost,
-                next: Math.max(0, this.getCredits() - cost)
-            };
-        }
         const buy = target.closest('[data-shop-buy]');
         if (buy) {
             const item = this.resolveBuyKey(buy.getAttribute('data-shop-buy'));
@@ -927,7 +916,6 @@ class InStageShop {
                 previewDelta: preview ? preview.delta : 0
             });
         }
-        this.refreshDetailBuyButton();
     }
 
     toggleMarkForSale(cell) {
@@ -945,6 +933,18 @@ class InStageShop {
         if (this.markedForSale.has(mark)) {
             this.markedForSale.delete(mark);
         } else {
+            // The last energy core stays — counting marked cores keeps one back.
+            const core = 'energy:energy_core';
+            if (dragKey.split('#')[0] === core && typeof profileManager !== 'undefined') {
+                const P = this.getProfile();
+                const marked = Array.from(this.markedForSale)
+                    .filter((m) => this.parseSaleMarkKey(m).dragKey.split('#')[0] === core).length;
+                if (marked >= profileManager._ownedStorageCount(P, 'energy', 'energy_core') - 1) {
+                    this.flashFace('sad');
+                    this.lastMsg = 'LAST ENERGY CORE';
+                    return false;
+                }
+            }
             this.markedForSale.add(mark);
         }
         this.applySaleMarks();
@@ -1175,6 +1175,8 @@ class InStageShop {
     bindInventoryInteractions(root) {
         if (!root || typeof homeStationUI === 'undefined') return;
         this._syncHomeStationOverlay();
+        // Capsules (click spreads, right-click packs) work here as in the hangar.
+        if (homeStationUI.bindCapsuleEvents) homeStationUI.bindCapsuleEvents();
         const bags = root.querySelectorAll('.vf-iss-ship-inv, .vf-iss-station-inv');
         bags.forEach((bag) => {
             bag.querySelectorAll('.hs-storage-cell[data-drag-key]').forEach((cell) => {
@@ -1187,194 +1189,6 @@ class InStageShop {
                 });
             });
         });
-    }
-
-    /** Drop zones for dragging stock onto ship / station (or complete) for instant buy. */
-    _shopBuyDropTarget(x, y) {
-        const el = document.elementFromPoint(x, y);
-        if (!el || !el.closest) return null;
-        const root = document.getElementById('vf-in-stage-shop');
-        if (!root || !root.contains(el)) return null;
-        const complete = el.closest('[data-shop-complete]');
-        if (complete && !complete.disabled) return { kind: 'complete', el: complete };
-        const bag = el.closest('.vf-iss-ship-inv, .vf-iss-station-inv, .vf-iss-station, section.vf-iss-station');
-        if (bag) return { kind: 'bag', el: bag };
-        return null;
-    }
-
-    _clearShopBuyDropMarks(root) {
-        if (!root) return;
-        root.querySelectorAll('.is-shop-buy-over, .is-shop-buy-denied').forEach((n) => {
-            n.classList.remove('is-shop-buy-over', 'is-shop-buy-denied');
-        });
-    }
-
-    _shopBuyDragAfford(item, cost) {
-        const c = Math.max(0, Math.round(Number(cost) || 0));
-        if (!item || !c) return false;
-        return typeof profileManager !== 'undefined' && profileManager.canAffordCredits
-            ? profileManager.canAffordCredits(c)
-            : this.getCredits() >= c;
-    }
-
-    _markShopBuyDrop(root, x, y, item, cost) {
-        this._clearShopBuyDropMarks(root);
-        const hit = this._shopBuyDropTarget(x, y);
-        if (!hit || !hit.el) return null;
-        const afford = this._shopBuyDragAfford(item, cost);
-        hit.el.classList.add('is-shop-buy-over');
-        hit.el.classList.toggle('is-shop-buy-denied', !afford);
-        return { hit: hit, afford: afford };
-    }
-
-    /** Drag stock onto ship / station for purchase preview; drop buys immediately. */
-    bindStockDrag(root) {
-        if (!root) return;
-        root.querySelectorAll('.vf-iss-stock-grid [data-shop-buy]').forEach((cell) => {
-            cell.setAttribute('draggable', 'false');
-            cell.addEventListener('dragstart', (e) => e.preventDefault());
-            cell.addEventListener('pointerdown', (ev) => this._stockDragStart(ev, cell, root));
-        });
-    }
-
-    _stockDragStart(downEv, cell, root) {
-        if (downEv.button !== undefined && downEv.button !== 0) return;
-        const buyKey = cell.getAttribute('data-shop-buy') || '';
-        if (!buyKey) return;
-        const item = this.resolveBuyKey(buyKey);
-        const cost = Math.max(
-            0,
-            Math.round(Number((item && item.cost) || cell.getAttribute('data-shop-cost')) || 0)
-        );
-        const startX = downEv.clientX;
-        const startY = downEv.clientY;
-        const THRESH = 6;
-        let dragging = false;
-        let ghost = null;
-        let place = null;
-        let rafId = 0;
-        let lastMove = null;
-        let detailPreviewOn = false;
-
-        const walletPreviewForDrag = (x, y, afford) => {
-            if (!item || !cost || !afford) {
-                this.updateWalletProjection();
-                return;
-            }
-            this.updateWalletProjection({
-                delta: -cost,
-                next: Math.max(0, this.getCredits() - cost)
-            });
-        };
-
-        const startDrag = () => {
-            dragging = true;
-            cell.classList.add('is-dragging');
-            document.body.classList.add('hs-part-grabbing');
-            if (typeof uiTooltip !== 'undefined' && uiTooltip && uiTooltip.hide) uiTooltip.hide();
-            ghost = document.createElement('div');
-            ghost.className = 'hs-storage-drag-ghost vf-iss-stock-drag-ghost';
-            const ghostInner = cell.cloneNode(true);
-            ghostInner.classList.add('hs-storage-drag-ghost-inner');
-            const mark = ghostInner.querySelector('.vf-iss-cart-mark');
-            if (mark) mark.remove();
-            const badges = ghostInner.querySelector('.vf-iss-stock-hover-badges');
-            if (badges) {
-                badges.classList.add('is-drag-visible');
-                const costEl = badges.querySelector('.vf-iss-stock-cost');
-                if (costEl && cost) costEl.innerHTML = this.creditAmountHtml(cost, { size: 11 });
-            }
-            ghost.appendChild(ghostInner);
-            ghost.style.cssText = 'position:fixed;left:0;top:0;margin:0;pointer-events:none;z-index:10050;';
-            document.body.appendChild(ghost);
-            const o = ghost.getBoundingClientRect();
-            ghost.style.left = '100px';
-            const k = (ghost.getBoundingClientRect().left - o.left) / 100 || 1;
-            place = (x, y) => {
-                ghost.style.left = `${(x - o.left) / k - (cell.offsetWidth / 2)}px`;
-                ghost.style.top = `${(y - o.top) / k - (cell.offsetHeight / 2)}px`;
-            };
-            ghost.style.width = cell.offsetWidth + 'px';
-            ghost.style.height = cell.offsetHeight + 'px';
-        };
-
-        const applyMove = (ev) => {
-            if (!dragging) {
-                if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < THRESH) return;
-                startDrag();
-            }
-            if (place) place(ev.clientX, ev.clientY);
-            const marked = this._markShopBuyDrop(root, ev.clientX, ev.clientY, item, cost);
-            const onDropZone = !!(marked && marked.hit);
-            if (onDropZone !== detailPreviewOn) {
-                detailPreviewOn = onDropZone;
-                if (onDropZone) this.showDetail(this.detailFromStockItem(item));
-            }
-            walletPreviewForDrag(ev.clientX, ev.clientY, marked && marked.afford);
-        };
-
-        const onMove = (ev) => {
-            lastMove = ev;
-            if (!rafId) {
-                rafId = requestAnimationFrame(() => {
-                    rafId = 0;
-                    if (lastMove) applyMove(lastMove);
-                });
-            }
-        };
-
-        const cleanup = () => {
-            if (rafId) cancelAnimationFrame(rafId);
-            rafId = 0;
-            lastMove = null;
-            document.removeEventListener('pointermove', onMove);
-            document.removeEventListener('pointerup', onUp);
-            document.removeEventListener('pointercancel', onCancel);
-            document.removeEventListener('keydown', onEsc, true);
-            try {
-                if (downEv.target && downEv.target.releasePointerCapture) {
-                    downEv.target.releasePointerCapture(downEv.pointerId);
-                }
-            } catch (err) { /* ignore */ }
-            cell.classList.remove('is-dragging');
-            document.body.classList.remove('hs-part-grabbing');
-            this._clearShopBuyDropMarks(root);
-            if (ghost) { ghost.remove(); ghost = null; }
-            this.updateWalletProjection();
-        };
-
-        const onUp = (ev) => {
-            const wasDragging = dragging;
-            const drop = wasDragging ? this._shopBuyDropTarget(ev.clientX, ev.clientY) : null;
-            cleanup();
-            if (!wasDragging || !drop || !item) return;
-            const suppressClick = (e) => { e.preventDefault(); e.stopPropagation(); };
-            cell.addEventListener('click', suppressClick, { capture: true, once: true });
-            setTimeout(() => cell.removeEventListener('click', suppressClick, true), 0);
-            if (!this._shopBuyDragAfford(item, cost)) {
-                this.flashFace('sad');
-                this.lastMsg = 'NOT ENOUGH CREDITS';
-                return;
-            }
-            this.buyItemNow(item);
-        };
-
-        const onCancel = () => cleanup();
-        const onEsc = (e) => {
-            if (e.key !== 'Escape') return;
-            e.stopPropagation();
-            cleanup();
-        };
-
-        try {
-            if (downEv.target && downEv.target.setPointerCapture) {
-                downEv.target.setPointerCapture(downEv.pointerId);
-            }
-        } catch (err) { /* ignore */ }
-        document.addEventListener('pointermove', onMove);
-        document.addEventListener('pointerup', onUp);
-        document.addEventListener('pointercancel', onCancel);
-        document.addEventListener('keydown', onEsc, true);
     }
 
     getCredits() {
@@ -1401,12 +1215,7 @@ class InStageShop {
         return this.flatPerks().find((i) => i.kind === kind && i.id === id) || null;
     }
 
-    /** Left-click stock: toggle cart line — credits move only on COMPLETE TRADE. */
-    purchaseItem(item) {
-        return this.toggleCartBuy(item);
-    }
-
-    /** Detail pane: charge credits and grant immediately (no cart / COMPLETE TRADE). */
+    /** Right-click / controller A: charge credits and grant immediately. */
     buyItemNow(item) {
         if (!item || typeof profileManager === 'undefined') {
             this.flashFace('sad');
@@ -1416,7 +1225,6 @@ class InStageShop {
         if (!profileManager.canAffordCredits(cost)) {
             this.flashFace('sad');
             this.lastMsg = 'NOT ENOUGH CREDITS';
-            this.refreshDetailBuyButton();
             return false;
         }
         if (!this._fulfillCartBuy(item)) {
@@ -1433,53 +1241,12 @@ class InStageShop {
         return true;
     }
 
-    detailBuyButtonHtml(item) {
-        if (!item || item.cost == null) return '';
-        const key = this.stockBuyKey(item);
-        if (!key) return '';
-        const cost = Math.max(0, Math.round(Number(item.cost) || 0));
-        const afford = typeof profileManager !== 'undefined' && profileManager.canAffordCredits
-            ? profileManager.canAffordCredits(cost)
-            : this.getCredits() >= cost;
-        const dis = afford ? '' : ' disabled';
-        return `<div class="vf-iss-detail-actions">` +
-            `<button type="button" class="vf-iss-detail-buy" data-shop-buy-now="${key}" data-nav-item tabindex="-1"${dis}>` +
-            `<span class="vf-iss-detail-buy-label">BUY NOW</span>` +
-            `<span class="vf-iss-detail-buy-cost">${this.creditAmountHtml(cost, { size: 14 })}</span>` +
-            `</button></div>`;
-    }
-
-    refreshDetailBuyButton() {
-        const btn = document.querySelector('#vf-in-stage-shop [data-shop-buy-now]');
-        if (!btn) return;
-        const item = this.resolveBuyKey(btn.getAttribute('data-shop-buy-now'));
-        if (!item) return;
-        const cost = Math.max(0, Math.round(Number(item.cost) || 0));
-        const afford = typeof profileManager !== 'undefined' && profileManager.canAffordCredits
-            ? profileManager.canAffordCredits(cost)
-            : this.getCredits() >= cost;
-        btn.disabled = !afford;
-    }
-
+    /** Press on whatever the cursor is on: buy stock, mark an item for sale, or click the button. */
     buyFocused() {
-        const list = this.focusables();
-        const el = list[this.focusIndex];
+        const el = this.focusables()[this.focusIndex];
         if (!el) return;
-        if (el.hasAttribute('data-shop-close')) {
-            this.close();
-            return;
-        }
-        if (el.hasAttribute('data-shop-complete')) {
-            this.completeTrade();
-            return;
-        }
-        if (el.hasAttribute('data-shop-buy-now')) {
-            this.buyItemNow(this.resolveBuyKey(el.getAttribute('data-shop-buy-now')));
-            return;
-        }
-        const key = el.getAttribute('data-shop-buy');
-        if (!key) return;
-        this.purchaseItem(this.resolveBuyKey(key));
+        if (el.hasAttribute('data-shop-buy')) this.buyItemNow(this.resolveBuyKey(el.getAttribute('data-shop-buy')));
+        else el.click();
     }
 
     applyPending() {
@@ -1833,7 +1600,7 @@ class InStageShop {
             `</div>` +
             `<canvas class="vf-iss-detail-ship-canvas" data-shop-ship-canvas width="200" height="120" aria-hidden="true"></canvas>` +
             `<div class="vf-iss-detail-slots">${slotsHtml || '<div class="vf-iss-detail-rig-empty">NO SLOTS</div>'}</div>` +
-            `<p class="vf-iss-detail-rig-hint">LEFT-CLICK INV · SELL · RIGHT-CLICK · ASSIGN</p>` +
+            `<p class="vf-iss-detail-rig-hint">RIGHT-CLICK STOCK · BUY — LEFT-CLICK INV · SELL — RIGHT-CLICK INV · ASSIGN</p>` +
             `</section>`;
     }
 
@@ -1909,6 +1676,8 @@ class InStageShop {
 
     detailStatRowsHtml(lines, compareMeta) {
         const meta = compareMeta || {};
+        const table = this.detailPartTableHtml(lines, meta);
+        if (table) return table;
         const ui = typeof homeStationUI !== 'undefined' ? homeStationUI : null;
         const shipId = meta.shipId || (this.getProfile() && this.getProfile().activeShipId);
         const partDefId = (meta.partId && typeof profileManager !== 'undefined' && profileManager.partDefId)
@@ -1946,6 +1715,67 @@ class InStageShop {
         return out.join('');
     }
 
+    /**
+     * Parts as one table, same look as on the PARTS step: icon, name, value and the change against what is
+     * fitted. The shop class roll band sits under the stat it varies. null for anything that is no part.
+     */
+    detailPartTableHtml(lines, meta) {
+        const psm = typeof profileSelectionManager !== 'undefined' ? profileSelectionManager : null;
+        if (!psm || !psm.partDetails || !meta.partId || !meta.kind || typeof shipLoadoutManager === 'undefined') return null;
+        const defId = (typeof profileManager !== 'undefined' && profileManager.partDefId && profileManager.partDefId(meta.partId)) || meta.partId;
+        const mul = meta.statMul || {};
+        const num = (v) => Math.round(v * 10) / 10;
+        /** label -> value of a part, fire rate instead of cooldown so that "more" is always better. */
+        const values = (id, roll) => {
+            const out = new Map(psm.partDetails(meta.kind, id).rows);
+            if (meta.kind !== 'weapon') return out;
+            const cooldown = parseFloat(out.get('COOLDOWN'));
+            const shots = Number(out.get('SHOTS')) || 1;
+            if (out.has('DAMAGE')) out.set('DAMAGE', Math.round(out.get('DAMAGE') * (roll.dmgMul || 1)));
+            if (out.has('SHOT SPEED')) out.set('SHOT SPEED', num(out.get('SHOT SPEED') * (roll.spdMul || 1)));
+            if (cooldown) {
+                const cd = cooldown * (roll.cdMul || 1);
+                out.delete('COOLDOWN');
+                out.set('FIRE RATE', num(1000 / cd) + '/S');
+                out.set('DPS', Math.round((Number(out.get('DAMAGE')) || 0) * shots * 1000 / cd));
+            }
+            return out;
+        };
+        const mine = values(defId, mul);
+        if (!mine.size) return null;
+        const shipId = meta.shipId || (this.getProfile() && this.getProfile().activeShipId);
+        const otherId = shipId ? this.shopEquippedCompareId(shipId, meta.kind, meta.partId) : null;
+        const other = otherId && otherId !== meta.partId
+            ? values((profileManager.partDefId && profileManager.partDefId(otherId)) || otherId, {}) : null;
+        const src = (lines || []).map(String);
+        const range = src.find((l) => /^CLASS RANGE ·/i.test(l)) || '';
+        const band = (key) => (new RegExp(key + ' ([^·]+)').exec(range) || [])[1];
+        const BAND = { DAMAGE: 'DMG', 'SHOT SPEED': 'SPD', 'FIRE RATE': 'RATE' };
+        const LESS_IS_BETTER = { 'ENERGY / SHOT': true };
+        const order = ['DPS', 'DAMAGE', 'SHOTS', 'FIRE RATE', 'SHOT SPEED', 'ENERGY / SHOT', 'AMMO'];
+        const rank = (k) => (order.indexOf(k) + 1) || 99;
+        const rows = [...mine.keys()].sort((x, y) => rank(x) - rank(y)).map((label) => {
+            const value = mine.get(label);
+            const color = window.vfStats.match(label).color;
+            const a = parseFloat(value), b = other ? parseFloat(other.get(label)) : NaN;
+            const d = Number.isFinite(a) && Number.isFinite(b) ? num(a - b) : 0;
+            const good = LESS_IS_BETTER[label] ? d < 0 : d > 0;
+            const delta = d ? `<em class="${good ? 'is-up' : 'is-down'}">${d > 0 ? '▲ +' : '▼ '}${d}</em>` : '<em></em>';
+            const roll = BAND[label] && band(BAND[label]);
+            return `<div class="vf-iss-row" style="--st:${color}">${psm.partStatIconHtml(label)}<span>${label}` +
+                (roll ? `<small>ROLL ${roll.trim()}</small>` : '') + `</span><b>${value}</b>${delta}</div>`;
+        });
+        const cls = src.find((l) => /^CLASS ·/i.test(l));
+        const size = src.find((l) => /^SIZE · /.test(l));
+        const notes = src.filter((l) => /^(REVERTS|DURATION|AMMO \d|MARKED FOR SALE|MK\d)/i.test(l) || / VERSION:/.test(l));
+        const esc = (t) => t.replace(/</g, '&lt;');
+        return `<div class="vf-iss-table">` +
+            (cls || size ? `<div class="vf-iss-chips">${cls ? `<i>${esc(cls.replace(/^CLASS · /i, ''))}</i>` : ''}${size ? `<i>SIZE ${esc(size.replace(/^SIZE · /, ''))}</i>` : ''}</div>` : '') +
+            rows.join('') +
+            (other ? '<p class="vf-iss-vs">▲▼ AGAINST THE FITTED PART</p>' : '') +
+            notes.map((l) => `<p>${esc(l)}</p>`).join('') + `</div>`;
+    }
+
     /** Paint the right-hand detail pane for a stock item or inventory cell. */
     showDetail(payload) {
         const root = document.querySelector('#vf-in-stage-shop #vf-iss-detail-item');
@@ -1973,8 +1803,7 @@ class InStageShop {
             tag +
             cost +
             `</div></div>` +
-            `<div class="vf-iss-detail-stats">${this.detailStatRowsHtml(payload.lines || [], payload.compareMeta)}</div>` +
-            (payload.item ? this.detailBuyButtonHtml(payload.item) : '');
+            `<div class="vf-iss-detail-stats">${this.detailStatRowsHtml(payload.lines || [], payload.compareMeta)}</div>`;
     }
 
     /** Right-click inventory: equip into the first fitting slot, or unequip when already mounted. */
@@ -2105,7 +1934,12 @@ class InStageShop {
 
     bindDetailHover(root) {
         if (!root) return;
+        let last = null;
         const update = (target) => {
+            // Once per tile: rebuilding the detail pane on every mouse move lags.
+            const tile = (target && target.closest && target.closest('[data-shop-buy], .hs-storage-cell[data-drag-key]')) || target;
+            if (tile === last) return;
+            last = tile;
             const buy = target && target.closest && target.closest('[data-shop-buy]');
             if (buy) {
                 this.showDetail(this.detailFromStockItem(
@@ -2126,7 +1960,7 @@ class InStageShop {
         };
         root.addEventListener('mousemove', (e) => update(e.target));
         root.addEventListener('focusin', (e) => update(e.target));
-        root.addEventListener('mouseleave', () => this.updateWalletProjection());
+        root.addEventListener('mouseleave', () => { last = null; this.updateWalletProjection(); });
     }
 
     /** Pixel silhouette matching in-world power-up pickups (POWER_UPS). */
@@ -2185,68 +2019,101 @@ class InStageShop {
         }
     }
 
-    /** Focusable: stock cells + complete + close. */
+    /** Everything the cursor can reach: stock, filters, ship and station tiles, trade and close. */
+    get NAV_SELECTOR() {
+        return '[data-shop-buy], [data-shop-filter], [data-buy-supply], .vf-iss-ship-inv .hs-storage-cell[data-drag-key], ' +
+            '.vf-iss-station-inv .hs-storage-cell[data-drag-key], [data-shop-complete], [data-shop-close]';
+    }
+
     focusables() {
         const root = document.getElementById('vf-in-stage-shop');
         if (!root) return [];
-        return Array.from(root.querySelectorAll(
-            '[data-shop-buy], [data-shop-buy-now], [data-shop-complete], [data-shop-close]'
-        ));
+        return Array.from(root.querySelectorAll(this.NAV_SELECTOR))
+            .filter((el) => !el.disabled && el.getClientRects().length);
     }
 
     updateFocusDisplay() {
+        const root = document.getElementById('vf-in-stage-shop');
         const list = this.focusables();
         if (!list.length) return;
-        if (this.focusIndex < 0) this.focusIndex = list.length - 1;
-        if (this.focusIndex >= list.length) this.focusIndex = 0;
-        list.forEach((el, i) => {
-            const on = i === this.focusIndex;
-            el.classList.toggle('nav-focused', on);
-            el.classList.toggle('is-focused', on);
-            if (on) {
-                try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
-                if (typeof gamepadCursor !== 'undefined' && gamepadCursor.follow) {
-                    gamepadCursor.follow(el);
-                }
-                if (el.hasAttribute('data-shop-buy') || el.hasAttribute('data-shop-buy-now')) {
-                    const raw = el.getAttribute('data-shop-buy') || el.getAttribute('data-shop-buy-now');
-                    this.showDetail(this.detailFromStockItem(this.resolveBuyKey(raw)));
-                }
-            }
-        });
+        this.focusIndex = Math.max(0, Math.min(this.focusIndex, list.length - 1));
+        root.querySelectorAll('.nav-focused').forEach((el) => el.classList.remove('nav-focused', 'is-focused'));
+        const el = list[this.focusIndex];
+        el.classList.add('nav-focused', 'is-focused');
+        try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = el.getBoundingClientRect();
+        this._focusPos = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        if (typeof gamepadCursor !== 'undefined' && gamepadCursor.follow) gamepadCursor.follow(el);
+        if (el.hasAttribute('data-shop-buy')) {
+            this.showDetail(this.detailFromStockItem(this.resolveBuyKey(el.getAttribute('data-shop-buy'))));
+        } else if (el.hasAttribute('data-drag-key')) {
+            this.showDetail(this.detailFromInvCell(el));
+        }
     }
 
+    /** After a re-render the cursor stays where it was on screen. */
+    restoreFocus() {
+        const p = this._focusPos;
+        if (p) {
+            let best = Infinity;
+            this.focusables().forEach((el, i) => {
+                const r = el.getBoundingClientRect();
+                const d = Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y);
+                if (d < best) { best = d; this.focusIndex = i; }
+            });
+        }
+        this.updateFocusDisplay();
+    }
+
+    /** Move to the nearest target in the pressed direction, as seen on screen. */
     moveFocus(dx, dy) {
         const list = this.focusables();
-        if (!list.length) return;
-        const cols = this._stockCols || 3;
-        const stockCount = this.flatStock().length;
-        // Last item is CLOSE — treat as its own row.
-        let idx = this.focusIndex;
-        if (idx >= stockCount) {
-            if (dy < 0 || dx !== 0) idx = Math.min(stockCount - 1, Math.max(0, idx));
-            else return;
-        } else {
-            const col = idx % cols;
-            const row = Math.floor(idx / cols);
-            let nc = col + dx;
-            let nr = row + dy;
-            if (dy > 0 && (row + 1) * cols >= stockCount) {
-                // Drop to CLOSE
-                this.focusIndex = stockCount; // close button index among focusables if present
-                // focusables = stock + close → close at stockCount
-                this.updateFocusDisplay();
-                return;
-            }
-            if (nc < 0) nc = cols - 1;
-            if (nc >= cols) nc = 0;
-            const next = nr * cols + nc;
-            if (next < 0) idx = stockCount; // wrap to close
-            else if (next >= stockCount) idx = Math.min(stockCount - 1, Math.max(0, next));
-            else idx = next;
+        const cur = list[this.focusIndex];
+        if (!cur) return this.updateFocusDisplay();
+        const a = cur.getBoundingClientRect();
+        let best = -1;
+        let bestScore = Infinity;
+        list.forEach((el, i) => {
+            if (el === cur) return;
+            const b = el.getBoundingClientRect();
+            const ox = (b.left + b.width / 2) - (a.left + a.width / 2);
+            const oy = (b.top + b.height / 2) - (a.top + a.height / 2);
+            const ahead = dx ? (b.left + b.width / 2 - (dx > 0 ? a.right : a.left)) * dx
+                : (b.top + b.height / 2 - (dy > 0 ? a.bottom : a.top)) * dy;
+            if (ahead <= 0) return;
+            const gap = dx ? Math.max(0, b.top - a.bottom, a.top - b.bottom)
+                : Math.max(0, b.left - a.right, a.left - b.right);
+            const score = Math.abs(dx ? ox : oy) + (gap > 0 ? 300 + gap * 4 : 0) + Math.abs(dx ? oy : ox) * 0.3;
+            if (score < bestScore) { bestScore = score; best = i; }
+        });
+        if (best >= 0) { this.focusIndex = best; this.updateFocusDisplay(); }
+    }
+
+    /** LB / RB: jump between STOCK, SHIP and STATION. */
+    jumpZone(step) {
+        const zones = ['.vf-iss-stock', '.vf-iss-ship-inv', '.vf-iss-station-inv'];
+        const list = this.focusables();
+        const cur = list[this.focusIndex];
+        let z = zones.findIndex((sel) => cur && cur.closest(sel));
+        for (let n = 0; n < zones.length; n++) {
+            z = (z + step + zones.length) % zones.length;
+            const i = list.findIndex((el) => el.closest(zones[z]) && !el.hasAttribute('data-shop-filter'));
+            if (i >= 0) { this.focusIndex = i; this.updateFocusDisplay(); return; }
         }
-        this.focusIndex = idx;
-        this.updateFocusDisplay();
+    }
+
+    /** Controller buttons beyond A / B: X = equip, unequip, pack; LB / RB = change area. */
+    padButton(name) {
+        if (name === 'lb') return this.jumpZone(-1);
+        if (name === 'rb') return this.jumpZone(1);
+        const el = this.focusables()[this.focusIndex];
+        if (el && el.hasAttribute('data-drag-key')) {
+            const r = el.getBoundingClientRect();
+            el.dispatchEvent(new MouseEvent('contextmenu', {
+                bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 4
+            }));
+        }
     }
 
     /**
@@ -2285,10 +2152,11 @@ class InStageShop {
 
     shopHelpTipText() {
         return [
-            'STOCK — click toggles cart (credits on COMPLETE TRADE)',
-            'INVENTORY — left-click sell mark, right-click assign',
+            'STOCK — right-click or controller A buys',
+            'INVENTORY — left-click / A sell mark, right-click / X assign or pack',
+            'CONTROLLER — D-pad / stick moves, LB / RB changes area, B closes',
             'Drag items between ship / station bags to sort',
-            'Settle sells and buys with COMPLETE TRADE'
+            'Settle sells with COMPLETE TRADE'
         ].join('\n');
     }
 
@@ -2375,8 +2243,8 @@ class InStageShop {
             // First paint guess: main column beside DETAIL (~1.6/2.5 of body).
             const usableW = Math.max(320, Math.floor(hostW * 0.58));
             const usableH = Math.max(240, Math.floor(hostH * 0.62));
-            const cols = Math.max(this.STOCK_COLS || 7, 8) * 2;
-            const rows = 3 + 3;
+            const cols = 10;
+            const rows = 4 + 4;
             const gap = this.SHOP_GAP_PX;
             const fromW = Math.floor((usableW - gap * (cols - 1) - 12) / cols);
             const fromH = Math.floor((usableH - gap * (rows - 1) - 72) / rows);
@@ -2422,6 +2290,14 @@ class InStageShop {
         const availH = main.clientHeight;
         if (availW < 80 || availH < 80) return this.SHOP_CELL_PX;
 
+        // Same room and same grid shapes -> same answer: skip the search (each step is a full layout).
+        const fitKey = availW + 'x' + availH + '|' + Array.from(host.querySelectorAll('[data-inv-cols]'),
+            (g) => g.getAttribute('data-inv-cols') + 'x' + g.getAttribute('data-inv-rows')).join(',');
+        if (fitKey === this._fitKey) {
+            this.applyShopCellSize(host, this._fitKeyCell);
+            return this._fitKeyCell;
+        }
+
         const bags = host.querySelectorAll('.vf-iss-ship-inv, .vf-iss-station-inv');
         const prevBag = [];
         bags.forEach((bag) => {
@@ -2453,6 +2329,8 @@ class InStageShop {
             }
         }
         this.applyShopCellSize(host, best);
+        this._fitKey = fitKey;
+        this._fitKeyCell = best;
         main.style.overflow = prevOverflow;
         prevBag.forEach((p) => {
             p.el.style.maxHeight = p.maxHeight;
@@ -2586,7 +2464,9 @@ class InStageShop {
     /** One shelf for both types; temporary items carry the clock badge (stockCellHtml). */
     stockGridHtml() {
         const bag = this.shopStockLayout();
-        const cols = bag.cols * 2;
+        // Exactly as wide as SHIP + STATION below (their widths depend on hull and station): one aligned block.
+        const colsOf = (html) => Number((/data-inv-cols="(\d+)"/.exec(html || '') || [])[1]) || 0;
+        const cols = Math.max(10, colsOf(this.shipInventoryHtml()) + colsOf(this.stationInventoryHtml()));
         this._stockCols = cols;
         const layout = this.slotLayout();
         const cs = layout.cell;
@@ -2659,7 +2539,7 @@ class InStageShop {
         if (!profile || typeof homeStationUI === 'undefined' || !homeStationUI.renderStationStorage) {
             return this.emptyBagHtml('STATION EMPTY');
         }
-        const bagCols = this.shopStockLayout().cols;
+        const bagCols = 6;
         const { html } = this.withShopSlotSize(() => homeStationUI.renderStationStorage(profile, {
             tipAction: false,
             compactSpans: false,
@@ -2687,12 +2567,33 @@ class InStageShop {
     }
 
     /** Ship + station bags (+ queued stage buys). */
+    /** Only some traders sell hull slots (about every third planet, always the same ones). */
+    sellsSlots() {
+        const name = String(this.planetContext().name || '');
+        let h = 0;
+        for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+        return h % 3 === 0;
+    }
+
+    slotOfferHtml() {
+        const shipId = (this.getProfile() || {}).activeShipId;
+        const offer = shipId && this.sellsSlots() && profileManager.getShopSlotOffer(shipId);
+        if (!offer) return '';
+        const poor = this.getCredits() < offer.price;
+        return `<div class="vf-iss-slot-offer"><span>NEW SLOT · ${offer.price}c</span>` +
+            ['weapon', 'defense', 'ability', 'energy'].map((kind) =>
+                `<button type="button" data-shop-slot="${kind}" data-nav-item tabindex="-1"${poor ? ' disabled' : ''}>` +
+                `${this._slotArmed === kind ? 'CONFIRM?' : kind.toUpperCase()}</button>`).join('') +
+            `</div>`;
+    }
+
     inventoryColumnsHtml() {
         const layout = this.slotLayout();
         return `<div class="vf-iss-bags">` +
             `<section class="vf-iss-col vf-iss-ship">` +
             `<h3 class="vf-iss-col-title">SHIP</h3>` +
             `<div class="vf-iss-ship-inv hs-slot-picker">${this.shipInventoryHtml()}</div>` +
+            this.slotOfferHtml() +
             `</section>` +
             `<section class="vf-iss-col vf-iss-station">` +
             `<h3 class="vf-iss-col-title">STATION</h3>` +
@@ -2837,22 +2738,16 @@ class InStageShop {
                     this.persistShopSession();
                     return;
                 }
-                const buyNowBtn = e.target.closest('[data-shop-buy-now]');
-                if (buyNowBtn) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const list = this.focusables();
-                    const idx = list.indexOf(buyNowBtn);
-                    if (idx >= 0) this.focusIndex = idx;
-                    this.buyItemNow(this.resolveBuyKey(buyNowBtn.getAttribute('data-shop-buy-now')));
-                    return;
-                }
-                const buyBtn = e.target.closest('[data-shop-buy]');
-                if (buyBtn) {
-                    const list = this.focusables();
-                    const idx = list.indexOf(buyBtn);
-                    if (idx >= 0) this.focusIndex = idx;
-                    this.purchaseItem(this.resolveBuyKey(buyBtn.getAttribute('data-shop-buy')));
+                const slotBtn = e.target.closest('[data-shop-slot]');
+                if (slotBtn) {
+                    const kind = slotBtn.getAttribute('data-shop-slot');
+                    // Expensive: the first click only arms the button.
+                    if (this._slotArmed !== kind) { this._slotArmed = kind; this.renderDom(); return; }
+                    this._slotArmed = null;
+                    const res = profileManager.buyShopSlot(this.getProfile().activeShipId, kind);
+                    this.lastMsg = res.ok ? `BOUGHT · −${res.price}c · ${kind.toUpperCase()} SLOT` : res.reason;
+                    this.renderDom();
+                    this.persistShopSession();
                     return;
                 }
                 if (e.target.closest('[data-shop-complete]')) {
@@ -2865,23 +2760,29 @@ class InStageShop {
                 const cell = e.target.closest(
                     '.vf-iss-ship-inv .hs-storage-cell[data-drag-key], .vf-iss-station-inv .hs-storage-cell[data-drag-key]'
                 );
+                const stock = e.target.closest('[data-shop-buy]');
+                if (stock) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.buyItemNow(this.resolveBuyKey(stock.getAttribute('data-shop-buy')));
+                    return;
+                }
                 if (!cell) return;
                 e.preventDefault();
                 e.stopPropagation();
                 this.toggleInventoryAssign(cell);
             });
             el.addEventListener('mousemove', (e) => {
-                const btn = e.target.closest(
-                    '[data-shop-buy], [data-shop-buy-now], [data-shop-complete], [data-shop-close]'
-                );
-                if (btn) {
-                    const list = this.focusables();
-                    const idx = list.indexOf(btn);
-                    if (idx >= 0 && idx !== this.focusIndex) {
-                        this.focusIndex = idx;
-                        this.updateFocusDisplay();
-                    }
-                }
+                // The mouse only remembers where it is (for the next pad press): no focus, scroll or detail work
+                // here — CSS hover already highlights, and that work made every mouse move lag.
+                const btn = e.target.closest(this.NAV_SELECTOR);
+                if (!btn || btn === this._hoverEl) return;
+                this._hoverEl = btn;
+                const idx = this.focusables().indexOf(btn);
+                if (idx < 0) return;
+                this.focusIndex = idx;
+                this._focusPos = { x: e.clientX, y: e.clientY };
+                el.querySelectorAll('.nav-focused').forEach((n) => n.classList.remove('nav-focused', 'is-focused'));
             });
             this.bindDetailHover(el);
         }
@@ -2906,7 +2807,6 @@ class InStageShop {
             `</div></div>` +
             `<div class="vf-iss-head-actions">` +
             `${this.shopHelpButtonHtml()}` +
-            `<button type="button" class="vf-iss-close" data-shop-close data-nav-item tabindex="-1">CLOSE [E / B]</button>` +
             `</div></header>` +
             this.walletRowHtml() +
             pendingNote +
@@ -2918,6 +2818,7 @@ class InStageShop {
             `</section>` +
             this.inventoryColumnsHtml() +
             `<footer class="vf-iss-foot">` +
+            `<button type="button" class="vf-iss-close" data-shop-close data-nav-item tabindex="-1">CLOSE [E / B]</button>` +
             `<button type="button" class="vf-iss-complete" data-shop-complete data-nav-item tabindex="-1" disabled><span class="vf-iss-complete-main">COMPLETE TRADE</span></button>` +
             `</footer>` +
             `</div>` +
@@ -2932,20 +2833,13 @@ class InStageShop {
             voxelPortrait.scan(el);
         }
         this.bindInventoryInteractions(el);
-        this.bindStockDrag(el);
         this.paintDetailShipCanvas(el);
         this.applySaleMarks();
         this.applyCartMarks();
         this.updateCompleteButton();
         this.updateWalletProjection();
         this.focusIndex = Math.min(keepFocus, Math.max(0, this.focusables().length - 1));
-        this.updateFocusDisplay();
-        const focused = this.focusables()[this.focusIndex];
-        if (focused && focused.hasAttribute('data-shop-buy')) {
-            this.showDetail(this.detailFromStockItem(
-                this.resolveBuyKey(focused.getAttribute('data-shop-buy'))
-            ));
-        }
+        this.restoreFocus();
         this.bindShopResize(el);
         // Grow bags to fill main (beside DETAIL) without scrolling; re-renders once.
         if (!this._fittingLock) {

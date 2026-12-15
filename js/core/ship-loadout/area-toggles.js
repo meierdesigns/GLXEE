@@ -62,10 +62,16 @@ extendClass(ShipLoadoutManager, {
 
     setAreaEnabled(shipId, areaId, enabled) {
         if (TOGGLEABLE_AREAS.indexOf(areaId) === -1) return { ok: false, reason: 'INVALID' };
+        // Switching an area ON needs its node in the SHIP DESIGN tree.
+        if (enabled && typeof profileManager !== 'undefined' && profileManager.isShipAreaUnlocked
+            && profileManager.getActiveProfile() && !profileManager.isShipAreaUnlocked(areaId)) return { ok: false, reason: 'LOCKED' };
         const L = this.getLoadout(shipId);
         L.disabledAreas = Object.assign({ front: false, back: false, wing: false }, L.disabledAreas || {});
         L.disabledAreas[areaId] = !enabled;
-        if (areaId === 'front' && !enabled) {
+        // Slot 0 is only the nose gun while it is mounted there; a core or wing gun stays where it is.
+        const own = (L.weaponMounts || {})['0'];
+        const onNose = !own || own.area === 'front' || (own.area === 'hull' && own.seg === 'front');
+        if (areaId === 'front' && !enabled && onNose) {
             // The nose gun moves to the first free wing slot (so the ship
             // keeps a weapon); with no free wing slot it is unequipped.
             const slots = (L.weaponSlots || L.weapons || []).slice();
@@ -127,7 +133,7 @@ extendClass(ShipLoadoutManager, {
             ctx.frontY = coreTop;
             for (let i = ctx.parts.length - 1; i >= 0; i--) {
                 const p = ctx.parts[i];
-                if (p.kind === 'weapon' && p.face === 'up' && p.y < coreTop) ctx.parts.splice(i, 1);
+                if (p.kind === 'weapon' && p.face === 'up' && p.y < coreTop && !(p.bodyMount && p.mountSegment !== 'front')) ctx.parts.splice(i, 1);
             }
             if (ctx.L) ctx.L.hideSpineFront = true;
         }
@@ -150,12 +156,35 @@ extendClass(ShipLoadoutManager, {
         return res;
     };
 
+    /** An S part sitting in a bigger slot: the rest becomes its own S slot (merged donors first, then a built-in M). */
+    proto.splitForSmallPart = function (shipId, kind, index) {
+        const id = this.getSlotList(this.getLoadout(shipId), kind)[index];
+        if (!id || !this.getPartSizeLevel || (this.getPartSizeLevel(kind, id) | 0) > 0) return;
+        if (this.releaseSlotsForPart) this.releaseSlotsForPart(shipId, kind, index, 0);
+        const donor = this.splitBaseSlot ? this.splitBaseSlot(shipId, kind, index, true) : null;
+        if (donor == null) return;
+        const entry = profileManager.getActiveProfile().shipUpgrades[String(shipId)];
+        (entry.slotNear = entry.slotNear || {})[kind + ':' + donor] = kind + ':' + index;
+        profileManager.save();
+    };
+
+    /** Saves made before the split rule: fix S parts that still sit in M / L slots. */
+    proto.repairSmallInBig = function (shipId) {
+        if (typeof profileManager === 'undefined' || !profileManager.getActiveProfile()) return;
+        ['weapon', 'defense', 'ability', 'energy'].forEach((kind) => {
+            (this.getSlotList(this.getLoadout(shipId), kind) || []).forEach((id, i) => {
+                if (id) this.splitForSmallPart(shipId, kind, i);
+            });
+        });
+    };
+
     // Keep the slot in the hangar's available-slot list when its area is
     // disabled. The area disappears from the ship layout, but the slot must
     // remain visible and reusable when the area is enabled again.
     const baseSlots = proto.buildHangarSlots;
     proto.buildHangarSlots = function (shipId, modelClass, model) {
         if (this.repairSlotMerges) this.repairSlotMerges(shipId);
+        this.repairSmallInBig(shipId);
         const res = baseSlots.call(this, shipId, modelClass, model);
         if (res && res.slots && this.isSlotAbsorbed) {
             res.slots = res.slots.filter((sl) => !sl || !this.isSlotAbsorbed(shipId, sl.kind, sl.index));
@@ -177,7 +206,7 @@ extendClass(ShipLoadoutManager, {
             const mountArea = mount && String(mount.area || '').toLowerCase();
             // When the nose is disabled, the remaining wing mount can be
             // compacted to slot index 0 by the hangar UI.
-            const area = mountArea === 'center' ? 'center'
+            const area = mountArea === 'center' || mountArea === 'hull' ? 'center'
                 : (mountArea === 'front' ? 'front'
                     : (mountArea === 'wing'
                         ? 'wing'
@@ -193,6 +222,7 @@ extendClass(ShipLoadoutManager, {
         if (moduleId && out && out.ok !== false && this.releaseSlotsForPart && this.getPartSizeLevel) {
             this.releaseSlotsForPart(shipId, kind, Number(slotIndex) || 0, this.getPartSizeLevel(kind, moduleId) | 0);
         }
+        if (moduleId && out && out.ok !== false) this.splitForSmallPart(shipId, kind, Number(slotIndex) || 0);
         return out;
     };
 })();

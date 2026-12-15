@@ -230,7 +230,7 @@ extendClass(ShipViewerUI, {
         ctx.font = '10px monospace';
         ctx.textAlign = 'left';
         ctx.fillText(s.name || 'SHIP', 8, 14);
-        ctx.fillText(`SPD ${s.speed}`, 8, 28);
+        ctx.fillText(`THRUST ${window.vfStats.thrust(s.speed)}`, 8, 28);
         ctx.fillText(`HP ${s.maxHealth}`, 8, 42);
     },
 

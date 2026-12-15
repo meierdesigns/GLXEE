@@ -71,7 +71,7 @@ class MenuLayoutEditor {
         const MENU = '__menu';
         // (STORAGE stays in an area: the menu row can't host it.)
         const STATION_TABS = ['play', 'hangar', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade',
-            'fcontracts', 'upgrade', 'missions', 'craft', 'shop'];
+            'fcontracts', 'tree', 'upgrade', 'missions', 'craft', 'shop'];
         const embedded = startScreenManager.embeddedMenuTabs;
         const menuIds = () => (hs && hs.getMenuRowTabs ? hs.getMenuRowTabs().map((t) => t.id)
             : (typeof MENU_ORDER !== 'undefined' ? MENU_ORDER.esc.slice() : []));

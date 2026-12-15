@@ -1637,3 +1637,42 @@
 .content-viewer-detail .cv-drop-dev-table tr.is-selected td {
     background: color-mix(in srgb, var(--color-accent, #ffd24a) 18%, transparent);
 }
+
+/* Anatomy modal: the CONFIGURE SHIP editor of the profile wizard fills the dialog. */
+html body .hs-anatomy-modal-overlay .hs-anatomy-modal { display: flex; flex-direction: column; width: 96%; height: 94%; max-width: none; max-height: none; }
+html body .hs-anatomy-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+html body .hs-anatomy-stage .ps-shape-bar { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .12em; pointer-events: none; }
+html body .hs-anatomy-stage .ps-shape-bar div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+html body .hs-anatomy-stage .ps-shape-bar button { font: inherit; font-size: 14px; padding: 4px 14px; color: inherit; cursor: pointer; pointer-events: auto; background: #0b0c16; border: 2px solid var(--faction-accent, var(--color-primary)); }
+html body .hs-anatomy-stage .ps-shape-bar button.selected { background: var(--faction-accent, var(--color-primary)); color: #05060a; }
+/* Area switches sit in the middle of the dialog header, icon and name. */
+html body .hs-anatomy-modal-head { position: relative; min-height: 34px; }
+html body .hs-anatomy-areas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 8px; }
+/* Raised keys with a dark face and white lettering; the area colour is the frame, icon and lamp strip. */
+html body .hs-anatomy-area-btn {
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    position: relative; top: 0; height: 40px; min-width: 116px; gap: 10px; padding: 0 16px;
+    font-size: 15px; font-weight: 700; letter-spacing: .08em; color: #fff; text-shadow: 0 2px 0 #000;
+    border: 2px solid var(--area); border-radius: 3px;
+    background: linear-gradient(180deg, #232838 0%, #0d101a 100%);
+    box-shadow: inset 0 -5px 0 var(--area), inset 0 2px 0 rgba(255,255,255,.18), 0 4px 0 #05060a;
+}
+html body .hs-anatomy-area-btn svg { color: var(--area); flex: none; width: 21px !important; height: 21px !important; }
+html body .hs-anatomy-area-btn:not(.is-on) {
+    color: #9aa0b4; border-color: #4a5068; text-decoration: line-through;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.08), 0 4px 0 #05060a;
+}
+html body .hs-anatomy-area-btn:not(.is-on) svg { color: #6b7188; }
+html body .hs-anatomy-area-btn:hover, html body .hs-anatomy-area-btn:focus-visible { filter: brightness(1.3); }
+html body .hs-anatomy-area-btn:active { top: 3px; box-shadow: inset 2px 2px 4px rgba(0,0,0,.6), 0 1px 0 #05060a; }
+/* Every style chip is the same size, and both rows line up in one grid. */
+html body .hs-anatomy-stage .ps-shape-bar button { box-sizing: border-box; flex: none; width: 116px; height: 90px; padding: 4px; }
+html body .hs-anatomy-stage .ps-shape-bar b { flex: none; width: 150px; text-align: right; }
+/* The bar always takes two rows' room: the ship is centred above it and must not move when rows change. */
+html body .hs-anatomy-stage .ps-shape-bar { height: 196px; justify-content: flex-end; }
+/* Controller focus and its help line in the anatomy editor. */
+html body .hs-anatomy-modal .ps-pad-focus { outline: 3px solid #fff; outline-offset: 3px; filter: brightness(1.3); }
+html body .hs-anatomy-stage .hs-anatomy-padhint { position: absolute; left: 0; right: 0; top: 10px; text-align: center; font-size: 13px; letter-spacing: .1em; color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px #000; pointer-events: none; }
+/* Space drifting behind the ship editor: tiles of 512px, moved one tile per cycle. */
+html body .ps-space { position: absolute; inset: 0; overflow: hidden; background: #05070f; pointer-events: none; }
+html body .ps-space i { position: absolute; left: 0; right: 0; top: -512px; bottom: 0; background-repeat: repeat; will-change: transform; }

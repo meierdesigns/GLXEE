@@ -105,7 +105,7 @@ extendClass(HomeStationUI, {
         // Tabs with no separate "tabs vs content" browsing step land directly on
         // interactive content (mouse clicks work regardless of nav level), so they
         // must never sit dimmed at the default .hs-nav-tabs opacity like station.
-        const undimmedTabs = ['hangar', 'shop', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
+        const undimmedTabs = ['hangar', 'shop', 'tree', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
         const modeClass = undimmedTabs.indexOf(this.tab) !== -1 ? ` hs-mode-${this.tab}` : '';
         this.setOverlayHtml(`
             <div class="vf-browser-shell vf-glass">
@@ -352,6 +352,13 @@ extendClass(HomeStationUI, {
             `<button type="button" class="hs-ship-tab${id === act ? ' active' : ''}" role="tab" aria-selected="${id === act}" data-ship-tab="${id}" data-nav-item>${name(id)}</button>`).join('')}</div>`;
     },
 
+    /** Render with another inventory tile size (the hold under the ship info has room for bigger tiles). */
+    _withStorageCell(px, render) {
+        const prev = this.STORAGE_CELL_PX;
+        this.STORAGE_CELL_PX = px;
+        try { return render(); } finally { this.STORAGE_CELL_PX = prev; }
+    },
+
     /** Build tab body HTML + chrome flags shared by hard and soft createUI paths. */
     _buildTabBody(profile) {
         const stats = (typeof profileManager !== 'undefined')
@@ -370,7 +377,7 @@ extendClass(HomeStationUI, {
                     `<button type="button" class="hs-ship-icon-btn hs-ship-hangar-badge" data-open-hangar="${id}" data-nav-item data-ui-tip="EDIT ANATOMY" aria-label="Edit ship anatomy">` +
                     `${this.iconHtml('hsHangar', 20, 'hs-pixel hs-pixel-20', false)}</button>`);
                 const storageRow = `<tr class="hs-ship-storage-row"><td colspan="4">` +
-                    `<div class="hs-row">${this.renderBayShipInventoryGrid ? this.renderBayShipInventoryGrid(profile, id) : this.renderShipStorage(profile, id)}</div>` +
+                    `<div class="hs-row hs-ammo-row">${this.renderShipAmmoGauge(id)}${this._withStorageCell(72, () => this.renderBayShipInventoryGrid ? this.renderBayShipInventoryGrid(profile, id) : this.renderShipStorage(profile, id))}</div>` +
                     `</td></tr>`;
                 return `<tbody class="hs-ship-card">${row}${storageRow}</tbody>`;
             }).join('')}</table>`
@@ -388,7 +395,7 @@ extendClass(HomeStationUI, {
             body = this.renderCraftTab(profile);
         } else if (this.tab === 'hangar') {
             body = this.renderHangarTab(profile);
-        } else if (this.tab === 'upgrade') {
+        } else if (this.tab === 'upgrade' || this.tab === 'tree') {
             body = this.renderUpgradeTab(profile);
         } else if (this.tab === 'travel') {
             body = this.renderTravelTab(profile);
@@ -407,16 +414,6 @@ extendClass(HomeStationUI, {
         } else {
             body = `
                 <div class="hs-station-grid">
-                    <div class="hs-station-cover" aria-label="Home station">
-                        <div class="hs-station-cover-image"></div>
-                        <div class="hs-station-cover-faction" aria-hidden="true"></div>
-                        <div class="hs-station-cover-scanline"></div>
-                        <div class="hs-station-cover-crest" aria-hidden="true">${this.factionCrestHtml(profile, 'banner')}</div>
-                        <div class="hs-station-cover-caption">
-                            <span class="hs-station-cover-kicker">HOME STATION // STORAGE</span>
-                            <strong>STATION STORAGE</strong>
-                        </div>
-                    </div>
                     <div class="hs-panel hs-panel-stack hs-panel-parts hs-panel-ships hs-panel-storage${this.stationLayoutSideBySide() ? ' is-side-by-side' : ''}">
                         <button type="button" class="hs-panel-layout-toggle" data-station-layout-toggle aria-pressed="${this.stationLayoutSideBySide()}" aria-label="Switch layout" data-ui-tip="SWITCH LAYOUT">⇄</button>
                         <section class="hs-station-section" data-station-section="storage">
@@ -425,7 +422,6 @@ extendClass(HomeStationUI, {
                         </section>
                         <section class="hs-station-section" data-station-section="ships">
                             ${this.panelTitle('hsShip', 'OWNED SHIPS · ' + slotsLabel, this._shipTabsHtml(owned))}
-                            ${profileManager.shopAmmoBarHtml('home-station', this._activeShipTab(owned))}
                             <div class="hs-row hs-ship-row">${ownedHtml}</div>
                         </section>
                     </div>
@@ -565,7 +561,7 @@ extendClass(HomeStationUI, {
             bodyEl.className = bodyClass;
             bodyEl.innerHTML = body;
         }
-        const undimmedTabs = ['hangar', 'shop', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
+        const undimmedTabs = ['hangar', 'shop', 'tree', 'upgrade', 'missions', 'craft', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade', 'fcontracts'];
 
         Array.from(content.classList).filter((c) => c.indexOf('hs-mode-') === 0).forEach((c) => content.classList.remove(c));
         if (this.tab === 'station') content.classList.add('hs-mode-station');
@@ -628,8 +624,10 @@ extendClass(HomeStationUI, {
             } else if (btn.hasAttribute('data-area')) {
                 on = !!(activeArea && btn.getAttribute('data-area') === activeArea.id);
             }
+            const wasOn = btn.classList.contains('active');
             btn.classList.toggle('active', on);
             btn.classList.remove('hs-anim-activate', 'holo-on', 'hs-anim-from-left', 'hs-anim-from-right');
+            if (on && !wasOn) btn.classList.add('holo-on'); // press animation on the newly chosen key
             // Keep area → landing-tab cache hot across soft switches (stale data-tab
             // was sending clicks back to the area's ★ default, or worse).
             if (btn.hasAttribute('data-area') && typeof MENU_AREAS !== 'undefined'
@@ -749,14 +747,12 @@ extendClass(HomeStationUI, {
             // Cached body DOM already has listeners from the prior visit.
             const t = this.tab;
             if (!(opts && opts.bodyCached)) {
-                if (t === 'shop' || t === 'upgrade' || t === 'craft' || t === 'travel') this.bindShopEvents();
+                if (t === 'shop' || t === 'upgrade' || t === 'tree' || t === 'craft' || t === 'travel') this.bindShopEvents();
                 // The station upgrade tree lives on the UPGRADE tab: its nodes need these handlers (tooltips, select, buy).
-                if (t === 'station' || t === 'shop' || t === 'craft' || t === 'upgrade') this.bindStationEvents();
+                if (t === 'station' || t === 'shop' || t === 'craft' || t === 'upgrade' || t === 'tree') this.bindStationEvents();
                 if (t === 'station') this.bindShipSlotDotHoverHighlight();
                 if (t === 'hangar') { this.bindHangarTabEvents(); this.bindStorageDragAndDrop(); }
                 this.bindCapsuleEvents();
-                // Touching empty slots connect on their own (re-renders itself once per merge).
-                if (t === 'station' || t === 'hangar') { try { if (typeof physicalItem !== 'undefined' && physicalItem.autoMergeGrid && physicalItem.autoMergeGrid(this)) return; } catch (e) { /* never block the render */ } }
                 // Storage grid is rebuilt on soft switch — reattach the 2-column resize grip.
                 if (t === 'station') {
                     this.bindStationColumnResize();
@@ -954,6 +950,14 @@ extendClass(HomeStationUI, {
             });
         });
         // Equipped-weapon icon under the ship stats: click opens the shortcut menu for that weapon.
+        this.overlay.querySelectorAll('[data-open-control-config]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                // Controls is a section of the settings menu; the menu jumps to it once mounted.
+                startScreenManager._settingsGoto = 'controls';
+                this.openMainMenuOverlay({ tab: 'settings', force: true });
+            });
+        });
         this.overlay.querySelectorAll('[data-weapon-key-slot]').forEach((btn) => {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();

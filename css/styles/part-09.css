@@ -1265,15 +1265,15 @@ button.hs-upg-node.nav-focused {
     left: 50%;
     z-index: 2;
     display: flex;
-    gap: 4px;
+    gap: 2px;
     transform: translateX(-50%);
     pointer-events: none;
 }
 .hs-upg-slot {
     --upg-fill-color: color-mix(in srgb, var(--color-primary) 85%, #fff);
-    flex: 0 0 12px;
-    width: 12px;
-    height: 12px;
+    flex: 0 0 11px;
+    width: 11px;
+    height: 11px;
     box-sizing: border-box;
     border: 1px solid var(--upg-fill-color);
     background: linear-gradient(to right, var(--upg-fill-color) var(--upg-fill), #111019 var(--upg-fill));
@@ -1357,17 +1357,17 @@ button.hs-upg-node.nav-focused {
     visibility: hidden;
     transform: translateY(6px) scale(0.97);
     transition:
-        opacity 0.32s cubic-bezier(0.22, 0.61, 0.36, 1),
-        transform 0.32s cubic-bezier(0.22, 0.61, 0.36, 1),
-        visibility 0s linear 0.32s;
+        opacity 0.07s ease-in,
+        transform 0.07s ease-in,
+        visibility 0s linear 0.07s;
 }
 .ui-tooltip.visible {
     opacity: 1;
     visibility: visible;
     transform: translateY(0) scale(1);
     transition:
-        opacity 0.28s cubic-bezier(0.22, 0.61, 0.36, 1),
-        transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1),
+        opacity 0.1s ease-out,
+        transform 0.1s ease-out,
         visibility 0s;
 }
 .hs-upg-tip.below,
@@ -1538,3 +1538,19 @@ button.hs-upg-node.nav-focused {
     }
     60% { transform: translateX(3px); }
 }
+
+/* Level boxes show only for the node under the cursor or controller focus. */
+.hs-upg-node .hs-upg-slots { visibility: hidden; }
+.hs-upg-node:is(:hover, :focus-visible, .focused, .nav-focused) .hs-upg-slots { visibility: visible; }
+
+/* Upgrade bottom bar: head with big level steps | NOW · NEXT · cost as columns. */
+html body .hs-upg-dock { max-height: none; padding: 14px 18px; }
+html body .hs-upg-dock-body { display: flex; flex-wrap: wrap; align-items: stretch; gap: 14px 24px; }
+html body .hs-upg-dock-head { flex: 1 1 300px; min-width: 0; }
+html body .hs-upg-dock-rows { flex: 3 1 480px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+html body .hs-upg-dock-rows .hs-upg-tip-line { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; padding: 0 0 0 14px; border-top: 0; border-left: 1px solid rgba(255, 255, 255, .14); }
+html body .hs-upg-dock-head .hs-upg-slots { position: static; transform: none; visibility: visible; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+html body .hs-upg-dock-head .hs-upg-slot { flex: 0 0 32px; width: 32px; height: 32px; border-width: 2px; }
+/* The skill's icon stands at the left of the bottom bar. */
+html body .hs-upg-dock-ico { flex: 0 0 auto; align-self: center; display: grid; place-items: center; width: 84px; height: 84px; border: 2px solid var(--upg-branch, var(--color-primary)); background: #0c0912; }
+html body .hs-upg-dock-ico :is(img, canvas, svg) { width: 64px; height: 64px; image-rendering: pixelated; }

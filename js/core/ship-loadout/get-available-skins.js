@@ -108,8 +108,8 @@ extendClass(ShipLoadoutManager, {
         const read = (id) => {
             const value = src[id] && typeof src[id] === 'object' ? src[id] : {};
             return {
-                x: Math.max(0.25, Math.min(6, Number(value.x) || 1)),
-                y: Math.max(0.25, Math.min(6, Number(value.y) || 1))
+                x: Math.max(0.25, Math.min(20, Number(value.x) || 1)),
+                y: Math.max(0.25, Math.min(20, Number(value.y) || 1))
             };
         };
         return {
@@ -124,10 +124,10 @@ extendClass(ShipLoadoutManager, {
         const src = raw && typeof raw === 'object' ? raw : {};
         const read = (id) => {
             const value = src[id] && typeof src[id] === 'object' ? src[id] : {};
-            const maxX = id === 'wing' ? 2 : 0.5;
+            const maxX = id === 'wing' ? 2 : 0.5, maxY = 3;
             return {
                 x: Math.max(-maxX, Math.min(maxX, Number(value.x) || 0)),
-                y: Math.max(-1, Math.min(1, Number(value.y) || 0))
+                y: Math.max(-maxY, Math.min(maxY, Number(value.y) || 0))
             };
         };
         return {

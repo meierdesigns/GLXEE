@@ -116,7 +116,6 @@ extendClass(HomeStationUI, {
             const n = map[id] || 0;
             const label = (typeof economyConfig !== 'undefined') ? economyConfig.getResourceLabel(id) : id.toUpperCase();
             const cap = Math.max(1, profileManager.getResourceCap(profile, id, stats) || 80);
-            const width = Math.round(Math.min(95, 80 * Math.min(1.5, Math.sqrt(Math.max(1, cap / baseCap)))));
             const clv = profileManager.getChamberLevel(profile, id);
             const cmax = clv >= profileManager.CHAMBER_MAX;
             const ccost = profileManager.getChamberUpgradeCost(profile, id);
@@ -125,23 +124,45 @@ extendClass(HomeStationUI, {
             const color = (typeof economyConfig !== 'undefined' && economyConfig.resourceColors && economyConfig.resourceColors[id]) || 'var(--color-primary)';
             const full = n >= cap ? ' is-full' : '';
             const empty = n <= 0 ? ' is-empty' : '';
-            // Default capacity Grenze at the top of the glass; lower only after store upgrades.
-            const capMarkPct = Math.max(1, Math.min(100, Math.round((baseCap / cap) * 100)));
-            // Generative silo casing with the resource chunks piled up to the fill level baked in.
-            const casing = (typeof physicalItem !== 'undefined')
-                ? physicalItem.wrapChamber(id, 48, 140, color, pct, capMarkPct)
-                : '';
+            const casing = this.resourceStoreObject(id, pct, color);
             return `<div class="hs-res-subcard${full}${empty}" style="--chamber-c:${color}" title="${label} ${n}/${cap}">` +
                 `<span class="hs-res-chamber-tag">` +
                 `<span class="hs-res-chamber-icon" aria-hidden="true">${this.iconHtml(this.resourceIconKey(id), 12, 'hs-pixel hs-pixel-12', false)}</span>` +
                 `<span class="hs-res-chamber-label">${label}</span>` +
                 `</span>` +
-                `<span class="hs-res-chamber-tube" style="--tube-w:${width}%">${casing}</span>` +
+                `<span class="hs-res-store">${casing}${upBtn}</span>` +
                 `<span class="hs-res-chamber-value">${n}<span class="hs-res-chamber-cap">/${cap}</span></span>` +
-                upBtn +
                 `</div>`;
         });
         return `<div class="hs-res-chambers">${cells.join('')}</div>`;
+    },
+
+    /** The ship's ammo chamber as a silo like the resource stores; a click refills it. */
+    renderShipAmmoGauge(shipId) {
+        const chamber = profileManager.ammoChamber(shipId);
+        if (!chamber) return '';
+        const def = VF_SUPPLY.ammo;
+        const pct = Math.max(0, Math.min(100, Math.round(chamber.rounds / chamber.max * 100)));
+        // Magazine seen from the side: ten cartridges, the empty ones stay dark (fed from the top).
+        const loaded = chamber.rounds > 0 ? Math.max(1, Math.round(pct / 10)) : 0;
+        const rounds = Array.from({ length: 10 }, (_, i) => `<i class="${i >= 10 - loaded ? 'is-loaded' : ''}"></i>`).join('');
+        const plus = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? String(this.iconHtml('hsShop', 20, 'hs-pixel hs-pixel-20', false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '+';
+        const can = profileManager.canAffordCredits(def.buy) && chamber.rounds < chamber.max;
+        const offer = profileManager.ammoUpgradeOffer(shipId);
+        const up = `<button type="button" class="hs-ammo-up" data-ammo-up="${shipId}" data-nav-item` +
+            `${offer && profileManager.canAffordCredits(offer.cost) ? '' : ' disabled'} data-ui-tip="${offer
+                ? 'AMMO CHAMBER L' + offer.level + ' · +' + offer.step + ' ROUNDS · ' + offer.cost + ' CREDITS'
+                : 'AMMO CHAMBER MAXED'}">${offer ? this.iconHtml('hsUpgrade', 14, 'hs-pixel hs-pixel-12', false) + '<b>' + offer.cost + '</b>' : 'MAX'}</button>`;
+        return `<div class="hs-ammo-col">${up}<button type="button" class="hs-res-subcard hs-ammo-gauge${pct >= 100 ? ' is-full' : ''}${pct <= 0 ? ' is-empty' : ''}" style="--chamber-c:${def.color}" ` +
+            `data-buy-supply="ammo" data-ammo-ship="${shipId}" data-nav-item data-ui-tip="BUY +${VF_AMMO_REFILL} ROUNDS · ${def.buy} CREDITS" ` +
+            `aria-label="Refill ammo chamber for ${def.buy} credits, ${chamber.rounds} of ${chamber.max} rounds"${can ? '' : ' disabled'}>` +
+            `<span class="hs-res-chamber-tag"><span class="hs-res-chamber-icon" aria-hidden="true">${this.supplyIconHtml ? this.supplyIconHtml('ammo') : ''}</span>` +
+            `<span class="hs-res-chamber-label">AMMO</span></span>` +
+            `<span class="hs-mag" aria-hidden="true"><span class="hs-mag-body">${rounds}</span></span>` +
+            `<span class="hs-res-chamber-value">${chamber.rounds}<span class="hs-res-chamber-cap">/${chamber.max}</span></span>` +
+            `<span class="hs-ammo-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>` +
+            `<span class="hs-ammo-price" aria-hidden="true">${plus}<b>+</b></span></button></div>`;
     },
 
     /**
@@ -149,7 +170,66 @@ extendClass(HomeStationUI, {
      * through the same data-upgrade / data-upgrade-node handlers as the UPGRADE tab.
      */
     renderStoreUpgrades(profile) {
-        return `<div class="hs-store-upgrades"><button type="button" class="hs-store-upg-tree action-button" data-tab="upgrade">OPEN SKILL TREE ›</button></div>`;
+        return `<div class="hs-store-upgrades"><button type="button" class="hs-store-upg-tree action-button" data-tab="tree" data-upg-focus="storage">OPEN SKILL TREE ›</button></div>`;
+    },
+
+    /** One physical container per resource; its contents rise with the fill level. */
+    resourceStoreObject(id, pct, color) {
+        const clip = 'vfst-' + id;
+        const mix = (p, c) => `color-mix(in srgb, ${color} ${p}%, ${c})`;
+        const metal = 'color-mix(in srgb, var(--faction-accent, var(--color-primary)) 32%, #7a8296)';
+        const dark = 'color-mix(in srgb, var(--faction-accent, var(--color-primary)) 20%, #2b2f3b)';
+        const poly = (pts, fill) => `<polygon points="${pts}" style="fill:${fill};stroke:#05060a;stroke-width:1.2"/>`;
+        const box = (x, y, w, h, fill, r) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r || 0}" style="fill:${fill};stroke:#05060a;stroke-width:1.5"/>`;
+        const flat = (x, y, w, h, fill, op) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${fill};opacity:${op}"/>`;
+        // Inside of the glass: x 10..90, y 24..150. Contents are drawn full and clipped from the bottom.
+        const TOP = 26, BOTTOM = 150;
+        const level = BOTTOM - (BOTTOM - TOP) * (pct > 0 ? Math.max(7, pct) : 0) / 100;
+        const spread = (n, i) => ((i * 37 + n * 17) % 11) - 5;
+        const pile = (step, shape) => {
+            let out = '';
+            for (let y = BOTTOM - step / 3, row = 0; y > TOP - step / 2; y -= step * 0.8, row++) {
+                for (let x = 12 + (row % 2) * step / 2, i = 0; x < 94; x += step, i++) {
+                    out += shape(x + spread(row, i) / 3, y + spread(i, row) / 3, (row * 3 + i) % 4);
+                }
+            }
+            return out;
+        };
+        let inside;
+        if (id === 'scrap') {
+            inside = flat(10, level + 6, 80, 150, mix(30, '#111'), 1) + pile(17, (x, y, k) => [
+                poly(`${x - 9},${y - 3} ${x + 6},${y - 9} ${x + 10},${y + 4} ${x - 5},${y + 8}`, mix(90, '#444')),
+                `<circle cx="${x}" cy="${y}" r="8" style="fill:none;stroke:${mix(80, '#333')};stroke-width:5;stroke-dasharray:3.4 2"/><circle cx="${x}" cy="${y}" r="6" style="fill:${mix(60, '#333')}"/><circle cx="${x}" cy="${y}" r="2.5" style="fill:#05060a"/>`,
+                box(x - 11, y - 4, 22, 8, mix(72, '#666'), 3),
+                poly(`${x - 8},${y + 7} ${x},${y - 9} ${x + 9},${y + 6}`, mix(55, '#555'))
+            ][k]);
+        } else if (id === 'ore') {
+            inside = flat(10, level + 6, 80, 150, mix(28, '#110'), 1) + pile(17, (x, y, k) => poly(
+                `${x - 11},${y + 2} ${x - 6},${y - 8 - k} ${x + 5},${y - 9} ${x + 11},${y - 1} ${x + 6},${y + 9} ${x - 5},${y + 9}`, mix(96 - k * 15, '#2a1c08')) +
+                poly(`${x - 6},${y - 7 - k} ${x + 5},${y - 9} ${x},${y - 1}`, mix(70, '#fff')));
+        } else if (id === 'crystal') {
+            const shard = (x, base, h, w, p) => poly(`${x - w},${base} ${x - w},${base - h + w * 1.3} ${x},${base - h} ${x + w},${base - h + w * 1.3} ${x + w},${base}`, mix(p, '#0d2438')) +
+                poly(`${x - w},${base - h + w * 1.3} ${x},${base - h} ${x},${base}  ${x - w},${base}`, mix(p - 10, '#fff'));
+            // The cluster grows with the store: its tallest shard ends at the fill level.
+            const h = BOTTOM - level;
+            inside = h > 0 ? [[26, .66, 10, 65], [74, .72, 11, 70], [50, 1, 15, 92], [16, .4, 7, 55], [85, .44, 7, 60], [37, .52, 9, 85], [63, .6, 9, 88]]
+                .map(([x, f, w, p]) => shard(x, BOTTOM + 2, Math.max(w * 1.6, h * f), w, p)).join('') : '';
+        } else {
+            const wave = `M10 ${level + 4}Q30 ${level - 5} 50 ${level + 2}T90 ${level + 1}V150H10Z`;
+            inside = `<path d="${wave}" style="fill:${mix(80, '#1a0b24')}"/><path d="${wave}" transform="translate(0,12)" style="fill:${mix(70, '#fff')};opacity:.35"/>` +
+                [[28, 138, 4], [62, 124, 6], [44, 104, 3], [70, 88, 4], [33, 70, 5], [56, 52, 3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:#fff;opacity:.55"/>`).join('') +
+                `<path d="M52 40L38 82L58 88L42 146" style="fill:none;stroke:#fff;stroke-width:2.5;opacity:.8"/>`;
+        }
+        const glass = box(10, 22, 80, 130, `color-mix(in srgb, ${color} 7%, #0a0c12)`, 6);
+        const shine = flat(15, 28, 7, 118, '#fff', .14) + flat(26, 28, 2, 118, '#fff', .1) + flat(80, 28, 5, 118, '#000', .28);
+        const gauge = [58, 90, 122].map((y) => flat(78, y, 10, 1.5, '#fff', .35)).join('');
+        const cap = box(30, 1, 40, 8, dark, 2) + box(6, 8, 88, 16, metal, 4) + flat(9, 10, 82, 3, '#fff', .3) + box(8, 20, 84, 6, dark, 1);
+        const foot = box(8, 148, 84, 6, dark, 1) + box(4, 152, 92, 15, metal, 4) + flat(7, 154, 86, 3, '#fff', .25) +
+            box(34, 157, 32, 6, '#07080c', 2) + flat(36, 158.5, 28 * pct / 100, 3, color, 1) + box(10, 166, 18, 4, dark, 1) + box(72, 166, 18, 4, dark, 1);
+        const bolts = [[13, 16], [87, 16], [12, 160], [88, 160]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4" style="fill:#dfe5f0;stroke:#05060a"/>`).join('');
+        return `<svg class="hs-store-obj is-${id}" viewBox="0 0 100 171" aria-hidden="true">` + glass +
+            `<clipPath id="${clip}"><rect x="11" y="${id === 'crystal' ? 24 : Math.max(24, level - 10)}" width="78" height="${150 - (id === 'crystal' ? 24 : Math.max(24, level - 10))}"/></clipPath>` +
+            (pct > 0 ? `<g clip-path="url(#${clip})">${inside}</g>` : '') + shine + gauge + cap + foot + bolts + `</svg>`;
     },
 
     /** Signature of everything the chambers show (amounts + cap) — cheap change detection. */
@@ -967,4 +1047,32 @@ extendClass(HomeStationUI, {
                 `<button class="action-button hs-line-action" data-buy-bp="${e.key}" ${afford ? '' : 'disabled'}>BUY</button></div>`;
         }).join('');
     },
+});
+
+// OPEN SKILL TREE under the stores leads to the vault branch: the nodes that raise those resource caps.
+document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-upg-focus]') : null;
+    if (!btn || typeof homeStationUI === 'undefined') return;
+    const id = btn.getAttribute('data-upg-focus');
+    homeStationUI.selectedUpgradeNode = id;
+    homeStationUI.upgradeCluster = null;
+    let tries = 0;
+    const show = () => {
+        const node = document.querySelector(`.hs-upg-node[data-upgrade-node="${id}"]`);
+        if (!node) { if (++tries < 40) setTimeout(show, 50); return; }
+        node.scrollIntoView({ block: 'center', inline: 'center' });
+        node.classList.add('is-linked');
+        if (homeStationUI.showUpgradeInDock) homeStationUI.showUpgradeInDock(node);
+        setTimeout(() => node.classList.remove('is-linked'), 3000);
+    };
+    setTimeout(show, 0);
+}, true);
+
+// Ammo chamber upgrade button above the magazine.
+document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-ammo-up]');
+    if (!b || b.disabled) return;
+    const res = profileManager.buyAmmoUpgrade(b.getAttribute('data-ammo-up'));
+    if (homeStationUI.showStatusToast) homeStationUI.showStatusToast(res.ok ? 'AMMO CHAMBER UPGRADED · L' + res.level : res.reason);
+    if (res.ok) homeStationUI.createUI();
 });

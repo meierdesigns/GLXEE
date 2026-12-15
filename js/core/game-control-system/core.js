@@ -60,6 +60,7 @@ class GameControlSystem {
         }
         this.cancelVictoryLootPhase();
         this.ensureActiveHangarShip();
+        if (typeof profileManager !== 'undefined' && profileManager.resetRunDrops) profileManager.resetRunDrops();
 
         if (typeof menuStateManager !== 'undefined') {
             // levelId lets a page refresh start the same match again

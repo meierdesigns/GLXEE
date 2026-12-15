@@ -80,9 +80,14 @@ extendClass(ShipLoadoutManager, {
     applyLinkStyles(loadout, styles) {
         const st = styles || {};
         if (st.wing) loadout.wingConnectionStyle = st.wing;
+        if (st.wingLinkWidth) loadout.wingLinkWidth = st.wingLinkWidth;
+        if (st.wingLinkAt != null) loadout.wingLinkAt = st.wingLinkAt;
         ['spineFront', 'spineBack'].filter((id) => st[id]).forEach((id) => {
             const joint = Object.assign({}, window.resolveSpineJoint(loadout, id), { style: st[id] });
             loadout.spineJoints = Object.assign({}, loadout.spineJoints, { [id]: joint });
+        });
+        ['spineFront', 'spineBack'].filter((id) => st[id + 'Width']).forEach((id) => {
+            loadout.spineJointScale = Object.assign({}, loadout.spineJointScale, { [id]: st[id + 'Width'] });
         });
     },
 
@@ -91,9 +96,10 @@ extendClass(ShipLoadoutManager, {
         const id = shipId || model.id;
         const coreSize = this.getCoreSize(model.modelClass, model);
         // A faction preview (profile creation) shows that faction's fresh ship.
+        // The anatomy editor lays out its not yet saved values (editLoadout).
         const loadout = model.factionPreview && model.faction
             ? Object.assign(this.defaultLoadoutFromShip(id, model.faction), { faction: model.faction })
-            : this.getLoadout(id);
+            : (model.editLoadout ? Object.assign({}, model.editLoadout) : this.getLoadout(id));
         if (model.factionPreview && model.previewDisabledAreas) loadout.disabledAreas = Object.assign({ front: false, back: false, wing: false }, model.previewDisabledAreas);
         if (model.factionPreview && model.previewSingleGun) {
             const gun = (loadout.weaponSlots || []).find(Boolean) || (loadout.weapons && loadout.weapons[0]) || 'laser';
@@ -200,7 +206,7 @@ extendClass(ShipLoadoutManager, {
         // Shield/armor mechanisms aren't only equipped as abilities or defenses — a shield
         // generator can sit in the energy slot too, so computeDefenseStats needs that list as
         // well or an energy-slot shield generator contributes no shieldMax at all.
-        const defStats = this.computeDefenseStats(model.abilities.concat(layout.loadout.energy || []));
+        const defStats = this.computeDefenseStats(model.abilities.concat(layout.loadout.energy || []), id);
         model.shieldMax = defStats.shieldMax;
         model.shieldRegen = defStats.shieldRegen;
         model.damageReduction = defStats.damageReduction;
@@ -210,7 +216,7 @@ extendClass(ShipLoadoutManager, {
         const chargeStats = this.computeChargeStats(model.abilities);
         model.chargeStats = chargeStats;
 
-        const energyStats = this.computeEnergyStats(layout.loadout);
+        const energyStats = this.computeEnergyStats(layout.loadout, id);
         model.maxEnergy = energyStats.maxEnergy;
         model.energyRegen = energyStats.regen;
         model.energyIdleDraw = energyStats.idleDraw;
@@ -223,14 +229,36 @@ extendClass(ShipLoadoutManager, {
         model.boostEnergyPerSec = energyStats.boostPerSec;
         model.boostSpeedMul = energyStats.boostSpeedMul;
 
+        this.applyShipStatUpgrades(model, id);
         return model;
+    },
+
+    /** Bought base-stat upgrades of this ship (SHIPS tab). */
+    applyShipStatUpgrades(model, shipId) {
+        if (model.factionPreview || typeof profileManager === 'undefined' || !profileManager.getShipStatLevels) return;
+        const st = profileManager.getStationStats ? profileManager.getStationStats() : {};
+        if (st.shipHull) model.maxHealth = (Number(model.maxHealth) || 0) + st.shipHull;
+        if (st.shipArmor) model.armor = (Number(model.armor) || 0) + st.shipArmor;
+        if (st.shipEnergy) model.maxEnergy = (Number(model.maxEnergy) || 0) + st.shipEnergy;
+        if (st.shipThrust) model.speed = Math.round((Number(model.speed) || 4) * (1 + st.shipThrust) * 100) / 100;
+        if (st.shipDamage) model.abilityDamageMul = (Number(model.abilityDamageMul) || 1) * (1 + st.shipDamage);
+        const lv = profileManager.getShipStatLevels(shipId);
+        profileManager.shipStatUpgradeDefs().forEach((d) => {
+            const n = lv[d.id] || 0;
+            if (!n) return;
+            if (d.id === 'hull') model.maxHealth = (Number(model.maxHealth) || 0) + d.per * n;
+            else if (d.id === 'armor') model.armor = (Number(model.armor) || 0) + d.per * n;
+            else if (d.id === 'energy') model.maxEnergy = (Number(model.maxEnergy) || 0) + d.per * n;
+            else if (d.id === 'thrust') model.speed = Math.round((Number(model.speed) || 4) * (1 + d.per * n) * 100) / 100;
+            else model.abilityDamageMul = (Number(model.abilityDamageMul) || 1) * (1 + d.per * n);
+        });
     },
 
     /**
      * Shield / armor / reflect values from equipped defense modules.
      * Shared by hangar preview and in-game player.
      */
-    computeDefenseStats(ids) {
+    computeDefenseStats(ids, shipId) {
         const list = Array.isArray(ids) ? ids : [];
         let shieldMax = 0;
         let shieldRegen = 0;
@@ -265,7 +293,7 @@ extendClass(ShipLoadoutManager, {
             reflectChance = Math.max(reflectChance, 20);
         }
         if (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses) {
-            const b = profileManager.getModuleUpgradeBonuses();
+            const b = profileManager.getShipModuleBonuses(shipId, { defenses: list.filter((id) => id && this.isDefenseId(id)) });
             shieldMax = Math.round(shieldMax * (b.defenseCapacityMul || 1));
             shieldRegen *= (b.defenseRegenMul || 1);
             damageReduction = Math.min(80, damageReduction + Math.round((b.defenseHarden || 0) * 100));
@@ -307,14 +335,14 @@ extendClass(ShipLoadoutManager, {
     /**
      * Energy pool + drain multipliers from loadout + upgrades.
      */
-    computeEnergyStats(loadout) {
+    computeEnergyStats(loadout, shipId) {
         const L = this.normalizeLoadout(loadout);
         const hasCore = (L.energy || []).some((id) => this.isEnergyId(id));
         let drainMul = 1;
         let capBonus = 0;
         let regenBonus = 0;
         if (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses) {
-            const b = profileManager.getModuleUpgradeBonuses();
+            const b = profileManager.getShipModuleBonuses(shipId, { energy: L.energy || [] });
             drainMul = Math.max(0.4, Number(b.energyDrainMul) || 1);
             capBonus = Math.max(0, Number(b.energyCapacityBonus) || 0);
             regenBonus = Math.max(0, Number(b.energyRegenBonus) || 0);

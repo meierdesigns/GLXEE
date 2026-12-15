@@ -316,7 +316,8 @@ extendClass(HomeStationUI, {
     },
     /** Stat type colour (matches the .hs-hangar-weapon-stat[data-stat] CSS). */
     hangarStatColor(type) {
-        return { damage: '#ff6a4a', shotspeed: '#4ad8ff', firerate: '#ffa04a', speed: '#6dff8a', armor: '#7aa8ff', energy: '#ffd24a', power: '#c9a0ff' }[type] || null;
+        const id = { damage: 'damage', shotspeed: 'shotSpeed', firerate: 'fireRate', speed: 'speed', armor: 'armor', energy: 'energy', power: 'dodge' }[type];
+        return id ? window.vfStats.color(id) : null;
     },
     /** Ability row stat line: its stat effects as icon + change (ability-stats.js). */
     hangarAbilityStatsHtml(id) {
@@ -331,7 +332,7 @@ extendClass(HomeStationUI, {
         const stat = (icon, tip, value, bad, type) =>
             `<span class="hs-hangar-weapon-stat${bad ? ' is-bad' : ''}" data-stat="${type}" data-ui-tip="${tip}">${this.iconHtml(icon, 16, 'hs-pixel', false, this.hangarStatColor(type))}${value}</span>`;
         let html = '';
-        if (e.speedMul) html += stat('statSpeed', 'MOVE SPEED', pct(e.speedMul), e.speedMul < 1, 'speed');
+        if (e.speedMul) html += stat('statSpeed', 'THRUST', window.vfStats.thrustDelta(e.speedMul, (this.getHangarPreviewModel(this.hangarShipId) || {}).baseSpeed), e.speedMul < 1, 'speed');
         if (e.damageMul) html += stat('statDamage', 'WEAPON DAMAGE', pct(e.damageMul), e.damageMul < 1, 'damage');
         if (e.fireRateMul) html += stat('shotRapid', 'FIRE RATE', pct(e.fireRateMul), e.fireRateMul < 1, 'firerate');
         if (e.armor) html += stat('statArmor', 'ARMOR', (e.armor > 0 ? '+' : '') + e.armor, e.armor < 0, 'armor');
@@ -361,7 +362,7 @@ extendClass(HomeStationUI, {
             const then = Math.round(base * slm.getAbilityStatMods(next).speedMul * 100) / 100;
             const d = Math.round((then - now) * 100) / 100;
             if (!el.hasAttribute('data-orig')) el.setAttribute('data-orig', el.innerHTML);
-            el.innerHTML = `${then}` + (d ? `<span class="hs-stat-delta ${d > 0 ? 'is-up' : 'is-down'}">${d > 0 ? '+' : ''}${d}</span>` : '');
+            el.innerHTML = window.vfStats.thrust(then) + (d ? `<span class="hs-stat-delta ${d > 0 ? 'is-up' : 'is-down'}">${d > 0 ? '+' : ''}${Math.round(d * 100)}</span>` : '');
         });
         cell.addEventListener('pointerleave', () => {
             const el = valueEl();
@@ -472,20 +473,20 @@ extendClass(HomeStationUI, {
             if (sm[4]) html += chip('statWeapon', 'AMMO ' + sm[4], 'power');
             return wrap(html);
         }
-        const statIcon = { SPEED: 'statSpeed', DAMAGE: 'statDamage', ARMOR: 'statArmor', 'FIRE RATE': 'shotRapid' };
-        const statType = { SPEED: 'speed', DAMAGE: 'damage', ARMOR: 'armor', 'FIRE RATE': 'firerate' };
-        const parts = text.split(' · ').map((part) => part.match(/^([+-]\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/));
+        const statIcon = { 'MW THRUST': 'statSpeed', DAMAGE: 'statDamage', ARMOR: 'statArmor', 'FIRE RATE': 'shotRapid' };
+        const statType = { 'MW THRUST': 'speed', DAMAGE: 'damage', ARMOR: 'armor', 'FIRE RATE': 'firerate' };
+        const parts = text.split(' · ').map((part) => part.match(/^([+−-]\d+(?:\.\d+)?) (MW THRUST|DAMAGE|ARMOR|FIRE RATE)$/));
         if (parts.length && parts.every(Boolean)) {
             return wrap(parts.map((pm) => {
-                const n = Number(pm[1]);
+                const n = Number(String(pm[1]).replace('−', '-'));
                 const worse = Number.isFinite(n) && n < 0;
                 const better = Number.isFinite(n) && n > 0;
-                return chip(statIcon[pm[2]], pm[1], statType[pm[2]], worse, better);
+                return chip(statIcon[pm[2]], pm[2] === 'MW THRUST' ? pm[1] + ' MW' : pm[1], statType[pm[2]], worse, better);
             }).join(''));
         }
         // Found-loot ranges: "+1.8…+2.2 ARMOR" / "-0.2…-0.18 SPEED"
         const rangeParts = text.split(' · ').map((part) =>
-            part.match(/^([+-]?\d+(?:\.\d+)?)…([+-]?\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/));
+            part.match(/^([+-]?\d+(?:\.\d+)?)…([+-]?\d+(?:\.\d+)?) (MW THRUST|DAMAGE|ARMOR|FIRE RATE)$/));
         if (rangeParts.length && rangeParts.every(Boolean)) {
             return wrap(rangeParts.map((pm) => {
                 const lo = Number(pm[1]);
@@ -532,7 +533,7 @@ extendClass(HomeStationUI, {
             }
             const pot = m.potencyMul || 1;
             return text.split(' · ').map((part) => {
-                const dm = part.match(/^([+-]\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/);
+                const dm = part.match(/^([+−-]\d+(?:\.\d+)?) (MW THRUST|DAMAGE|ARMOR|FIRE RATE)$/);
                 if (dm) return scaleSigned(dm[1], pot) + ' ' + dm[2];
                 const sh = part.match(/^(SHIELD|REGEN|DMG REDUCTION|REFLECT|MAX ENERGY)\s+(\+?\d+(?:\.\d+)?)(\/s)?$/i);
                 if (sh) return sh[1].toUpperCase() + ' ' + scaleSigned(sh[2], pot) + (sh[3] || '');
@@ -657,10 +658,29 @@ extendClass(HomeStationUI, {
      * still packs after the slots. Positions are pinned (storagePos) so a re-render
      * never auto-reflows items the player already placed.
      */
-    renderBayShipInventoryGrid(profile, shipId) {
+    /** Part picture as in the pilot wizard's inventory: own art per part (part-art.js), kind icon as corner badge. */
+    partTileArt(kind, id, w, h, tw, th, color) {
+        const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
+        const kindColor = { weapon: '#ff6a4a', defense: '#7aa8ff', energy: '#ffd24a', ability: '#6dff8a' }[kind] || color;
+        let icon = '';
+        if (ir) {
+            const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+            icon = kind === 'weapon' && ir.weaponImgHtml ? ir.weaponImgHtml(id, 18, 'hs-pixel', false)
+                : ir.imgHtml((slm && slm.resolveModuleIcon && slm.resolveModuleIcon({ kind, id })) || 'statWeapon', 18, 'hs-pixel', kindColor, false);
+        }
+        const badge = `<span class="ps-art-badge" style="--pk-c:${kindColor}">${String(icon || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')}</span>`;
+        return typeof physicalItem !== 'undefined' ? physicalItem.wrap(kind, id, w, h, color, badge, { plain: true }) : badge;
+    },
+
+    /** opts.selectKey: when set (EQUIPMENT tab), parts select for the detail panel instead of moving. */
+    renderBayShipInventoryGrid(profile, shipId, opts) {
+        const selectMode = !!(opts && opts.selectKey !== undefined);
+        const selectAttr = (key) => `data-equip-select="${key}"`;
+        const selectedCls = (key) => (selectMode && opts.selectKey === key ? ' is-selected' : '');
         const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
         if (!slm || !shipId || !this._storageGridHtml) {
-            return this.renderShipStorage ? this.renderShipStorage(profile, shipId, { extraGridClass: 'hs-pick-grid', tipAction: false }) : '';
+            return this.renderShipStorage
+                ? this.renderShipStorage(profile, shipId, Object.assign({ extraGridClass: 'hs-pick-grid', tipAction: false }, opts)) : '';
         }
         const modelClass = this.shipModelClass
             ? this.shipModelClass(shipId, typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null)
@@ -707,7 +727,22 @@ extendClass(HomeStationUI, {
             return !cellsOf(col, row, w, h).some((k) => claimed.has(k));
         };
         const mark = (col, row, w, h) => { cellsOf(col, row, w, h).forEach((k) => claimed.add(k)); };
+        // Tiles other items are pinned to: an item without a tile of its own must not take one, or
+        // every following item shifts along (the grid scrambled on packing).
+        const reserved = new Set();
+        Object.keys(posMap).forEach((k) => {
+            const pin = posMap[k];
+            if (pin && pin[0] > 0 && pin[1] > 0) reserved.add(pin[0] + ',' + pin[1]);
+        });
         const placeNext = (w, h) => {
+            for (let r = 1; r <= rows - h + 1; r++) {
+                for (let c = 1; c <= cols - w + 1; c++) {
+                    if (fits(c, r, w, h) && !cellsOf(c, r, w, h).some((k) => reserved.has(k))) {
+                        mark(c, r, w, h);
+                        return [c, r];
+                    }
+                }
+            }
             for (let guard = 0; guard < 400; guard++) {
                 for (let r = 1; r <= rows - h + 1; r++) {
                     for (let c = 1; c <= cols - w + 1; c++) {
@@ -792,16 +827,23 @@ extendClass(HomeStationUI, {
                 const partSpan = spanOf(partLv);
                 const pw = partSpan[0] * cs + (partSpan[0] - 1) * gap - 6;
                 const ph = partSpan[1] * cs + (partSpan[1] - 1) * gap - 6;
-                const body = (typeof physicalItem !== 'undefined')
-                    ? physicalItem.wrap(sl.kind, sl.id, Math.max(8, pw), Math.max(8, ph), pk, '', { plain: true }) : '';
+                const body = this.partTileArt(sl.kind, sl.id, Math.max(8, pw), Math.max(8, ph), partSpan[0], partSpan[1], pk);
                 const partBox = `<span class="hs-storage-slot-part" style="width:${partSpan[0] * cs + (partSpan[0] - 1) * gap}px;height:${partSpan[1] * cs + (partSpan[1] - 1) * gap}px">${body}</span>`;
                 const tip = String(this.hangarModuleTip ? this.hangarModuleTip(sl.kind, sl.id) : label)
                     .replace(/"/g, '&quot;') + '\nEQUIPPED · SLOT ' + sz;
+                // EQUIPMENT tab: the n-th mounted copy of a part is the n-th unit filed on this ship.
+                let selKey = bucket + ':' + sl.id;
+                if (selectMode && profileManager.getPartInstanceLayout) {
+                    const units = (profileManager.getPartInstanceLayout(profile, bucket, sl.id).ships || {})[shipId] || [];
+                    const unit = units[equippedKeys[bucket + ':' + sl.id] - 1];
+                    if (unit != null) selKey += '#' + unit;
+                }
+                const slotAction = selectMode ? selectAttr(selKey) : `data-slot-pick="${sl.kind}"`;
                 // Equipped mounts are not free-drag cargo — keep them on their slot tile.
                 cellSpecs.push({
                     span: span,
                     pos: pos,
-                    html: `<button type="button" class="hs-storage-cell is-ship-slot is-equipped" data-slot-pick="${sl.kind}" data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-part-id="${sl.id}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${label} — equipped">` +
+                    html: `<button type="button" class="hs-storage-cell is-ship-slot is-equipped${selectedCls(selKey)}" ${slotAction} data-slot-index="${sl.index}" data-part-kind="${sl.kind}" data-part-id="${sl.id}" data-part-span-w="${partSpan[0]}" data-part-span-h="${partSpan[1]}" data-drag-key="${slotKey}" data-drag-source="ship-slot" data-drag-ship="${shipId}" draggable="false" style="__SPAN__--pk-c:${slotC}" data-ui-tip-compact data-ui-tip-head="${label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${label} — equipped">` +
                         `${partBox}${kindBadge(sl.kind)}<span class="hs-storage-slot-size">${sz}</span></button>`
                 });
                 return;
@@ -842,6 +884,19 @@ extendClass(HomeStationUI, {
                     const units = (bucket !== 'blueprints' && this._expandPartUnits)
                         ? this._expandPartUnits(bucket, defId, entry[bucket][id] || 1)
                         : [{ bucket: bucket, id: id, defId: defId }];
+                    // Loose copies carry the unit numbers after the equipped ones (same numbering as selling
+                    // and upgrades) — counting from #0 would name the equipped copy.
+                    if (bucket !== 'blueprints' && profileManager.getPartInstanceLayout
+                        && profileManager._ownedStorageCount(profile, bucket, defId) > 0) {
+                        const layout = profileManager.getPartInstanceLayout(profile, bucket, defId);
+                        const loose = ((layout.ships && layout.ships[shipId]) || [])
+                            .slice(profileManager._equippedStorageCount(profile, shipId, bucket, defId));
+                        units.forEach((u, i) => {
+                            if (loose[i] == null) return;
+                            u.unit = loose[i];
+                            u.id = defId + '#' + loose[i];
+                        });
+                    }
                     units.forEach((u) => {
                         const unitKey = bucket + ':' + u.id;
                         const moveKey = bucket + ':' + (u.defId || defId);
@@ -858,8 +913,9 @@ extendClass(HomeStationUI, {
                         }
                         const meta = this._storageItemMeta(bucket, u.defId || defId);
                         const span = this._storageItemSpan ? this._storageItemSpan(bucket, u.defId || defId) : [1, 1];
-                        const body = (typeof physicalItem !== 'undefined')
-                            ? physicalItem.wrap(meta.kind, meta.physId, span[0] * cs - 6, span[1] * cs - 6, meta.color, '', { plain: true }) : '';
+                        const body = bucket === 'blueprints'
+                            ? (typeof physicalItem !== 'undefined' ? physicalItem.wrap(meta.kind, meta.physId, span[0] * cs - 6, span[1] * cs - 6, meta.color, '', { plain: true }) : '')
+                            : this.partTileArt(meta.kind, meta.physId, span[0] * cs - 6, span[1] * cs - 6, span[0], span[1], meta.color);
                         const tip = String(this.hangarModuleTip ? this.hangarModuleTip(meta.kind, meta.physId) : meta.label)
                             .replace(/"/g, '&quot;');
                         // A def-level pin (bucket:defId, written when a part is taken out of a slot) applies to
@@ -870,7 +926,7 @@ extendClass(HomeStationUI, {
                         cellSpecs.push({
                             span: span,
                             pos: pos,
-                            html: `<button type="button" class="hs-storage-cell" data-part-kind="${meta.kind}" data-part-id="${meta.physId}" data-move-to-station="${unitKey}" data-ship="${shipId}" data-drag-key="${unitKey}" data-drag-source="ship" data-drag-ship="${shipId}" draggable="true" style="__SPAN__--pk-c:${meta.slotColor || meta.color}" data-ui-tip-compact data-ui-tip-head="${meta.label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${meta.label}">${body}</button>`
+                            html: `<button type="button" class="hs-storage-cell${selectedCls(unitKey)}" data-part-kind="${meta.kind}" data-part-id="${meta.physId}" ${selectMode ? selectAttr(unitKey) : `data-move-to-station="${unitKey}"`} data-ship="${shipId}" data-drag-key="${unitKey}" data-drag-source="ship" data-drag-ship="${shipId}" draggable="${!selectMode}" style="__SPAN__--pk-c:${meta.slotColor || meta.color}" data-ui-tip-compact data-ui-tip-head="${meta.label.replace(/"/g, '&quot;')}" data-ui-tip="${tip}" aria-label="${meta.label}">${body}</button>`
                         });
                     });
                 });
@@ -879,7 +935,31 @@ extendClass(HomeStationUI, {
         if (this.supplyCellSpecs) cellSpecs.push(...this.supplyCellSpecs(profile, shipId));
         const used = cellSpecs.reduce((n, c) => n + c.span[0] * c.span[1], 0);
         // The inventory size belongs to the hull (frame level) only: equipping, packing or moving items never changes it.
-        void used;
+        // Scattered tiles can leave no room for a tall part although enough tiles are free — then
+        // close the gaps (big parts first) instead of adding a row.
+        const baseRows = Math.max(baseGrid.rows || 2, 2);
+        if (rows > baseRows && used <= cols * baseRows) {
+            const taken = new Set();
+            const area = (c) => c.span[0] * c.span[1];
+            const packedPos = cellSpecs.slice().sort((a, b) => area(b) - area(a)).map((spec) => {
+                const [w, h] = spec.span;
+                for (let r = 1; r + h - 1 <= baseRows; r++) for (let c = 1; c + w - 1 <= cols; c++) {
+                    const keys = cellsOf(c, r, w, h);
+                    if (keys.some((k) => taken.has(k))) continue;
+                    keys.forEach((k) => taken.add(k));
+                    return [spec, [c, r]];
+                }
+                return null;
+            });
+            if (packedPos.every(Boolean)) {
+                rows = baseRows;
+                packedPos.forEach(([spec, pos]) => {
+                    spec.pos = pos;
+                    const key = (/data-drag-key="([^"]+)"/.exec(spec.html) || [])[1];
+                    if (key) profileManager.setStoragePos(profile, 'ship', shipId, key, pos[0], pos[1]);
+                });
+            }
+        }
         return this._storageGridHtml(
             cellSpecs,
             { cols: cols, rows: rows },

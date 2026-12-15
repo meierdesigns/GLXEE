@@ -201,6 +201,26 @@ const physicalItem = (() => {
         if (!(opts && opts.clean)) for (let x = mx + 2; x < mx + bw; x++) for (let y = my + bh - 2; y <= my + bh + 1; y++) dot(x, y, [0, 0, 0], 0.5);   // drop shadow
         const cx = Math.floor(cw / 2);
 
+        // The part's own motif as raised metal inside the box x, y, w × h.
+        const table = window.vfItemGlyphs;
+        const base = defId.replace(/_[ml]$/, '').replace(/^energy_core(_.*)?$/, 'energy');
+        const glyph = table && (table.G[base] || table.G[table.ALIAS[base]]);
+        const relief = (x, y, w, h) => {
+            const rows = glyph.split('/');
+            while (rows.length && !/[#o-]/.test(rows[rows.length - 1])) rows.pop();
+            const cells = (dx, dy, paint) => rows.forEach((row, j) => [...row.slice(0, 12)].forEach((ch, i) => {
+                if (ch === '.') return;
+                const px = Math.round(x + i * w / 12), py = Math.round(y + j * h / rows.length);
+                paint(ch, px + dx, py + dy, Math.max(1, Math.round(x + (i + 1) * w / 12) - px), Math.max(1, Math.round(y + (j + 1) * h / rows.length) - py));
+            }));
+            cells(1, 1, (ch, px, py, pw, ph) => rect(px, py, pw, ph, [3, 3, 6], 0.85));
+            cells(0, 0, (ch, px, py, pw, ph) => {
+                const tone = ch === 'o' ? mix(kc, [255, 255, 255], 0.65) : ch === '-' ? mix(mat, [8, 9, 16], 0.35) : mix(mat, kc, 0.6);
+                rect(px, py, pw, ph, tone);
+                rect(px, py, pw, 1, mix(tone, [255, 255, 255], 0.35));
+            });
+        };
+
         if (kind === 'weapon') {
             const top = my + 1, brTop = my + Math.round(bh * (fid === 'machine' ? 0.48 : 0.55));
             const breech = () => {
@@ -328,6 +348,10 @@ const physicalItem = (() => {
                 drawBarrel(cx - Math.floor(bwid / 2), bwid, top);
                 const ringW = Math.max(5, Math.round(bw * 0.55));
                 for (let r = 0; r < 3; r++) rect(cx - Math.floor(ringW / 2), top + 5 + r * Math.max(3, Math.round(bh * 0.1)), ringW, 1, kc, 0.7);
+            } else if (glyph && defId.replace(/_[ml]$/, '') !== 'laser') {
+                // Guns without a hand-drawn shape wear their own outline.
+                const gw = Math.max(12, Math.round(bw * 0.7));
+                relief(cx - Math.floor(gw / 2), top, gw, brTop - top + 2);
             } else {
                 // laser default — long emitter + cooling fins
                 const bwid = Math.max(4, Math.round(bw * 0.3));
@@ -519,6 +543,13 @@ const physicalItem = (() => {
                 }
             }
         }
+        // Every defense / ability / energy part carries its own motif on the casing.
+        if (kind !== 'weapon' && glyph) {
+            const size = Math.max(12, Math.round(Math.min(bw, bh) * 0.72));
+            relief(cx - Math.floor(size / 2), my + Math.floor((bh - size) / 2), size, size);
+            const tier = /_t(\d)/.exec(defId);
+            for (let i = 0; kind === 'energy' && tier && i < Number(tier[1]); i++) rect(mx + 2 + i * 3, my + bh - 4, 2, 2, [255, 210, 74]);
+        }
         // Friction marks and exposed fasteners vary by faction without adding
         // repeated bands: claws, rivets, a soft energy rim, or machine clamps.
         // Clean icons get none of these: next to the bare part they read as loose pixel fragments.
@@ -575,10 +606,6 @@ const physicalItem = (() => {
         const pipeX = mx + bw - 4;
         rect(pipeX, my - 1, 2, 3, shade(frame, 0.6));
         rect(pipeX - 3, my - 1, 3, 2, shade(frame, 0.6));
-        // Side lamps, glowing in the resource color.
-        [my + 3, my + Math.round(bh * 0.35)].forEach((y) => {
-            dot(mx - 1, y, kc, 0.9); dot(mx + bw, y, kc, 0.9);
-        });
         // Glass viewport.
         const vx = mx + 3, vy = my + 3, vw = bw - 6, vh = bh - 9;
         rect(vx, vy, vw, vh, [10, 12, 18]);
@@ -604,15 +631,6 @@ const physicalItem = (() => {
         }
         // Glass highlight streak + rim light.
         rect(vx + 1, vy + 1, 1, Math.round(vh * 0.4), [255, 255, 255], 0.18);
-        rect(vx, vy, vw, 1, shade(frame, 0.7));
-        // Capacity Grenze: default (base) cap mark — at the top when unupgraded.
-        const markPct = Math.max(0, Math.min(100, Number(capMarkPct) || 100));
-        const markY = vy + vh - Math.round(vh * (markPct / 100));
-        const markClamped = Math.max(vy, Math.min(vy + vh - 1, markY));
-        rect(vx + 1, markClamped, vw - 2, 1, [140, 148, 160], 0.95);
-        for (let x = vx + 1; x < vx + vw - 1; x += 2) {
-            dot(x, markClamped, [210, 216, 224], 0.85);
-        }
         // Baseplate with a lit status slot, colored by fill state.
         rect(mx + 2, my + bh - 4, bw - 4, 3, shade(frame, 0.5));
         rect(mx + 4, my + bh - 3, bw - 8, 1, pct >= 100 ? mix(kc, [255, 255, 255], 0.4) : kc, 0.9);
@@ -708,7 +726,7 @@ physicalItem.gridTarget = function (cell, x, y) {
     // .hs-storage-grid elements stacked under one .hs-bay-inv): pick whichever grid the item's
     // centre is actually over right now, not just the grid it started in, or any drag that
     // crosses that boundary resolves against the wrong grid's rect and silently misses.
-    const scope = cell.closest('.hs-bay-inv, .vf-iss-panel, .victory-loadout, .hs-ship-storage-row, .hs-tps-ship-inv, .hs-tps-station-inv, .hs-ship-table');
+    const scope = cell.closest('.hs-bay-inv, .vf-iss-panel, .victory-loadout, .hs-ship-storage-row, .hs-tps-ship-inv, .hs-tps-station-inv, .hs-ship-table, .hs-equip-inv');
     const candidates = scope ? Array.from(scope.querySelectorAll('.hs-storage-grid[data-inv-cols][data-inv-rows]')) : [origin];
     const grid = candidates.find((g) => {
         const { rect: r, step } = stepOf(g);
@@ -758,11 +776,12 @@ physicalItem.previewInGrid = function (cell, x, y) {
     const step = cs + gap;
     // Dragging over a hull slot: show the item sitting INSIDE that slot (slot-sized frame, part
     // centred at its own footprint), outlined green when it would be equipped, red for the wrong type.
-    const slotHit = t.all.find((c) => {
+    let slotHit = t.all.find((c) => {
         if (c === cell || !c.classList.contains('is-ship-slot')) return false;
         const [c0, r0, cw, ch] = t.at(c);
         return t.col < c0 + cw && c0 < t.col + t.w && t.row < r0 + ch && r0 < t.row + t.h;
     }) || null;
+    if (slotHit && slotHit.getAttribute('data-part-kind') !== (cell && cell.getAttribute('data-part-kind'))) slotHit = null;
     let col = t.col, row = t.row, w = t.w, h = t.h, state = '';
     if (slotHit) {
         const [c0, r0, cw, ch] = t.at(slotHit);
@@ -853,6 +872,9 @@ physicalItem.unpackOneFromStack = function (ui, cell) {
     const kind = cell.getAttribute('data-part-kind');
     const host = Number(cell.getAttribute('data-slot-index'));
     const r0 = cell.getBoundingClientRect();
+    // Splitting a stack needs one more tile: the hold never grows for it.
+    if (g0 && Number(cell.getAttribute('data-capsule-n')) > 1
+        && !g0.querySelector('.hs-storage-cell:not([data-part-kind]):not([data-part-id])')) { toast('INVENTORY FULL'); return false; }
     const t = physicalItem.gridTarget(cell, r0.left, r0.top);
     const profile = ui.getProfile ? ui.getProfile() : null;
     if (!t || !profile || !profile.id && false) return false;
@@ -902,39 +924,6 @@ physicalItem.mergeAfterUnpack = function (ui, t, shipId, kind, idx, col, row) {
     ents.push({ idx: idx, col: col, row: row, w: 1, h: 1 });
     return physicalItem.autoMergeAdjacent(ui, shipId, kind, ents);
 };
-/** Whole-grid check (runs after each render of a ship slot grid): empty same-kind slots that touch connect on their own
- *  (two S stacked = M, two M side by side = L). Packed capsules / stacks never take part. Re-renders once per merge. */
-physicalItem.autoMergeGrid = function (ui) {
-    if (!ui || !ui.overlay || (ui._autoMergeDepth || 0) >= 6 || typeof shipLoadoutManager === 'undefined') return false;
-    const grids = Array.from(ui.overlay.querySelectorAll('.hs-storage-grid[data-storage-target="ship"][data-ship-slots="1"]'))
-        .filter((g) => !g.closest('.hs-bay-inv') && !g.closest('.hs-pick-inv'));
-    for (const g of grids) {
-        const sh = g.getAttribute('data-ship');
-        const sample = g.querySelector('.hs-storage-cell');
-        if (!sh || !sample) continue;
-        const r0 = sample.getBoundingClientRect();
-        const t = physicalItem.gridTarget(sample, r0.left, r0.top);
-        if (!t) continue;
-        for (const kind of ['weapon', 'defense', 'ability', 'energy']) {
-            const ents = [];
-            t.all.forEach((c) => {
-                if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
-                const [c0, r0b, cw, ch] = t.at(c);
-                ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0b, w: cw, h: ch });
-            });
-            if (ents.length < 2) continue;
-            const am = physicalItem.autoMergeAdjacent(ui, sh, kind, ents);
-            if (am) {
-                ui._autoMergeDepth = (ui._autoMergeDepth || 0) + 1;
-                try { if (ui.showStatusToast) ui.showStatusToast('SLOTS CONNECTED → ' + 'SML'[am.size]); ui.createUI(); } finally { ui._autoMergeDepth -= 1; }
-                return true;
-            }
-        }
-    }
-    return false;
-};
-/** After empty slots were moved: two empty same-kind slots that now touch form a bigger slot
- *  (two S stacked = M, two M side by side = L) and connect on their own. entries: [{ idx, col, row, w, h }]. */
 physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
     const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
     if (!slm || !slm.mergeEmptySlots) return null;   // weapon slots never merge: always S
@@ -954,6 +943,48 @@ physicalItem.autoMergeAdjacent = function (ui, shipId, kind, entries) {
 };
 /** Packed single slot, stacked capsule or slot of a spread capsule: they stack by drag and never merge into M / L. */
 const isCapsuleCell = (c) => !!(c && (c.hasAttribute('data-packed') || c.getAttribute('data-capsule') === 'closed' || c.getAttribute('data-capsule') === 'open'));
+/**
+ * Move one tile to (col, row) and let whatever lies there make way: each displaced tile takes the free spot
+ * nearest to where it was. layout = {key: {col, row, w, h}}. False only when they really cannot all fit.
+ */
+physicalItem.reflowGrid = function (shipId, layout, key, col, row, cols, rows) {
+    const me = layout[key];
+    if (!me || typeof profileManager === 'undefined') return false;
+    col = Math.max(1, Math.min(cols - me.w + 1, col));
+    row = Math.max(1, Math.min(rows - me.h + 1, row));
+    if (col === me.col && row === me.row) return false;
+    const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+    const moved = { col, row, w: me.w, h: me.h };
+    const others = Object.keys(layout).filter((k) => k !== key);
+    // First only the tiles in the way move; if that leaves no room for a tall / big one, everything
+    // may shuffle (big ones first, each as close to its old tile as possible).
+    const place = (fixed) => {
+        const taken = [moved].concat(fixed.map((k) => layout[k]));
+        const pos = { [key]: [col, row] };
+        fixed.forEach((k) => { pos[k] = [layout[k].col, layout[k].row]; });
+        const rest = others.filter((k) => fixed.indexOf(k) === -1).sort((a, b) => layout[b].w * layout[b].h - layout[a].w * layout[a].h);
+        for (const k of rest) {
+            const it = layout[k];
+            let best = null, dist = Infinity;
+            for (let r = 1; r + it.h - 1 <= rows; r++) for (let c = 1; c + it.w - 1 <= cols; c++) {
+                const spot = { col: c, row: r, w: it.w, h: it.h };
+                if (taken.some((t) => hit(t, spot))) continue;
+                // The tile the dragged item just left counts as nearest (a plain swap stays a swap).
+                const d = (c === me.col && r === me.row) ? -1 : Math.abs(c - it.col) + Math.abs(r - it.row);
+                if (d < dist) { dist = d; best = spot; }
+            }
+            if (!best) return null;
+            taken.push(best);
+            pos[k] = [best.col, best.row];
+        }
+        return pos;
+    };
+    const pos = place(others.filter((k) => !hit(layout[k], moved))) || place([]);
+    if (!pos) return false;
+    const profile = profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+    profileManager.freezeStoragePositions(profile, 'ship', shipId, pos);
+    return true;
+};
 /** Drop an inventory item with its top-left at client (x, y). Returns true when it landed in the grid. */
 physicalItem.dropInGrid = function (ui, cell, x, y) {
     physicalItem.previewInGrid(null);
@@ -992,54 +1023,22 @@ physicalItem.dropInGrid = function (ui, cell, x, y) {
                 if (r.ok) { toast(isCapsuleCell(cell) ? 'STACKED ×' + r.n : 'SLOTS CONNECTED → ' + 'SML'[r.size]); ui.createUI(); return true; }
                 toast(r.reason);
             }
-            // Only S slots move. Dragging a bigger empty slot splits ONE S slot off it: the host stays put,
-            // one step smaller, and the released slot lands on the tile you dropped it on.
+            // An M / L slot moves as a whole and lands where it is dropped (splitting is the right click).
+            // Onto mounted parts or differently sized tiles: they make way.
             {
-                const sh = t.grid.getAttribute('data-ship') || shipId0;
-                const effFn = shipLoadoutManager.getSlotEffectiveSizeLevel || shipLoadoutManager.getSlotSizeLevel;
-                const lv = effFn.call(shipLoadoutManager, sh, kind, idx);
-                if (lv > 0 && !isCapsuleCell(cell)) {   // a packed stack moves as a whole; only open M/L slots split
-                    const spanOf = (l) => [[1, 1], [1, 2], [2, 2]][Math.max(0, Math.min(2, l | 0))];
-                    const [oc, or0, ow, oh] = t.at(cell);
-                    // Dropped back inside its own footprint: not a split.
-                    if (t.col < oc + ow && oc < t.col + t.w && t.row < or0 + oh && or0 < t.row + t.h) return false;
-                    // The released slot is a single tile: it needs that tile free.
-                    const blockedBy = t.all.some((c) => {
-                        if (c === cell) return false;
-                        const [c0, r0, cw, ch] = t.at(c);
-                        return t.col < c0 + cw && c0 < t.col + t.w && t.row < r0 + ch && r0 < t.row + t.h;
-                    });
-                    if (blockedBy) { toast('NO FREE TILE THERE'); return false; }
-                    let donor = shipLoadoutManager.splitLastSlot ? shipLoadoutManager.splitLastSlot(sh, kind, idx) : null;
-                    // A slot that only counts as M: cut it into two real S slots; the new one is a grid-only slot.
-                    if (donor == null && shipLoadoutManager.splitBaseSlot) donor = shipLoadoutManager.splitBaseSlot(sh, kind, idx);
-                    if (donor == null) { toast('THIS EMPTY SLOT CANNOT BE SPLIT'); return false; }
-                    const keyOf2 = (c) => c.getAttribute('data-drag-key') || (
-                        (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) +
-                        ':' + c.getAttribute('data-part-id'));
-                    const pos = {};
-                    t.all.forEach((c) => { const [c0, r0] = t.at(c); pos[keyOf2(c)] = [c0, r0]; });
-                    pos['slot:' + kind + ':' + donor] = [t.col, t.row];
-                    profileManager.freezeStoragePositions(profile, 'ship', sh, pos);
-                    // The held piece may touch another empty slot of its kind: connect right away.
-                    const ents = [];
-                    t.all.forEach((c) => {
-                        if (!c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty') || c.getAttribute('data-part-kind') !== kind || isCapsuleCell(c)) return;
-                        const [c0, r0, cw, ch] = t.at(c);
-                        ents.push({ idx: Number(c.getAttribute('data-slot-index')), col: c0, row: r0, w: cw, h: ch });
-                    });
-                    ents.push({ idx: donor, col: t.col, row: t.row, w: t.w, h: t.h });
-                    const am = physicalItem.autoMergeAdjacent(ui, sh, kind, ents);
-                    if (am) { toast('SLOTS CONNECTED → ' + 'SML'[am.size]); ui.createUI(); return true; }
-                    toast('SLOT SPLIT · ' + 'SML'[lv - 1] + ' + ' + 'SML'[lv - 1]);
-                    ui.createUI();
-                    return true;
+                const [, , mw, mh] = t.at(cell);
+                const uneven = overlapsAt.length > 1 || overlapsAt.some((c) => {
+                    const [, , cw, ch] = t.at(c);
+                    return cw !== mw || ch !== mh || (c.classList.contains('is-ship-slot') && !c.classList.contains('is-empty'));
+                });
+                if (uneven) {
+                    const layout = {};
+                    t.all.forEach((c) => { const [c0, r0, cw, ch] = t.at(c); layout[c.getAttribute('data-drag-key')] = { col: c0, row: r0, w: cw, h: ch }; });
+                    const ok = physicalItem.reflowGrid(t.grid.getAttribute('data-ship') || shipId0, layout, slotKey, t.col, t.row,
+                        Number(t.grid.getAttribute('data-inv-cols')), Number(t.grid.getAttribute('data-inv-rows')));
+                    if (ok) ui.createUI(); else toast('NO ROOM');
+                    return ok;
                 }
-            }
-            // Equipped frames stay put; empty frames may swap with each other.
-            if (hitSlot && hitSlot !== cell && !hitSlot.classList.contains('is-empty')) return false;
-            if (overlapsAt.some((c) => c.classList.contains('is-ship-slot') && c !== cell && !c.classList.contains('is-empty'))) {
-                return false;
             }
             const keyOf = (c) => c.getAttribute('data-drag-key') || (
                 (physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) +
@@ -1226,8 +1225,9 @@ document.addEventListener('dragstart', (e) => {
 document.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest && e.target.closest(
         '.hs-bay-inv [data-part-id], .hs-bay-inv .hs-storage-cell.is-ship-slot.is-empty[data-drag-key], '
-        // OWNED SHIPS cards (station tab): empty hull slots can be rearranged there too.
-        + '.hs-ship-table .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key]'
+        // OWNED SHIPS cards (station tab) and the EQUIPMENT tab: empty hull slots can be rearranged there too.
+        + '.hs-ship-table .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key], '
+        + '.hs-equip-inv .hs-storage-grid[data-storage-target="ship"] .hs-storage-cell.is-ship-slot.is-empty[data-drag-key]'
     );
     // Slot-picker modal (.hs-pick-inv) owns its own drag/click → install into THAT slot.
     if (!cell || cell.closest('.hs-pick-inv')
@@ -1263,6 +1263,7 @@ function toggleHangarInventorySlot(cell) {
 }
 document.addEventListener('contextmenu', (e) => {
     const cell = e.target.closest && e.target.closest('.hs-bay-inv [data-part-id]');
+    if (cell && cell.closest('#vf-in-stage-shop')) return;      // the shop toggles on its own
     // Right-click a part sitting in a hull slot: take it out onto the next free non-slot tile.
     if (cell && !cell.closest('.hs-pick-inv') && cell.classList.contains('is-ship-slot') && cell.classList.contains('is-equipped')
         && typeof homeStationUI !== 'undefined') {
@@ -1317,3 +1318,68 @@ document.addEventListener('click', (e) => {
 // The inventory switch and its filter are remembered across reloads; restored synchronously
 // in HomeStationUI.createUI() (create-ui.js) before the first render/draw, since this
 // DOMContentLoaded listener fired too late and raced the hangar tab's own first paint.
+
+/** Left click on an empty slot: grow it (S+S stacked → M, M+M side by side → L); at the largest possible size back to S. */
+physicalItem.cycleSlotSize = function (ui, cell) {
+    const slm = shipLoadoutManager;
+    const grid = cell.closest('.hs-storage-grid');
+    const r = cell.getBoundingClientRect();
+    const t = grid && physicalItem.gridTarget(cell, r.left, r.top);
+    if (!t) return false;
+    const sh = cell.getAttribute('data-drag-ship') || grid.getAttribute('data-ship');
+    const kind = cell.getAttribute('data-part-kind') || cell.getAttribute('data-slot-pick');
+    const idx = Number(cell.getAttribute('data-slot-index'));
+    const [col, row, w, h] = t.at(cell);
+    const toast = (m) => { if (ui.showStatusToast) ui.showStatusToast(m); };
+    const keyOf = (c) => c.getAttribute('data-drag-key') || ((physicalItem.BUCKET_OF_KIND[c.getAttribute('data-part-kind')] || c.getAttribute('data-part-kind')) + ':' + c.getAttribute('data-part-id'));
+    const pos = {};
+    t.all.forEach((c) => { const [c0, r0] = t.at(c); pos[keyOf(c)] = [c0, r0]; });
+    // Partner: an empty slot of the same kind and footprint, the nearest one first.
+    const dist = (c) => { const [c0, r0] = t.at(c); return Math.abs(c0 - col) + Math.abs(r0 - row); };
+    const partner = t.all.filter((c) => {
+        if (c === cell || !c.classList.contains('is-ship-slot') || !c.classList.contains('is-empty')
+            || c.getAttribute('data-part-kind') !== kind || c.hasAttribute('data-packed') || c.hasAttribute('data-capsule')) return false;
+        const [, , cw, ch] = t.at(c);
+        return cw === w && ch === h;
+    }).sort((x, y) => dist(x) - dist(y))[0];
+    if (partner) {
+        const [oCol, oRow] = t.at(partner), oIdx = Number(partner.getAttribute('data-slot-index'));
+        const [host, donor] = oRow < row || oCol < col ? [oIdx, idx] : [idx, oIdx];
+        const res = slm.mergeEmptySlots(sh, kind, host, donor);
+        if (res.ok) {
+            pos['slot:' + kind + ':' + host] = [Math.min(col, oCol), Math.min(row, oRow)];
+            delete pos['slot:' + kind + ':' + donor];
+            profileManager.freezeStoragePositions(ui.getProfile(), 'ship', sh, pos);
+            ui.createUI();
+            return true;
+        }
+        if (res.reason !== 'MAX SIZE') { toast(res.reason); return false; }
+    }
+    // Largest size reached (or nothing to join): split back down to single S slots.
+    const pieces = [idx];
+    const freed = [];
+    for (let i = 0; i < pieces.length; i++) {
+        for (let guard = 0; guard < 8; guard++) {
+            let donor = slm.splitLastSlot(sh, kind, pieces[i]);
+            if (donor == null) donor = slm.splitBaseSlot(sh, kind, pieces[i]);
+            if (donor == null) break;
+            pieces.push(donor);
+            freed.push(donor);
+        }
+    }
+    if (!freed.length) { toast('NO SECOND EMPTY ' + String(kind).toUpperCase() + ' SLOT TO JOIN'); return false; }
+    const tiles = [];
+    for (let y = row; y < row + h; y++) for (let x = col; x < col + w; x++) tiles.push([x, y]);
+    [idx].concat(freed).forEach((n, i) => { if (tiles[i]) pos['slot:' + kind + ':' + n] = tiles[i]; });
+    profileManager.freezeStoragePositions(ui.getProfile(), 'ship', sh, pos);
+    ui.createUI();
+    return true;
+};
+document.addEventListener('click', (e) => {
+    const cell = e.target.closest && e.target.closest('.hs-storage-grid .hs-storage-cell.is-ship-slot.is-empty:not([data-packed]):not([data-capsule]):not([data-equip-select])');
+    if (!cell || e.button !== 0 || cell.closest('.hs-bay-inv') || typeof homeStationUI === 'undefined') return;
+    if (homeStationUI._storageDragEndT && performance.now() - homeStationUI._storageDragEndT < 400) return;
+    e.preventDefault();
+    e.stopPropagation();
+    physicalItem.cycleSlotSize(homeStationUI, cell);
+}, true);

@@ -24,8 +24,8 @@ extendClass(ShipLoadoutManager, {
         Object.keys(scale).forEach((part) => {
             const a = anatomy[part] || {};
             out[part] = {
-                x: Math.max(0.25, Math.min(6, scale[part].x * (Number(a.x) || 1))),
-                y: Math.max(0.25, Math.min(6, scale[part].y * (Number(a.y) || 1)))
+                x: Math.max(0.25, Math.min(20, scale[part].x * (Number(a.x) || 1))),
+                y: Math.max(0.25, Math.min(20, scale[part].y * (Number(a.y) || 1)))
             };
         });
         return out;
@@ -202,7 +202,8 @@ extendClass(ShipLoadoutManager, {
 
         // Grow segments from inserts / expands
         const insertH = centerInserts.reduce((sum, it) => sum + it.size + gap, 0);
-        centerH += insertH;
+        // A core the player made smaller shrinks its insert room with it.
+        centerH += Math.round(insertH * Math.min(1, this.normalizeSegmentScale(L.segmentScale).center.y));
         frontH += expandFront;
         backH += expandBack;
 

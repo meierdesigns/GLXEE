@@ -826,6 +826,8 @@ class StartStationBackdrop {
             this._planetCurFrame = cached;
             return cached;
         }
+        // Behind the LAUNCH map the globe holds still: rasterising one new frame blocks the page ~250 ms.
+        if (this._planetCurFrame && typeof homeStationUI !== 'undefined' && homeStationUI.tab === 'play') return this._planetCurFrame;
         if (!this._planetFrameLoading[f]) {
             const cache = this._planetFrameCache, loading = this._planetFrameLoading;
             loading[f] = true;

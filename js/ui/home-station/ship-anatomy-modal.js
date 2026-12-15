@@ -1,13 +1,7 @@
 "use strict";
 
-// HomeStationUI methods: a standalone "ship anatomy" modal — the same canvas-drawn
-// hull/wing/spine editing the full HANGAR tab's bay stage has (drag a wing to rotate
-// it, drag a joint to scale it, toggle hull areas), opened from the STATION view
-// without navigating away. It reuses the hangar bay's own ids (#hsHangarBayCanvas,
-// #hsHangarBayStage, …) and drawing/drag functions (drawHangarBay, bindHangarWingDrag,
-// onHangarDragDown/Up) unchanged — those already read/write the same profile +
-// shipLoadoutManager state the HANGAR tab's own editor does, so a change made here
-// shows up there too (and vice versa) with no separate state to keep in sync.
+// HomeStationUI methods: the "ship anatomy" modal, opened from the STATION view without
+// navigating away. Its editor is the wizard's CONFIGURE SHIP (see anatomy-parts-editor.js).
 extendClass(HomeStationUI, {
     /** True while the hangar bay stage is live on screen — either the full HANGAR tab
      *  or this modal — so the many `this.tab === 'hangar'` redraw gates elsewhere also
@@ -21,27 +15,51 @@ extendClass(HomeStationUI, {
         if (this._anatomyModalShipId) return false;
         return !this._hangarLeftCollapsed;
     },
-    /** On-ship slot pins for the anatomy modal (same markup as the hangar bay
-     *  layer, without needing the hangar tab's side rails). */
-    renderAnatomyModalSlotsHtml(shipId) {
-        if (!shipId || typeof shipLoadoutManager === 'undefined' || !shipLoadoutManager.buildHangarSlots) return '';
-        const merged = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel)
-            ? shipConfigManager.getMergedModel(shipId) : null;
-        const modelClass = this.shipModelClass
-            ? this.shipModelClass(shipId, typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null)
-            : null;
-        const hangarSlots = shipLoadoutManager.buildOuterHangarSlots(shipId, modelClass, merged);
-        const loadout = shipLoadoutManager.getLoadout(shipId) || {};
-        const inventory = shipLoadoutManager.getInventory
-            ? shipLoadoutManager.getInventory(shipId) : loadout;
-        const equippedByKind = { weapon: {}, defense: {}, ability: {}, energy: {} };
-        (loadout.weapons || []).forEach((id) => { equippedByKind.weapon[id] = true; });
-        (loadout.defenses || []).forEach((id) => { equippedByKind.defense[id] = true; });
-        (loadout.abilities || []).forEach((id) => { equippedByKind.ability[id] = true; });
-        (loadout.energy || []).forEach((id) => { equippedByKind.energy[id] = true; });
-        if (!this.renderHangarSlotDropdown) return '';
-        return (hangarSlots.slots || []).map((slot) =>
-            this.renderHangarSlotDropdown(slot, inventory, equippedByKind)).join('');
+    /** NOSE / WINGS / AFT switch: the area's editor icon in its editor colour; switched off it is hollow. */
+    anatomyAreaBtnHtml(shipId, area) {
+        const A = {
+            front: { name: 'NOSE', color: '#ff5c6c', rows: ['...#...', '..###..', '..###..', '.#####.', '.#####.', '#######', '.......'] },
+            wing: { name: 'WINGS', color: '#5ee07a', rows: ['.......', '##...##', '###.###', '#######', '###.###', '#.....#', '.......'] },
+            back: { name: 'AFT', color: '#c07bff', rows: ['#######', '#######', '.##.##.', '.##.##.', '..#.#..', '.......', '..#.#..'] }
+        }[area];
+        const on = shipLoadoutManager.isAreaEnabled(shipId, area);
+        const cells = A.rows.map((row, y) => Array.from(row).map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
+        const locked = !on && !profileManager.isShipAreaUnlocked(area);
+        const label = A.name + (locked ? ' LOCKED · UNLOCK IN UPGRADE → TREE → FLEET' : on ? ' ON' : ' OFF');
+        return `<button type="button" class="hs-anatomy-area-btn${on ? ' is-on' : ''}" data-anatomy-modal-area="${area}" style="--area:${locked ? '#6b7486' : A.color}${locked ? ';opacity:0.55' : ''}" ` +
+            `title="${label}" aria-label="${label}" aria-pressed="${on}">` +
+            `<svg viewBox="0 0 7 7" width="21" height="21" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${cells}"/></svg><span>${A.name}${locked ? ' 🔒' : ''}</span></button>`;
+    },
+
+    /** Switches nose, wings or aft; what was mounted there stays usable. */
+    toggleAnatomyArea(shipId, area) {
+        const on = shipLoadoutManager.isAreaEnabled(shipId, area);
+        if (on && area !== 'back') {
+            // The first gun moves onto the core instead of being lost with its area.
+            const L = JSON.parse(JSON.stringify(shipLoadoutManager.getLoadout(shipId)));
+            const own = (L.weaponMounts || {})['0'];
+            const there = area === 'front'
+                ? !own || own.area === 'front' || (own.area === 'hull' && own.seg === 'front')
+                : !!own && (own.area === 'wing' || (own.area === 'hull' && own.seg === 'wingLeft'));
+            if (there) {
+                L.weaponMounts = Object.assign({}, L.weaponMounts, { 0: { area: 'center', split: !!(own && own.split), off: 0.2, ny: 0.3, fixed: true } });
+                shipLoadoutManager.setLoadout(shipId, L);
+            }
+        }
+        if (!shipLoadoutManager.setAreaEnabled(shipId, area, !on).ok) return;
+        if (this._anatomyEditor) {
+            this._anatomyEditor._editSel = null;
+            this._anatomyEditor.loadAnatomy();
+        }
+        this.refreshAnatomyAreaBtns(shipId);
+    },
+
+    refreshAnatomyAreaBtns(shipId) {
+        const modal = this.overlay && this.overlay.querySelector('[data-anatomy-modal]');
+        if (!modal) return;
+        modal.querySelectorAll('[data-anatomy-modal-area]').forEach((btn) => {
+            btn.outerHTML = this.anatomyAreaBtnHtml(shipId, btn.getAttribute('data-anatomy-modal-area'));
+        });
     },
 
     renderShipAnatomyModalHtml(shipId) {
@@ -49,20 +67,15 @@ extendClass(HomeStationUI, {
             `<div class="hs-anatomy-modal">` +
             `<div class="hs-anatomy-modal-head">` +
             `<span class="hs-anatomy-modal-title">${this.shipName(shipId)} · ANATOMY</span>` +
+            `<span class="hs-anatomy-areas" role="group" aria-label="Ship areas">` +
+            ['front', 'wing', 'back'].map((area) => this.anatomyAreaBtnHtml(shipId, area)).join('') +
+            `</span>` +
             `<button type="button" class="hs-anatomy-modal-reset action-button" data-anatomy-modal-reset title="Reset the whole anatomy to its defaults">RESET ANATOMY</button>` +
             `<button type="button" class="hs-anatomy-modal-close" data-anatomy-modal-close aria-label="Close">✕</button>` +
             `</div>` +
-            `<div class="hs-hangar-bay-stage is-anatomy-modal" id="hsHangarBayStage">` +
-            `<canvas id="hsHangarBayCanvas" class="hs-hangar-bay-canvas" width="420" height="320" aria-label="Ship anatomy"></canvas>` +
-            `<div class="hs-bay-zoom" role="group" aria-label="Zoom">` +
-            `<input type="range" id="hsBayZoomSlider" class="hs-bay-zoom-slider" min="0" max="100" step="1" value="63" aria-label="Zoom" title="Zoom (mouse wheel works too)">` +
-            `<output id="hsBayZoomOut" class="hs-bay-zoom-out">100%</output>` +
-            `<button type="button" class="hs-bay-zoom-btn is-fit" data-bay-zoom="fit" title="Fit ship" aria-label="Fit ship">FIT</button>` +
-            `</div>` +
-            `<div class="hs-hangar-slot-layer" id="hsHangarSlotLayer">` +
-            `<svg class="hs-hangar-link-svg" id="hsHangarLinkSvg" aria-hidden="true"></svg>` +
-            this.renderAnatomyModalSlotsHtml(shipId) +
-            `</div>` +
+            `<div class="hs-anatomy-stage">` +
+            `<canvas class="ps-parts-canvas" aria-label="Ship anatomy"></canvas>` +
+            `<div class="ps-shape-bar"></div>` +
             `</div>` +
             `</div></div>`;
     },
@@ -83,8 +96,6 @@ extendClass(HomeStationUI, {
         this.hangarShipId = shipId;
         this._anatomyModalShipId = shipId;
         this._hangarFit = null;
-        this._hangarBayZoom = 1;
-        this._hangarZoomTarget = 1;
         const root = this.overlay.querySelector('.vf-browser-shell .home-station-content')
             || this.overlay.querySelector('.home-station-content');
         if (!root) {
@@ -92,19 +103,16 @@ extendClass(HomeStationUI, {
             return;
         }
         root.insertAdjacentHTML('beforeend', this.renderShipAnatomyModalHtml(shipId));
+        // A page reload comes back into the editor.
+        if (typeof menuStateManager !== 'undefined') menuStateManager.save({ anatomy: shipId });
         this.bindShipAnatomyModalEvents();
-        // Pins + bay ResizeObserver (same path the HANGAR tab uses).
-        if (this.bindHangarSlotEvents) this.bindHangarSlotEvents();
-        // Two frames: first lets the modal layout size the stage, second fits
-        // the ship (a single frame often measured a 0×0 canvas and left wings tiny).
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                if (this._anatomyModalShipId !== shipId) return;
-                this._hangarFit = null;
-                if (this.hangarBayZoomStep) this.hangarBayZoomStep('fit');
-                else if (this.drawHangarBay) this.drawHangarBay();
-            });
-        });
+        // The editor ships with the profile bundle.
+        const start = () => {
+            const modal = this.overlay && this.overlay.querySelector('[data-anatomy-modal]');
+            if (modal && this._anatomyModalShipId === shipId) this.startAnatomyEditor(shipId, modal);
+        };
+        if (typeof profileSelectionManager !== 'undefined') start();
+        else window.ensureVfProfiles(start);
     },
 
     closeShipAnatomyModal(opts) {
@@ -118,11 +126,8 @@ extendClass(HomeStationUI, {
             document.removeEventListener('keydown', this._anatomyModalKeyHandler);
             this._anatomyModalKeyHandler = null;
         }
-        // Modal owned the bay ResizeObserver — drop it unless the hangar tab is live.
-        if (this.tab !== 'hangar' && this._hangarBayResizeObs) {
-            this._hangarBayResizeObs.disconnect();
-            this._hangarBayResizeObs = null;
-        }
+        this._anatomyEditor = null;
+        if (had && typeof menuStateManager !== 'undefined') menuStateManager.save({ anatomy: null });
         // The station ship row's own thumb/stats may have changed (e.g. an area
         // toggled off changes stats) — refresh it now that the modal is gone.
         if (had && this.tab === 'station' && !(opts && opts.skipRefresh)) this.createUI();
@@ -136,26 +141,28 @@ extendClass(HomeStationUI, {
         modal.addEventListener('click', (e) => {
             if (e.target === modal) this.closeShipAnatomyModal();
         });
+        // Shape / link chips under the ship: the editor redraws them, so the dialog listens for them.
+        modal.addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-ps-style]');
+            if (chip && this._anatomyEditor) this._anatomyEditor.setPartsStyle(chip.getAttribute('data-ps-style'), chip.getAttribute('data-ps-value'));
+        });
+        // One listener on the dialog: the switches are redrawn after every change.
+        modal.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-anatomy-modal-area]');
+            if (btn && this._anatomyModalShipId) this.toggleAnatomyArea(this._anatomyModalShipId, btn.getAttribute('data-anatomy-modal-area'));
+        });
         const resetBtn = modal.querySelector('[data-anatomy-modal-reset]');
         if (resetBtn) resetBtn.addEventListener('click', () => {
             const sid = this._anatomyModalShipId || this.hangarShipId;
             if (!sid || !window.confirm('Reset the whole anatomy of this ship to its defaults?')) return;
             ['area', 'wing', 'spine'].forEach((scope) => this.resetAnatomyPanel(scope, sid));
-            this.overlay.querySelectorAll('.hs-floating-area-style, .hs-floating-connection-style').forEach((el) => el.remove());
+            if (this._anatomyEditor) this._anatomyEditor.loadAnatomy();
+            this.refreshAnatomyAreaBtns(sid);
             if (this.showStatusToast) this.showStatusToast('ANATOMY RESET');
         });
-        const fitBtn = modal.querySelector('[data-bay-zoom="fit"]');
-        if (fitBtn) fitBtn.addEventListener('click', () => this.hangarBayZoomStep('fit'));
-        const slider = modal.querySelector('#hsBayZoomSlider');
-        if (slider) slider.addEventListener('input', () => this.hangarBayZoomStep('set', slider.value));
         this._anatomyModalKeyHandler = (e) => {
             if (e.key === 'Escape') this.closeShipAnatomyModal();
         };
         document.addEventListener('keydown', this._anatomyModalKeyHandler);
-        // Slot pins must be draggable here too — the hangar tab binds these on
-        // its own mount, but the anatomy modal is a separate stage.
-        if (this.bindHangarSlotPinDrag) this.bindHangarSlotPinDrag();
-        if (this.ensureHangarMirrorPinGrab) this.ensureHangarMirrorPinGrab();
-        if (this.bindHangarSlotHoverLink) this.bindHangarSlotHoverLink();
     },
 });

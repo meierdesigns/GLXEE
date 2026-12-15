@@ -3,67 +3,7 @@
 // Pixel art of the start parts: every part has its own picture. Colour says what it does, the casing
 // says what type of slot it takes. 16×16 px per slot tile; long guns are longer in tall slots.
 (function () {
-    // Glyphs 12×12: '#' body, 'o' light, '-' shade.
-    const G = {
-        laser:        '....oo....../....##....../....##....../....##....../....##....../...####...../...#oo#...../...####...../..######..../..#-##-#..../..######..../.##....##...',
-        burst_carbine:'..oo.oo.oo../..##.##.##../..##.##.##../..##.##.##../..########../...######.../...#oooo#.../...######.../....####..../....#--#..../...##..##.../..##....##..',
-        lance_driver: '.....oo...../....o##o..../.....##...../.....##...../.....##...../....-##-..../.....##...../....-##-..../.....##...../...######.../...##oo##.../..########..',
-        fang_repeater:'.o........o./.##......##./.##......##./..##....##../..##....##../..###..###../...######.../..##oooo##../..########../...#-##-#.../...######.../....#..#....',
-        siege_maw:    '...oooooo.../..o######o../..#------#../..#------#../..########../.##########./.##oo##oo##./.##########./.###----###./..########../..##....##../.###....###.',
-        spore_needle: '.....o....../.....#....../.o...#...o../.#...#...#../.#..###..#../..#.#o#.#.../..#######.../...#ooo#..../...#ooo#..../....###...../...#.#.#..../..#..#..#...',
-        tide_arc:     '....oooo..../..oo####oo../.o##....##o./.##......##./.#...oo...#./...o####o.../..o##..##o../..##....##../.....##...../....####..../...######.../...##--##...',
-        grave_scatter:'o....oo....o/.#...##...#./..#..##..#../...#.##.#.../....####..../....####..../...######.../...#o--o#.../...######.../....####..../...##..##.../...#....#...',
-        hex_lance:    '.....oo...../....o##o..../...##..##.../...#.oo.#.../...##..##.../....####..../.....##...../..#..##..#../...######.../.....##...../....####..../...##..##...',
-        pulse_array:  '.....oo...../.oo..##..oo./.##..##..##./.##..##..##./.##.####.##./.##.#oo#.##./.##########./.##########./..#--##--#../..########../...#....#.../..##....##..',
-        core_driver:  '...o.oo.o.../...#.##.#.../...#.##.#.../...######.../..##oooo##../..#o####o#../..#o####o#../..##oooo##../...######.../..########../.##.####.##./.#...##...#.',
-        rapid:        '.o..o..o..o./.#..#..#..#./.#..#..#..#./.##########./..########../..#-#-#-##../..########../...######.../...#oooo#.../...######.../....#..#..../...##..##...',
-        spread:       'o....o.....o/.#...#....#./..#..#...#../..#..#..#.../...#.#.#..../....###...../...#####..../..##ooo##.../..#######.../...#---#..../...#####..../..##...##...',
-        missile:      '.....oo...../....o##o..../....####..../....#--#..../....####..../....#oo#..../....####..../...######.../..###..###../..##....##../.....oo...../....o..o....',
-        ion:          '....ooo...../...o###o..../..o#...#o.../..#..o..#.../..o#...#o.../...o###o..../.....#....../...#.#.#..../...#####..../....###...../...##.##..../..##...##...',
-        gun:          '....oo....../....##....../...####...../...####...../..##oo##..../..######..../..##--##..../..######..../...####...../...#..#...../..##..##..../............',
-        shield_generator:'............/..oooooooo../.o########o./.##--oo--##./.##-o##o-##./.##-o##o-##./.##--oo--##./..##----##../..###..###../...######.../....####..../.....##.....',
-        picket_shield:'o....oo....o/##..o##o..##/##.##--##.##/#####--#####/##o######o##/##.##oo##.##/##.#o##o#.##/##.##oo##.##/.#..####..#./.#...##...#./............/............',
-        ember_shield: '.....o....../....o#...o../...##o..o#../..o###o.##../..######o#../.##-##-####./.#--o#--###./.#-ooo#--##./.##-ooo-###./..##-o-###../...######.../............',
-        leech_shield: '...oooooo.../..##----##../.##..oo..##./.#..o##o..#./.#.o####o.#./.#.##oo##.#./.##.####.##./..##.##.##../...##..##.../..#.####.#../.#...##...#./............',
-        prism_bloom_shield:'.....oo...../..o..##..o../..##.##.##../...######.../.o.##oo##.o./.####oo####./.o.##oo##.o./...######.../..##.##.##../..o..##..o../.....oo...../............',
-        mirror_node_shield:'.oooooooooo./.#--------#./.#------oo#./.#-----oo-#./.#----oo--#./.#---oo---#./.#--oo----#./.#-oo-----#./.#oo------#./.##########./...##..##.../..###..###..',
-        ablative_armor:'............/.oooooooooo./.##########./.----------./.oooooooooo./.##########./.----------./..oooooooo../..########../...------.../....oooo..../....####....',
-        slag_armor:   '..o...o...o./.##o.##o.##o/.###########/.##-###-###./.#---#---##./.##-###-###./.####-######/.###---####./..###-####../..#########./...##.##.#../............',
-        bark_armor:   '....oooo..../..o##--##o../.##-##-#-##./.#--#--##-#./##-##-##--##/#-##--#--#-#/##--#-##-###/.##-##--##-./.#-##-##-##./..##--####../....####..../............',
-        rivet_armor:  '.##########./.#o##--##o#./.###----###./.####--####./.#--------#./.#--------#./.####--####./.###----###./.#o##--##o#./.##########./............/............',
-        lattice_armor:'.....oo...../...##..##.../.##..##..##./.#.##..##.#./.#..####..#./.#..####..#./.#.##..##.#./.##..##..##./...##..##.../.....##...../............/............',
-        reflex_shell: '....oooo..../..##----##../.#-oooooo-#./#-o######o-#/#-o#----#o-#/#-o#-oo-#o-#/#-o#----#o-#/#-o######o-#/.#-oooooo-#./..##----##../....####..../............',
-        drone_call:   'oo......oo../##......##../.##....##.../..##..##..../...####...../...#oo#...../...#oo#...../...####...../..##..##..../.##....##.../##......##../oo......oo..',
-        freeze_shots: '.....oo...../..o..##..o../...#.##.#.../....####..../.##.####.##./o##########o/o##########o/.##.####.##./....####..../...#.##.#.../..o..##..o../.....oo.....',
-        bio_spores:   '..oo......../.o##o...oo../.####..o##o./..##...####./........##../....oooo..../...o####o.../...##oo##.../...##oo##.../....####..../.oo......oo./.##......##.',
-        ember_burst:  'o....o....o./.#...#...#../..#..#..#.../...o###o..../..o##o##o.../.o##ooo##o../.##ooooo##../.##ooooo##../..##ooo##.../...#####..../..#######.../.###...###..',
-        scrap_mines:  '.....oo...../.#...##...#./..#.####.#../...######.../..###oo###../o###oooo###o/o###oooo###o/..###oo###../...######.../..#.####.#../.#...##...#./.....oo.....',
-        targeting_suite:'....####..../..##.oo.##../.#...##...#./.#.......##./##..#oo#..##/#oo.o##o.oo#/#oo.o##o.oo#/##..#oo#..##/.#.......##./.#...##...#./..##.oo.##../....####....',
-        vector_jets:  '....####..../...##oo##.../..##o##o##../..########../...#----#.../..##.##.##../.##..##..##./.#...oo...#./o....oo....o/.....oo...../............/............',
-        ram_burners:  '.##########./.##########./.#oo####oo#./..##----##../...######.../...oooooo.../..o.oooo.o../....oooo..../...o.oo.o.../.....oo...../......o...../............',
-        servo_thrust: '...o.##.o.../.o.######.o./..###--###../..##....##../o##..oo..##o/##-.o##o.-##/##-.o##o.-##/o##..oo..##o/..##....##../..###--###../.o.######.o./...o.##.o...',
-        overclock_loop:'....####..../..##....##../.#...o....#./.#...o....#./#....o.....#/#....ooooo.#/#..........#/#.........##/.#.......###/.#........#./..##....##../....####....',
-        blood_fury:   '.....o....../.....#....../....###...../...##o##..../..##ooo##.../..#ooooo#.../.##ooooo##../.##o###o##../.###o#o###../..#######.../...#####..../............',
-        seer_pod:     '............/....oooo..../..##----##../.#--oooo--#./#--o####o--#/#-o##..##o-#/#--o####o--#/.#--oooo--#./..##----##../....oooo..../............/............',
-        drift_tendrils:'....####..../...##oo##.../...##oo##.../....####..../.##..##..##./##...##...##/.##..##..##./..##.##.##../..#..#...#../.#...#....#./.o...o....o./............',
-        looter_rig:   '.....oo...../....#..#..../....#..#..../.##########./.#oooooooo#./.##########./.#--------#./.#--##o#--#./.#--##o#--#./.#--------#./.##########./............',
-        ghost_sails:  '.....#....../....o#....../...oo#o...../..ooo#oo..../.oooo#ooo.../ooooo#oooo../.....#....../.##########./..########../...######.../............/............',
-        rapid_fire:   '..o..o..o.../.##.##.##.../.##.##.##.../.##.##.##.../.--.--.--.../.##.##.##.../.##.##.##.../............/.oo.oo.oo.../.##.##.##.../.##.##.##.../............',
-        powerful_cannon:'....oooo..../....####..../....####..../...######.../...#oooo#.../...######.../..########../..#------#../..########../.##########./.###....###./............',
-        weapon_systems:'...#.##.#.../..########../.###----###./##--oooo--##/.#-oo##oo-#./##-o####o-##/##-o####o-##/.#-oo##oo-#./##--oooo--##/.###----###./..########../...#.##.#...',
-        evasion_boost:'............/.o....o...../.##...##..../..##...##.../...##...##../....##...##./....##...##./...##...##../..##...##.../.##...##..../.o....o...../............',
-        dodge_reflex: '......oo..../.....##...../....##....../...##......./..#######.../.....##...../....##....../...##......./..oo......../............/oo.......oo./##.......##.',
-        dodge_sidestep:'............/...o....o.../..##....##../.##......##./############/o##########o/.##......##./..##....##../...o....o.../............/............/............',
-        dodge_gyro_roll:'....####..../..##....##../.#..oooo..#./.#.o....o.#./#..o.##.o..#/#..o.##.o..#/#..o....o.../.#..oooo..#./.#.......###/..##....####/....####..#./............',
-        dodge_phase_skin:'....#.#...../...#o#o#..../..#o#o#o#.../.#o#o#o#o#../.o#o#o#o#o../.#o#o#o#o#../.o#o#o#o#o../..#o#o#o#.../..o#o#o#o.../...o.o.o..../............/............',
-        dodge_ghost_drive:'....oooo..../..oo####oo../.o########o./.##--##--##./.##--##--##./.##########./.##########./.####oo####./.##########./.##.##.##.#./.#..#..#..#./............',
-        dodge_afterimage:'o...-...#.../oo..--..##../ooo.---.###./oooo--------/ooo.---.###./oo..--..##../o...-...#.../............/.o..--..##../............/............/............',
-        dodge_blink_jets:'......oooo../.....oooo.../....oooo..../...oooo...../..ooooooo.../.....####.../....####..../...###....../..###......./.##........./#.........../............',
-        dodge_predictive:'....oooo..../..oo....oo../.o..####..o./.o.#....#.o./o.#..##..#.o/o.#.#oo#.#.o/o.#..##..#.o/.o.#....#.o./.o..####..o./..oo....oo../....oooo..../............',
-        dodge_void_slip:'....####..../..##----##../.#--####--#./#--##..##--#/#-##.oo.##-#/#-##.oo.##-#/#--##..##--#/.#--####--#./..##----##../....####..../............/............',
-        dodge_mirage: '...##......./..####....../...##.....oo/..####...oooo/.##..##...oo./.#....#..oooo/.........oo..oo/............/....--....../...----...../....--....../...-..-.....',
-        energy:       '....####..../..########../..#------#../..#-oooo-#../..#------#../..#-oooo-#../..#------#../..#-oooo-#../..#------#../..########../..########../............'
-    };
+    const { G, ALIAS } = window.vfItemGlyphs;
     // What a part does decides its colour: [light, body, shade].
     const HUE = {
         beam: ['#e6fbff', '#4fc8ff', '#1f5c86'], heavy: ['#fff0c8', '#ff9a3c', '#8a3d12'], spread: ['#fff6b0', '#e8c547', '#7a5f12'],
@@ -98,8 +38,64 @@
         targeting_suite: 'aim', powerful_cannon: 'heavy', blood_fury: 'aim', weapon_systems: 'metal', rapid_fire: 'spread', overclock_loop: 'mirror', looter_rig: 'spread',
         vector_jets: 'beam', ram_burners: 'fire', servo_thrust: 'tech', seer_pod: 'arcane', drift_tendrils: 'living', ghost_sails: 'dodge'
     };
-    const ALIAS = { laser_twin: 'fang_repeater', railgun: 'lance_driver', claw_beam: 'fang_repeater', spike_burst: 'grave_scatter', burst: 'burst_carbine', pierce: 'lance_driver', wave: 'tide_arc', nova: 'core_driver', plasma: 'siege_maw' };
     const cache = {};
+
+    const UP = 4;   // screen px per art pixel: room for bevels and soft light
+
+    /** Moulded-plastic finish: bevelled casing, gloss, and the motif raised with its own edge light and shadow. */
+    function plastic(base, glyph, W, H, light) {
+        const out = document.createElement('canvas');
+        out.width = W * UP; out.height = H * UP;
+        const c = out.getContext('2d');
+        const w = out.width, h = out.height;
+        const solid = (data, x, y) => x >= 0 && y >= 0 && x < W && y < H && data[(y * W + x) * 4 + 3] > 0;
+        const bevel = (cv, hi, lo) => {
+            const d = cv.getContext('2d').getImageData(0, 0, W, H).data;
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                if (!solid(d, x, y)) continue;
+                const X = x * UP, Y = y * UP;
+                c.fillStyle = hi;
+                if (!solid(d, x, y - 1)) c.fillRect(X, Y, UP, 2);
+                if (!solid(d, x - 1, y)) c.fillRect(X, Y, 2, UP);
+                c.fillStyle = lo;
+                if (!solid(d, x, y + 1)) c.fillRect(X, Y + UP - 2, UP, 2);
+                if (!solid(d, x + 1, y)) c.fillRect(X + UP - 2, Y, 2, UP);
+            }
+        };
+        c.imageSmoothingEnabled = false;
+        c.drawImage(base, 0, 0, w, h);
+        bevel(base, 'rgba(255,255,255,0.55)', 'rgba(0,0,0,0.6)');
+        // Light from above: brighter top, deeper bottom (only on the casing itself).
+        c.globalCompositeOperation = 'source-atop';
+        const shine = c.createLinearGradient(0, 0, 0, h);
+        shine.addColorStop(0, 'rgba(255,255,255,0.28)');
+        shine.addColorStop(0.45, 'rgba(255,255,255,0.02)');
+        shine.addColorStop(1, 'rgba(0,0,0,0.4)');
+        c.fillStyle = shine;
+        c.fillRect(0, 0, w, h);
+        // Drop shadow of the raised motif.
+        const sh = document.createElement('canvas');
+        sh.width = W; sh.height = H;
+        const s = sh.getContext('2d');
+        s.drawImage(glyph, 0, 0);
+        s.globalCompositeOperation = 'source-in';
+        s.fillStyle = '#000';
+        s.fillRect(0, 0, W, H);
+        c.globalAlpha = 0.55;
+        c.drawImage(sh, 3, 5, w, h);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+        c.shadowColor = light;
+        c.shadowBlur = 6;
+        c.drawImage(glyph, 0, 0, w, h);
+        c.shadowBlur = 0;
+        bevel(glyph, 'rgba(255,255,255,0.8)', 'rgba(0,0,0,0.45)');
+        // Glossy corner glint.
+        c.fillStyle = 'rgba(255,255,255,0.22)';
+        c.fillRect(2 * UP, UP + 2, Math.round(w * 0.32), 2);
+        c.fillRect(UP + 2, 2 * UP, 2, Math.round(h * 0.18));
+        return out;
+    }
 
     /** Data URL of a part's picture, `tw`×`th` slot tiles; null without a canvas. */
     function draw(kind, id, tw, th) {
@@ -118,25 +114,32 @@
         const hueKey = coreHue || PART_HUE[base] || (kind === 'energy' ? 'energy' : /dodge|evasion/.test(base) ? 'dodge' : kind === 'defense' ? 'shield' : kind === 'ability' ? 'tech' : 'metal');
         const [light, body, shade] = (kind === 'weapon' && SHOT_HUE[WEAPON_SHOT[base]]) || HUE[hueKey];
         const px = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
-        // Casing by slot type: gun mount with rails, plate with cut corners, round socket, battery with terminal.
+        // One finish for every part: the casing wears the part's colour, the motif is drawn light on it.
+        // The casing shape still says the slot type: gun mount, plate with cut corners, round socket, battery.
         const plate = (cut) => {
-            px(cut, 0, W - 2 * cut, H, shade); px(0, cut, W, H - 2 * cut, shade);
-            px(cut, 1, W - 2 * cut, H - 2, '#10131f'); px(1, cut, W - 2, H - 2 * cut, '#10131f');
+            px(cut, 0, W - 2 * cut, H, body); px(0, cut, W, H - 2 * cut, body);
+            px(cut, 1, W - 2 * cut, H - 2, shade); px(1, cut, W - 2, H - 2 * cut, shade);
         };
-        // A gun's whole casing wears its shot colour: framed in it, filled with its dark shade.
-        if (kind === 'weapon') { px(0, 0, W, H, body); px(1, 1, W - 2, H - 2, shade); px(1, H - 4, W - 2, 3, body); px(2, H - 3, 2, 1, light); px(W - 4, H - 3, 2, 1, light); }
-        else if (kind === 'defense') { plate(4); px(5, H - 2, W - 10, 1, body); px(5, 1, W - 10, 1, body); }
+        if (kind === 'weapon') { plate(0); px(1, H - 4, W - 2, 3, body); px(2, H - 3, 2, 1, light); px(W - 4, H - 3, 2, 1, light); }
+        else if (kind === 'defense') { plate(3); px(5, H - 2, W - 10, 1, light); }
         else if (kind === 'ability') { plate(5); [[2, 2], [W - 3, 2], [2, H - 3], [W - 3, H - 3]].forEach(([x, y]) => px(x, y, 1, 1, light)); }
         else { plate(2); px(W / 2 - 3, 0, 6, 2, light); px(2, H - 3, W - 4, 1, body); }
         const art = (G[base] || G[ALIAS[base]] || G[kind === 'weapon' ? 'gun' : kind === 'energy' ? 'energy' : 'weapon_systems']).split('/');
-        // On the coloured gun casing the gun itself is drawn light, so it stands out.
-        const colors = kind === 'weapon' ? { '#': light, o: body, '-': body } : { '#': body, o: light, '-': shade };
+        const colors = { '#': light, o: body, '-': body };
         // Biggest whole-pixel scale that fits; a tall slot stretches a gun's barrel rows instead.
         const scale = Math.max(1, Math.floor(Math.min(W - 4, H - 4) / 12));
         let rows = art;
         if (kind === 'weapon' && H > W) rows = art.slice(0, 4).concat(Array(Math.floor((H - 4) / scale) - 12).fill(art[3]), art.slice(4));
-        const ox = Math.floor((W - 12 * scale) / 2), oy = Math.floor((H - rows.length * scale) / 2);
-        rows.forEach((row, j) => [...row.slice(0, 12)].forEach((ch, i) => { if (colors[ch]) px(ox + i * scale, oy + j * scale, scale, scale, colors[ch]); }));
+        // Centre what is actually drawn: many outlines have empty rows or columns on one side only.
+        const inked = rows.map((r, j) => (/[#o-]/.test(r) ? j : -1)).filter((j) => j >= 0);
+        const cols = [...Array(12).keys()].filter((i) => rows.some((r) => colors[r[i]]));
+        const ox = Math.floor((W - (cols[cols.length - 1] - cols[0] + 1) * scale) / 2) - cols[0] * scale;
+        const oy = Math.floor((H - (inked[inked.length - 1] - inked[0] + 1) * scale) / 2) - inked[0] * scale;
+        // The motif goes on its own layer so it can be raised off the casing.
+        const gv = document.createElement('canvas');
+        gv.width = W; gv.height = H;
+        const g = gv.getContext('2d');
+        rows.forEach((row, j) => [...row.slice(0, 12)].forEach((ch, i) => { if (colors[ch]) { g.fillStyle = colors[ch]; g.fillRect(ox + i * scale, oy + j * scale, scale, scale); } }));
         // Guns that borrow another's outline carry side lugs, so no two look alike.
         if (!G[base] && ALIAS[base]) {
             const many = base === 'pierce' ? 2 : 1, mid = Math.floor(H / 2);
@@ -147,7 +150,7 @@
         const pips = kind === 'energy' ? (tier ? Number(tier[1]) : 1) : mark;
         for (let i = 0; i < pips; i++) { px(2 + i * 4, 2, 3, 3, '#05060a'); px(2 + i * 4, 2, 2, 2, '#ffd24a'); }
         if (kind === 'energy' && mark) { px(W - 5, 2, 3, 3, '#05060a'); px(W - 5, 2, 2, 2, '#ffffff'); }      // MK2 core
-        cache[key] = cv.toDataURL();
+        cache[key] = plastic(cv, gv, W, H, light).toDataURL();
         return cache[key];
     }
     window.vfPartArt = { draw, known: (id) => !!(G[id] || G[ALIAS[id]]) };

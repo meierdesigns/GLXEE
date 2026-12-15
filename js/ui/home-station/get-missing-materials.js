@@ -207,6 +207,9 @@ extendClass(HomeStationUI, {
         if (act.type === 'area-upgrade') {
             return profileManager.purchaseShipAreaUpgrade(act.id, act.area);
         }
+        if (act.type === 'stat-upgrade') {
+            return profileManager.purchaseShipStatUpgrade(act.id, act.stat);
+        }
         if (act.type === 'module-upgrade') {
             return profileManager.purchaseModuleUpgrade(act.cat, act.track);
         }

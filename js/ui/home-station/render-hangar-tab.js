@@ -126,7 +126,7 @@ extendClass(HomeStationUI, {
             `</div>` +
             `<div class="hs-stat-group is-stats" role="group" aria-label="Ship stats">` +
             this.hangarStatTile('hsShip', 'SIZE', `${layout.width}<span class="hs-stat-x">×</span>${layout.height}`, 'Hull footprint in voxels', '') +
-            this.hangarStatTile('statSpeed', 'SPEED', `${previewSpeed}`, 'Move speed (after abilities)', '', ' is-speed') +
+            this.hangarStatTile('statSpeed', 'THRUST', window.vfStats.thrust(previewSpeed), 'Engine power: how fast the ship flies (after abilities)', '', ' is-speed') +
             this.hangarStatTile('statEnergy', 'POWER', `${netSign}${powerBudget.net}<span class="hs-stat-of">/s</span>`, powerLine, '',
                 powerBudget.net < 0 ? ' is-negative' : '',
                 (typeof iconRenderer !== 'undefined' && iconRenderer.getModuleKindColor) ? iconRenderer.getModuleKindColor('energy') : null) +

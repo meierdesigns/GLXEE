@@ -1,15 +1,24 @@
 "use strict";
 
 // HomeStationUI methods, split from home-station.js.
+/** Each module kind in its own colour (icons, frame, headings). */
+const MODULE_COLORS = { weapons: '#ff9a3c', defenses: '#4fb3ff', abilities: '#b784ff', energy: '#ffe14a', charge: '#ff6a5a', collector: '#5ee07a' };
+
 extendClass(HomeStationUI, {
-    renderModuleTypeUpgrades(profile) {
+    renderModuleTypeUpgrades(profile, shipId) {
         if (typeof economyConfig === 'undefined' || !economyConfig.moduleUpgradeDefs) {
             return '<p class="hs-muted">Module upgrades unavailable.</p>';
         }
         const wallet = profile.resources || {};
         const defs = economyConfig.moduleUpgradeDefs;
+        // One button per track on the left; the chosen one's card shows on the right.
+        // Only the tracks this hull and its builders have hardware for.
+        const usable = (key) => typeof shipConfigManager === 'undefined' || !shipConfigManager.trackAvailable || shipConfigManager.trackAvailable(shipId, key);
+        const keys = Object.keys(defs).reduce((all, c) => all.concat(Object.keys(defs[c]).map((t) => c + ':' + t)), []).filter(usable);
+        const chosen = keys.indexOf(this._modTrack) !== -1 ? this._modTrack : keys[0];
+        const details = [];
         const sections = Object.keys(defs).map((cat) => {
-            const tracks = Object.keys(defs[cat]).map((track) => {
+            const tracks = Object.keys(defs[cat]).filter((t) => usable(cat + ':' + t)).map((track) => {
                 const meta = defs[cat][track];
                 const level = profileManager.getModuleUpgradeLevel(cat, track, profile);
                 const check = profileManager.canPurchaseModuleUpgrade(cat, track, profile);
@@ -21,8 +30,8 @@ extendClass(HomeStationUI, {
                 } else {
                     // Missing resources stays focusable: the click opens the buy modal.
                     const lockAttr = check.ok ? '' : (check.reason === 'RESOURCES' ? 'data-short="1"' : 'disabled');
-                    action = `<button class="action-button hs-line-action" data-mod-up="${cat}:${track}" ${lockAttr}>` +
-                        `UPGRADE` +
+                    action = `<button class="action-button hs-line-action hs-mod-buy" aria-label="Upgrade ${meta.label}" data-mod-up="${cat}:${track}" ${lockAttr}>` +
+                        `${this.renderCostGrid(cost, wallet)}<svg class="hs-mod-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l7-7 7 7"/><path d="M5 20l7-7 7 7"/></svg>` +
                         `</button>`;
                 }
                 const icon = cat === 'weapons' ? 'statWeapon'
@@ -30,28 +39,196 @@ extendClass(HomeStationUI, {
                         : (cat === 'charge' ? 'statDamage'
                             : (cat === 'energy' ? 'ability_energy_shield'
                                 : (cat === 'collector' ? 'hsCargo' : 'statAbilities'))));
-                return `<div class="hs-line hs-shop-line">` +
-                    `<span class="hs-line-name">` +
-                    `<span class="hs-chip-icon">${this.iconHtml(icon, 32, 'hs-pixel')}</span>` +
-                    `<span class="hs-line-text">` +
+                const steps = Array.from({ length: meta.maxLevel }, (_, i) => `<i class="${i < level ? 'is-on' : ''}"></i>`).join('');
+                // Name and steps on top, then what the next level brings in numbers, then price and button.
+                const fx = this.moduleTrackNumbers(cat, track, level, maxed, profile);
+                const color = MODULE_COLORS[cat] || '#b784ff';
+                // Icon, name and effect on top; now → next with the gain beside it; price below.
+                const key = cat + ':' + track;
+                const on = key === chosen;
+                details.push(`<div class="hs-area-card hs-mod-card${maxed ? ' is-max' : ''}${on ? ' is-shown' : ''}" data-mod-detail="${key}" style="--st:${color}">` +
+                    `<div class="hs-mod-head"><span class="hs-mod-icon">${this.iconHtml(icon, 32, 'hs-pixel', false, color)}</span>` +
+                    `<span class="hs-mod-title"><strong>${meta.label}</strong><span>${fx.what}</span></span>` +
+                    `</div>` +
+                    `<div class="hs-mod-values"><div class="hs-mod-now">${fx.line}</div>` +
+                    (maxed ? '' : `<b class="hs-mod-up" title="Improvement with the next level">▲ ${fx.gain}</b>`) + `</div>` +
+                    this.renderModuleTargets(shipId, cat, track) +
+                    `<div class="hs-area-card-foot">${action}</div>` +
+                    // Level bar under the button, one segment per step.
+                    `<span class="hs-area-steps hs-mod-bar" aria-label="L${level}/${meta.maxLevel}">${steps}</span>` +
+                    `</div>`);
+                return `<button type="button" class="action-button hs-mod-pick${on ? ' is-open' : ''}" data-mod-pick="${key}" aria-pressed="${on}" style="--st:${color}" data-nav-item>` +
+                    // The emblem fills clockwise with the level.
+                    `<span class="hs-mod-emblem" style="--fill:${Math.round(level / meta.maxLevel * 360)}deg" role="img" aria-label="L${level}/${meta.maxLevel}">` +
+                    `${this.iconHtml(icon, 64, 'hs-pixel', false, color)}${this.iconHtml(icon, 64, 'hs-pixel', false, color)}</span>` +
                     `<strong>${meta.label}</strong>` +
-                    `<span class="hs-line-meta">${meta.desc} · L${level}/${meta.maxLevel}</span>` +
-                    `</span></span>` +
-                    (cost && !maxed ? this.renderCostGrid(cost, wallet) : '<span></span>') +
-                    action +
-                    `</div>`;
+                    // Dot: the next level can be bought right now.
+                    (!maxed && check.ok ? '<i class="hs-mod-dot" title="Upgrade available" aria-label="Upgrade available"></i>' : '') +
+                    `</button>`;
             }).join('');
             const titleIcon = cat === 'weapons' ? 'statWeapon'
                 : (cat === 'defenses' ? 'statArmor'
                     : (cat === 'charge' ? 'statDamage'
                         : (cat === 'collector' ? 'hsCargo'
                             : (cat === 'energy' ? 'ability_energy_shield' : 'statAbilities'))));
-            return `<div class="hs-panel" style="margin-bottom:12px">` +
-                `${this.panelTitle(titleIcon, cat.toUpperCase())}` +
-                tracks +
-                `</div>`;
+            if (!tracks) return '';
+            const titleColor = MODULE_COLORS[cat] || '#b784ff';
+            return `<section class="hs-mod-group">` +
+                `<h4 class="hs-area-title" style="color:${titleColor}">${this.iconHtml(titleIcon, 64, 'hs-pixel', false, titleColor)}<span>${cat.toUpperCase()}</span></h4>` +
+                `<div class="hs-mod-picks">${tracks}</div>` +
+                `</section>`;
         }).join('');
-        return sections;
+        return `<div class="hs-mod-split"><div class="hs-mod-menu">${sections}</div>` +
+            `<div class="hs-mod-detail">${details.join('')}</div></div>`;
+    },
+
+    /** The part type this track works on and this ship's parts of it, perfect matches first and framed. */
+    renderModuleTargets(shipId, cat, track) {
+        if (!shipId || typeof shipConfigManager === 'undefined' || !shipConfigManager.suitsPart) return '';
+        const color = MODULE_COLORS[cat] || '#b784ff';
+        const type = MODULE_TRACK_TYPES[cat + ':' + track];
+        const row = (body) => `<div class="hs-mod-targets" style="--st:${color}"><b>${type ? type[0] : 'BOOSTS'}</b>${body}</div>`;
+        if (cat === 'collector') return row('<span class="hs-mod-all">EVERY SHIP, NO PART NEEDED</span>');
+        if (typeof ensureUniquePartIcons === 'function') ensureUniquePartIcons();
+        const abilities = abilityConfigManager.configs;
+        const part = (id) => !isUpgradedPart(id, abilities[id].name);
+        let ids;
+        if (cat === 'weapons') {
+            ids = shipConfigManager.suitedWeapons(shipId).filter((id) => !isUpgradedPart(id, (weaponConfigManager.getWeapon(id) || {}).name));
+        } else if (cat === 'charge') {
+            ids = Object.keys(abilities).filter((id) => /charge|shield_divert|drive_charge/.test(id) && part(id));
+        } else {
+            ids = Object.keys(abilities).filter((id) => part(id)
+                && (cat === 'energy') === shipLoadoutManager.isEnergyId(id)
+                && (cat === 'energy' || (cat === 'defenses') === shipLoadoutManager.isDefenseId(id))
+                && shipConfigManager.suitsPart(shipId, cat, id));
+        }
+        if (type) ids = ids.filter((id) => type[1](id));
+        const great = (id) => cat !== 'charge' && shipConfigManager.partRating(shipId, cat, id) === 'great';
+        ids.sort((a, b) => great(b) - great(a));
+        const list = [];
+        const chips = ids.map((id) => {
+            const weapon = cat === 'weapons' ? weaponConfigManager.getWeapon(id) || {} : null;
+            const name = partListName((weapon ? weapon.name : abilities[id].name) || id).toUpperCase();
+            const icon = weapon
+                ? (typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml ? iconRenderer.weaponImgHtml(id, 64, 'hs-pixel', false) : '')
+                : this.iconHtml(abilities[id].icon || 'statAbilities', 64, 'hs-pixel', false, color);
+            list.push(`<span class="${great(id) ? 'is-best' : ''}">${icon}<i>${name}${great(id) ? ' ★' : ''}</i></span>`);
+            return `<span class="hs-suit-chip${great(id) ? ' is-best' : ''}">${icon}</span>`;
+        }).join('');
+        return row(chips
+            ? `<span class="hs-mod-row" tabindex="0">${chips}</span><span class="hs-mod-list" role="tooltip">${list.join('')}</span>`
+            : '<span class="hs-mod-all">NONE FITS THIS SHIP</span>');
+    },
+
+    /** Per owned ship: the part types its MODULES upgrades work on. */
+    renderShipSuits(profile, shipId) {
+        if (typeof shipConfigManager === 'undefined' || !shipConfigManager.suitsPart) return '';
+        if (typeof ensureUniquePartIcons === 'function') ensureUniquePartIcons();
+        const abilities = typeof abilityConfigManager !== 'undefined' ? abilityConfigManager.configs : {};
+        const name = (id) => partListName((abilities[id] && abilities[id].name) || id.replace(/_/g, ' ')).toUpperCase();
+        const chip = (icon, text) => `<span class="hs-suit-chip" tabindex="0" data-label="${text}" aria-label="${text}">${icon}</span>`;
+        // Switch: the two extremes, or everything that can be mounted.
+        if (this._suitAll === undefined) {
+            try { this._suitAll = localStorage.getItem('vfSuitAll') === '1'; } catch (e) { this._suitAll = false; }
+        }
+        const all = !!this._suitAll;
+        // ALL USABLE is one list; the perfect ones lead it and carry a strong frame.
+        const RATES = all ? [['ok', '✓ ALL USABLE']] : [['great', '★ PERFECT MATCH'], ['no', '✕ INCOMPATIBLE']];
+        const toggle = `<div class="hs-suit-switch" role="group" aria-label="Which parts to list">` +
+            [[false, 'BEST &amp; WORST'], [true, 'ALL USABLE']].map(([value, label]) =>
+                `<button type="button" class="${value === all ? 'is-on' : ''}" data-suit-all="${value ? 1 : 0}" aria-pressed="${value === all}" data-nav-item>${label}</button>`).join('') +
+            `</div>`;
+        const guns = Object.keys(weaponConfigManager.createDefaults ? weaponConfigManager.createDefaults() : {}).filter((id) => !isUpgradedPart(id));
+        const cores = Object.keys(abilities).filter((id) => shipLoadoutManager.isEnergyId(id) && !isUpgradedPart(id, abilities[id].name));
+        const others = Object.keys(abilities).filter((id) => !shipLoadoutManager.isEnergyId(id) && !isUpgradedPart(id, abilities[id].name));
+        const seen = new Map();
+        const variant = (art, id) => {
+            const list = seen.get(art) || seen.set(art, []).get(art);
+            if (list.indexOf(id) === -1) list.push(id);
+            return list.indexOf(id);
+        };
+        const marked = (html, w) => {
+            const n = variant(((html.match(/src="([^"]+)/) || [])[1] || w).replace(/%23[0-9a-fA-F]{6}/g, ""), w);   // same shape, any colour
+            return n ? html + `<sup>${n + 1}</sup>` : html;
+        };
+        const gunChip = (w) => chip(
+            typeof iconRenderer !== 'undefined' && iconRenderer.weaponImgHtml ? marked(iconRenderer.weaponImgHtml(w, 24, 'hs-pixel', false), w) : '',
+            String((weaponConfigManager.getWeapon(w) || {}).name || w).toUpperCase());
+        const abilityChip = (color) => (id) => chip(this.iconHtml(abilities[id].icon || 'statAbilities', 24, 'hs-pixel', false, color), name(id));
+        const coreChip = (id) => chip(this.iconHtml(abilities[id].icon, 24, 'hs-pixel', false, '#ffe14a'), name(id));
+        const cards = (shipId ? [shipId] : profile.ownedShipIds || []).map((ship) => {
+            const weaponIds = Array.from(new Set(shipConfigManager.suitedWeapons(ship).concat(guns)))
+                .filter((id) => !isUpgradedPart(id, (weaponConfigManager.getWeapon(id) || {}).name));
+            const kinds = [
+                ['weapons', 'WEAPONS', '#ff9a3c', weaponIds, gunChip],
+                ['defenses', 'DEFENSES', '#4fb3ff', others.filter((id) => shipLoadoutManager.isDefenseId(id)), abilityChip('#4fb3ff')],
+                ['abilities', 'ABILITIES', '#b784ff', others.filter((id) => !shipLoadoutManager.isDefenseId(id)), abilityChip('#b784ff')],
+                ['energy', 'ENERGY', '#ffe14a', cores, coreChip]
+            ];
+            // One cluster per verdict; inside it the part kinds that have something to show.
+            const clusters = RATES.map(([rate, title]) => {
+                let count = 0;
+                const rows = kinds.map(([cat, label, color, ids, draw]) => {
+                    const rated = (want) => ids.filter((id) => shipConfigManager.partRating(ship, cat, id) === want);
+                    const best = all ? rated('great') : [];
+                    const list = best.concat(rated(rate));
+                    count += list.length;
+                    return list.length ? `<div class="hs-suit-kind" style="--st:${color}"><b>${label}</b><div>${list.map((id) => (best.indexOf(id) !== -1
+                        ? draw(id).replace('class="hs-suit-chip"', 'class="hs-suit-chip is-best"') : draw(id))).join('')}</div></div>` : '';
+                }).join('');
+                return `<div class="hs-suit-cluster is-${rate}"><em>${title}<span>${count}</span></em>` +
+                    `${rows || '<span class="hs-muted">NONE</span>'}</div>`;
+            }).join('');
+            return `<div class="hs-suit-ship hs-suit-clusters${all ? ' is-all' : ''}">${clusters}</div>`;
+        }).join('');
+        return `<section class="hs-mod-group"><h4 class="hs-area-title">SUITED PARTS</h4>${toggle}${cards}</section>`;
+    },
+
+    /** A module track in numbers: what the next level adds, the total now and after it. */
+    moduleTrackNumbers(cat, track, level, maxed, profile) {
+        const real = profileManager.getModuleUpgradeLevel;
+        const own = Object.prototype.hasOwnProperty.call(profileManager, 'getModuleUpgradeLevel');
+        const at = (lv) => {
+            profileManager.getModuleUpgradeLevel = function (c, t, p) {
+                return c === cat && t === track ? lv : real.call(this, c, t, p);
+            };
+            try {
+                return profileManager.getModuleUpgradeBonuses(profile, null);
+            } finally {
+                if (own) profileManager.getModuleUpgradeLevel = real; else delete profileManager.getModuleUpgradeLevel;
+            }
+        };
+        const up = (key) => (b) => Math.round((b[key] - 1) * 100);
+        const down = (key) => (b) => Math.round((1 - b[key]) * 100);
+        const raw = (key) => (b) => Number(b[key]) || 0;
+        // [value from the bonuses, sign, unit, what it is]
+        const def = {
+            'weapons:power': [up('weaponDamageMul'), '+', '%', 'WEAPON DAMAGE'],
+            'weapons:cyclic': [down('weaponCooldownMul'), '−', '%', 'TIME BETWEEN SHOTS'],
+            'weapons:barrel': [raw('weaponProjectileBonus'), '+', '', 'SHOTS PER SALVO'],
+            'defenses:capacity': [up('defenseCapacityMul'), '+', '%', 'SHIELD STRENGTH'],
+            'defenses:harden': [(b) => Math.round(b.defenseHarden * 100), '−', '%', 'DAMAGE TAKEN'],
+            'defenses:recover': [up('defenseRegenMul'), '+', '%', 'SHIELD RECHARGE'],
+            'abilities:efficiency': [down('abilityCooldownMul'), '−', '%', 'ABILITY COOLDOWN'],
+            'abilities:potency': [up('abilityPotencyMul'), '+', '%', 'ABILITY STRENGTH'],
+            'abilities:duration': [up('abilityDurationMul'), '+', '%', 'ABILITY DURATION'],
+            'charge:focus': [(b) => Math.min(44, b.chargeFocus * 12), '−', '%', 'CHARGE TIME'],
+            'charge:output': [(b) => b.chargeOutput * 18, '+', '%', 'CHARGED SHOT DAMAGE'],
+            'energy:capacity': [raw('energyCapacityBonus'), '+', '', 'ENERGY POOL'],
+            'energy:regen': [raw('energyRegenBonus'), '+', '/S', 'ENERGY RECHARGE'],
+            'energy:efficiency': [down('energyDrainMul'), '−', '%', 'POWER DRAIN'],
+            'collector:radius': [raw('collectRadiusBonus'), '+', ' PX', 'PICKUP RADIUS'],
+            'collector:yield': [up('collectYieldMul'), '+', '%', 'RESOURCES PER KILL'],
+            'collector:magnet': [(b) => b.collectMagnet * 100, '+', '%', 'PULL STRENGTH']
+        }[cat + ':' + track];
+        if (!def) return { gain: '—', what: 'NO EFFECT YET', line: '' };
+        const [get, sign, unit, what] = def;
+        const txt = (v) => (v ? sign : '') + Math.round(v * 10) / 10 + unit;
+        const now = get(at(level));
+        if (maxed) return { gain: txt(now), what: what, line: 'FULLY UPGRADED' };
+        const next = get(at(level + 1));
+        return { gain: txt(next - now), what: what, line: `<span><small>NOW</small><em>${txt(now)}</em></span><i>➜</i><span class="is-next"><small>NEXT</small><em>${txt(next)}</em></span>` };
     },
 
     renderUpgradeTab(profile) {
@@ -60,7 +237,13 @@ extendClass(HomeStationUI, {
                 `<p class="hs-muted">Upgrade system unavailable.</p></div>`;
         }
         // Old "hangar" sub-tab → SHIPS (hull areas).
-        if (this.upgradeSubTab === 'hangar') this.upgradeSubTab = 'ships';
+        // Old sub-tabs: modules now open from their ship's card.
+        if (this.upgradeSubTab === 'hangar' || this.upgradeSubTab === 'modules') this.upgradeSubTab = 'ships';
+        // The skill tree is its own main tab: no sub-tabs around it.
+        if (this.tab === 'tree') {
+            return `<div class="hs-section hs-panel hs-upgrade-root"><div class="hs-tab-fill">${this.renderStationUpgradeTree(profile)}</div></div>`;
+        }
+        if (this._upgradeSubTabs.indexOf(this.upgradeSubTab) === -1) this.upgradeSubTab = 'ships';
         let inner = '';
         let title = 'STATION UPGRADE TREE';
         let hint = ''; // station tree: no hint line
@@ -69,25 +252,12 @@ extendClass(HomeStationUI, {
             showHead = false;
             inner = this.renderEquipmentUpgrades(profile);
         } else if (this.upgradeSubTab === 'ships') {
+            showHead = false;                                   // the tab names it; the cards speak for themselves
             title = 'SHIP HULL UPGRADES';
-            hint = 'Per-ship hull areas — nose, core, aft, wings.';
+            hint = 'Per ship: improve its base stats.';
             inner = this.renderShipFrameUpgrades
                 ? this.renderShipFrameUpgrades(profile)
                 : this.emptyHtml('hsShip', 'NO SHIPS OWNED');
-        } else if (this.upgradeSubTab === 'modules') {
-            title = 'MODULE TRACKS';
-            hint = 'Global weapon / defense / ability / energy tracks.';
-            inner = this.renderModuleTypeUpgrades
-                ? this.renderModuleTypeUpgrades(profile)
-                : '';
-        } else if (this.upgradeSubTab === 'factions') {
-            title = 'FACTIONS UPGRADES';
-            hint = 'Embassy, Trade Desk, War Room — levels and live bonuses.';
-            inner = this.renderTreeFactionUpgrades(profile);
-        } else {
-            // TREE: graphical station nodes only — no title bar, no hint.
-            showHead = false;
-            inner = this.renderStationUpgradeTree(profile);
         }
 
         return `<div class="hs-section hs-panel hs-upgrade-root">` +
@@ -100,41 +270,6 @@ extendClass(HomeStationUI, {
             `</div>`;
     },
 
-    /** Factions wing status — nodes are also on the TREE; this tab lists levels + live bonuses. */
-    renderTreeFactionUpgrades(profile) {
-        const ids = ['embassy', 'trade_desk', 'war_room'];
-        const stats = profileManager.getStationStats ? profileManager.getStationStats(profile) : {};
-        const rows = ids.map((id) => {
-            const node = economyConfig.getStationUpgradeNode(id);
-            if (!node) return '';
-            const level = profileManager.getStationUpgradeLevel(id, profile);
-            const maxed = level >= node.maxLevel;
-            const check = profileManager.canUnlockStationUpgrade(id, profile);
-            const locked = !maxed && check.reason === 'LOCKED';
-            const canBuy = !maxed && !locked && check.ok;
-            const effect = level > 0 && this.formatUpgradeEffect
-                ? this.formatUpgradeEffect(node, level)
-                : 'NOT BUILT';
-            return `<div class="hs-line hs-shop-line">` +
-                `<span class="hs-line-name">` +
-                `<span class="hs-chip-icon">${this.iconHtml(node.icon || 'menuPeoples', 32, 'hs-pixel')}</span>` +
-                `<span class="hs-line-text">` +
-                `<strong>${node.label}</strong>` +
-                `<span class="hs-line-meta">L${level}/${node.maxLevel} · ${effect}</span>` +
-                `</span></span>` +
-                (canBuy
-                    ? `<button type="button" class="action-button hs-line-action" data-upgrade="${id}" data-nav-item>UPGRADE</button>`
-                    : `<span class="hs-muted hs-line-action">${maxed ? 'MAX' : (locked ? 'LOCKED' : 'NEED')}</span>`) +
-                `</div>`;
-        }).join('');
-        const bonusLine = [
-            stats.repGainMul > 1 ? ('REP ×' + (Math.round(stats.repGainMul * 100) / 100)) : '',
-            stats.tradeBonus > 0 ? ('TRADE +' + Math.round(stats.tradeBonus * 100) + '%') : '',
-            stats.contractRepBonus > 0 ? ('CONTRACT REP +' + stats.contractRepBonus) : ''
-        ].filter(Boolean).join(' · ') || 'BUILD EMBASSY ON THE TREE TO START';
-        return `<p class="hs-muted hs-hint">Embassy → Trade Desk / War Room also on TREE. Live bonuses: ${bonusLine}</p>` +
-            `<div class="hs-upg-branch-body">${rows}</div>`;
-    },
 
     renderTravelTab(profile) {
         const current = (typeof profileManager !== 'undefined')
@@ -208,7 +343,7 @@ extendClass(HomeStationUI, {
 
         return `<div class="hs-section hs-panel">` +
             `${this.panelTitle('hsTravel', 'GALAXY TRAVEL')}` +
-            `<p class="hs-muted hs-hint">Move the home station between galaxies. Buy portal modules in the shop — they go into inventory. Install them here to unlock that galaxy route. Warp Drive can also unlock destinations by level.</p>` +
+            `<p class="hs-muted hs-hint">Move the home station between galaxies. Buy portal modules at trading posts that stock them — they go into inventory. Install them here to unlock that galaxy route. Warp Drive can also unlock destinations by level.</p>` +
             `<p class="hs-line">CURRENT: <strong>${String(current).replace(/_/g, ' ').toUpperCase()}</strong> · WARP L${levels.warp_drive || 0}</p>` +
             `<div class="hs-tab-fill">${cards}</div>` +
             `</div>`;
@@ -538,12 +673,8 @@ extendClass(HomeStationUI, {
         // number used to appear even with nothing equipped — an unarmed ship can't deal that
         // damage, it only happens to match the laser's fallback shot fired in combat).
         const equippedWeapons = (merged.loadout && merged.loadout.weapons) || [];
-        const liveDamage = merged.weaponConfig
-            ? equippedWeapons.reduce((sum, w) => {
-                const d = merged.weaponConfig[w] && merged.weaponConfig[w].damage;
-                return sum + (d != null ? Number(d) : 0);
-            }, 0)
-            : cfg.damage;
+        const live = this.shipStatValues(id);
+        const liveDamage = live.damage;
         // Per-weapon breakdown: only worth a tooltip when there's more than one separate weapon
         // contributing to the total — a single weapon's damage already IS the shown number.
         const damageTip = (merged.weaponConfig && equippedWeapons.length > 1)
@@ -555,7 +686,7 @@ extendClass(HomeStationUI, {
         // Armor: the flat armor stat (hull + ability bonuses) plus the damage-reduction % from
         // equipped defense modules (massive/heavy armor plating) — both are "how much less
         // damage gets through", so a defense part now actually moves this number too.
-        const liveArmor = (Number(merged.armor) || 0) + (Number(merged.damageReduction) || 0);
+        const liveArmor = live.armor;
         const tier = Math.max(0, Math.round(Number(cfg.tier) || 0));
         const ir = typeof iconRenderer !== 'undefined' ? iconRenderer : null;
         const tierStarIco = ir && ir.imgHtml
@@ -565,7 +696,7 @@ extendClass(HomeStationUI, {
             ? (' <span class="hs-ship-tier-stars">' + Array.from({ length: tier }, () =>
                 `<span class="hs-ship-tier-star">${tierStarIco}</span>`).join('') + '</span>')
             : '';
-        const tipText = [['TIER', tier], ['HP', merged.maxHealth], ['ARMOR', liveArmor], ['DAMAGE', liveDamage], ['SPEED', merged.speed], ['ENERGY', merged.maxEnergy]]
+        const tipText = [['TIER', tier], ['HP', merged.maxHealth], ['ARMOR', liveArmor], ['DAMAGE', liveDamage], ['THRUST', window.vfStats.thrust(merged.speed)], ['ENERGY', merged.maxEnergy]]
             .map((x) => x[0] + ' ' + val(x[1])).join(' · ')
             + (merged.shieldMax ? ' · SHIELD ' + merged.shieldMax : '');
         // Tier lives as stars after the name — no separate star+value column.
@@ -650,11 +781,11 @@ extendClass(HomeStationUI, {
                     return `<div class="hs-ship-meta-col" data-stat-col="${key}">${statHtml}${dotsHtml}</div>`;
                 };
                 return `<div class="hs-ship-meta">` +
-                    col('damage', stat('statDamage', 'Damage', liveDamage, '#ff5a3c', damageTip, 'damage'), weaponDots) +
-                    col('health', stat('statHealth', 'Health', merged.maxHealth, '#5cff7a', null, 'health'), []) +
-                    col('armor', stat('statArmor', 'Armor', liveArmor, '#5ce1ff', null, 'armor'), defenseDots) +
-                    col('speed', stat('statSpeed', 'Speed', merged.speed, '#c58bff', null, 'speed'), abilityDots) +
-                    col('energy', stat('statEnergy', 'Energy', merged.maxEnergy, '#ffd24a', null, 'energy'), energyDots) +
+                    col('damage', stat('statDamage', 'Damage', liveDamage, window.vfStats.color('damage'), damageTip, 'damage'), weaponDots) +
+                    col('health', stat('statHealth', 'Health', merged.maxHealth, window.vfStats.color('hull'), null, 'health'), []) +
+                    col('armor', stat('statArmor', 'Armor', liveArmor, window.vfStats.color('armor'), null, 'armor'), defenseDots) +
+                    col('speed', stat('statSpeed', 'Thrust', window.vfStats.thrust(merged.speed), window.vfStats.color('speed'), null, 'speed'), abilityDots) +
+                    col('energy', stat('statEnergy', 'Energy', merged.maxEnergy, window.vfStats.color('energy'), null, 'energy'), energyDots) +
                     (note ? `<span class="hs-ship-meta-note">${note}</span>` : '') +
                     `</div>` +
                     (this.shipWeaponKeysHtml ? this.shipWeaponKeysHtml(id) : '');
@@ -701,14 +832,6 @@ extendClass(HomeStationUI, {
             if (this.markAffectedStatsForPart) this.markAffectedStatsForPart(item.getAttribute('data-part-kind'),
                 (typeof profileManager !== 'undefined' && profileManager.parsePartInstanceId
                     ? (profileManager.parsePartInstanceId(id).defId || id) : id), item);
-            // Storage weapon hover: punch ship damage green/red vs the mounted gun.
-            if (item.getAttribute('data-part-kind') === 'weapon' && this.markShipStatCompareForWeapon) {
-                const shipId = item.getAttribute('data-drag-ship')
-                    || item.getAttribute('data-ship')
-                    || (typeof profileManager !== 'undefined' && profileManager.getActiveProfile
-                        ? ((profileManager.getActiveProfile() || {}).activeShipId || '') : '');
-                if (shipId) this.markShipStatCompareForWeapon(shipId, id);
-            }
         });
         this.overlay.addEventListener('pointerout', (e) => {
             const source = (e.target && e.target.closest) ? e.target.closest('.hs-ship-slot-dot[data-module-id], [data-part-id]') : null;

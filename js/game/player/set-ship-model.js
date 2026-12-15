@@ -54,7 +54,7 @@ extendClass(PlayerManager, {
             && shipLoadoutManager.computeDefenseStats) {
             const stats = shipLoadoutManager.computeDefenseStats(
                 shipModel.abilities || mechs
-            );
+            , shipModel && shipModel.id);
             shieldMax = stats.shieldMax;
             shieldRegen = stats.shieldRegen;
             damageReduction = stats.damageReduction;
@@ -91,7 +91,7 @@ extendClass(PlayerManager, {
                 defenses: [],
                 abilities: shipModel.abilities || [],
                 energy: shipModel.energy || []
-            });
+            }, shipModel && shipModel.id);
             this.maxEnergy = es.maxEnergy;
             this.energyRegen = es.regen;
             this.energyIdleDraw = es.idleDraw;

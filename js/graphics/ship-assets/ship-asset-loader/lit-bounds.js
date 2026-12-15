@@ -199,7 +199,7 @@ extendClass(ShipAssetLoader, {
             crop.x, crop.y, crop.w, crop.h].join('|');
         if (!this._wingBoundsCache) this._wingBoundsCache = new Map();
         if (this._wingBoundsCache.has(key)) return this._wingBoundsCache.get(key);
-        const grid = this.withAreaArt(this.buildWingGrid(seg, resW, resH, factionStyle, shapeVariant), factionStyle, shapeSeed, seg.id, shapeVariant);
+        const grid = this.withAreaArt(this.buildWingGrid(seg, resW, resH, factionStyle, shapeVariant, this.defaultWingVariant(shapeSeed, factionStyle)), factionStyle, shapeSeed, seg.id, shapeVariant);
         this.applyWingCrop(grid, seg, crop);
         let x0 = resW;
         let x1 = 0;
@@ -245,7 +245,7 @@ extendClass(ShipAssetLoader, {
         const key = [seg.id, seg.x, seg.y, seg.width, seg.height, resW, resH, shapeVariant, shapeSeed, factionStyle ? factionStyle.silhouette : '', this._areaArtVersion || 0].join('|');
         if (!this._wingLitCache) this._wingLitCache = new Map();
         if (this._wingLitCache.has(key)) return this._wingLitCache.get(key);
-        const grid = this.withAreaArt(this.buildWingGrid(seg, resW, resH, factionStyle, shapeVariant), factionStyle, shapeSeed, seg.id, shapeVariant);
+        const grid = this.withAreaArt(this.buildWingGrid(seg, resW, resH, factionStyle, shapeVariant, this.defaultWingVariant(shapeSeed, factionStyle)), factionStyle, shapeSeed, seg.id, shapeVariant);
         const crop = this.normalizeWingCrop(null);
         this.applyWingCrop(grid, seg, { x: crop.cropX, y: crop.cropY, w: crop.cropW, h: crop.cropH });
         const pts = [];
@@ -591,9 +591,8 @@ extendClass(ShipAssetLoader, {
         return { widthMul: 1, offsetMul: 0 };
     },
     /** The wing's WIDTH / HEIGHT factors; they apply to the already turned wing. */
-    wingStretch(loadout) {
-        const w = (loadout && loadout.segmentScale && loadout.segmentScale.wing) || {};
-        const k = (v) => Math.max(0.5, Math.min(2, Number(v) || 1));
-        return { x: k(w.x), y: k(w.y) };
+    /** Wings are sized first and turned after, rigidly: stretching the turned art sheared it. */
+    wingStretch() {
+        return { x: 1, y: 1 };
     },
 });

@@ -116,6 +116,7 @@ extendClass(GameControlSystem, {
             victoryOverlay.dataset.bound = '';
         }
         victoryOverlay.classList.remove('hidden');
+        if (typeof uiManager !== 'undefined') uiManager.armEndScreenLock(victoryOverlay);
         // Retrigger panel entrance (CSS animation) on every show.
         const panel = victoryOverlay.querySelector('.victory-content');
         if (panel) {
@@ -141,6 +142,8 @@ extendClass(GameControlSystem, {
             const blockCtx = (event) => {
                 const ov = document.getElementById('victoryOverlay');
                 if (!ov || ov.classList.contains('hidden')) return;
+                // The shop on top of this screen has its own right-click (equip, pack slots).
+                if (event.target && event.target.closest && event.target.closest('#vf-in-stage-shop')) { event.preventDefault(); return; }
                 event.preventDefault();
                 event.stopPropagation();
                 const btn = event.target && event.target.closest
@@ -726,9 +729,33 @@ extendClass(GameControlSystem, {
         }
     },
 
+    /** Slot pills work here like in the hangar. The patch is armed only for the one click. */
+    bindVictoryCapsules(victoryOverlay) {
+        if (victoryOverlay._victoryCapsules || !homeStationUI.bindCapsuleEvents) return;
+        victoryOverlay._victoryCapsules = true;
+        // Registered before the capsule handlers, so the victory re-render is in place when they run.
+        victoryOverlay.addEventListener('click', (e) => {
+            if (!e.target.closest || !e.target.closest('#victoryLoadoutList .is-ship-slot.is-empty')) return;
+            this.patchHomeStationForVictory();
+            setTimeout(() => this.unpatchHomeStationForVictory(), 0);
+        }, true);
+        this.patchHomeStationForVictory();
+        try { homeStationUI.bindCapsuleEvents(); } finally { this.unpatchHomeStationForVictory(); }
+    },
+
+    foldVictorySlot(cell, ev) {
+        if (!homeStationUI._capsuleFold) return;
+        this.patchHomeStationForVictory();
+        try {
+            homeStationUI._capsuleFold({ type: 'contextmenu', target: cell, clientX: ev.clientX, clientY: ev.clientY,
+                preventDefault() {}, stopPropagation() {} });
+        } finally { this.unpatchHomeStationForVictory(); }
+    },
+
     bindVictoryShipGridDrag(victoryOverlay) {
         if (!victoryOverlay || typeof homeStationUI === 'undefined') return;
         homeStationUI._supplyVictoryRefresh = () => this.updateVictoryStats();
+        this.bindVictoryCapsules(victoryOverlay);
         victoryOverlay.querySelectorAll('#victoryLoadoutList .hs-storage-cell[data-drag-key]').forEach((cell) => {
             cell.setAttribute('draggable', 'false');
             cell.addEventListener('dragstart', (e) => e.preventDefault());
@@ -741,7 +768,8 @@ extendClass(GameControlSystem, {
                 if (ev.button === 2) {
                     ev.preventDefault();
                     ev.stopPropagation();
-                    this.equipVictoryShipCell(cell);
+                    if (cell.matches('.is-ship-slot.is-empty')) this.foldVictorySlot(cell, ev);
+                    else this.equipVictoryShipCell(cell);
                     return;
                 }
                 if (ev.button !== 0) return;

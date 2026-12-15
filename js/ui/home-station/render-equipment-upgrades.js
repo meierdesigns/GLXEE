@@ -156,7 +156,7 @@ extendClass(HomeStationUI, {
             `</div>` +
             `<div class="hs-panel hs-equip-col hs-panel-storage">` +
             this.panelTitle('hsShip', 'SHIP STORAGE') +
-            `<div class="hs-row">${this.renderShipStorage(profile, shipId, { selectKey: this.expandedEquipItem })}</div>` +
+            `<div class="hs-row">${this.renderBayShipInventoryGrid(profile, shipId, { selectKey: this.expandedEquipItem })}</div>` +
             `</div>` +
             `</div>` +
             selected +
@@ -167,8 +167,89 @@ extendClass(HomeStationUI, {
     /** Clear up/down marks on ship-card stat chips. */
     clearShipStatCompareMarks() {
         if (!this.overlay) return;
+        this.overlay.querySelectorAll('.hs-ship-stat[data-was]').forEach((el) => {
+            el.querySelector('b').textContent = el.getAttribute('data-was');
+            el.removeAttribute('data-was');
+            el.style.width = '';
+        });
         this.overlay.querySelectorAll('.hs-ship-stat.is-worse, .hs-ship-stat.is-better, .hs-ship-stat.is-affected').forEach((el) => {
             el.classList.remove('is-worse', 'is-better', 'is-affected');
+        });
+    },
+
+    /** The ship-card numbers, keyed like their data-stat attribute. */
+    shipStatValues(shipId) {
+        const cfg = (typeof shipConfigManager !== 'undefined') ? shipConfigManager.getConfig(shipId) : {};
+        const m = (typeof shipConfigManager !== 'undefined' && shipConfigManager.getMergedModel)
+            ? shipConfigManager.getMergedModel(shipId) : cfg;
+        const guns = (m.loadout && m.loadout.weapons) || [];
+        return {
+            damage: m.weaponConfig
+                ? Math.round(guns.reduce((n, w) => n + (Number(m.weaponConfig[w] && m.weaponConfig[w].damage) || 0), 0)
+                    * (Number(m.abilityDamageMul) || 1) * 10) / 10
+                : cfg.damage,
+            health: m.maxHealth,
+            armor: (Number(m.armor) || 0) + (Number(m.damageReduction) || 0),
+            speed: m.speed,
+            energy: m.maxEnergy
+        };
+    },
+
+    /** The numbers the ship would have with the part mounted: a free slot is filled, else the first swapped. */
+    shipStatValuesWith(shipId, kind, defId) {
+        const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+        const bucket = { weapon: 'weapons', defense: 'defenses', ability: 'abilities', energy: 'energy' }[kind];
+        if (!slm || !bucket) return null;
+        const next = JSON.parse(JSON.stringify(slm.getLoadout(shipId)));
+        const caps = slm.getSlotCaps(shipId, slm.resolveModelClass(shipId));
+        if (kind === 'weapon') {
+            const slots = (next.weaponSlots || next.weapons || []).slice();
+            const count = slm.weaponMountSlots ? slm.weaponMountSlots(caps.weapons) : slots.length;
+            let at = 0;
+            while (at < count && slots[at]) at++;
+            slots[at < count ? at : 0] = defId;
+            next.weaponSlots = Array.from(slots, (w) => w || null);
+            next.weapons = next.weaponSlots.filter(Boolean);
+        } else {
+            const list = (next[bucket] || []).filter(Boolean);
+            if (list.length < (caps[bucket] || 0)) list.push(defId);
+            else list[0] = defId;
+            next[bucket] = list;
+        }
+        const own = Object.prototype.hasOwnProperty.call(slm, 'getLoadout');
+        const real = slm.getLoadout;
+        slm.getLoadout = function (id) {
+            return String(id) === String(shipId) ? JSON.parse(JSON.stringify(next)) : real.call(this, id);
+        };
+        try {
+            return this.shipStatValues(shipId);
+        } finally {
+            if (own) slm.getLoadout = real; else delete slm.getLoadout;
+        }
+    },
+
+    /** Show the new value in place on every ship-card stat the part would change. */
+    previewShipStats(shipId, kind, defId, root) {
+        const after = this.shipStatValuesWith(shipId, kind, defId);
+        if (!after) return;
+        const before = this.shipStatValues(shipId);
+        const round = (v) => Math.round((Number(v) || 0) * 100) / 100;
+        Object.keys(after).forEach((stat) => {
+            const was = round(before[stat]);
+            const now = round(after[stat]);
+            if (was === now) return;
+            (root || this.overlay).querySelectorAll(`.hs-ship-table-name .hs-ship-stat[data-stat="${stat}"]`).forEach((el) => {
+                el.classList.remove('is-affected', 'is-worse', 'is-better');
+                el.classList.add(now < was ? 'is-worse' : 'is-better');
+                const num = el.querySelector('b');
+                if (!num) return;
+                if (!el.hasAttribute('data-was')) {
+                    // Hold the chip at its size: only the number inside changes.
+                    if (el.offsetWidth) el.style.width = el.offsetWidth + 'px';
+                    el.setAttribute('data-was', num.textContent);
+                }
+                num.textContent = stat === 'speed' ? window.vfStats.thrust(now) : String(now);
+            });
         });
     },
 
@@ -190,35 +271,26 @@ extendClass(HomeStationUI, {
         return out;
     },
 
-    /** Light up the ship-card stats the hovered part affects. */
+    /** Light up the ship-card stats the hovered part affects, with the values it would bring. */
     markAffectedStatsForPart(kind, id, scopeEl) {
         if (!this.overlay) return;
+        const card = scopeEl && scopeEl.closest ? scopeEl.closest('.hs-ship-card') : null;
+        const root = card || this.overlay;
         this.affectedStatsOfPart(kind, id).forEach((stat) => {
-            const card = scopeEl && scopeEl.closest ? scopeEl.closest('.hs-ship-card') : null;
-            const root = card || this.overlay;
             root.querySelectorAll(`.hs-ship-table-name .hs-ship-stat[data-stat="${stat}"]`).forEach((el) => el.classList.add('is-affected'));
         });
+        if (scopeEl && scopeEl.classList && scopeEl.classList.contains('is-equipped')) return;
+        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+        const shipId = (scopeEl && scopeEl.getAttribute && (scopeEl.getAttribute('data-drag-ship') || scopeEl.getAttribute('data-ship')))
+            || (p && p.activeShipId) || '';
+        if (shipId) this.previewShipStats(shipId, kind, id, root);
     },
 
-    /** Mark ship-card damage when a weapon would upgrade/downgrade vs the mounted gun. */
+    /** Preview for a weapon that is not mounted on this ship yet. */
     markShipStatCompareForWeapon(shipId, defId) {
-        if (!this.overlay || !shipId || !defId || typeof weaponConfigManager === 'undefined') return;
+        if (!this.overlay || !shipId || !defId) return;
         if (this._itemIsEquippedOnShip && this._itemIsEquippedOnShip(shipId, 'weapons', defId)) return;
-        const L = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager.getLoadout(shipId) : null;
-        const mounted = (L && (L.weaponSlots || L.weapons)) || [];
-        const compareId = mounted.find((w) => w) || null;
-        if (!compareId || compareId === defId) return;
-        const w = weaponConfigManager.getWeapon(defId);
-        const c = weaponConfigManager.getWeapon(compareId);
-        if (!w || !c) return;
-        const mine = Number(w.damage) || 0;
-        const theirs = Number(c.damage) || 0;
-        if (mine === theirs) return;
-        const el = this.overlay.querySelector(
-            `.hs-ship-table-name .hs-ship-stat[data-stat="damage"]`
-        );
-        if (!el) return;
-        el.classList.add(mine < theirs ? 'is-worse' : 'is-better');
+        this.previewShipStats(shipId, 'weapon', defId);
     },
 
     /** Highlight ship-card numbers for the selected storage part (equipment tab). */

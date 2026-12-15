@@ -2743,8 +2743,8 @@ body .enemy-vitals-side .enemy-card-v .enemy-vbar .enemy-vital-tag {
 .enemy-vitals-side .enemy-card-v .enemy-stats { display: flex; justify-content: space-around; gap: 6px; font-size: 12px; line-height: 1; }
 .enemy-vitals-side .enemy-card-v .enemy-stats span { display: flex; align-items: center; gap: 4px; }
 .enemy-vitals-side .enemy-card-v .enemy-stats img, .enemy-vitals-side .enemy-card-v .enemy-stats svg { width: 12px; height: 12px; }
-.enemy-vitals-side .enemy-card-v .enemy-stats .is-armor { color: #c9b28a; }
-.enemy-vitals-side .enemy-card-v .enemy-stats .is-damage { color: #ff8a5a; }
+.enemy-vitals-side .enemy-card-v .enemy-stats .is-armor { color: #7aa8ff; }
+.enemy-vitals-side .enemy-card-v .enemy-stats .is-damage { color: #ff6a4a; }
 
 /* Use the width: portrait left, name and values beside it, shield and hull side by side below. */
 body .enemy-vitals-side .health-bar.enemy-health.enemy-card-v {

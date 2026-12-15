@@ -40,7 +40,7 @@ extendClass(HomeStationUI, {
         if (this.shopCategory === 'portals') {
             stockHint = `<p class="hs-muted hs-hint">Portal modules go into inventory when bought. Install them in STATION → TRAVEL to unlock that galaxy. Only factions you have met in combat are listed.</p>`;
         } else if (this.shopCategory === 'resources') {
-            stockHint = `<p class="hs-muted hs-hint">CREDITS = money (uncapped). SCRAP / ORE / CRYSTAL / VOLTEX = materials. Buy &amp; sell materials for credits from STATION or CARGO.</p>`;
+            stockHint = `<p class="hs-muted hs-hint">CREDITS = money (uncapped). SCRAP / ORE / CRYSTAL / VOLTEX = materials. Buy &amp; sell materials for credits, stored on the STATION.</p>`;
         } else if (this.shopCategory === 'styles') {
             stockHint = `<p class="hs-muted hs-hint">The first 3 styles of every part and component are free. Unlock more looks here, then pick them in the HANGAR.</p>`;
         } else {
@@ -51,7 +51,7 @@ extendClass(HomeStationUI, {
             if (this.shopCategory === 'parts') stockHint = this.renderTradingPostHint(post);
         }
         let head = this.shopCategory === 'resources'
-            ? this.renderShopResourceHeader()
+            ? ''
             : this.renderShopCostHeader();
         if (this.isShopSellMode()) {
             title += ' · SELL';
@@ -59,15 +59,16 @@ extendClass(HomeStationUI, {
             head = this.renderShopSellHeader();
             stockHint = `<p class="hs-muted hs-hint">Sell back for 50% of the price in credits. Your starter and active ship cannot be sold; only uncrafted blueprints are listed.</p>`;
         }
+        // The active tab already names the resource market; no title or hint needed.
+        const plainResources = this.shopCategory === 'resources' && !post && !this.isShopSellMode();
         const undock = post
             ? `<button type="button" class="hs-shop-cat" id="hsUndock" data-nav-item>` +
                 `<span class="hs-chip-icon">${this.iconHtml('hsStation', 32, 'hs-pixel')}</span><span>← UNDOCK</span></button>`
             : '';
         return `<div class="hs-section hs-panel hs-shop-root${post ? ' hs-trading-post' : ''}">` +
-            `${this.renderShopWalletBar(profile)}` +
-            `<div class="hs-shop-cats">${undock}${this.renderShopCategoryTabs()}</div>` +
-            `${this.panelTitle(titleIcon, title)}` +
-            `${stockHint}` +
+            `${undock || this.getAvailableShopCategories().length > 1
+                ? `<div class="hs-shop-cats">${undock}${this.renderShopCategoryTabs()}</div>` : ''}` +
+            `${plainResources ? '' : this.panelTitle(titleIcon, title) + stockHint}` +
             `${this.renderShopToolbar()}` +
             `${profileManager.shopAmmoBarHtml('home-station')}` +
             `<div class="hs-tab-fill hs-shop-list">` +
@@ -188,7 +189,7 @@ extendClass(HomeStationUI, {
                 ? abilityConfigManager.configs[key] : null;
             if (cfg) {
                 if (cfg.description) lines.push(String(cfg.description));
-                // Concrete numbers for this specific ship, not the ability's flat %: a +8% SPEED
+                // Concrete numbers for this specific ship, not the ability's flat %: a damage bonus
                 // ability reads differently on a fast ship than a slow one, so compute the actual
                 // delta from this ship's own base speed (ability-stats.js's ABILITY_STAT_EFFECTS).
                 const eff = typeof shipLoadoutManager !== 'undefined' && shipLoadoutManager.getAbilityStatEffect
@@ -196,10 +197,8 @@ extendClass(HomeStationUI, {
                 const baseCfg = (eff && typeof shipConfigManager !== 'undefined')
                     ? shipConfigManager.getConfig(this.hangarShipId) : null;
                 let statLine = null;
-                if (eff && eff.speedMul && baseCfg) {
-                    const base = Number(baseCfg.speed) || 0;
-                    const delta = Math.round((base * eff.speedMul - base) * 10) / 10;
-                    statLine = (delta >= 0 ? '+' : '') + delta + ' SPEED';
+                if (eff && eff.speedMul) {
+                    statLine = window.vfStats.thrustDelta(eff.speedMul, baseCfg && baseCfg.speed) + ' THRUST';
                 } else if (eff && eff.damageMul && baseCfg) {
                     const base = Number(baseCfg.damage) || 0;
                     const delta = Math.round(base * eff.damageMul - base);

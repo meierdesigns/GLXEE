@@ -1061,6 +1061,18 @@ body:has(#hsFullscreen) .vf-fullscreen-btn { display: none; }
     transition: opacity 200ms ease;
 }
 
+/* Named goals in the transmission stand out. */
+.launch-cutscene-line .launch-goal { color: #ffd24a; font-weight: 700; text-shadow: 0 0 8px rgba(255, 210, 74, 0.55), 0 2px 0 #000; }
+/* The figures move: they breathe, and bob quicker while their line is being typed. */
+.launch-cutscene-face canvas.hero-portrait.vx-portrait, .launch-cutscene-face svg.hero-portrait { transform-origin: 50% 100%; animation: vf-face-idle 3.2s ease-in-out infinite; }
+.launch-cutscene-card.is-talking .launch-cutscene-face canvas.hero-portrait.vx-portrait, .launch-cutscene-card.is-talking .launch-cutscene-face svg.hero-portrait { animation: vf-face-talk 0.36s steps(3) infinite; }
+.launch-cutscene-face { position: relative; }
+.launch-cutscene-face::after { content: ""; position: absolute; left: 0; right: 0; height: 18%; top: -20%; pointer-events: none; background: linear-gradient(transparent, rgba(160, 220, 255, 0.22), transparent); animation: vf-face-scan 2.6s linear infinite; }
+@keyframes vf-face-idle { 0%, 100% { transform: scale(1.04) translate(0, 0); } 30% { transform: scale(1.07, 1.1) translate(0, 0); } 55% { transform: scale(1.06) translate(2px, 0); } 80% { transform: scale(1.06) translate(-2px, 0); } }
+@keyframes vf-face-talk { 0% { transform: scale(1.06) translate(0, 0); } 33% { transform: scale(1.07, 1.11) translate(1px, 0); } 66% { transform: scale(1.09, 1.04) translate(-1px, 1px); } 100% { transform: scale(1.06) translate(0, 0); } }
+@keyframes vf-face-scan { 0% { top: -20%; } 100% { top: 110%; } }
+@media (prefers-reduced-motion: reduce) { .launch-cutscene-face canvas, .launch-cutscene-face svg, .launch-cutscene-face::after { animation: none !important; } }
+
 /* STORY wizard step: full-width story tiles + mission strip. Type = stepper 18px. */
 .profile-story-step {
     --story-font: 18px;

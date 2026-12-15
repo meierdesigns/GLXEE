@@ -455,7 +455,7 @@ class LevelInfoManager {
             { key: 'hp', label: 'HULL', value: num(pm && pm.maxHealth) },
             { key: 'shield', label: 'SHIELD', value: num(pm && pm.shieldMax) },
             { key: 'energy', label: 'ENERGY', value: num(pm && pm.maxEnergy) },
-            { key: 'speed', label: 'SPEED', value: num(pm && pm.player && pm.player.speed), digits: 1 },
+            { key: 'speed', label: 'THRUST', value: num(pm && pm.player && pm.player.speed), text: window.vfStats.thrust(pm && pm.player && pm.player.speed) },
             { key: 'armor', label: 'ARMOR', value: num(pm && pm.armor) },
             { key: 'dmg', label: 'DMG', value: dmg, text: '×' + dmg.toFixed(1) }
         ];

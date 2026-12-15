@@ -257,6 +257,87 @@ Object.assign(window.VF_VECTOR_ICONS.map, {
     factionMachineHi: 'vx_factionMachine',
 });
 
+/* SHIP DESIGN / SHIPYARD tree: hull areas, their shape skills (dashed outline) and ship classes. */
+(() => {
+    const area = {
+        Nose: 'M12 3 C15 6 18 12 19 20 H5 C6 12 9 6 12 3 Z',
+        Core: 'M8 4 H16 L19 8 V16 L16 20 H8 L5 16 V8 Z',
+        Wing: 'M9 6 L2 17 V20 L9 17 Z M15 6 L22 17 V20 L15 17 Z',
+        Aft: 'M5 4 H19 L17 14 H7 Z'
+    };
+    const extra = {                                             // fixed details, same for section and shapes
+        Nose: '', Core: '<circle cx="12" cy="12" r="2.5"/>', Wing: '<path d="M12 4 V20"/>',
+        Aft: '<path d="M9 18 V21 M15 18 V21"/>'
+    };
+    const hull = {
+        ClassStarfighter: 'M12 3 L15 12 L21 17 V20 L14 18 H10 L3 20 V17 L9 12 Z',
+        ClassInterceptor: 'M12 2 L14 13 L20 20 L12 17 L4 20 L10 13 Z',
+        ClassHeavy: 'M9 3 H15 L17 8 L22 11 V19 H16 L14 21 H10 L8 19 H2 V11 L7 8 Z',
+        ClassAssault: 'M10 4 H14 L15 11 H18 V4 L21 7 V19 L15 17 L12 21 L9 17 L3 19 V7 L6 4 V11 H9 Z'
+    };
+    const body = {}, color = {}, map = {};
+    const add = (key, drawing, col) => { body['v_' + key] = drawing; color['v_' + key] = col; map[key] = 'v_' + key; };
+    Object.keys(area).forEach((n) => {
+        add('sf' + n, '<path d="' + area[n] + '" fill="currentColor" fill-opacity=".4"/>' + extra[n], '#5ee07a');
+        add('sfShapes' + n, '<path d="' + area[n] + '" stroke-dasharray="1.5 3.8"/>' +
+            '<path d="M12 9 L15 12 L12 15 L9 12 Z" fill="currentColor" fill-opacity=".4"/>', '#5ee07a');
+    });
+    Object.keys(hull).forEach((n) => add('sf' + n, '<path d="' + hull[n] + '" fill="currentColor" fill-opacity=".4"/>', '#4fa8ff'));
+    Object.assign(window.VF_VECTOR_ICONS.body, body);
+    Object.assign(window.VF_VECTOR_ICONS.color, color);
+    Object.assign(window.VF_VECTOR_ICONS.map, map);
+})();
+
+/* Energy cores: one shape per people (battery, blood drop, void ring, scrap gear, chip); MK2 carries a second mark. */
+(() => {
+    const F = 'fill="currentColor" fill-opacity=".4"';
+    const cores = {
+        '': '<circle cx="12" cy="12" r="9" ' + F + '/><path d="M13 6 L8 13 H12 L11 18 L16 11 H12 Z"/>',
+        _terran_t1: '<path d="M9 2 H15 V5 H18 V22 H6 V5 H9 Z" ' + F + '/><path d="M9 14 H15"/>',
+        _terran_t2: '<path d="M9 2 H15 V5 H18 V22 H6 V5 H9 Z" ' + F + '/><path d="M9 11 H15 M9 17 H15"/>',
+        _kronax_t1: '<path d="M12 2 C16 9 20 12 20 16 C20 24 4 24 4 16 C4 12 8 9 12 2 Z" ' + F + '/>',
+        _kronax_t2: '<path d="M12 2 C16 9 20 12 20 16 C20 24 4 24 4 16 C4 12 8 9 12 2 Z" ' + F + '/><path d="M8 14 L12 19 L16 14"/>',
+        _voidborn_t1: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" ' + F + '/>',
+        _voidborn_t2: '<circle cx="12" cy="12" r="10"/><path d="M12 5 L19 12 L12 19 L5 12 Z" ' + F + '/><circle cx="12" cy="12" r="1.5"/>',
+        _pirate_t1: '<path d="M10 2 H14 L15 5 L19 5 L19 9 L22 10 V14 L19 15 V19 L15 19 L14 22 H10 L9 19 L5 19 V15 L2 14 V10 L5 9 V5 L9 5 Z" ' + F + '/>',
+        _pirate_t2: '<path d="M10 2 H14 L15 5 L19 5 L19 9 L22 10 V14 L19 15 V19 L15 19 L14 22 H10 L9 19 L5 19 V15 L2 14 V10 L5 9 V5 L9 5 Z" ' + F + '/><path d="M9 9 L15 15 M15 9 L9 15"/>',
+        _machine_t1: '<path d="M6 6 H18 V18 H6 Z" ' + F + '/><path d="M9 2 V6 M15 2 V6 M9 18 V22 M15 18 V22 M2 9 H6 M2 15 H6 M18 9 H22 M18 15 H22"/>',
+        _machine_t2: '<path d="M6 6 H18 V18 H6 Z" ' + F + '/><path d="M9 2 V6 M15 2 V6 M9 18 V22 M15 18 V22 M2 9 H6 M2 15 H6 M18 9 H22 M18 15 H22"/><path d="M10 10 H14 V14 H10 Z"/>'
+    };
+    Object.keys(cores).forEach((k) => {
+        const id = 'vx_ability_x_energy_core' + k;
+        window.VF_VECTOR_ICONS.body[id] = cores[k];
+        window.VF_VECTOR_ICONS.color[id] = '#ffe14a';
+        window.VF_VECTOR_ICONS.map['ability_x_energy_core' + k] = id;
+    });
+})();
+
+/* One silhouette per ship type (ship headers), in its faction's colour. Key: shipType_<type id>. */
+(() => {
+    const hulls = {
+        player_scrap: ['M10 3 H13 L14 9 L20 13 L19 17 L14 15 V20 H10 V16 L4 18 V14 L10 10 Z', '#c9b37a'],
+        player: ['M12 2 L14 9 L21 16 V19 L14 17 L12 21 L10 17 L3 19 V16 L10 9 Z', '#7ec8ff'],
+        player_interceptor: ['M12 2 L14 13 L20 20 L12 17 L4 20 L10 13 Z', '#7ec8ff'],
+        player_heavy: ['M9 3 H15 L17 8 L22 11 V19 H16 L14 21 H10 L8 19 H2 V11 L7 8 Z', '#7ec8ff'],
+        player_assault: ['M10 4 H14 L15 11 H18 V4 L21 7 V19 L15 17 L12 21 L9 17 L3 19 V7 L6 4 V11 H9 Z', '#7ec8ff'],
+        player_kronax_raider: ['M3 3 L9 11 L12 5 L15 11 L21 3 L19 17 L14 15 L12 21 L10 15 L5 17 Z', '#ff6a4a'],
+        player_kronax_claw: ['M7 2 C2 8 2 16 8 21 L9 15 L12 18 L15 15 L16 21 C22 16 22 8 17 2 L15 10 H9 Z', '#ff6a4a'],
+        player_voidborn_phantom: ['M12 2 C15 9 17 14 22 21 C16 17 8 17 2 21 C7 14 9 9 12 2 Z', '#b98cff'],
+        player_voidborn_wraith: ['M12 2 L18 9 L22 7 L19 19 L15 14 L12 22 L9 14 L5 19 L2 7 L6 9 Z', '#b98cff'],
+        player_pirate_corsair: ['M11 2 L15 10 L22 9 L17 15 L19 21 L12 17 L7 20 L8 14 L2 15 L9 9 Z', '#ffb03a'],
+        player_pirate_marauder: ['M8 3 H16 V7 H21 L22 16 L17 17 V21 H13 L12 17 L11 21 H6 L7 16 L2 14 L4 8 H8 Z', '#ffb03a'],
+        player_machine_drone: ['M12 3 L19 8 V16 L12 21 L5 16 V8 Z M1 10 H5 V14 H1 Z M19 10 H23 V14 H19 Z', '#6fe0c8'],
+        player_machine_sentinel: ['M7 3 H17 V7 H21 V17 H17 V21 H14 V17 H10 V21 H7 V17 H3 V7 H7 Z', '#6fe0c8']
+    };
+    Object.keys(hulls).forEach((id) => {
+        const [d, col] = hulls[id];
+        const key = 'v_shipType_' + id;
+        window.VF_VECTOR_ICONS.body[key] = '<path d="' + d + '" fill="currentColor" fill-opacity=".4"/>';
+        window.VF_VECTOR_ICONS.color[key] = col;
+        window.VF_VECTOR_ICONS.map['shipType_' + id] = key;
+    });
+})();
+
 /* The four pilot profiles of the create wizard. */
 Object.assign(window.VF_VECTOR_ICONS.body, {
     vx_kitOffensive: '<path d="M4 4 L17 17 M20 4 L7 17 M14 20 L20 14 M4 14 L10 20 M17 17 L20 20 M7 17 L4 20"/>',

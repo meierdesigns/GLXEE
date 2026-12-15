@@ -210,6 +210,7 @@ extendClass(GameControlSystem, {
                 : {};
             this.applyGameOverFaction(gameOverOverlay, lost);
             gameOverOverlay.classList.remove('hidden');
+            if (typeof uiManager !== 'undefined') uiManager.armEndScreenLock(gameOverOverlay);
             if (typeof VFGameOverWreck !== 'undefined') VFGameOverWreck.start(gameOverOverlay);
             if (typeof VFBgMouseParallax !== 'undefined' && VFBgMouseParallax.refresh) {
                 VFBgMouseParallax.refresh();

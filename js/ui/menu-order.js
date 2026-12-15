@@ -18,6 +18,7 @@ const MENU_ORDER = {
         'play',
         'explorations',
         '|',
+        'tree',
         'upgrade',
         'hangar',
         'missions',
@@ -41,6 +42,7 @@ const MENU_ORDER_DEFAULT_ESC = MENU_ORDER.esc.slice();
 // The first tab of an area is where a click on the area lands first.
 const MENU_AREAS = [
     { id: 'station', label: 'STATION', icon: 'hsStation', tabs: ['station', 'travel'], defaultTab: 'station' },
+    { id: 'tree', label: 'SKILL TREE', icon: 'hsStation', tabs: ['tree'], defaultTab: 'tree' },
     { id: 'upgrade', label: 'UPGRADE', icon: 'hsUpgrade', tabs: ['upgrade'], defaultTab: 'upgrade' },
     // defaultTab: where a click on the area lands (PLAY / the galaxy map is
     // only opened on purpose).
@@ -109,6 +111,11 @@ function getAreaOrder() {
         // Older saves had no UPGRADE area — keep it next to HANGAR, not at the end.
         if (id === 'upgrade' && out.indexOf('hangar') !== -1) {
             out.splice(out.indexOf('hangar'), 0, 'upgrade');
+            return;
+        }
+        // SKILL TREE got its own area: older saves get it right before UPGRADE.
+        if (id === 'tree' && out.indexOf('upgrade') !== -1) {
+            out.splice(out.indexOf('upgrade'), 0, 'tree');
             return;
         }
         // MISSIONS is its own area now — keep it right after HANGAR on older saves.
@@ -223,6 +230,11 @@ function resetMenuAreas() {
             const upg = { id: 'upgrade', tabs: ['upgrade'], defaultTab: 'upgrade' };
             if (hangarIdx !== -1) next.splice(hangarIdx, 0, upg);
             else next.push(upg);
+        }
+        if (!next.some((e) => e && e.id === 'tree')) {
+            migrated = true;
+            const upgradeIdx = next.findIndex((e) => e && e.id === 'upgrade');
+            next.splice(Math.max(0, upgradeIdx), 0, { id: 'tree', tabs: ['tree'], defaultTab: 'tree' });
         }
         saved = next;
         if (applyMenuAreasLayout(saved) && migrated) saveMenuAreas();

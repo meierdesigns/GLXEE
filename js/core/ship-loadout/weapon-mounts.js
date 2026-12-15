@@ -30,16 +30,18 @@
         Object.keys(raw).forEach((k) => {
             const m = raw[k];
             if (!m || typeof m !== 'object') return;
-            const area = ['front', 'center', 'wing'].indexOf(m.area) !== -1 ? m.area : null;
+            const area = ['front', 'center', 'wing', 'hull'].indexOf(m.area) !== -1 ? m.area : null;
             if (!area) return;
             out[String(Math.max(0, Math.round(Number(k) || 0)))] = {
                 area: area,
                 split: area === 'wing' ? true : !!m.split,
-                off: clamp(Number(m.off) || 0, 0, 0.5),
-                ny: clamp(m.ny == null ? 0.5 : Number(m.ny) || 0, 0, 1),
+                off: clamp(Number(m.off) || 0, 0, area === 'hull' ? 4 : 0.5),
+                ny: area === 'hull' ? clamp(Number(m.ny) || 0, -2, 3) : clamp(m.ny == null ? 0.5 : Number(m.ny) || 0, 0, 1),
                 // Wing mounts: spot along the left wing from its tip (0) to
                 // the hull root (1); the right wing mirrors it.
-                fx: clamp(m.fx == null ? WING_FX : Number(m.fx) || 0, 0, 1),
+                fx: area === 'hull' ? clamp(Number(m.fx) || 0, -2, 3) : clamp(m.fx == null ? WING_FX : Number(m.fx) || 0, 0, 1),
+                // Free hull mounts hang on one area (seg), so they move and resize with it.
+                seg: area === 'hull' && ['front', 'center', 'back', 'wingLeft'].indexOf(m.seg) !== -1 ? m.seg : undefined,
                 // Only mounts a start profile / faction layout fixed in place count; moved ones from old saves don't.
                 fixed: !!m.fixed
             };
@@ -63,7 +65,7 @@
     /** Nose/core mount of a slot (stored), or null when it is a nose default / wing slot. */
     proto.getBodyWeaponMount = function (L, index) {
         const m = this.getStoredWeaponMount(L, index);
-        return m && (m.area === 'front' || m.area === 'center') ? m : null;
+        return m && (m.area === 'front' || m.area === 'center' || m.area === 'hull') ? m : null;
     };
 
     /** Stored free spot of a wing slot, or null (then it uses its default row). */
@@ -89,6 +91,19 @@
                 mx: r ? r.x + r.width * (1 - mount.fx) : null, my: r ? r.y + r.height * mount.ny : null
             };
         }
+        if (mount.area === 'hull') {
+            const f = this.hullFrame(segments);
+            if (!f) return null;
+            const own = mount.seg && (segments || []).find((s) => s.id === mount.seg);
+            if (own) {
+                const y = own.y + own.height * mount.ny;
+                // On a wing: a spot on the left wing, mirrored for the right half.
+                const x = own.id === 'wingLeft' ? own.x + own.width * mount.fx : f.mid - (mount.split ? mount.off * own.width : 0);
+                return { area: 'hull', split: mount.split, x: x, y: y, mx: 2 * f.mid - x, my: y };
+            }
+            const hy = f.top + f.height * mount.ny, hx = mount.split ? mount.off * f.width : 0;
+            return { area: 'hull', split: mount.split, x: f.mid - hx, y: hy, mx: f.mid + hx, my: hy };
+        }
         const seg = (segments || []).find((s) => s.id === mount.area);
         if (!seg) return null;
         // The hull's own axis (middle of all segments), so single guns sit exactly centred even when a
@@ -99,6 +114,35 @@
         const y = seg.y + seg.height * mount.ny;
         const dx = mount.split ? mount.off * seg.width : 0;
         return { area: mount.area, split: mount.split, x: mid - dx, y: y, mx: mid + dx, my: y };
+    };
+
+    /** Box around all hull areas and its mirror axis, in layout units. */
+    proto.hullFrame = function (segments) {
+        const segs = segments || [];
+        if (!segs.length) return null;
+        const x0 = Math.min(...segs.map((s) => s.x)), x1 = Math.max(...segs.map((s) => s.x + s.width));
+        const y0 = Math.min(...segs.map((s) => s.y)), y1 = Math.max(...segs.map((s) => s.y + s.height));
+        return { mid: (x0 + x1) / 2, top: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+    };
+
+    /**
+     * Free mount at layout point (x, y), on any hull pixel: single on the axis, else a mirrored pair. It is stored
+     * relative to the area under it (or the nearest one), body areas before wings.
+     */
+    proto.hullMountAt = function (layout, x, y) {
+        const f = layout && this.hullFrame(layout.segments);
+        if (!f) return null;
+        const left = x > f.mid ? 2 * f.mid - x : x;             // wings are judged on the left side
+        const rank = { center: 0, front: 1, back: 2, wingLeft: 3 };
+        const away = (s) => Math.hypot(Math.max(s.x - left, 0, left - s.x - s.width), Math.max(s.y - y, 0, y - s.y - s.height));
+        const seg = layout.segments.filter((s) => rank[s.id] != null)
+            .sort((a, b) => away(a) - away(b) || rank[a.id] - rank[b.id])[0];
+        if (!seg) return null;
+        const dx = f.mid - left, split = dx >= 0.75;
+        return {
+            area: 'hull', seg: seg.id, split: split, off: split ? dx / Math.max(1, seg.width) : 0,
+            fx: (left - seg.x) / Math.max(1, seg.width), ny: (y - seg.y) / Math.max(1, seg.height)
+        };
     };
 
     /**

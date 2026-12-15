@@ -247,7 +247,7 @@ extendClass(HomeStationUI, {
     },
 
     hasSubTabs() {
-        return this.tab === 'shop' || this.tab === 'upgrade';
+        return this.tab === 'shop' || this.tab === 'upgrade' || this.tab === 'tree';
     },
 
     isSubTabEl(el) {

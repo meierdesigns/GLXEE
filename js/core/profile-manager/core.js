@@ -276,7 +276,33 @@ class ProfileManager {
 
     getStationUpgradeLevel(nodeId, profile) {
         const levels = this.getStationUpgradeLevels(profile);
-        return Math.max(0, Math.round(Number(levels[nodeId]) || 0));
+        const node = typeof economyConfig !== 'undefined' && economyConfig.getStationUpgradeNode(nodeId);
+        const free = node && (node.shipArea || node.shipClass) ? this.inherentShipSkill(node, profile || this.getActiveProfile()) : 0;
+        return Math.max(free, Math.round(Number(levels[nodeId]) || 0));
+    }
+
+    /** Exclusive tree a node belongs to: 'diplo', 'doctrine' or null. */
+    stationPathOf(nodeId) {
+        let node = economyConfig.getStationUpgradeNode(nodeId);
+        while (node) {
+            if (node.faction) return 'doctrine';
+            if (node.id === 'embassy') return 'diplo';
+            node = node.requires ? economyConfig.getStationUpgradeNode(node.requires) : null;
+        }
+        return null;
+    }
+
+    /** Exclusive paths already bought into (old saves may hold both). */
+    getStationPaths(profile) {
+        const owned = (profile && profile.homeStation && profile.homeStation.upgrades) || {};
+        return ['diplo', 'doctrine'].filter((path) =>
+            Object.keys(owned).some((id) => owned[id] > 0 && this.stationPathOf(id) === path));
+    }
+
+    /** The path this node would commit the profile to, or null if nothing is decided by it. */
+    stationPathToChoose(nodeId, profile) {
+        const path = this.stationPathOf(nodeId);
+        return path && !this.getStationPaths(profile || this.getActiveProfile()).length ? path : null;
     }
 
     canUnlockStationUpgrade(nodeId, profile) {
@@ -287,14 +313,20 @@ class ProfileManager {
         this.ensureEconomyDefaults(p);
         const node = economyConfig.getStationUpgradeNode(nodeId);
         if (!node) return { ok: false, reason: 'INVALID' };
+        if (node.faction && node.faction !== p.faction) return { ok: false, reason: 'OTHER FACTION' };
+        const path = this.stationPathOf(nodeId);
+        const paths = path ? this.getStationPaths(p) : [];
+        if (paths.length && paths.indexOf(path) === -1) return { ok: false, reason: 'PATH CLOSED' };
         const level = this.getStationUpgradeLevel(nodeId, p);
         if (level >= node.maxLevel) return { ok: false, reason: 'MAX LEVEL' };
+        if (this.upgradeSeal && this.upgradeSeal(nodeId, p)) return { ok: false, reason: 'SEALED' };
         if (node.requires) {
             const reqLv = this.getStationUpgradeLevel(node.requires, p);
             if (reqLv < (node.requireLevel || 1)) {
                 return { ok: false, reason: 'LOCKED' };
             }
         }
+        if (this.upgradeStepCap && level >= this.upgradeStepCap(nodeId, p).cap) return { ok: false, reason: 'SEALED' };
         const cost = economyConfig.getStationUpgradeCost(nodeId, level + 1);
         if (!cost) return { ok: false, reason: 'INVALID' };
         if (!economyConfig.canAfford(p.resources, cost)) {

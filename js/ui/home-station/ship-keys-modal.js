@@ -22,11 +22,14 @@ extendClass(HomeStationUI, {
             const set = slm.getWeaponKeySet(L, i);
             const key = set.length === 1 ? (set[0] === 'space' ? 'SPC' : set[0].toUpperCase()) : '×' + set.length;
             const name = this.hangarModuleLabel ? this.hangarModuleLabel(id) : String(id);
-            html += `<button type="button" class="hs-ship-icon-btn hs-ship-wk is-active" data-weapon-key-ship="${shipId}" data-weapon-key-slot="${i}" data-nav-item ` +
+            html += `<button type="button" class="hs-ship-icon-btn hs-ship-wk is-active" data-weapon-key-ship="${shipId}" data-weapon-key-slot="${i}" data-nav-item style="--wk-c:${(typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getWeaponUiColor && weaponConfigManager.getWeaponUiColor(id)) || '#ff6a4a'}" ` +
                 `data-ui-tip="${String(name).toUpperCase()} — SHORTCUT ${set.length === 1 ? this.fireKeyPadLabel(set[0]) : key} · CLICK TO CHANGE" aria-label="${name} shortcut ${key}">` +
                 `${this.moduleIconHtml ? this.moduleIconHtml('weapon', id, 24, 'hs-pixel', false) : ''}<span class="hs-wk-badge">${key}</span></button>`;
         });
-        return html ? `<div class="hs-ship-weapon-keys">${html}</div>` : '';
+        const ico = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? this.iconHtml('hsSettings', 20, 'hs-pixel hs-pixel-20', false) : '';
+        html += `<button type="button" class="hs-ship-icon-btn hs-ship-ctrlcfg" data-open-control-config data-nav-item ` +
+            `data-ui-tip="KEYBOARD AND CONTROLLER CONFIG">${ico}<span>CONTROLS</span><b aria-hidden="true">›</b></button>`;
+        return `<div class="hs-ship-weapon-keys">${html}</div>`;
     },
 
     /**
@@ -230,4 +233,21 @@ extendClass(HomeStationUI, {
             if (this.createUI && this.tab !== 'hangar') this._keysDirty = true;
         });
     }
+});
+
+// Hovering a weapon key button lifts that weapon in the inventory and dims everything else.
+document.addEventListener('pointerover', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-weapon-key-slot]');
+    document.querySelectorAll('.is-wk-hit, .is-wk-dim').forEach((n) => n.classList.remove('is-wk-hit', 'is-wk-dim'));
+    if (!btn) return;
+    const ship = btn.getAttribute('data-weapon-key-ship');
+    const hits = Array.from(document.querySelectorAll('.hs-storage-cell.is-ship-slot.is-equipped[data-part-kind="weapon"]' +
+        `[data-slot-index="${btn.getAttribute('data-weapon-key-slot')}"]`))
+        .filter((c) => c.getAttribute('data-drag-ship') === ship);
+    hits.forEach((c) => {
+        c.classList.add('is-wk-hit');
+        c.closest('.hs-storage-grid').querySelectorAll('.hs-storage-cell').forEach((o) => {
+            if (o !== c) o.classList.add('is-wk-dim');
+        });
+    });
 });

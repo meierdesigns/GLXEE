@@ -189,6 +189,15 @@ class RenderManager {
         };
         return this._lightHull;
     }
+    /** Energy core charge as a thin bar under the ship. */
+    drawPlayerEnergyBar(ctx, player) {
+        const max = playerManager.maxEnergy;
+        if (!(max > 0)) return;
+        const w = Math.round(player.width * 0.6), x = Math.round(player.x + (player.width - w) / 2), y = Math.round(player.y + player.height + 3);
+        ctx.fillStyle = 'rgba(95,240,255,0.2)'; ctx.fillRect(x, y, w, 2);
+        ctx.fillStyle = '#5ff0ff'; ctx.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, playerManager.energy / max))), 2);
+    }
+
     /** Lights of the flown ship, from the live game. */
     drawPlayerPowerLights(ctx, player) {
         if (typeof playerManager === 'undefined' || !playerManager.getCurrentShipModel) return;
@@ -890,6 +899,7 @@ class RenderManager {
             if (!enterFx) this.drawAbilityAura(ctx, player);
             if (!enterFx && window.vfShipAbilities) window.vfShipAbilities.renderGame(ctx);
             if (!enterFx) this.drawPlayerPowerLights(ctx, player);
+            if (!enterFx) this.drawPlayerEnergyBar(ctx, player);
             if (bulletManager.drawMuzzleFlashes) bulletManager.drawMuzzleFlashes(ctx, player);
             const plate = 1 - (Date.now() - (playerManager.armorHitAt || 0)) / 280;
             if (plate > 0) this.drawArmorFlash(ctx, player, playerManager.getCurrentShipModel(), plate);

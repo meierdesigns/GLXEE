@@ -2,6 +2,13 @@
 
 // ShipLoadoutManager methods, split from ship-loadout.js.
 extendClass(ShipLoadoutManager, {
+    /** Modules widen their area only until the player shrinks it: then they may overhang. */
+    areaShrunk(L, segmentId, axis) {
+        const scale = (L && L.segmentScale) || {};
+        const own = scale[segmentId === 'wingLeft' || segmentId === 'wingRight' ? 'wing' : segmentId];
+        return !!own && own[axis] < 1;
+    },
+
     /** buildLayout phase 4: apply segment/module offsets and dock parts to their segments. */
     dockLayoutParts(ctx, segments) {
         const { coreWidth, L, parts, segmentOffset, moduleOffset, totalCoreH } = ctx;
@@ -31,6 +38,17 @@ extendClass(ShipLoadoutManager, {
             part.x += Math.round(coreWidth * modOff.x);
             part.y += Math.round(offsetH * modOff.y);
         });
+        // The nose never ends up under the core, the aft never above it (compared by their middles).
+        const core = segments.find((seg) => seg.id === 'center');
+        [['front', -1], ['back', 1]].forEach(([id, dir]) => {
+            const seg = core && segments.find((s) => s.id === id);
+            if (!seg) return;
+            const past = (core.y + core.height / 2 - seg.y - seg.height / 2) * dir + 1;
+            if (past <= 0) return;
+            const dy = dir * Math.ceil(past);
+            seg.y += dy;
+            parts.forEach((part) => { if (part.mountSegment === id) part.y += dy; });
+        });
         // Re-dock modules to their segment roots after segment moves/scales so
         // growing frames stay attached to the hull instead of floating in empty space.
         parts.forEach((part) => {
@@ -40,12 +58,12 @@ extendClass(ShipLoadoutManager, {
             const segment = segments.find((seg) => seg.id === segmentId);
             if (!segment) return;
             // Expand segment plate symmetrically to contain the module frame.
-            if (part.width > segment.width) {
+            if (part.width > segment.width && !this.areaShrunk(L, segmentId, 'x')) {
                 const grow = part.width - segment.width;
                 segment.x -= Math.floor(grow / 2);
                 segment.width = part.width;
             }
-            if (part.height > segment.height) {
+            if (part.height > segment.height && !this.areaShrunk(L, segmentId, 'y')) {
                 const grow = part.height - segment.height;
                 segment.y -= Math.floor(grow / 2);
                 segment.height = part.height;
@@ -195,7 +213,7 @@ extendClass(ShipLoadoutManager, {
     },
 
     /** buildLayout phase 5: per-module scale. */
-    applyLayoutModuleScales(parts, segments) {
+    applyLayoutModuleScales(parts, segments, L) {
         // Apply per-module scale from the placed center so the hangar slider
         // grows in place instead of sliding left/right off the dock root.
         parts.forEach((part) => {
@@ -223,12 +241,12 @@ extendClass(ShipLoadoutManager, {
                 : part.mountSegment;
             const segment = segments.find((seg) => seg.id === segmentId);
             if (!segment) return;
-            if (part.width > segment.width) {
+            if (part.width > segment.width && !this.areaShrunk(L, segmentId, 'x')) {
                 const grow = part.width - segment.width;
                 segment.x -= Math.floor(grow / 2);
                 segment.width = part.width;
             }
-            if (part.height > segment.height) {
+            if (part.height > segment.height && !this.areaShrunk(L, segmentId, 'y')) {
                 const grow = part.height - segment.height;
                 segment.y -= Math.floor(grow / 2);
                 segment.height = part.height;
@@ -258,8 +276,7 @@ extendClass(ShipLoadoutManager, {
         } catch (e) { /* keep the frame pivot */ }
         const a = deg * Math.PI / 180 * (isLeft ? -1 : 1);
         // Same order as the art: turn the unsized wing, then apply WIDTH / HEIGHT.
-        const sx = Math.max(0.5, Math.min(2, Number(stretch && stretch.x) || 1));
-        const sy = Math.max(0.5, Math.min(2, Number(stretch && stretch.y) || 1));
+        const sx = 1, sy = 1;          // like the art: a rigid turn of the sized wing
         const dx = (x - px) / sx;
         const dy = (y - py) / sy;
         return {

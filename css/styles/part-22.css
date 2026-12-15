@@ -56,7 +56,7 @@ html body .profile-start-main .profile-kit-stats .pk-stat { display: grid; grid-
 html body .profile-start-main .profile-kit-stats .pk-stat img { grid-area: i; width: 28px; height: 28px; image-rendering: pixelated; }
 html body .profile-start-main .profile-kit-stats .pk-stat b { grid-area: v; color: var(--pk-c); text-shadow: 1px 1px 0 #05060a; }
 html body .profile-start-main .profile-kit-stats .pk-stat small { grid-area: l; color: var(--pk-c); opacity: .85; letter-spacing: 1px; }
-.pk-speed { --pk-c: #5ee7ff; } .pk-hull { --pk-c: #6dff8a; } .pk-armor { --pk-c: #ffc24a; } .pk-damage { --pk-c: #ff6a5e; }
+.pk-speed { --pk-c: #6dff8a; } .pk-hull { --pk-c: #ff7a6a; } .pk-armor { --pk-c: #7aa8ff; } .pk-damage { --pk-c: #ff6a4a; }
 
 /* Start step order: stats strip on top (full width), then name, big ship, hull editor at the bottom. */
 html body .profile-start-main .profile-faction-preview { justify-content: flex-start; gap: 8px; }

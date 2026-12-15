@@ -150,6 +150,20 @@ extendClass(ProfileManager, {
         });
     },
 
+    /** Why a part cannot be sold ('' when it can). The last energy core is always restored by
+     *  ensureEconomyDefaults, so paying for it would be free money. */
+    getPartSellBlock(bucket, partId, profile) {
+        const p = profile || this.getActiveProfile();
+        if (bucket === 'energy' && this.parsePartInstanceId(partId).defId === 'energy_core'
+            && this._ownedStorageCount(p, 'energy', 'energy_core') <= 1) return 'LAST ENERGY CORE';
+        return '';
+    },
+
+    /** A sold part stays sold: reconcileShipParts must not hand a starter part out again. */
+    _markPartSold(profile, bucket, id) {
+        (profile.soldParts || (profile.soldParts = {}))[bucket + ':' + id] = true;
+    },
+
     /** Sells one stored part. Equipping depends on discovery, not the count.
      *  Accepts bare defIds or instance ids (`defId#unit`) from shop inventory cells. */
     sellPart(kind, partId) {
@@ -168,6 +182,9 @@ extendClass(ProfileManager, {
         const id = parsed.defId || String(partId || '');
         const ownedBefore = (bag && bag[id]) || 0;
         if (!bag || ownedBefore <= 0) return { ok: false, reason: 'NONE LEFT' };
+        const block = this.getPartSellBlock(bucket, id, profile);
+        if (block) return { ok: false, reason: block };
+        this._markPartSold(profile, bucket, id);
         const credits = this.getPartSellValue(kind, id);
         bag[id] -= 1;
         if (bag[id] <= 0) delete bag[id];
@@ -185,6 +202,8 @@ extendClass(ProfileManager, {
         if (!profile || !kinds[bucket]) return { ok: false, reason: 'NOT SELLABLE' };
         this.ensureEconomyDefaults(profile);
         const { defId: id, unit } = this.parsePartInstanceId(partId);
+        const block = this.getPartSellBlock(bucket, id, profile);
+        if (block) return { ok: false, reason: block };
         const owned = this._ownedStorageCount(profile, bucket, id);
         const layout = this.getPartInstanceLayout(profile, bucket, id);
         let units;
@@ -200,6 +219,7 @@ extendClass(ProfileManager, {
 
             if (owned <= 0) {
                 const soldUnit = unit ?? units[units.length - 1];
+                this._markPartSold(profile, bucket, id);
                 const credits = this.getPartSellValue(kinds[bucket], id);
                 this._compactPartInstanceUpgradesAfterSell(profile, bucket, id, soldUnit, layout.owned);
                 this._compactStoragePosAfterSell(profile, bucket, id, soldUnit, layout.owned);

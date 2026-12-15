@@ -14,7 +14,8 @@ extendClass(ShipAssetLoader, {
     renderHullSegments(ctx, shipModel, x, y, scale, colorOverlay, overlayIntensity, renderOptions) {
         this.withShipVoxelRaster(shipModel, x, y, scale, () => {
             this.drawMirrored(ctx, this.hullDrawBox(shipModel, x, y, scale),
-                (c) => this.renderHullSegmentParts(c, shipModel, x, y, scale, colorOverlay, overlayIntensity, renderOptions));
+                (c) => this.renderHullSegmentParts(c, shipModel, x, y, scale, colorOverlay, overlayIntensity, renderOptions),
+                shipModel);
         });
     },
 
@@ -32,7 +33,7 @@ extendClass(ShipAssetLoader, {
      * Draw the hull and widen it to mirror symmetry about the ship axis: whatever one side has and the
      * other lacks (joints and odd-width parts round a pixel apart) is filled in from the mirror image.
      */
-    drawMirrored(ctx, area, draw) {
+    drawMirrored(ctx, area, draw, shipModel) {
         const t = ctx.getTransform ? ctx.getTransform() : null;
         const anchor = this._shipVoxelAnchor, cv = ctx.canvas;
         if (!t || !anchor || !area || !cv || !cv.width || !cv.height || t.b || t.c || !(t.a > 0)) return draw(ctx);
@@ -62,10 +63,102 @@ extendClass(ShipAssetLoader, {
         out.translate(2 * (axis - bx), 0);
         out.scale(-1, 1);
         out.drawImage(this._mirrorSrc, 0, 0);
+        if (shipModel) this.joinLooseParts(out, shipModel, Math.max(1, Math.round((this._shipVoxelCell || 1) * t.a)));
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(this._mirrorOut, bx, by);
         ctx.restore();
+    },
+
+    /** Whether the player turned, moved or resized anything. */
+    isReshaped(loadout) {
+        const L = loadout || {};
+        return !!(L.wingRotation || L.wingOffsetX || L.wingOffsetY
+            || Object.values(L.segmentScale || {}).some((v) => v && (v.x !== 1 || v.y !== 1)));
+    },
+
+    /**
+     * No part floats. The struts are placed from the unturned wing shape, so a turned or resized wing can miss
+     * them: whatever is painted but not touching the rest gets a strut to it, found from the real pixels.
+     * Only reshaped ships are checked, and each shape only once (the struts are remembered).
+     */
+    joinLooseParts(out, shipModel, cell) {
+        const layout = shipModel.layout || {}, L = layout.loadout || {};
+        if (!this.isReshaped(L)) return;
+        const W = out.canvas.width, H = out.canvas.height;
+        const key = [W, H, cell, L.wingRotation, JSON.stringify((layout.segments || []).map((g) => [g.id, g.x, g.y, g.width, g.height])),
+            (layout.segments || []).map((g) => this.resolveSegmentVariantOverride(shipModel, g.id)).join(), shipModel.id, shipModel.faction].join('|');
+        const cache = this._joinCache || (this._joinCache = new Map());
+        let struts = cache.get(key);
+        if (!struts) {
+            struts = this.findStruts(out.getImageData(0, 0, W, H).data, W, H, cell);
+            if (cache.size > 40) cache.clear();
+            cache.set(key, struts);
+        }
+        out.save();
+        out.setTransform(1, 0, 0, 1, 0, 0);
+        out.globalCompositeOperation = 'destination-over';           // behind the hull
+        (struts.crumbs || []).forEach((i) => out.clearRect(i % W, (i / W) | 0, 1, 1));
+        struts.forEach((r) => { out.fillStyle = r.color; out.fillRect(r.x, r.y, r.size, r.size); });
+        out.restore();
+    },
+
+    /** Squares that connect every painted island to the largest one, each along its shortest way. */
+    findStruts(data, W, H, cell) {
+        const N = W * H, label = new Int32Array(N), groups = [null];
+        const solid = (i) => data[i * 4 + 3] > 200;
+        const each = (i, fn) => {
+            const x = i % W, y = (i / W) | 0;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                if ((dx || dy) && x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H) fn(i + dy * W + dx);
+            }
+        };
+        for (let i = 0; i < N; i++) {
+            if (label[i] || !solid(i)) continue;
+            const id = groups.length, own = [i];
+            label[i] = id;
+            for (let k = 0; k < own.length; k++) each(own[k], (j) => { if (!label[j] && solid(j)) { label[j] = id; own.push(j); } });
+            groups.push(own);
+        }
+        // Crumbs (a few voxels torn off by turning or resizing) are removed, not tied on with a strut.
+        const struts = [];
+        struts.crumbs = [];
+        const least = 6 * Math.max(1, cell) * Math.max(1, cell);
+        for (let id = groups.length - 1; id > 0; id--) {
+            if (groups[id].length >= least || groups.length < 3) continue;
+            groups[id].forEach((i) => { struts.crumbs.push(i); label[i] = 0; data[i * 4 + 3] = 0; });
+            groups.splice(id, 1);
+        }
+        groups.forEach((g, id) => { if (g) g.forEach((i) => { label[i] = id; }); });
+        if (groups.length < 3) return struts;
+        let main = 1;
+        groups.forEach((g, id) => { if (g && g.length > groups[main].length) main = id; });
+        const joined = new Set([main]), body = groups[main].slice();
+        const size = Math.max(1, cell);
+        for (let round = 1; round < groups.length; round++) {
+            // Breadth first from everything joined so far to the nearest loose island.
+            const from = new Int32Array(N).fill(-2), queue = body.slice();
+            queue.forEach((i) => { from[i] = -1; });
+            let hit = -1;
+            for (let k = 0; k < queue.length && hit < 0; k++) {
+                each(queue[k], (j) => {
+                    if (hit >= 0 || from[j] !== -2) return;
+                    from[j] = queue[k];
+                    if (label[j] && !joined.has(label[j])) hit = j;
+                    else queue.push(j);
+                });
+            }
+            if (hit < 0) break;
+            const id = label[hit];
+            const color = `rgb(${data[hit * 4] * 0.7 | 0},${data[hit * 4 + 1] * 0.7 | 0},${data[hit * 4 + 2] * 0.7 | 0})`;
+            for (let i = hit; i >= 0; i = from[i]) {
+                struts.push({ x: (i % W) - (size >> 1), y: ((i / W) | 0) - (size >> 1), size, color });
+                if (from[i] >= 0 && !label[i]) body.push(i);
+            }
+            joined.add(id);
+            groups[id].forEach((i) => body.push(i));
+        }
+        return struts;
     },
 
     /**
@@ -231,8 +324,8 @@ extendClass(ShipAssetLoader, {
      * visibly attached instead of floating. Drawn before the parts, so it
      * only shows in the gap.
      */
-    renderSpineJoints(ctx, layout, segs, x, y, scale, colorOverlay, overlayIntensity, factionStyle) {
-        const paths = this.spineJointPaths(layout, scale);
+    renderSpineJoints(ctx, layout, segs, x, y, scale, colorOverlay, overlayIntensity, factionStyle, shipModel = null) {
+        const paths = this.spineJointPaths(layout, scale, shipModel);
         if (!paths.length) return;
         const palette = this.buildHullPartPalette(colorOverlay, overlayIntensity, factionStyle);
         const voxelSize = this.hullPartResolution(
@@ -315,7 +408,7 @@ extendClass(ShipAssetLoader, {
      * click is exactly what is drawn. y0..y1 is the visible gap; seatY0/1
      * reach into the parts where the joint is anchored.
      */
-    spineJointPaths(layout, scale = 1) {
+    spineJointPaths(layout, scale = 1, shipModel = null) {
         const segs = (layout && layout.segments) || [];
         const byId = {};
         segs.forEach((seg) => { byId[seg.id] = seg; });
@@ -328,7 +421,8 @@ extendClass(ShipAssetLoader, {
                 // Nose↔core and core↔aft are tuned independently.
                 const id = upper.id === 'front' ? 'spineFront' : 'spineBack';
                 const joint = window.resolveSpineJoint(loadout, id);
-                return {
+                const wide = Number((loadout.spineJointScale || {})[id]) || 1;
+                const path = {
                     id: id,
                     style: joint.style,
                     upperId: upper.id,
@@ -339,13 +433,42 @@ extendClass(ShipAssetLoader, {
                     y1: lower.y,
                     seatY0: upper.y + upper.height * 0.75,
                     seatY1: lower.y + lower.height * 0.25,
-                    half0: upper.width / 2,
-                    half1: lower.width / 2
+                    half0: upper.width / 2 * wide,
+                    half1: lower.width / 2 * wide
                 };
+                if (!shipModel) return path;
+                // Each end sits on what its part really paints there, and is never wider than that side.
+                [[upper, 1, '0'], [lower, -1, '1']].forEach(([part, side, end]) => {
+                    const face = this.paintedFace(part, shipModel, scale, side, path['half' + end]);
+                    if (!face) return;
+                    path['y' + end] = face.y; path['x' + end] = face.x; path['half' + end] = face.half;
+                    path['seatY' + end] = face.seat;
+                });
+                return path;
             })
             // Touching parts need no joint, and the outer part can hide it.
             .filter((path) => path.seatY1 > path.seatY0 && path.y1 - path.y0 > 0.5
                 && !(path.id === 'spineFront' ? loadout.hideSpineFront : loadout.hideSpineBack));
+    },
+
+    /**
+     * How a link meets a body part's side facing down (side 1) or up (-1): never wider than the part is painted,
+     * and seated as deep as it takes for the part to be that wide. { x, y, half, seat } in layout units.
+     */
+    paintedFace(seg, shipModel, scale, side, want) {
+        const lit = this.bodyLitCells(seg, shipModel, scale);
+        if (!lit || !lit.pts.length) return null;
+        const rows = new Map();
+        lit.pts.forEach(([px, py]) => {
+            const r = rows.get(py) || [px, px];
+            rows.set(py, [Math.min(r[0], px), Math.max(r[1], px)]);
+        });
+        const order = Array.from(rows.keys()).sort((u, v) => side * (v - u));      // from the facing edge inwards
+        const width = (py) => rows.get(py)[1] - rows.get(py)[0] + lit.cell;
+        const half = Math.min(want, Math.max(...order.map(width)) / 2);
+        const deep = order.find((py) => width(py) >= half * 2 - lit.cell);
+        const [x0, x1] = rows.get(deep);
+        return { x: (x0 + x1) / 2, y: order[0] + side * lit.cell / 2, half, seat: deep - side * lit.cell * 2 };
     },
 
     /** Every wing is joined to the body, always — there is no free-flying wing. */

@@ -81,7 +81,8 @@ extendClass(HomeStationUI, {
             const fold = (e) => {
                 // Plain empty slot: pack JUST this slot into a one-cell capsule (nothing else is pulled in).
                 const plain = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot.is-empty:not([data-capsule]):not([data-packed])');
-                if (plain && typeof shipLoadoutManager !== 'undefined' && (e.type === 'contextmenu' || e.button === 2)) {
+                // Acting on 'contextmenu' only: a re-render on pointerdown would put another tile under the cursor.
+                if (plain && typeof shipLoadoutManager !== 'undefined' && e.type === 'contextmenu') {
                     e.preventDefault(); e.stopPropagation();
                     if (this._capStackT && performance.now() - this._capStackT < 600) return; // pointerdown + contextmenu = one gesture
                     this._capStackT = performance.now();
@@ -92,6 +93,7 @@ extendClass(HomeStationUI, {
                     const shPlain = plain.getAttribute('data-drag-ship') || (g && g.getAttribute('data-ship'));
                     let hereLay = null;
                     try { const rc = plain.getBoundingClientRect(); const tg = physicalItem.gridTarget(plain, rc.left, rc.top); if (tg) { const [pc, pr] = tg.at(plain); hereLay = { tg, pc, pr }; } } catch (err) { /* ignore */ }
+                    this._freezeCapsuleGrid(plain, shPlain);
                     const r = shipLoadoutManager.packIntoStack(shPlain, kind, idx);
                     // Stacked onto an existing capsule: the stack moves to the tile that was just packed.
                     if (r.ok && r.stacked && r.host != null && hereLay) {
@@ -105,29 +107,41 @@ extendClass(HomeStationUI, {
                     if (r.ok) { this._capFx = 'close'; this._capFxKey = 'slot:' + kind + ':' + idx; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
                     return;
                 }
-                // Packed single slot: right-click does nothing (and must not hit the slot that shifts under the cursor).
-                if (e.target.closest && e.target.closest('.hs-storage-cell[data-packed]')) {
-                    // Only the right button is swallowed: a left press must reach the drag handler.
-                    if (e.type === 'contextmenu' || e.button === 2) { e.preventDefault(); e.stopPropagation(); }
+                // Packed capsule or closed stack: right-click unpacks, same as a left click.
+                const packed = e.target.closest && e.target.closest('.hs-storage-cell.is-ship-slot[data-packed], .hs-storage-cell.is-ship-slot[data-capsule="closed"]');
+                if (packed) {
+                    // Only the right button: a left press must reach the drag handler.
+                    if (e.type !== 'contextmenu') return;
+                    e.preventDefault(); e.stopPropagation();
+                    if (this._capStackT && performance.now() - this._capStackT < 600) return;
+                    this._capStackT = performance.now();
+                    packed.click();
                     return;
                 }
                 const i = slotInfo(e);
                 if (!i || i.cell.getAttribute('data-capsule') !== 'open') return;
-                if (e.type === 'pointerdown' && e.button !== 2) return;
+                if (e.type !== 'contextmenu') return;
                 e.preventDefault(); e.stopPropagation();
                 // One right-click = one capsule: the re-render after pointerdown puts ANOTHER capsule under the
                 // cursor, and the trailing contextmenu event would fold that one too.
                 if (this._capStackT && performance.now() - this._capStackT < 600) return;
                 // (A canvas can sit under the pointer at pointerdown; the contextmenu event still targets the cell, so fold on either.)
                 this._capStackT = performance.now();
+                this._freezeCapsuleGrid(i.cell, i.ship);
                 const r = shipLoadoutManager.packSlotFromCapsule(i.ship, i.kind, i.idx);
                 if (this.showStatusToast) this.showStatusToast(r.ok ? 'SLOT PACKED' : r.reason);
                 this._capFxKey = 'slot:' + i.kind + ':' + i.idx;
                 if (r.ok) { this._capFx = 'close'; this.createUI(); setTimeout(() => { this._capFx = null; }, 700); }
             };
-            this.overlay.addEventListener('pointerdown', fold, true);
             this.overlay.addEventListener('contextmenu', fold, true);
+            this._capsuleFold = fold;   // screens that swallow 'contextmenu' call it from their own right-click
         }
+    },
+
+    /** Pin every tile where it is now, so packing moves nothing but the packed slot. */
+    _freezeCapsuleGrid(cell, shipId) {
+        const grid = cell && cell.closest('.hs-storage-grid');
+        if (grid && this._freezeGridLayout) this._freezeGridLayout(grid, 'ship', shipId);
     },
 
     /** Right-click on an empty M / L slot: split off ONLY the clicked S tile and pack it; the rest stays one open, smaller slot. */
@@ -228,6 +242,7 @@ extendClass(HomeStationUI, {
                 try { localStorage.setItem('vf_hs_station_layout', side ? 'side' : 'stacked'); } catch (err) { /* ignore */ }
                 if (stack) stack.classList.toggle('is-side-by-side', side);
                 layoutBtn.setAttribute('aria-pressed', String(side));
+                this.createUI();   // the inventory tiles have another size per view
             });
         }
     },
@@ -403,6 +418,7 @@ extendClass(HomeStationUI, {
         const res = (id) => this.resourceIconKey(id);
         const sets = {
             station: ['hsStation', 'hsShop', res('ore'), res('crystal')],
+            tree: ['hsStation'],
             upgrade: ['hsUpgrade', 'hsShip', 'statWeapon', 'statArmor'],
             hangar: ['hsShip', 'hsCraft', 'statWeapon', 'statArmor'],
             missions: ['hsExplore', 'hsBlueprint', 'statWeapon', 'hsShip'],
@@ -488,7 +504,7 @@ extendClass(HomeStationUI, {
         return `<button type="button" class="hs-play-launch${this.tab === 'play' ? ' active' : ''}${this.holoJustOn('play', this.tab === 'play') ? ' holo-on' : ''}" data-play-launch data-nav-item title="${label}">` +
             (tint ? this.factionTintSvg(tint) : '') +
             `<span class="hs-play-launch-planets" aria-hidden="true">${planets}</span>` +
-            `<span class="hs-play-launch-icon" aria-hidden="true"></span>` +
+            `<span class="hs-play-launch-ico" aria-hidden="true">${this.iconHtml('menuStart', 64, 'hs-tab-pixel', false)}</span>` +
             `<span class="hs-play-launch-label">${label}</span>` +
             `</button>`;
     },
@@ -617,8 +633,9 @@ extendClass(HomeStationUI, {
         this.ensureShopCategory();
         if (savedState.factionDetail) this._factionDetail = savedState.factionDetail;
         if (savedState.factionSection) this._factionSection = savedState.factionSection;
+        this._shipModules = '';
         const savedUpgradeSub = opts.upgradeSubTab || savedState.upgradeSubTab;
-        this.upgradeSubTab = this._upgradeSubTabs.includes(savedUpgradeSub) ? savedUpgradeSub : 'station';
+        this.upgradeSubTab = this._upgradeSubTabs.includes(savedUpgradeSub) ? savedUpgradeSub : 'ships';
         this.applyShopPrefsForCategory(this.shopCategory, {
             filter: opts.shopFilter != null ? opts.shopFilter : savedState.shopFilter,
             sort: opts.shopSort != null ? opts.shopSort : savedState.shopSort,
@@ -633,6 +650,8 @@ extendClass(HomeStationUI, {
         if (typeof profileManager !== 'undefined' && profileManager.hasCargo && profileManager.hasCargo()) {
             profileManager.teleportCargoToStation();
         }
+        // The anatomy editor was open before a reload: createUI mounts it again.
+        if (savedState.anatomy && this.tab === 'station') this._anatomyModalShipId = savedState.anatomy;
         this.createUI();
         if (savedMenuTab && typeof startScreenManager !== 'undefined'
             && startScreenManager.embeddedMenuTabs.some((t) => t.id === savedMenuTab)) {

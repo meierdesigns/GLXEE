@@ -86,10 +86,12 @@ extendClass(ShipLoadoutManager, {
 
         let focus = 0;
         let output = 0;
+        // Each charge track only helps ships carrying its type of part.
+        const tracked = (key) => list.some((id) => MODULE_TRACK_TYPES[key][1](String(id)));
         if (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses) {
             const b = profileManager.getModuleUpgradeBonuses();
-            focus = Math.max(0, Number(b.chargeFocus) || 0);
-            output = Math.max(0, Number(b.chargeOutput) || 0);
+            focus = tracked('charge:focus') ? Math.max(0, Number(b.chargeFocus) || 0) : 0;
+            output = tracked('charge:output') ? Math.max(0, Number(b.chargeOutput) || 0) : 0;
         }
 
         let maxChargeMs = overcharge && weaponCharge ? 700 : 900;
@@ -196,6 +198,11 @@ extendClass(ShipLoadoutManager, {
         const id = String(moduleId || '');
         if (!id) return { ok: false, reason: 'INVALID' };
         if (L[key].indexOf(id) !== -1) return { ok: true, removing: true };
+        // Some parts do not fit this hull at all (already mounted ones may stay).
+        if (typeof shipConfigManager !== 'undefined' && shipConfigManager.partRating
+            && shipConfigManager.partRating(shipId, key, id) === 'no') {
+            return { ok: false, reason: 'NOT USABLE ON THIS SHIP' };
+        }
         if (id === 'overcharge_core' && L.abilities.indexOf('charge_shot') === -1) {
             return { ok: false, reason: 'NEED_CHARGE_SHOT' };
         }

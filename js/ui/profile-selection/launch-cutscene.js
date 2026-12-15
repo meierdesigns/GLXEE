@@ -27,7 +27,7 @@ class LaunchCutsceneManager {
         this._dialogIndex = 0;
         this._musicOwned = false;
         // Title → dialogue lines → act → exit. Dialogue advances on timer or input.
-        this.durations = { title: 2600, dialog: 0, act: 1600, exit: 700 };
+        this.durations = { title: 2600, dialog: 0, act: 2800, exit: 900 };
         this._typeMs = 32; // dialog: ms per character (typewriter); lines wait for ENTER / click
     }
 
@@ -354,12 +354,35 @@ class LaunchCutsceneManager {
             `<div class="launch-cutscene-title-mini">${esc(this._titleText)} · ${esc(this._firstMissionHint())}</div>`;
     }
 
+    /** Escaped line with everything that names a goal (mission, place, cargo, what to do) marked. */
+    _goalHtml(text, shown) {
+        const names = [this._story && this._story.title]
+            .concat(((this._story && this._story.missions) || []).map((m) => m.name))
+            .filter(Boolean).map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        const words = 'lane \\d+|chain market|black[- ]box|black run|supply line|jump ?gate|escort\\w*|convoys?|freighters?|patrol\\w*|intercept\\w*|'
+            + 'ambush\\w*|probes?|salvage\\w*|defend\\w*|dock|yard|tows?|parts|hulls?|wrecks?|raid\\w*|loot|duel\\w*|arenas?|banners?|mines?|ore|crystal|scrap|'
+            + 'credits|cargo|holds?|range|target\\w*|rift|ring|signal|forges?|feedstock|hex|route|lane|border|edge|kill\\w*|clear\\w*';
+        const re = new RegExp('\\b(?:' + names.concat(words).join('|') + ')\\b', 'gi');
+        const esc = this._escHtml || ((v) => String(v));
+        const cutText = String(text).slice(0, shown);
+        let out = '';
+        let at = 0;
+        let m;
+        // Ranges come from the full line, so a goal is already marked while it is still being typed.
+        while ((m = re.exec(String(text))) && m.index < cutText.length) {
+            out += esc(cutText.slice(at, m.index)) + '<b class="launch-goal">' + esc(cutText.slice(m.index, m.index + m[0].length)) + '</b>';
+            at = m.index + m[0].length;
+        }
+        return out + esc(cutText.slice(at));
+    }
+
     _applyTyping() {
         const ty = this._typing;
         const el = this._card && this._card.querySelector('.launch-cutscene-line');
         if (!ty || !el) return;
-        el.textContent = ty.text.slice(0, ty.shown);
+        el.innerHTML = this._goalHtml(ty.text, ty.shown);
         const done = ty.shown >= ty.text.length;
+        this._card.classList.toggle('is-talking', !done);
         if (this._hint) this._hint.textContent = done ? 'ENTER / CLICK · NEXT ▼' : 'ENTER / CLICK · SKIP TEXT';
     }
 
@@ -389,6 +412,9 @@ class LaunchCutsceneManager {
         if (this._dialogue.length) {
             const line = this._dialogue[Math.min(this._dialogIndex, this._dialogue.length - 1)];
             this._card.innerHTML = this._cardHtmlDialog(line, Math.min(this._dialogIndex, this._dialogue.length - 1), this._dialogue.length);
+            const el = this._card.querySelector('.launch-cutscene-line');
+            if (el && line) el.innerHTML = this._goalHtml(String(line.text || ''), String(line.text || '').length);
+            this._card.classList.remove('is-talking');
         } else {
             this._card.innerHTML = this._cardHtmlTitle();
         }
@@ -534,15 +560,17 @@ class LaunchCutsceneManager {
         c.restore();
     }
 
-    _drawGlow(c, sx, sy, scale, accent, strength) {
+    _drawGlow(c, sx, sy, scale, accent, strength, rot) {
         const r = 18 * scale * (0.8 + strength);
-        const g = c.createRadialGradient(sx, sy + 18 * scale, 2, sx, sy + 18 * scale, r);
+        const gx = sx - Math.sin(rot || 0) * 30 * scale;
+        const gy = sy + Math.cos(rot || 0) * 30 * scale;
+        const g = c.createRadialGradient(gx, gy, 2, gx, gy, r);
         g.addColorStop(0, accent + 'cc');
         g.addColorStop(1, accent + '00');
         c.globalAlpha = 0.45 + strength * 0.5;
         c.fillStyle = g;
         c.beginPath();
-        c.arc(sx, sy + 18 * scale, r, 0, Math.PI * 2);
+        c.arc(gx, gy, r, 0, Math.PI * 2);
         c.fill();
         c.globalAlpha = 1;
     }
@@ -564,93 +592,102 @@ class LaunchCutsceneManager {
         c.globalAlpha = 1;
     }
 
-    _pose(p) {
-        // Returns {sx,sy,scale,alpha,rot,glow,extras} for the active style × phase.
-        const W = this.W, H = this.H, st = this._style, ph = this.phase;
-        const cx = W * 0.5, cy = H * 0.56;
-        let sx = cx, sy = cy, scale = 1, alpha = 1, rot = 0, glow = 0.4, extras = null;
-        const ease = (t) => t * t;
-        if (ph === 'title' || ph === 'dialog') {
-            sy = cy + 8; scale = 0.95; glow = 0.25;
-        } else if (st === 'hunt' || st === 'raid') {
-            if (ph === 'act') {
-                const e = ease(p);
-                sx = W * (-0.1 + e * 1.2);
-                sy = H * (0.62 - e * 0.18);
-                rot = -0.45; scale = 1.05; glow = 0.9;
-            } else {
-                const e = ease(p);
-                sx = W * (1.1 + e * 0.3); sy = H * 0.42 - e * H * 0.2;
-                rot = -0.6; scale = Math.max(0.1, 1 - e); alpha = 1 - e; glow = 0.5;
-            }
-        } else if (st === 'escort') {
-            if (ph === 'act') {
-                sy = cy - p * H * 0.08; glow = 0.5 + p * 0.3;
-                extras = 'escort';
-            } else {
-                const e = ease(p);
-                sx = cx + e * W * 0.5; sy = cy - H * 0.08 - e * H * 0.45;
-                scale = Math.max(0.08, 1.1 - e); alpha = 1 - Math.max(0, p - 0.65) / 0.35;
-                extras = 'escort';
-            }
-        } else if (st === 'salvage') {
-            if (ph === 'act') {
-                sx = cx + (1 - p) * W * 0.2; sy = cy - p * 20; glow = 0.35;
-                extras = 'beam';
-            } else {
-                const e = ease(p);
-                sx = cx + e * W * 0.45; sy = cy - 20 - e * H * 0.4;
-                scale = Math.max(0.1, 1 - e * 0.9); alpha = 1 - e; glow = 0.3;
-            }
-        } else if (st === 'defend') {
-            if (ph === 'act') {
-                sy = cy - 10; scale = 1 + Math.sin(p * Math.PI) * 0.08; glow = 0.6 + p * 0.3;
-                extras = 'shield';
-            } else {
-                const e = ease(p);
-                sx = cx + e * W * 0.4; sy = cy - 10 - e * H * 0.4;
-                scale = Math.max(0.1, 1 - e); alpha = 1 - e;
-            }
-        } else if (st === 'rift') {
-            extras = 'rift';
-            if (ph === 'act') {
-                const e = ease(p);
-                sx = cx; sy = cy - e * 30; scale = 1 - e * 0.2; glow = 0.7;
-            } else {
-                const e = ease(p);
-                sx = cx; sy = cy - 30; scale = Math.max(0.02, 0.8 - e); alpha = 1 - e; glow = 1;
-            }
-        } else if (st === 'compile') {
-            extras = 'grid';
-            if (ph === 'act') {
-                alpha = Math.min(1, p * 2); scale = 0.6 + p * 0.4; sy = cy; glow = p;
-            } else {
-                const e = ease(p);
-                sx = cx + e * W * 0.35; sy = cy - e * H * 0.4;
-                scale = Math.max(0.1, 1 - e * 0.8); alpha = 1 - e;
-            }
-        } else if (st === 'patrol' || st === 'clear') {
-            if (ph === 'act') {
-                const e = p;
-                sx = cx + Math.sin(e * Math.PI) * W * 0.22;
-                sy = cy - e * H * 0.06; rot = Math.sin(e * Math.PI) * 0.25; glow = 0.55;
-            } else {
-                const e = ease(p);
-                sx = cx + W * 0.22 + e * W * 0.4; sy = cy - H * 0.06 - e * H * 0.4;
-                scale = Math.max(0.08, 1 - e); alpha = 1 - e;
-            }
-        } else {
-            // lift (default) + trial
-            if (ph === 'act') {
-                sy = cy - p * H * 0.08; scale = 1 + p * 0.12; glow = 0.5 + p * 0.4;
-            } else {
-                const e = ease(p);
-                sx = cx + e * W * 0.55; sy = cy - H * 0.08 - e * H * 0.5;
-                scale = Math.max(0.05, 1.15 - e * 1.1);
-                alpha = Math.max(0, 1 - Math.max(0, p - 0.7) / 0.3); glow = 0.4;
-            }
+    /** The free strip of sky beside the card: everything that flies stays visible in it. */
+    _flightBand() {
+        const box = this.overlay.getBoundingClientRect();
+        const card = this._card ? this._card.getBoundingClientRect() : null;
+        let top = 60, bot = this.H - 80;
+        if (card && card.height) {
+            const above = card.top - box.top, below = box.bottom - card.bottom;
+            if (below >= above) top = card.bottom - box.top + 40;
+            else bot = card.top - box.top - 40;
         }
-        return { sx, sy, scale, alpha, rot, glow, extras };
+        if (bot - top < 90) { top = Math.max(50, this.H - 190); bot = this.H - 70; }
+        return { top, bot, mid: (top + bot) / 2, h: bot - top };
+    }
+
+    /** Route of the story: launch point, the stops on the way, and the goal it ends on. */
+    _route() {
+        const W = this.W, b = this._flightBand(), st = this._style;
+        const at = (x, y) => ({ x: W * x, y: b.top + b.h * y });
+        const start = at(0.14, 0.75);
+        const gate = at(0.86, 0.3);
+        if (st === 'hunt' || st === 'raid') return { pts: [start, at(0.45, 0.35), at(0.68, 0.6), gate], target: at(0.68, 0.6), goal: 'gate', b };
+        if (st === 'salvage') return { pts: [start, at(0.5, 0.25), gate], wreck: at(0.5, 0.8), goal: 'gate', b };
+        if (st === 'defend') {
+            const c = at(0.55, 0.5), r = Math.min(110, W * 0.14), ry = b.h * 0.34;
+            const orbit = Array.from({ length: 9 }, (_, i) => {
+                const a = Math.PI + (i / 8) * Math.PI * 2;
+                return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * ry };
+            });
+            return { pts: [start].concat(orbit), station: c, goal: 'station', b };
+        }
+        if (st === 'rift') return { pts: [start, at(0.45, 0.5), at(0.78, 0.5)], goal: 'rift', b };
+        if (st === 'patrol' || st === 'clear') return { pts: [start, at(0.34, 0.3), at(0.6, 0.75), gate], stops: true, goal: 'gate', b };
+        return { pts: [start, at(0.5, 0.55), gate], goal: 'gate', b };
+    }
+
+    /** Point and heading at share u (0…1) of the route's length; corners are rounded by looking ahead. */
+    _along(pts, u) {
+        const lens = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i].x, q.y - pts[i].y));
+        const total = lens.reduce((n, l) => n + l, 0) || 1;
+        const point = (v) => {
+            let d = Math.max(0, Math.min(1, v)) * total, i = 0;
+            while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; }
+            const k = lens[i] ? d / lens[i] : 0;
+            return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * k, y: pts[i].y + (pts[i + 1].y - pts[i].y) * k };
+        };
+        const here = point(u);
+        const a = point(Math.min(u, 0.96) - 0.03), z = point(Math.min(u, 0.96) + 0.04);
+        return { x: here.x, y: here.y, rot: Math.atan2(z.x - a.x, a.y - z.y), share: (i) => lens.slice(0, i).reduce((n, l) => n + l, 0) / total };
+    }
+
+    _drawRoute(c, accent, route, u) {
+        c.save();
+        c.strokeStyle = accent;
+        c.globalAlpha = 0.4;
+        c.lineWidth = 2;
+        c.setLineDash([4, 8]);
+        c.beginPath();
+        route.pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+        c.stroke();
+        c.restore();
+        if (!route.stops) return;
+        const share = this._along(route.pts, 0).share;
+        route.pts.slice(1, -1).forEach((q, i) => {
+            const reached = u >= share(i + 1) - 0.01;
+            c.fillStyle = reached ? accent : '#8a8a96';
+            c.save();
+            c.translate(q.x, q.y);
+            c.rotate(Math.PI / 4);
+            c.fillRect(-5, -5, 10, 10);
+            c.restore();
+        });
+    }
+
+    /** Jump gate / rift ring at the end of the route, named after the mission it leads to. */
+    _drawGoal(c, accent, route, t) {
+        const end = route.pts[route.pts.length - 1];
+        const g = route.goal === 'station' ? route.station : end;
+        if (route.goal !== 'station') {
+            c.save();
+            c.translate(g.x, g.y);
+            c.strokeStyle = accent;
+            c.lineWidth = 3;
+            const pulse = 1 + Math.sin(t * 3) * 0.06;
+            c.globalAlpha = 0.9;
+            c.beginPath(); c.ellipse(0, 0, 26 * pulse, 40 * pulse, route.goal === 'rift' ? 0 : 0.5, 0, Math.PI * 2); c.stroke();
+            c.globalAlpha = 0.3;
+            c.beginPath(); c.ellipse(0, 0, 17 * pulse, 29 * pulse, route.goal === 'rift' ? 0 : 0.5, 0, Math.PI * 2); c.stroke();
+            c.restore();
+        }
+        const m = this._story && this._story.missions && this._story.missions[0];
+        c.globalAlpha = 0.95;
+        c.fillStyle = '#ffd24a';
+        c.font = 'bold 12px "Courier New", monospace';
+        c.textAlign = 'center';
+        c.fillText('▼ ' + String((m && m.name) || 'SORTIE').toUpperCase(), g.x, g.y - 50);
+        c.globalAlpha = 1;
     }
 
     _draw(p) {
@@ -660,73 +697,61 @@ class LaunchCutsceneManager {
         c.clearRect(0, 0, this.W, this.H);
         const accent = this._accent();
         const st = this._style;
-        const bitMode = st === 'hunt' || st === 'raid' || st === 'trial' ? 'ash'
-            : (st === 'rift' ? 'rift' : (st === 'compile' ? 'grid' : (st === 'escort' || st === 'patrol' ? 'streak' : 'ash')));
-        if ((this.phase !== 'title' && this.phase !== 'dialog') || p > 0.2) {
-            this._drawBits(c, accent, bitMode, p + (this.phase === 'exit' ? 1 : 0));
-        }
+        const flying = this.phase === 'act' || this.phase === 'exit';
+        const bitMode = st === 'compile' ? 'grid' : (st === 'escort' || st === 'patrol' ? 'streak' : 'ash');
+        if (flying) this._drawBits(c, accent, bitMode, p + (this.phase === 'exit' ? 1 : 0));
 
-        if (st === 'rift' || (this._pose && false)) { /* ring drawn with pose extras */ }
-        const pose = this._pose(this.phase === 'title' ? 0 : p);
+        // One flight: most of the way during the act, the rest (into the goal) during the exit.
+        const raw = !flying ? 0 : (this.phase === 'act' ? p * 0.8 : 0.8 + p * 0.2);
+        const u = raw * raw * (3 - 2 * raw);
+        const route = this._route();
+        const t = performance.now() / 1000;
+        const ship = this._along(route.pts, u);
+        const into = route.goal === 'station' ? 0 : Math.max(0, (u - 0.9) / 0.1);   // shrinks into the gate
+        const scale = 0.8 * (1 - into * 0.9), alpha = 1 - into;
 
-        if (pose.extras === 'rift' || st === 'rift') {
-            const cx = this.W * 0.5, cy = this.H * 0.52;
-            const rad = 70 + (this.phase === 'exit' ? p * 40 : p * 10);
-            c.strokeStyle = accent;
-            c.globalAlpha = 0.55;
-            c.lineWidth = 3;
-            c.beginPath(); c.ellipse(cx, cy, rad * 1.4, rad * 0.55, 0, 0, Math.PI * 2); c.stroke();
-            c.globalAlpha = 0.25;
-            c.beginPath(); c.ellipse(cx, cy, rad * 0.9, rad * 0.35, 0, 0, Math.PI * 2); c.stroke();
-            c.globalAlpha = 1;
-        }
-        const wreckX = this.W * 0.5, wreckY = this.H * 0.72;
-        if (pose.extras === 'beam' || st === 'salvage') {
-            const sceneAlpha = this.phase === 'title' ? Math.min(1, p * 2) : 1;
-            this._drawDebris(c, accent, wreckX, wreckY - 6, 110, p, sceneAlpha * 0.8);
-            this._drawWreck(c, wreckX, wreckY, 1, sceneAlpha);
-            if (this.phase === 'act') {
+        this._drawRoute(c, accent, route, u);
+        this._drawGoal(c, accent, route, t);
+        if (route.wreck) {
+            this._drawDebris(c, accent, route.wreck.x, route.wreck.y - 6, 110, u, 0.8);
+            this._drawWreck(c, route.wreck.x, route.wreck.y, 1, 1);
+            if (Math.abs(ship.x - route.wreck.x) < 90) {                               // tractor beam while overhead
                 c.strokeStyle = accent;
-                c.globalAlpha = 0.4 + Math.sin(p * Math.PI * 8) * 0.25;
+                c.globalAlpha = 0.45 + Math.sin(t * 14) * 0.25;
                 c.lineWidth = 2;
-                c.beginPath();
-                c.moveTo(pose.sx, pose.sy + 30);
-                c.lineTo(wreckX, wreckY - 4);
-                c.stroke();
+                c.beginPath(); c.moveTo(ship.x, ship.y + 20); c.lineTo(route.wreck.x, route.wreck.y - 8); c.stroke();
                 c.globalAlpha = 1;
             }
         }
-        if (pose.extras === 'shield' || st === 'defend') {
-            const stCx = this.W * 0.5, stCy = this.H * 0.5;
-            const sceneAlpha = this.phase === 'title' ? Math.min(1, p * 2) : 1;
-            this._drawStation(c, stCx, stCy, 1, sceneAlpha);
-            if (this.phase === 'act') {
-                this._drawThreats(c, accent, stCx, stCy, p);
-                c.strokeStyle = accent;
-                c.globalAlpha = 0.35 + Math.sin(p * Math.PI * 4) * 0.2;
-                c.lineWidth = 2;
-                c.beginPath();
-                c.arc(stCx, stCy, 60 + p * 6, 0, Math.PI * 2);
-                c.stroke();
+        if (route.station) {
+            this._drawStation(c, route.station.x, route.station.y, 0.9, 1);
+            if (flying) this._drawThreats(c, accent, route.station.x, route.station.y, p);
+        }
+        if (route.target) {
+            const hit = this._along(route.pts, 0).share(2);
+            if (u < hit) this._drawTarget(c, route.target.x, route.target.y, t / 3, accent, 1);
+            else if (u < hit + 0.15) {                                                  // the ship reaches it: it bursts
+                const k = (u - hit) / 0.15;
+                c.strokeStyle = '#ffb04a';
+                c.globalAlpha = 1 - k;
+                c.lineWidth = 4;
+                c.beginPath(); c.arc(route.target.x, route.target.y, 10 + k * 46, 0, Math.PI * 2); c.stroke();
                 c.globalAlpha = 1;
             }
         }
-        if (pose.extras === 'escort' || st === 'escort') {
-            this._drawConvoyShip(c, pose.sx - 80, pose.sy + 20, pose.scale * 0.7, pose.alpha * 0.85, pose.rot * 0.3);
-            this._drawConvoyShip(c, pose.sx + 80, pose.sy + 26, pose.scale * 0.7, pose.alpha * 0.85, pose.rot * 0.3);
+        if (st === 'escort') {
+            // The freighters fly the same route, one behind the other: the ship leads them to the gate.
+            [0.11, 0.2].forEach((lag) => {
+                const f = this._along(route.pts, Math.max(0, u * (1 + lag) - lag));
+                const back = lag * 420;
+                const dx = u < lag ? Math.sin(f.rot) * back * (1 - u / lag) : 0;
+                const dy = u < lag ? -Math.cos(f.rot) * back * (1 - u / lag) : 0;
+                this._drawConvoyShip(c, f.x - dx * 0.4, f.y - dy * 0.4, 0.55 * (1 - into * 0.9), alpha, f.rot);
+            });
         }
-        if (st === 'hunt' || st === 'raid') {
-            const tx = this.phase === 'title' ? this.W * 0.72 : pose.sx + (this.W - pose.sx) * 0.45;
-            const ty = this.phase === 'title' ? this.H * 0.42 : pose.sy - (pose.sy - this.H * 0.4) * 0.3;
-            const sceneAlpha = this.phase === 'exit' ? Math.max(0, 1 - p * 1.4) : 1;
-            this._drawTarget(c, tx, ty, p, accent, sceneAlpha);
-        }
-        if (st === 'patrol' || st === 'clear') {
-            this._drawWaypoints(c, accent, this.phase === 'title' ? -1 : p);
-        }
-
-        this._drawGlow(c, pose.sx, pose.sy, pose.scale, accent, pose.glow);
-        this._drawShip(c, pose.sx, pose.sy, pose.scale, pose.alpha, pose.rot);
+        const bob = flying ? 0 : Math.sin(t * 2) * 3;
+        this._drawGlow(c, ship.x, ship.y + bob, scale, accent, flying ? 0.9 : 0.25, ship.rot);
+        this._drawShip(c, ship.x, ship.y + bob, scale, alpha, ship.rot);
     }
 
     /** Broken hull silhouette for salvage/hull-recovery stories: a jagged fuselage, a
@@ -846,39 +871,6 @@ class LaunchCutsceneManager {
         c.beginPath(); c.moveTo(-22, 0); c.lineTo(-16, 0); c.moveTo(16, 0); c.lineTo(22, 0); c.stroke();
         c.beginPath(); c.moveTo(0, -22); c.lineTo(0, -16); c.moveTo(0, 16); c.lineTo(0, 22); c.stroke();
         c.restore();
-        c.globalAlpha = 1;
-    }
-
-    /** Route beacons for patrol/clear stories: a shallow arc of waypoint diamonds, the
-        current one picked out in the faction accent colour. p<0 (title phase) shows the
-        full route with none active yet. */
-    _drawWaypoints(c, accent, p) {
-        const cx = this.W * 0.5, cy = this.H * 0.56;
-        c.save();
-        c.strokeStyle = accent;
-        c.globalAlpha = 0.35;
-        c.lineWidth = 2;
-        c.setLineDash([4, 8]);
-        c.beginPath();
-        for (let n = 0; n <= 24; n++) {
-            const t = n / 24;
-            c.lineTo(cx + (t - 0.5) * this.W * 0.55, cy - Math.sin(t * Math.PI) * 40);
-        }
-        c.stroke();
-        c.restore();
-        for (let i = 0; i < 3; i++) {
-            const t = i / 2;
-            const x = cx + (t - 0.5) * this.W * 0.55;
-            const y = cy - Math.sin(t * Math.PI) * 40;
-            const active = p >= 0 && Math.abs(p - t) < 0.18;
-            c.fillStyle = active ? accent : '#5a5a66';
-            c.globalAlpha = active ? 1 : 0.5;
-            c.save();
-            c.translate(x, y);
-            c.rotate(Math.PI / 4);
-            c.fillRect(-4, -4, 8, 8);
-            c.restore();
-        }
         c.globalAlpha = 1;
     }
 

@@ -6,22 +6,17 @@ import { ShipAssetLoader } from './core.js';
 
 // ShipAssetLoader methods, split from ship-asset-loader.js.
 extendClass(ShipAssetLoader, {
-    buildWingGrid(seg, cols, rows, factionStyle, shapeVariant) {
-        const g = this.blankGrid(cols, rows);
-        const left = seg.id === 'wingLeft';
-        const silhouette = factionStyle ? factionStyle.silhouette : 'modular';
-        // Wing planform: for each span column (u = 0 at the hull root, 1 at
-        // the tip) the wing covers one or more row bands [lead, trail] of the
-        // frame. The grid holds only the wing itself — no hull spar or root
-        // rail — so nothing needs cropping away.
+    /** A shape's bands per span column after the faction's touch, [lead, trail] in 0..1, plus the frame they fill. */
+    wingPlanformColumns(cols, silhouette, variant) {
         const variants = this.wingShapeVariants;
-        const planform = (variants[shapeVariant || 0] || variants[0]).planform;
+        const planform = (variants[variant || 0] || variants[0]).planform;
         const k = this.factionStyleStrength();
+        const out = { list: [], c0: cols, c1: 0, lead: 1, trail: 0 };
         for (let c = 0; c < cols; c++) {
             const u = cols <= 1 ? 0 : c / (cols - 1);
             const bands = planform(u);
             if (!bands) continue;
-            (Array.isArray(bands[0]) ? bands : [bands]).forEach(([lead0, trail0]) => {
+            out.list[c] = (Array.isArray(bands[0]) ? bands : [bands]).map(([lead0, trail0]) => {
                 let lead = lead0;
                 let trail = trail0;
                 if (silhouette === 'spikes') {
@@ -56,8 +51,35 @@ extendClass(ShipAssetLoader, {
                     const step = Math.floor(u * 3) / 3;
                     trail -= step * 0.12 * k;
                 }
-                const r0 = Math.max(0, Math.round(lead * rows));
-                const r1 = Math.min(rows, Math.round(trail * rows));
+                lead = Math.max(0, lead);
+                trail = Math.min(1, trail);
+                if (trail > lead) {
+                    out.c0 = Math.min(out.c0, c); out.c1 = Math.max(out.c1, c + 1);
+                    out.lead = Math.min(out.lead, lead); out.trail = Math.max(out.trail, trail);
+                }
+                return [lead, trail];
+            });
+        }
+        return out;
+    },
+
+    /** `like`: the standard shape; every other one is drawn into its frame, at full grid resolution. */
+    buildWingGrid(seg, cols, rows, factionStyle, shapeVariant, like = null) {
+        const g = this.blankGrid(cols, rows);
+        const left = seg.id === 'wingLeft';
+        const silhouette = factionStyle ? factionStyle.silhouette : 'modular';
+        // Wing planform: for each span column (u = 0 at the hull root, 1 at
+        // the tip) the wing covers one or more row bands [lead, trail] of the
+        // frame. The grid holds only the wing itself — no hull spar or root
+        // rail — so nothing needs cropping away.
+        const own = this.wingPlanformColumns(cols, silhouette, shapeVariant);
+        const to = like == null || like === shapeVariant ? own : this.wingPlanformColumns(cols, silhouette, like);
+        const stretch = (to.trail - to.lead) / ((own.trail - own.lead) || 1);
+        for (let c = to.c0; c < to.c1; c++) {
+            const from = to === own ? c : own.c0 + Math.floor((c - to.c0 + 0.5) * (own.c1 - own.c0) / (to.c1 - to.c0));
+            (own.list[from] || []).forEach(([lead, trail]) => {
+                const r0 = Math.max(0, Math.round((to.lead + (lead - own.lead) * stretch) * rows));
+                const r1 = Math.min(rows, Math.round((to.lead + (trail - own.lead) * stretch) * rows));
                 if (r1 - r0 < 1) return;
                 this.gridFillRect(g, left ? cols - 1 - c : c, r0, 1, r1 - r0, 2);
             });

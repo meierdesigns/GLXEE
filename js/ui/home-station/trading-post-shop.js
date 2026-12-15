@@ -3,7 +3,7 @@
 // HomeStationUI methods: docking at a galaxy trading post. Dock opens a
 // fullscreen victory-trader modal (#vf-trading-post-shop) over the play map —
 // portrait, wallet, stock grids, ship/station bags, detail pane, per-category
-// skins. The first dock unlocks the trader for the home station shop. UNDOCK /
+// skins. A post's goods are sold only while docked there. UNDOCK /
 // Escape closes the modal.
 extendClass(HomeStationUI, {
     TPS_CELL_PX: 48,
@@ -45,8 +45,8 @@ extendClass(HomeStationUI, {
         const cats = post.categories || ['resources', 'parts'];
         // Open on the trader's specialty rather than the shared resource market.
         this.shopCategory = cats.find((c) => c !== 'resources') || 'resources';
-        const isNew = typeof profileManager !== 'undefined' && profileManager.unlockTrader
-            && profileManager.unlockTrader(post.id);
+        // Remember the visit (the station menu shop itself stays resources-only).
+        if (typeof profileManager !== 'undefined' && profileManager.unlockTrader) profileManager.unlockTrader(post.id);
         this.shopFilter = 'all';
         this._tpsModalOpen = true;
         this._tpsFitCellPx = null;
@@ -57,7 +57,7 @@ extendClass(HomeStationUI, {
                 || 'mars';
             soundManager.startShopMusic(planet, { resume: 'map' });
         }
-        const msg = 'DOCKED AT ' + post.name + (isNew ? ' · TRADER UNLOCKED AT HOME STATION' : '');
+        const msg = 'DOCKED AT ' + post.name;
         if (this.showStatusToast) this.showStatusToast(msg);
         else this.statusMsg = msg;
     },
@@ -165,6 +165,7 @@ extendClass(HomeStationUI, {
             this._tpsOverlayPrev = this.overlay;
         }
         this.overlay = root;
+        if (this.bindCapsuleEvents) this.bindCapsuleEvents();
         if (this.bindStationEvents) this.bindStationEvents();
         if (this.bindShopStyleEvents) this.bindShopStyleEvents();
         if (this.bindShopSellEvents) this.bindShopSellEvents();

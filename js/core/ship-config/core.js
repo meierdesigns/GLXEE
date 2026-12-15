@@ -68,6 +68,7 @@ class ShipConfigManager {
         return {
             player_scrap: this.makeShip({
                 id: 'player_scrap',
+                statCaps: { hull: 5, armor: 4, damage: 4, thrust: 5, energy: 4 },
                 name: 'Scrap Fighter',
                 description: 'Self-built starter hull. Basic laser and a simple energy shield. Barely flightworthy.',
                 modelClass: 'starfighter',
@@ -90,6 +91,7 @@ class ShipConfigManager {
             }),
             player: this.makeShip({
                 id: 'player',
+                statCaps: { hull: 6, armor: 5, damage: 6, thrust: 6, energy: 6 },
                 name: 'Starfighter',
                 description: 'Fast and agile fighter with precision weapons. High speed and maneuverability.',
                 modelClass: 'starfighter',
@@ -111,6 +113,7 @@ class ShipConfigManager {
             }),
             player_interceptor: this.makeShip({
                 id: 'player_interceptor',
+                statCaps: { hull: 4, armor: 3, damage: 6, thrust: 10, energy: 7 },
                 name: 'Interceptor',
                 description: 'Ultra-fast attack craft. Extreme speed and rapid fire rate. Low durability.',
                 modelClass: 'interceptor',
@@ -132,6 +135,7 @@ class ShipConfigManager {
             }),
             player_heavy: this.makeShip({
                 id: 'player_heavy',
+                statCaps: { hull: 10, armor: 8, damage: 5, thrust: 3, energy: 5 },
                 name: 'Heavy Fighter',
                 description: 'Heavily armored combat unit. High health and powerful weapons. Slow but devastating.',
                 modelClass: 'heavy_fighter',
@@ -153,6 +157,7 @@ class ShipConfigManager {
             }),
             player_assault: this.makeShip({
                 id: 'player_assault',
+                statCaps: { hull: 6, armor: 5, damage: 10, thrust: 4, energy: 6 },
                 name: 'Assault',
                 description: 'Balanced combat craft. Good all-around performance. Versatile weapon systems.',
                 modelClass: 'assault',
@@ -174,6 +179,7 @@ class ShipConfigManager {
             }),
             player_kronax_raider: this.makeShip({
                 id: 'player_kronax_raider',
+                statCaps: { hull: 4, armor: 4, damage: 8, thrust: 9, energy: 4 },
                 name: 'Kronax Raider',
                 description: 'Andromeda strike craft. Aggressive Kronax thrusters and claw batteries.',
                 modelClass: 'interceptor',
@@ -195,6 +201,7 @@ class ShipConfigManager {
             }),
             player_kronax_claw: this.makeShip({
                 id: 'player_kronax_claw',
+                statCaps: { hull: 8, armor: 7, damage: 7, thrust: 4, energy: 4 },
                 name: 'Kronax Claw',
                 description: 'Hardened Kronax hull with carapace plating and spike ordnance.',
                 modelClass: 'starfighter',
@@ -216,6 +223,7 @@ class ShipConfigManager {
             }),
             player_voidborn_phantom: this.makeShip({
                 id: 'player_voidborn_phantom',
+                statCaps: { hull: 3, armor: 3, damage: 6, thrust: 9, energy: 10 },
                 name: 'Voidborn phantom',
                 description: 'Voidborn skirmisher that slips between folds of space. Fast and fragile.',
                 modelClass: 'interceptor',
@@ -237,6 +245,7 @@ class ShipConfigManager {
             }),
             player_voidborn_wraith: this.makeShip({
                 id: 'player_voidborn_wraith',
+                statCaps: { hull: 5, armor: 4, damage: 6, thrust: 6, energy: 10 },
                 name: 'Voidborn wraith',
                 description: 'Voidborn warship that bends fire around its hull with phase fields.',
                 modelClass: 'starfighter',
@@ -258,6 +267,7 @@ class ShipConfigManager {
             }),
             player_pirate_corsair: this.makeShip({
                 id: 'player_pirate_corsair',
+                statCaps: { hull: 5, armor: 3, damage: 7, thrust: 9, energy: 3 },
                 name: 'Pirate corsair',
                 description: 'Patched-together raider built for hit-and-run looting.',
                 modelClass: 'interceptor',
@@ -279,6 +289,7 @@ class ShipConfigManager {
             }),
             player_pirate_marauder: this.makeShip({
                 id: 'player_pirate_marauder',
+                statCaps: { hull: 9, armor: 6, damage: 8, thrust: 3, energy: 3 },
                 name: 'Pirate marauder',
                 description: 'Armoured pirate gunboat with salvaged missile racks.',
                 modelClass: 'heavy_fighter',
@@ -300,6 +311,7 @@ class ShipConfigManager {
             }),
             player_machine_drone: this.makeShip({
                 id: 'player_machine_drone',
+                statCaps: { hull: 5, armor: 7, damage: 5, thrust: 5, energy: 8 },
                 name: 'Machine drone',
                 description: 'Networked combat drone. Precise, efficient, expendable.',
                 modelClass: 'starfighter',
@@ -321,6 +333,7 @@ class ShipConfigManager {
             }),
             player_machine_sentinel: this.makeShip({
                 id: 'player_machine_sentinel',
+                statCaps: { hull: 7, armor: 9, damage: 6, thrust: 3, energy: 8 },
                 name: 'Machine sentinel',
                 description: 'Heavy machine-network platform with a capacitor-fed railgun.',
                 modelClass: 'assault',
@@ -355,6 +368,7 @@ class ShipConfigManager {
             name: data.name || data.id,
             description: data.description || '',
             modelClass: data.modelClass || 'starfighter',
+            statCaps: data.statCaps ? Object.assign({}, data.statCaps) : null,     // upgrade steps per base stat
             baseId: data.baseId || null,
             custom: !!data.custom,
             speed: data.speed != null ? Number(data.speed) : 4,

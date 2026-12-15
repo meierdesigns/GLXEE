@@ -89,6 +89,75 @@ extendClass(ProfileManager, {
     },
 });
 
+// Base-stat upgrades per ship: profile.shipUpgrades[shipId].statLevels = { hull: 2, ... }
+const SHIP_STAT_UPGRADES = [
+    { id: 'hull', label: 'HULL', stat: 'health', per: 5, unit: '', text: '+5 HP' },
+    { id: 'armor', label: 'ARMOR', stat: 'armor', per: 1, unit: '', text: '+1 ARMOR' },
+    { id: 'damage', label: 'DAMAGE', stat: 'damage', per: 0.03, unit: '', text: '+3% WEAPON DAMAGE' },
+    { id: 'thrust', label: 'THRUST', stat: 'speed', per: 0.02, unit: '', text: '+2% THRUST' },
+    { id: 'energy', label: 'ENERGY', stat: 'energy', per: 8, unit: '', text: '+8 ENERGY' }
+];
+
+extendClass(ProfileManager, {
+    shipStatUpgradeDefs() { return SHIP_STAT_UPGRADES; },
+    /** Upgrade steps of a stat: the ship type defines them (own types inherit their base type's). */
+    maxShipStatLevel(shipId, statId) {
+        if (typeof shipConfigManager === 'undefined') return 0;
+        const cfg = shipConfigManager.getConfig(shipId);
+        const defaults = shipConfigManager.createDefaults();
+        const own = cfg.statCaps || (defaults[shipId] || defaults[cfg.baseId] || {}).statCaps
+            // Unknown type: the first built-in ship of the same class.
+            || (Object.values(defaults).find((d) => d.modelClass === cfg.modelClass) || defaults.player).statCaps;
+        return Number(own[statId]) || 0;
+    },
+
+    getShipStatLevels(shipId, profile) {
+        const p = profile || this.getActiveProfile();
+        const e = p && p.shipUpgrades && p.shipUpgrades[String(shipId || '')];
+        const out = Object.assign({}, e && e.statLevels);
+        // Older saves counted in other step sizes: five big steps, then twenty tiny ones.
+        if (e && e.statSteps !== 3) {
+            Object.keys(out).forEach((k) => {
+                out[k] = Math.min(this.maxShipStatLevel(shipId, k), e.fineStats ? Math.ceil(out[k] / 2) : out[k] * 2);
+            });
+        }
+        return out;
+    },
+
+    getShipStatUpgradeCost(level) {
+        const cost = { scrap: 30 + 15 * level, ore: 12 + 6 * level };
+        if (level > 4) cost.crystal = 8 * (level - 4);
+        return cost;
+    },
+
+    canPurchaseShipStatUpgrade(shipId, statId, profile) {
+        const p = profile || this.getActiveProfile();
+        if (!p || typeof economyConfig === 'undefined') return { ok: false, reason: 'NO PROFILE' };
+        this.ensureEconomyDefaults(p);
+        if (!this.ownsShip(String(shipId), p)) return { ok: false, reason: 'NOT OWNED' };
+        if (!SHIP_STAT_UPGRADES.some((d) => d.id === statId)) return { ok: false, reason: 'INVALID' };
+        const level = this.getShipStatLevels(shipId, p)[statId] || 0;
+        if (level >= this.maxShipStatLevel(shipId, statId)) return { ok: false, reason: 'MAX LEVEL' };
+        const cost = this.getShipStatUpgradeCost(level + 1);
+        const ok = economyConfig.canAfford(p.resources, cost);
+        return { ok: ok, reason: ok ? '' : 'RESOURCES', cost: cost, nextLevel: level + 1 };
+    },
+
+    purchaseShipStatUpgrade(shipId, statId) {
+        const profile = this.getActiveProfile();
+        const id = String(shipId || '');
+        const check = this.canPurchaseShipStatUpgrade(id, statId, profile);
+        if (!check.ok) return check;
+        if (!this.spendResources(check.cost)) return { ok: false, reason: 'RESOURCES' };
+        if (!profile.shipUpgrades[id]) profile.shipUpgrades[id] = { frameLevel: 0 };
+        const entry = profile.shipUpgrades[id];
+        entry.statLevels = Object.assign(this.getShipStatLevels(id, profile), { [statId]: check.nextLevel });
+        entry.statSteps = 3;
+        this.save();
+        return { ok: true, level: check.nextLevel };
+    }
+});
+
 // The frame level shown across the UI is now the sum of the area levels.
 (function wrapFrameLevel() {
     const proto = ProfileManager.prototype;

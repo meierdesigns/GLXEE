@@ -1475,13 +1475,13 @@ html body .hs-upgrade-root > .hs-shop-cats { background: transparent !important;
 
 /* Node icons: no second inner box (it doubled the frame and shrank the art); locked nodes keep their colour. */
 html body .hs-upg-node .hs-upg-icon { background: transparent; border: 0;}
-html body .hs-upg-node .hs-upg-icon .hs-pixel { width: 80px !important; height: 80px !important; }
+html body .hs-upg-node .hs-upg-icon .hs-pixel { width: 46px !important; height: 46px !important; }
 html body .hs-upg-node.locked .hs-upg-face,
 html body .hs-upg-node.locked .hs-upg-icon { opacity: 0.9; filter: grayscale(0.25) brightness(0.85); }
 
 /* Upgrade nodes: align the icon above the progress squares. */
-html body .hs-upg-node { align-items: flex-start; padding-top: 8px; box-sizing: border-box; }
-html body .hs-upg-node .hs-upg-icon { width: 100%; height: 84px; margin-bottom: 0; }
+html body .hs-upg-node { align-items: center; padding-top: 0; box-sizing: border-box; }
+html body .hs-upg-node .hs-upg-icon { width: 100%; height: 52px; margin-bottom: 0; }
 /* PLAY button: darker icon so the label reads first. */
 html body .home-station-overlay .home-station-content .hs-tab.hs-tab-play:not(.active):not(.nav-focused):not(:hover) :is(.hs-tab-icon, .hs-tab-icon img, .hs-tab-icon canvas, .hs-tab-pixel) { filter: brightness(0.45) !important; }
 

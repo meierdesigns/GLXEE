@@ -41,7 +41,7 @@ extendClass(HomeStationUI, {
         const isResources = this.shopCategory === 'resources';
         const isStyles = this.shopCategory === 'styles';
         const filters = isStyles ? this.getStyleShopFilters() : isResources
-            ? this._resourceBagFilters
+            ? [{ id: 'station' }]   // resources are stored on the station only
             : (isPortals
                 ? this.getPortalFactionFilters()
                 : (isParts ? this._partTypeFilters : this._shipClassFilters));
@@ -71,18 +71,8 @@ extendClass(HomeStationUI, {
             return `<button type="button" class="hs-shop-ctrl${active}" data-shop-sort="${s.id}" data-nav-item>${label}</button>`;
         }).join('');
 
-        let qtyGroup = '';
-        if (isResources) {
-            const qtyBtns = this._resourceQtyOptions.map((q) => {
-                const active = this.shopResourceQty === q ? ' active' : '';
-                const label = q === 'all' ? 'ALL' : ('×' + q);
-                return `<button type="button" class="hs-shop-ctrl${active}" data-shop-qty="${q}" data-nav-item>${label}</button>`;
-            }).join('');
-            qtyGroup = `<div class="hs-shop-ctrl-group">` +
-                `<span class="hs-shop-ctrl-label">QTY</span>` +
-                `<div class="hs-shop-ctrl-row">${qtyBtns}</div>` +
-                `</div>`;
-        }
+        // Resource quantities live on each market card (BUY row and SELL row).
+        const qtyGroup = '';
 
         let loreHint = '';
         if (isPortals && this.shopFilter && this.shopFilter !== 'all'
@@ -93,10 +83,16 @@ extendClass(HomeStationUI, {
                 `<strong>${meta.label}</strong> — ${meta.lore}</p>`;
         }
 
+        // Four fixed resources: nothing to filter or sort, only a possible buy/sell switch.
+        if (isResources) {
+            const mode = this.renderShopModeToggle();
+            return mode ? `<div class="hs-shop-toolbar">${mode}</div>` : '';
+        }
+
         return `<div class="hs-shop-toolbar">` +
             this.renderShopModeToggle() +
             `<div class="hs-shop-ctrl-group">` +
-            `<span class="hs-shop-ctrl-label">${isResources ? 'BAG' : 'FILTER'}</span>` +
+            `<span class="hs-shop-ctrl-label">FILTER</span>` +
             `<div class="hs-shop-ctrl-row">${filterBtns}</div>` +
             `</div>` +
             qtyGroup +

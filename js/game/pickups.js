@@ -198,6 +198,7 @@ class PickupManager {
             const ss = level && Number(level.stageScale);
             if (ss > 0) yieldMul *= Math.max(0.75, Math.min(1.6, 0.85 + ss * 0.2));
         } catch (e) { /* ignore */ }
+        yieldMul = Math.min(2.5, yieldMul);      // upgrades, stage and power-ups together
         const drops = economyConfig.rollEnemyKillDrops(info, planetId, yieldMul);
 
         const cx = Number(info.x);

@@ -176,47 +176,81 @@ extendClass(ProfileSelectionManager, {
         }
     },
     /** CONFIGURE mode: the ship alone, large and still, with its hull areas outlined to drag. */
+    /** A few seconds after the last pan, zoom or drag the view drifts back: the core returns to the middle. */
+    settlePartsPan(now) {
+        const pan = this._partsPan;
+        if (!pan) return;
+        const seen = [pan.x, pan.y, this._partsZoom].join();
+        if (this._partsDown || this._partsHold || seen !== this._partsPanSeen) {
+            this._partsPanSeen = seen;
+            this._partsTouched = now;
+            return;
+        }
+        if (now - this._partsTouched < 3000 || (!pan.x && !pan.y)) return;
+        const ease = (v) => (Math.abs(v) < 1 ? 0 : v * 0.86);
+        this._partsPan = { x: ease(pan.x), y: ease(pan.y) };
+        this._partsPanSeen = [this._partsPan.x, this._partsPan.y, this._partsZoom].join();
+    },
+
     drawPartsConfig(cv, gm, model, W, H) {
         // The picture stands still: paint only when something it shows changed (twice a second regardless,
         // for art that loads late). Rebuilding the ship every frame made editing sluggish.
+        this.settlePartsPan(performance.now());
         const sig = JSON.stringify([W, H, this.pendingFaction, this._startOpts, this._partsZoom, this._partsPan, this._partsHold, this._partsSettle,
-            this._partsHoverSeg, this._partsHoverJoint, this._partsHoverSlot, this._partsPadSlot, this._partsPadGrab, this._editSel, this._partsScaling]);
+            this._partsHoverSeg, this._partsHoverJoint, this._partsHoverSlot, this._partsPadSlot, this._partsPadGrab, this._editSel, this._partsScaling, this._partsHoverCard, this._partsLampRev, this._partsLampMoving, this._partsHoverEdge, this._partsHoverRot, this._partsHoverMove, this._partsHoverSize, this._partsAtMax && Date.now() - this._partsAtMax < 1200]);
         const now = performance.now();
-        if (cv._vfSig === sig && now - cv._vfAt < 500) return;
+        if (cv._vfSig === sig && now - cv._vfAt < 500 && !this._partsAnimating && !this._partsGlide) return;
         cv._vfSig = sig;
         cv._vfAt = now;
         const mw = Math.max(1, model.width || 20), mh = Math.max(1, model.height || 16);
         // The ship keeps clear of the controls: tabs on the left, RESET on top, style chips below.
         const bar = this.overlay && this.overlay.querySelector('.ps-shape-bar');
-        const left = (this._partsTabW || 190) + 24, top = 48, bottom = ((bar && bar.offsetHeight) || 20) + 24;
-        const roomW = Math.max(40, W - left - 16), roomH = Math.max(40, H - top - bottom);
+        const left = (this._partsTabW || 190) + 24, top = 48, bottom = Math.min(this.fillShare ? 40 : Infinity, (bar && bar.offsetHeight) || 20) + 24;
+        const roomW = Math.max(40, W - 2 * left), roomH = Math.max(40, H - top - bottom);
         // Resolution is fixed when editing starts: making the ship wider, taller or turning its wings
         // must change its outline, never the size of its pixels.
-        const lock = this._partsLock && this._partsLock.faction === this.pendingFaction ? this._partsLock
-            : (this._partsLock = { faction: this.pendingFaction, unit: this.partsShipUnit(mw, mh),
-                base: Math.max(1, Math.floor(Math.min(roomW * 0.82 / mw, roomH * 0.82 / mh))) });
+        // A base measured for another canvas size (kept across reloads by the anatomy view) is measured again.
+        const before = this._partsLock;
+        const lock = this._partsLock && this._partsLock.faction === this.pendingFaction && this._partsLock.size === W + 'x' + H ? this._partsLock
+            : (this._partsLock = { faction: this.pendingFaction, size: W + 'x' + H, unit: this.partsStockUnit(),
+                base: Math.max(1, Math.floor(Math.min(roomW * (this.fillShare || 0.82) / mw, roomH * (this.fillShare || 0.82) / mh))) });
         const base = lock.base;
+        if (before && before !== lock) { this._partsZoom = 0; this._partsPan = { x: 0, y: 0 }; }   // a zoom offset counts from its own base
         // Zoom in whole pixels per voxel; panning shifts the ship from the middle of the free room.
         const min = Math.max(2, Math.ceil(base * 0.5));
         const hold = this._partsHold || this._partsSettle;                  // a drag keeps scale and anchor
         const unit = lock.unit;
         const fit = hold ? hold.fit : Math.max(1, Math.round(Math.max(min, Math.min(base * 4, base + (this._partsZoom || 0))) / unit)) * unit;
         const pan = this._partsPan || (this._partsPan = { x: 0, y: 0 });
-        const k = 3 * fit / base, offX = left + roomW / 2 - W / 2, offY = top + roomH / 2 - H / 2;
-        const limit = (v, off, size) => { const m = Math.max(0, (k - 1) * size / 2 - fit * 2); return Math.max(-m - off, Math.min(m - off, v)); };
-        pan.x = limit(pan.x, offX, W);
-        pan.y = limit(pan.y, offY, H);
+        // Pan freely, but never lose the ship: any end of it can be brought to the middle, no further
+        // (this also pulls a lost, cached pan back).
+        const parts = model.layout.segments || [];
+        const extent = (a, b) => parts.length ? Math.max(...parts.map((g) => g[a] + g[b])) - Math.min(...parts.map((g) => g[a])) : 0;
+        const limit = (v, span, room) => { const m = room * 0.5 + span * fit; return Math.max(-m, Math.min(m, v)); };
+        pan.x = limit(pan.x, extent('x', 'width'), roomW);
+        pan.y = limit(pan.y, extent('y', 'height'), roomH);
         this._partsRoom = { x: left + roomW / 2, y: top + roomH / 2, mw, mh, base };
-        const p = { width: mw * fit, height: mh * fit, x: Math.round(left + (roomW - mw * fit) / 2 + pan.x), y: Math.round(top + (roomH - mh * fit) / 2 + pan.y) };
+        // The core stands in the middle of the room, over the platform (without one, the hull).
+        const hull = (model.layout.segments || []).length ? model.layout.segments : [{ x: 0, y: 0, width: mw, height: mh }];
+        const heart = hull.find((g) => g.id === 'center');
+        const mid = (a, b) => heart ? heart[a] + heart[b] / 2 : (Math.min(...hull.map((g) => g[a])) + Math.max(...hull.map((g) => g[a] + g[b]))) / 2;
+        const p = { width: mw * fit, height: mh * fit, x: Math.round(left + roomW / 2 - mid('x', 'width') * fit + pan.x), y: Math.round(top + roomH / 2 - mid('y', 'height') * fit + pan.y) };
+        Object.assign(this._partsRoom, { cx: mid('x', 'width'), cy: mid('y', 'height') });      // what stands in the middle
         const anchor = hold && (model.layout.segments || []).find((g) => g.id === hold.id);
         if (anchor) {
-            const x = Math.round(hold.x - anchor.x * fit), y = Math.round(hold.y - anchor.y * fit);
-            // Released: keep the ship where the drag left it instead of jumping back to the middle.
-            if (this._partsSettle) { pan.x += x - p.x; pan.y += y - p.y; this._partsZoom = fit - base; this._partsSettle = null; }
-            p.x = x; p.y = y;
+            const x = Math.round(hold.x - (anchor.x + anchor.width / 2) * fit), y = Math.round(hold.y - (anchor.y + anchor.height / 2) * fit);
+            // Released: glide back to the middle from where the drag left the ship.
+            if (this._partsSettle) { this._partsGlide = { x: x - p.x, y: y - p.y, at: now }; this._partsZoom = fit - base; this._partsSettle = null; }
+            else { p.x = x; p.y = y; }
+        }
+        const glide = this._partsHold ? (this._partsGlide = null) : this._partsGlide;
+        if (glide) {
+            const rest = Math.max(0, 1 - (now - glide.at) / 260), k = rest * rest;
+            p.x += Math.round(glide.x * k); p.y += Math.round(glide.y * k);
+            if (!rest) this._partsGlide = null;
         }
         // Whenever the ship changed, pull floating weapon slots back onto its surface.
-        const shape = JSON.stringify([this.pendingFaction, this._startOpts.parts, this._startOpts.segmentOffset, this._startOpts.segmentScale, this._startOpts.segmentShapes, this._startOpts.weaponMounts, this._startOpts.wingSpread, this._startOpts.wingRotation, this._startOpts.merge]);
+        const shape = JSON.stringify([this.pendingFaction, this._startOpts.off, this._startOpts.parts, this._startOpts.segmentOffset, this._startOpts.segmentScale, this._startOpts.segmentShapes, this._startOpts.weaponMounts, this._startOpts.wingSpread, this._startOpts.wingRotation, this._startOpts.merge]);
         if (!this._partsHold && shape !== this._partsSnapped) {
             this._partsSnapped = shape;
             const before = JSON.stringify(this._startOpts.weaponMounts);
@@ -238,35 +272,123 @@ extendClass(ProfileSelectionManager, {
         // Grid lines sit on the edges of the ship's voxels: same size, anchored at the ship origin.
         // One cell is one pixel of the ship as the game draws it.
         const cell = Math.max(2, Math.round(fit / unit));
-        this.drawPartsWorkshop(c, W, H, p, cell, fit);
-        model.previewSig = JSON.stringify([this._startOpts.segmentOffset, this._startOpts.segmentScale, this._startOpts.moduleOffsets, this._startOpts.segmentShapes, this._startOpts.weaponMounts, this._startOpts.styles, this._startOpts.wingSpread, this._startOpts.wingRotation, this._startOpts.merge]);
+        // The platform stands still in the room (only the player's panning moves it), whatever the ship does.
+        const spot = { x: left + roomW / 2 + pan.x, y: top + roomH / 2 + pan.y };
+        this.drawPartsWorkshop(c, W, H, spot, cell, fit);
+        model.previewSig = JSON.stringify([this._startOpts.segmentOffset, this._startOpts.segmentScale, this._startOpts.moduleOffsets, this._startOpts.segmentShapes, this._startOpts.weaponMounts, this._startOpts.styles, this._startOpts.wingSpread, this._startOpts.wingRotation, this._startOpts.merge, this._startOpts.off]);
         const lw = (typeof game !== 'undefined' && game.internalWidth) || 240;
         const lh = (typeof game !== 'undefined' && game.internalHeight) || 300;
         this.withPartsPixels(this.partsRenderScale(lw, lh), () => this.drawPartsGhostGuns(c, gm, model, p, fit, W, H, slots, q));
         this.drawPartsCoreSlots(c, model, p, fit, cell);
+        if (this._partsAtMax && Date.now() - this._partsAtMax < 1200) {
+            c.save();
+            c.font = 'bold 15px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.fillStyle = 'rgba(5,6,10,0.85)'; c.fillRect(W / 2 - 130, 34, 260, 30);
+            c.fillStyle = '#ffd24a'; c.fillText('MAXIMUM SHIP SIZE', W / 2, 49);
+            c.restore();
+        }
         const names = { nose: 'NOSE', front: 'NOSE', core: 'CORE', center: 'CORE', aft: 'AFT', back: 'AFT', wingLeft: 'WING', wingRight: 'WING' };
         c.font = 'bold 11px monospace';
         ((model.layout && model.layout.segments) || []).forEach((s) => {
             // Frames only under the pointer; the picked area keeps just its resize corner.
             const on = s.id === this._partsHoverSeg
                 || (this._partsHoverJoint != null && this.partsAreaKey(s.id) === this.partsAreaKey(this._partsHoverJoint));
-            const x = p.x + s.x * fit, y = p.y + s.y * fit, w = s.width * fit, h = s.height * fit;
-            if (on) {
-                c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(x, y, w, h);
-                c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x, y, w, h);
+            const sel = this._editSel != null && this.partsAreaKey(s.id) === this.partsAreaKey(this._editSel);
+            const box = (this._partsPainted || {})[s.id];
+            const x = box ? box.x : p.x + s.x * fit, y = box ? box.y : p.y + s.y * fit;
+            const w = box ? box.width : s.width * fit, h = box ? box.height : s.height * fit;
+            if (on || sel) {
+                const color = this.partsAreaColor(s.id), lw = sel ? 6 : 4, edge = this._partsHoverEdge;
+                c.save(); c.globalAlpha = on ? 0.24 : 0.12; c.fillStyle = color; c.fillRect(x, y, w, h); c.restore();
+                // Four edges on their own: a wing's edge on the hull side can't be dragged and stays thin; the one
+                // under the pointer lights up and shows the way it pulls.
+                [['x', -1, x, y, 0, h], ['x', 1, x + w, y, 0, h], ['y', -1, x, y, w, 0], ['y', 1, x, y + h, w, 0]].forEach(([axis, side, ex, ey, ew, eh]) => {
+                    const inner = axis === 'x' && ((s.id === 'wingLeft' && side > 0) || (s.id === 'wingRight' && side < 0));
+                    const hot = edge && edge.id === s.id && edge.axis === axis && edge.side === side;
+                    const t = hot ? lw + 4 : inner ? 1 : lw;
+                    c.fillStyle = hot ? '#ffffff' : color;
+                    c.fillRect(Math.round(ex - t / 2), Math.round(ey - t / 2), Math.round(ew + t), Math.round(eh + t));
+                    if (hot) {
+                        const mx = ex + ew / 2, my = ey + eh / 2;
+                        c.fillStyle = '#05060a'; c.fillRect(mx - 20, my - 20, 40, 40);
+                        this.drawPartsScaleArrows(c, axis, mx, my, '#ffffff');
+                    }
+                });
             }
         });
         // One labelled tab per area and per link on the left edge. Links exist only across a gap.
         const entries = [];
         ((model.layout && model.layout.segments) || []).filter((g) => g.id !== 'wingRight')
-            .forEach((g) => entries.push({ id: g.id, mid: p.y + (g.y + g.height / 2) * fit, x: p.x + g.x * fit }));
-        this.partsJoints(slots).forEach((j) => {
+            .forEach((g) => {
+                const box = (this._partsPainted || {})[g.id] || { x: p.x + g.x * fit, y: p.y + g.y * fit, width: g.width * fit, height: g.height * fit };
+                entries.push({ id: g.id, mid: box.y + box.height / 2, x: box.x, x2: box.x + box.width });
+            });
+        const loader = typeof graphicsManager !== 'undefined' && graphicsManager.shipAssetLoader;
+        this._partsWingLinks = Object.assign({}, loader && loader.wingLinkLast);    // before thumbnails draw other ships
+        const joints = this.partsJoints(slots);
+        // Both wing links meeting in the middle are one bar: framed once, with no border between the halves.
+        const [l, r] = joints.filter((j) => j.id === 'wingLink' && j.poly);
+        const joined = l && r && l.poly[0][0] >= r.poly[0][0] - 1.5
+            ? l.poly.slice(0, l.half).reverse().concat(r.poly, l.poly.slice(l.half).reverse()) : null;
+        joints.forEach((j) => {
             const box = [q.x + j.x * fit, q.y + j.y * fit, j.width * fit, j.height * fit];
-            if (j.id === this._partsHoverJoint) { c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.strokeRect(...box); }
-            entries.push({ id: j.id, mid: box[1] + box[3] / 2, x: box[0], link: true });
+            const hover = j.id === this._partsHoverJoint, sel = j.id === this._editSel;
+            const edge = this._partsHoverEdge, hot = edge && edge.id === j.id;
+            if (hover || sel || hot) {
+                // Its limits: a tinted face and a rim in the link's colour.
+                const color = this.partsAreaColor(j.id), at = (pt) => [q.x + pt[0] * fit, q.y + pt[1] * fit];
+                c.save();
+                c.beginPath();
+                const one = j.id === 'wingLink' ? joined : null, outline = one || j.poly;
+                if (one && j !== l) c.rect(0, 0, 0, 0);                  // drawn with the other half
+                else if (outline) outline.forEach((pt, i) => c[i ? 'lineTo' : 'moveTo'](...at(pt)));
+                else c.rect(...box);
+                c.closePath();
+                c.globalAlpha = 0.3; c.fillStyle = color; c.fill(); c.globalAlpha = 1;
+                c.strokeStyle = color; c.lineWidth = sel ? 5 : 4; c.stroke();
+                const core = j.id === 'wingLink' && j.poly && !joined && (slots.layout.segments || []).find((g) => g.id === 'center');
+                if (core) {                                             // dashed: it runs on under the core to its middle
+                    const mid = core.x + core.width / 2;
+                    c.setLineDash([9, 6]); c.lineWidth = 3;
+                    [j.poly[0], j.poly[j.poly.length - 1]].forEach((pt) => {
+                        c.beginPath(); c.moveTo(...at(pt)); c.lineTo(...at([mid, pt[1]])); c.stroke();
+                    });
+                }
+                c.restore();
+            }
+            if (hot && edge.axis === 'x') {                             // the side that would be pulled
+                const ex = edge.side < 0 ? box[0] : box[0] + box[2], my = box[1] + box[3] / 2;
+                c.fillStyle = '#ffffff'; c.fillRect(Math.round(ex - 5), Math.round(box[1]), 10, Math.round(box[3]));
+                c.fillStyle = '#05060a'; c.fillRect(ex - 20, my - 20, 40, 40);
+                this.drawPartsScaleArrows(c, 'x', ex, my, '#ffffff');
+            }
+            if (j.id === 'wingLink') {                                  // one card for both sides, beside the wings
+                if (hot) {
+                    const flat = edge.side < 0 ? j.y : j.y + j.height;
+                    const line = !j.poly ? [[j.x, flat], [j.x + j.width, flat]]
+                        : edge.side < 0 ? j.poly.slice(0, j.half) : j.poly.slice(j.half);
+                    const mid = line[Math.floor(line.length / 2)], mx = q.x + mid[0] * fit, ey = q.y + mid[1] * fit;
+                    c.strokeStyle = '#ffffff'; c.lineWidth = 8;
+                    c.beginPath(); line.forEach((pt, i) => c[i ? 'lineTo' : 'moveTo'](q.x + pt[0] * fit, q.y + pt[1] * fit)); c.stroke();
+                    c.fillStyle = '#05060a'; c.fillRect(mx - 20, ey - 20, 40, 40);
+                    this.drawPartsScaleArrows(c, 'y', mx, ey, '#ffffff');
+                }
+                if (!entries.some((q) => q.id === j.id)) entries.push({ id: j.id, mid: box[1] + box[3] / 2, x: box[0], x2: box[0] + box[2] });
+                return;
+            }
+            entries.push({ id: j.id, mid: box[1] + box[3] / 2, x: box[0], x2: box[0] + box[2], link: true });
+        });
+        // The active area's frame lies over all other frames and lines.
+        const active = (model.layout.segments || []).filter((s) => this._editSel != null && this.partsAreaKey(s.id) === this.partsAreaKey(this._editSel));
+        active.forEach((s) => {
+            const b = (this._partsPainted || {})[s.id];
+            if (!b) return;
+            c.strokeStyle = this.partsAreaColor(s.id); c.lineWidth = 6; c.strokeRect(b.x, b.y, b.width, b.height);
         });
         this.drawPartsAreaCards(c, entries);
+        this.drawPartsRotHandles(c);
         const open = this.partsOpenGuns();
+        let inv = null;
         ((slots.layout && slots.layout.modules) || []).filter((m) => m.kind === 'weapon' && open.has(m.slotIndex)).forEach((m) => {
             const empty = !this._startOpts.parts['weapon:' + m.slotIndex];
             const grabbed = this._partsPadGrab && m.slotIndex === this._partsPadSlot;
@@ -282,25 +404,44 @@ extendClass(ProfileSelectionManager, {
                 c.strokeRect(...box);
                 c.setLineDash([]);
             }
-            // Grab handle: whole pixels on the lower middle piece of the gun (same parity as its width = centred).
-            const k = Math.min(cols, cols % 2 ? 1 : 2);
-            const item = this.partsInvItems().find((it) => !it.capsule && it.id === 'weapon:' + m.slotIndex);
+            // Grab handle on the middle of the gun: big enough to hit at any zoom, the slot size written in it.
+            const item = (inv || (inv = this.partsInvItems())).find((it) => !it.capsule && it.id === 'weapon:' + m.slotIndex);
             const level = item ? item.level : this.partsSlotLevel('weapon:' + m.slotIndex);
-            // Same proportions as the inventory tile: S 1×1, M 1 wide × 2 high, L 2×2.
-            const size = k * cell, w = size * (level > 1 ? 2 : 1), h = size * (level > 0 ? 2 : 1);
-            const hx = box[0] + Math.round((cols - w / cell) / 2) * cell, hy = box[1] + rows * cell - h;
-            // See-through: only frame and dots, the gun stays visible underneath.
-            c.strokeStyle = 'rgba(5,6,10,0.85)'; c.lineWidth = 4; c.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
-            c.strokeStyle = color; c.lineWidth = 2; c.strokeRect(hx + 1, hy + 1, w - 2, h - 2);
-            const dot = Math.max(2, Math.round(size / 6));
-            // Dots say the slot size: S one, M two on top of each other, L four.
-            [[[0.5, 0.5]], [[0.5, 0.25], [0.5, 0.75]], [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]][Math.max(0, Math.min(2, level))].forEach(([u, v]) => {
-                const dx = Math.round(hx + w * u - dot / 2), dy = Math.round(hy + h * v - dot / 2);
-                c.fillStyle = '#05060a'; c.fillRect(dx - 1, dy - 1, dot + 2, dot + 2);
-                c.fillStyle = color; c.fillRect(dx, dy, dot, dot);
-            });
+            const mx = Math.round(box[0] + box[2] / 2), my = Math.round(box[1] + box[3] / 2);
+            this.drawPartsGunSocket(c, mx, my, level, color, on || grabbed, empty);
         });
     },
+    /**
+     * A weapon slot as a mount socket in pixel steps: bevelled octagon plate, one barrel per size (S 1, M 2, L 3),
+     * an empty one shows the barrels as hollow outlines. `hot` = under the pointer or grabbed.
+     */
+    drawPartsGunSocket(c, mx, my, level, color, hot, empty) {
+        const u = hot ? 4 : 3;                                           // canvas px per drawing pixel
+        const oct = (half, cut, fill) => {                               // half width / chamfer in drawing pixels
+            c.fillStyle = fill;
+            for (let y = -half; y < half; y++) {
+                const inset = Math.max(0, cut - Math.min(y + half, half - 1 - y));
+                c.fillRect(mx + (inset - half) * u, my + y * u, (half - inset) * 2 * u, u);
+            }
+        };
+        c.save();
+        oct(6, 3, '#05060a');                                            // edge against the hull
+        oct(5, 2, color);                                                // rim
+        oct(4, 2, hot ? '#2a3146' : '#161a27');                          // recessed plate
+        c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(mx - 3 * u, my - 5 * u, 6 * u, u);      // light on the upper rim
+        const count = Math.max(1, Math.min(3, level + 1));
+        for (let n = 0; n < count; n++) {
+            const x = mx + Math.round((n - (count - 1) / 2) * 2.5 * u) - u;
+            c.fillStyle = empty ? color : '#dfe6f5'; c.fillRect(x, my - 3 * u, 2 * u, 6 * u);       // barrel
+            if (empty) { c.fillStyle = hot ? '#2a3146' : '#161a27'; c.fillRect(x + u / 2, my - 3 * u + u / 2, u, 5 * u); }
+            else {
+                c.fillStyle = '#7d879b'; c.fillRect(x + u, my - 3 * u, u, 6 * u);                   // shaded side
+                c.fillStyle = color; c.fillRect(x, my + u, 2 * u, 2 * u);                           // breech
+            }
+        }
+        c.restore();
+    },
+
     /** Middle of the hull pixels actually drawn inside a canvas rectangle (the sprite is rounded to its own grid). */
     partsHullMiddle(x, y, w, h) {
         const s = this._partsHull;
@@ -316,12 +457,16 @@ extendClass(ProfileSelectionManager, {
         if (x1 < x0) return { x: x + w / 2, y: y + h / 2 };
         return { x: s.ox + (x0 + x1) / 2 * s.step, y: s.oy + (y0 + y1) / 2 * s.step };
     },
+    /** One colour per area for everything that belongs to it: frame on the ship, leader, card and grip. */
+    partsAreaColor(id) {
+        return { front: '#ff5c6c', center: '#4fa8ff', wing: '#5ee07a', back: '#c07bff', wingLink: '#ffb454', spineFront: '#ff9ad5', spineBack: '#4fe0d0' }[this.partsAreaKey(id)] || '#9fb4d6';
+    },
     /**
      * One card per area in a tidy column: a header that drags the area (icon, name, grip) and, inside the
      * same frame, its labelled tools. Links get a slim card of their own. Fills _partsLinkTabs / _partsSliders.
      */
     drawPartsAreaCards(c, entries) {
-        const W = 236, PAD = 6, HEAD = 40, SLIM = 32, TOOL = 34, GAP = 14, X = 8;
+        const W = 236, PAD = 6, HEAD = 40, TOOL = 46, GAP = 14, EDGE = 8, STEP = 28;
         c.save();
         c.textAlign = 'left'; c.textBaseline = 'middle'; c.setLineDash([]);
         this._partsTabW = W;
@@ -343,60 +488,157 @@ extendClass(ProfileSelectionManager, {
                 arrow(x + 3, y - 6, 1, 0, ink);
                 return;
             }
+            if (axis === 'spread') {                                // away from the middle line, both ways
+                c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x, y + 9); c.stroke();
+                [-1, 1].forEach((d) => {
+                    c.beginPath(); c.moveTo(x + d * 4, y); c.lineTo(x + d * 8, y); c.stroke();
+                    arrow(x + d * 8, y, d, 0, ink);
+                });
+                return;
+            }
             const v = axis === 'y', r = 5;
             c.beginPath(); c.moveTo(x - (v ? 0 : r), y - (v ? r : 0)); c.lineTo(x + (v ? 0 : r), y + (v ? r : 0)); c.stroke();
             arrow(x + (v ? 0 : r), y + (v ? r : 0), v ? 0 : 1, v ? 1 : 0, ink);
             arrow(x - (v ? 0 : r), y - (v ? r : 0), v ? 0 : -1, v ? -1 : 0, ink);
         };
-        let top = 100;                                        // below the DONE button
-        const tabs = entries.sort((u, w) => u.mid - w.mid).map((t) => {
-            const hover = t.id === this._partsHoverJoint || t.id === this._partsHoverSeg, sel = t.id === this._editSel;
-            const key = t.link ? 'link' : this.partsAreaKey(t.id);
-            const accent = sel ? '#ffd24a' : (hover ? '#ffffff' : '#6fc3ff');
-            const tools = t.link ? [] : [['x', 'WIDTH'], ['y', 'HEIGHT']].concat(key === 'wing'
-                ? [['spread', 'SPREAD'], ['rot', 'ROTATE ' + (this._startOpts.wingRotation || 0) + '°']] : []);
-            const head = t.link ? SLIM : HEAD, rows = Math.ceil(tools.length / 2);
-            const h = head + (rows ? rows * (TOOL + PAD) : 0);
-            box(X, top, W, h, '#10131f', sel || hover ? accent : '#3a4a66', sel || hover ? 3 : 2);
+        const min = this._partsCardsTop || 100;                // below the DONE button
+        // Cards show their header alone; an active area (selected, hovered or being resized) drops its tools down.
+        const same = (t, id) => id != null && (t.link ? id === t.id : !/^spine/.test(id) && this.partsAreaKey(id) === this.partsAreaKey(t.id));
+        const active = (t) => same(t, this._editSel) || same(t, this._partsHoverSeg) || t.id === this._partsHoverCard || (!!this._partsScaling && this._partsScaling.indexOf(t.id) === 0
+            && /^(move|x|y|at|spread|rot)$/.test(this._partsScaling.slice(t.id.length)));
+        const toolsOf = (t) => (t.id === 'wingLink' ? [['y', 'THICKNESS'], ['at', 'POSITION']] : t.link ? [['x', 'THICKNESS']] : [['move', 'MOVE'], ['x', 'WIDTH'], ['y', 'HEIGHT']]).concat(this.partsAreaKey(t.id) === 'wing'
+            ? [['spread', 'SPREAD'], ['rot', 'ROTATE']] : []);
+        // The spine is always listed NOSE, CORE, AFT with its links in between.
+        const rank = (t) => ['front', 'spineFront', 'center', 'spineBack', 'back'].indexOf(t.id);
+        const anim = this._partsCardAnim || (this._partsCardAnim = new Map()), now = performance.now();
+        this._partsAnimating = false;
+        // Each header sits level with its area. Positions never depend on what is open, so nothing gets pushed.
+        const cards = entries.sort((u, w) => (rank(u) < 0 || rank(w) < 0 ? u.mid - w.mid : rank(u) - rank(w))).map((t) => {
+            const all = toolsOf(t), full = HEAD + all.length * (TOOL + PAD), open = active(t);
+            // Opens and closes in 220 ms, eased in and out; the loop redraws every frame anyway.
+            const was = anim.get(t.id) || { v: 0, at: now };
+            const v = Math.max(0, Math.min(1, was.v + (open ? 1 : -1) * Math.min(34, now - was.at) / 220));
+            if (v !== (open ? 1 : 0)) this._partsAnimating = true;      // keeps the frames coming
+            anim.set(t.id, { v, at: now });
+            const ease = v * v * (3 - 2 * v), h = Math.round(HEAD + (full - HEAD) * ease);
+            return { t, tools: h > HEAD ? all : [], head: HEAD, full, h, ease, y: Math.round(t.mid - HEAD / 2) };
+        });
+        // WINGS stand left of the ship, the spine right of it. Between two spine areas there is always room
+        // for a link card, so one appearing or vanishing moves nothing.
+        const wing = (card) => !card.t.link && /^wing/.test(this.partsAreaKey(card.t.id));
+        const spine = cards.filter((card) => !wing(card));
+        [[cards.filter(wing), min, GAP], [spine.filter((card) => !card.t.link), 48, HEAD + 2 * GAP]].forEach(([column, ceil, gap]) => {   // 48: below RESET
+            column.forEach((card, i) => { card.y = Math.max(card.y, i ? column[i - 1].y + HEAD + gap : ceil); });
+            for (let i = column.length - 1, floor = c.canvas.height - EDGE; i >= 0; i--) {
+                column[i].y = Math.min(column[i].y, floor - column[i].full);         // its tools fit below
+                floor = column[i].y - gap + column[i].full - HEAD;
+            }
+        });
+        spine.forEach((card, i) => {
+            const above = spine[i - 1], below = spine[i + 1];
+            if (card.t.link && above && below) card.y = Math.round((above.y + below.y) / 2);
+        });
+        this._partsOpenCards = [];          // bottom to top
+        // Open cards lie over closed ones, the selected one over all.
+        const level = (card) => (same(card.t, this._editSel) ? 2 : card.tools.length ? 1 : 0);
+        const tabs = cards.slice().sort((u, w) => level(u) - level(w)).map(({ t, tools, head, h, full, ease, y: top }) => {
+            const right = t.link || !/^wing/.test(this.partsAreaKey(t.id));
+            // Cards stay off the ship where the canvas leaves room: right of its right side, left of its left side.
+            // The wing link's card stands just outside the wings, a short way from its link.
+            const hull = Object.values(this._partsPainted || {});
+            const from = hull.length ? Math.min(...hull.map((b) => b.x)) : t.x, to = hull.length ? Math.max(...hull.map((b) => b.x + b.width)) : t.x2;
+            const rest = c.canvas.width - W - EDGE - (t.link ? 0 : STEP);
+            const X = t.id === 'wingLink' ? Math.max(EDGE, Math.round(from - W - 44))
+                : !right ? EDGE : Math.min(c.canvas.width - W - EDGE, Math.max(rest, Math.round(to + 24)));
+            const sel = tools.length > 0;
+            const hover = t.id === this._partsHoverJoint || t.id === this._partsHoverSeg;
+            if (sel) this._partsOpenCards.push({ id: t.id, x: X, y: top, width: W, height: h });
+            const key = t.link || t.id === 'wingLink' ? 'link' : this.partsAreaKey(t.id);
+            const accent = this.partsAreaColor(t.id);
+            box(X, top, W, h, '#10131f', accent, sel || hover ? 4 : 2);
             c.fillStyle = accent; c.fillRect(X, top, 5, h);              // accent bar ties header and tools together
             c.save(); c.translate(X + 16, top + head / 2 - 10.5); c.scale(1.5, 1.5);
             this.drawPartsAreaIcon(c, key, 0, 0, accent);
             c.restore();
             c.font = 'bold ' + (t.link ? 13 : 15) + 'px monospace';
             c.fillStyle = '#ffffff'; c.fillText(this.partsAreaName(t.id), X + 46, top + head / 2);
-            if (!t.link) {
-                c.fillStyle = '#9fb4d6';                                 // grip: this header can be dragged
-                for (let col = 0; col < 2; col++) for (let row = 0; row < 3; row++) c.fillRect(X + W - 22 + col * 8, top + head / 2 - 10 + row * 8, 4, 4);
-            }
-            const tw = (W - 5 - PAD * 3) / 2;
+            const tw = W - 5 - PAD * 2;                                   // one tool per row
+            // The rows ride on the card's lower edge: they slide out from under the header with it and fade in.
+            c.save(); c.beginPath(); c.rect(X, top + head, W, Math.max(0, h - head)); c.clip();
+            c.globalAlpha = ease;
             tools.forEach(([axis, label], n) => {
-                const tool = { id: t.id, axis, x: X + 5 + PAD + (n % 2) * (tw + PAD), y: top + head + Math.floor(n / 2) * (TOOL + PAD), width: tw, height: TOOL };
-                const busy = this._partsScaling === t.id + axis, ink = busy ? '#10131f' : '#ffffff';
-                box(tool.x, tool.y, tool.width, tool.height, busy ? '#ffd24a' : '#233252', busy ? '#ffd24a' : '#5a78ac', 1);
-                icon(axis, tool.x + 18, tool.y + TOOL / 2, busy ? ink : '#6fe0ff');
-                c.font = 'bold 11px monospace';
-                c.fillStyle = ink; c.fillText(label, tool.x + 34, tool.y + TOOL / 2 + 1);
-                this._partsSliders.push(tool);
+                const tool = { id: t.id, axis, x: X + 5 + PAD, y: top + head + n * (TOOL + PAD) + (h - full), width: tw, height: TOOL };
+                const pulled = this._partsHoverEdge;                    // the tool a hovered edge stands for
+                const at = (id) => id != null && same(t, id);
+                // grabbing a wing moves and spreads it; the corner handle sizes both ways; the round knob turns
+                const moves = ((axis === 'move' || axis === 'at' || axis === 'spread') && at(this._partsHoverMove))
+                    || ((axis === 'x' || axis === 'y') && at(this._partsHoverSize)) || (axis === 'rot' && at(this._partsHoverRot));
+                const busy = moves || this._partsScaling === t.id + axis || (!!pulled && pulled.axis === axis && same(t, pulled.id)), ink = busy ? '#10131f' : '#ffffff', mark = busy ? ink : accent;
+                box(tool.x, tool.y, tool.width, tool.height, busy ? accent : '#1c2233', accent, 1);
+                // Icon only; ROTATE also says where it stands (0 … 359°).
+                const turn = axis === 'rot' ? ((Math.round(this._startOpts.wingRotation || 0) % 360) + 360) % 360 + '°' : '';
+                c.save(); c.translate(tool.x + tool.width / 2 - (turn ? 24 : 0), tool.y + TOOL / 2); c.scale(1.6, 1.6);
+                if (axis === 'move') {                                  // body parts move fore / aft, wings freely
+                    icon('y', 0, 0, mark);
+                    if (this.partsAreaKey(t.id) === 'wing') icon('x', 0, 0, mark);
+                } else icon(axis === 'at' ? 'y' : axis, 0, 0, mark);
+                c.restore();
+                if (turn) { c.font = 'bold 15px monospace'; c.fillStyle = ink; c.fillText(turn, tool.x + tool.width / 2, tool.y + TOOL / 2 + 1); }
+                if (ease === 1) this._partsSliders.push(tool);                   // clickable once it stands
             });
-            if (hover || sel) { c.fillStyle = accent; c.fillRect(X + W, top + head / 2, Math.max(0, t.x - X - W), 2); }
+            c.restore();
+            if (hover || sel) {                                       // leader to the area, bent if the card had to move
+                const level = top + head / 2;
+                const from = right ? X : X + W, bend = from + (right ? -12 : 12), to = right ? t.x2 : t.x;
+                const bar = (u, v, y) => c.fillRect(Math.min(u, v), y, Math.abs(v - u), 2);
+                c.fillStyle = accent;
+                bar(from, bend, level);
+                c.fillRect(bend, Math.min(level, t.mid), 2, Math.abs(t.mid - level) + 2);
+                if (right ? bend > to : to > bend) bar(bend, to, t.mid);
+            }
             const tab = { id: t.id, x: X, y: top, width: W, height: head };
-            top += h + GAP;
             return tab;
         });
         this._partsLinkTabs = tabs;
         c.restore();
     },
 
+    /** A turn handle outside each wing while the wings are hovered, picked or being turned. */
+    drawPartsRotHandles(c) {
+        const wing = (id) => id != null && this.partsAreaKey(id) === 'wing';
+        const on = this._partsConfig && (wing(this._partsHoverSeg) || wing(this._editSel) || wing(this._partsHoverCard) || /^wing(Left|Right)rot$/.test(this._partsScaling || ''));
+        this._partsRotHandles = !on ? [] : ['wingLeft', 'wingRight'].filter((id) => (this._partsPainted || {})[id]).map((id) => {
+            const b = this._partsPainted[id], side = id === 'wingLeft' ? -1 : 1, r = 18;
+            const edge = side < 0 ? b.x : b.x + b.width;
+            return { id, side, r, x: Math.max(r + 2, Math.min(c.canvas.width - r - 2, edge + side * r)), y: b.y + b.height / 2 };
+        });
+        const color = this.partsAreaColor('wingLeft');
+        this._partsRotHandles.forEach((h) => {
+            const hot = this._partsHoverRot === h.id || this._partsScaling === h.id + 'rot';
+            c.save();
+            c.fillStyle = hot ? color : '#10131f'; c.strokeStyle = color; c.lineWidth = 3;
+            c.beginPath(); c.arc(h.x, h.y, h.r - 2, 0, Math.PI * 2); c.fill(); c.stroke();
+            const ink = hot ? '#10131f' : '#ffffff', R = 8, end = Math.PI * 1.75;
+            c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 3;
+            c.beginPath(); c.arc(h.x, h.y, R, Math.PI * 0.35, end); c.stroke();
+            const ax = h.x + Math.cos(end) * R, ay = h.y + Math.sin(end) * R;     // arrow head along the circle
+            c.translate(ax, ay); c.rotate(end + Math.PI / 2);
+            c.beginPath(); c.moveTo(6, 0); c.lineTo(-2, -5); c.lineTo(-2, 5); c.closePath(); c.fill();
+            c.restore();
+        });
+    },
+
     /** The energy core shows as a bar under the ship, never as a tile on it; faint while no core is fitted. */
     drawPartsEnergyBar(c, p, open) {
         const core = open.find((it) => it.kind === 'energy');
         if (!core) return;
-        const half = Math.round(p.width * 0.3), mid = Math.round(p.x + p.width / 2), h = 8;
+        const half = Math.round(p.width * 0.3), mid = Math.round(this._partsAxisX != null ? this._partsAxisX : p.x + p.width / 2), h = 8;
         c.fillStyle = this._startOpts.parts[core.id] ? '#5ff0ff' : 'rgba(95,240,255,0.2)';
         c.fillRect(mid - half, Math.round(p.y + p.height + 12), half * 2, h);
     },
     /** Ability slots in the rear, centred on the ship axis. */
     drawPartsCoreSlots(c, model, p, fit, cell) {
+        if (this._partsConfig) return;          // the editor shows the bare ship; the energy bar belongs to the game
         const GLYPH = {
             ability: ['..#..', '.###.', '#####', '.###.', '..#..']
         };
@@ -411,9 +653,7 @@ extendClass(ProfileSelectionManager, {
             const size = Math.max(2 * cell, Math.min(4, Math.max(2, Math.floor(seg.height * fit / cell))) * cell);
             const gap = cell, total = items.length * size + (items.length - 1) * gap;
             const mid = this.partsHullMiddle(p.x + seg.x * fit, p.y + seg.y * fit, seg.width * fit, seg.height * fit);
-            // Same axis as the slot markers: the nose mount. The painted pixels can be half a voxel off.
-            const nose = ((model.layout && model.layout.modules) || []).find((m) => m.kind === 'weapon' && !m.slotIndex);
-            const axis = p.x + (nose ? nose.x + nose.width / 2 : seg.x + seg.width / 2) * fit;
+            const axis = this._partsAxisX != null ? this._partsAxisX : p.x + (seg.x + seg.width / 2) * fit;
             let x = Math.round(axis - total / 2);
             const y = Math.round(mid.y - size / 2);
             items.forEach((it) => {
@@ -438,8 +678,13 @@ extendClass(ProfileSelectionManager, {
         // Painted at the game's sprite resolution, then enlarged by whole pixels around the ship origin.
         const unit = this._partsLock ? this._partsLock.unit : this.partsShipUnit(Math.max(1, model.width || 20), Math.max(1, model.height || 16));
         const step = fit / unit;
-        const ox = p.x - Math.ceil(p.x / step) * step, oy = p.y - Math.ceil(p.y / step) * step;
-        const bw = Math.ceil((W - ox) / step), bh = Math.ceil((H - oy) / step);
+        // The buffer holds the whole ship, also what is panned out of sight, plus the reach of its shadow:
+        // cut at the canvas edge, the shadow came apart into fragments.
+        const cast = 140 * ((this._partsFloorMap && this._partsFloorMap.k) || 1);
+        const x0 = Math.min(0, p.x - p.width / 2) - cast, y0 = Math.min(0, p.y - p.height / 2) - cast;
+        const x1 = Math.max(W, p.x + p.width * 1.5) + cast, y1 = Math.max(H, p.y + p.height * 1.5) + cast;
+        const ox = p.x - Math.ceil((p.x - x0) / step) * step, oy = p.y - Math.ceil((p.y - y0) / step) * step;
+        const bw = Math.ceil((x1 - ox) / step), bh = Math.ceil((y1 - oy) / step);
         const full = this._partsGhost || (this._partsGhost = document.createElement('canvas'));
         full.width = bw; full.height = bh;
         const f = full.getContext('2d', { willReadFrequently: true });
@@ -453,15 +698,18 @@ extendClass(ProfileSelectionManager, {
         };
         const prev = gm.currentPlayerModel;
         gm.currentPlayerModel = bare;
-        gm.renderPlayerShip(f, {
+        const at = {
             x: (p.x - ox) / step + (core(model).x - core(bare).x) * unit, y: (p.y - oy) / step + (core(model).y - core(bare).y) * unit,
             width: bare.width * unit, height: bare.height * unit
-        }, 1);
+        };
+        gm.renderPlayerShip(f, at, 1);
         gm.currentPlayerModel = prev;
-        if (gm.shipAssetLoader && gm.shipAssetLoader._mirrorAxis != null) {
-            this.snapPartsSlots(slots, gm.shipAssetLoader._mirrorAxis, { ox, oy, step, unit, q, fit });
-        }
+        const axis = this.partsMirrorAxis(bare, at.x, unit);
+        this._partsAxisX = axis != null ? ox + axis * step : null;          // ship axis in canvas px
+        if (axis != null) this.snapPartsSlots(slots, axis, { ox, oy, step, unit, q, fit });
+        this._partsPainted = this.partsPaintedBoxes(gm.shipAssetLoader, bare, { x: Math.round(at.x), y: Math.round(at.y) }, unit, bw, bh, { ox, oy, step });
         this._partsHull = { data: f.getImageData(0, 0, bw, bh).data, w: bw, h: bh, ox, oy, step };
+        this.drawPartsShipShadow(c, full, ox, oy, bw * step, bh * step);
         show(1);
         // Each gun is painted on its own, so it is never cut by the ship picture or a clip box.
         const loader = gm.shipAssetLoader, styles = typeof factionShipStyles !== 'undefined' ? factionShipStyles : null;
@@ -474,7 +722,7 @@ extendClass(ProfileSelectionManager, {
             f.clearRect(0, 0, bw, bh);
             const paint = () => guns.filter((m) => !!this._startOpts.parts['weapon:' + m.slotIndex] === filled).forEach((m) => {
                 // guns use the hull's mirror column as their lattice, not one of their own
-                if (loader._mirrorAxis != null && loader._shipVoxelAnchor) loader._shipVoxelAnchor = { x: loader._mirrorAxis, y: loader._shipVoxelAnchor.y };
+                if (axis != null && loader._shipVoxelAnchor) loader._shipVoxelAnchor = { x: axis, y: loader._shipVoxelAnchor.y };
                 loader.renderShipModule(f, m, Math.round(gx + m.x * unit), Math.round(gy + m.y * unit),
                     Math.max(1, Math.round(m.width * unit)), Math.max(1, Math.round((m.height != null ? m.height : m.width) * unit)),
                     null, 0, null, style);
@@ -482,6 +730,54 @@ extendClass(ProfileSelectionManager, {
             if (loader.withShipVoxelRaster) loader.withShipVoxelRaster(slots, gx, gy, unit, paint); else paint();
             show(filled ? 0.7 : 0.45);
         });
+    },
+    /** Canvas box around the pixels each area really paints (its layout box can be far larger than its art). */
+    partsPaintedBoxes(loader, model, at, unit, bw, bh, view) {
+        const out = {};
+        if (!loader || !loader.withShipVoxelRaster || !loader.renderProceduralWing) return out;
+        const cv = this._partsBoxCv || (this._partsBoxCv = document.createElement('canvas'));
+        cv.width = bw; cv.height = bh;
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        c.imageSmoothingEnabled = false;
+        const L = model.layout.loadout || {};
+        const style = loader.resolvePlayerFactionStyle(model), seed = loader.resolveHullShapeSeed(model);
+        (model.layout.segments || []).forEach((seg) => {
+            const sx = at.x + seg.x * unit, sy = at.y + seg.y * unit;
+            const sw = Math.max(1, seg.width * unit), sh = Math.max(1, seg.height * unit);
+            const variant = loader.resolveSegmentVariantOverride(model, seg.id);
+            c.clearRect(0, 0, bw, bh);
+            loader.withShipVoxelRaster(model, at.x, at.y, unit, () => {
+                c.save();
+                if (seg.id === 'wingLeft' || seg.id === 'wingRight') {
+                    loader.renderProceduralWing(c, seg, sx, sy, sw, sh, null, 0, style, seed, variant, null,
+                        L.wingRotation, L.voxelScale, unit, loader.wingStretch(L));
+                } else loader.renderProceduralBodyBand(c, seg, sx, sy, sw, sh, null, 0, style, seed, variant, L.voxelScale, unit);
+                c.restore();
+            });
+            const data = c.getImageData(0, 0, bw, bh).data;
+            let x0 = bw, x1 = -1, y0 = bh, y1 = -1;
+            for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+                if (data[(y * bw + x) * 4 + 3] <= 200) continue;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                y1 = y;
+            }
+            if (x1 >= x0) out[seg.id] = { x: view.ox + x0 * view.step, y: view.oy + y0 * view.step, width: (x1 + 1 - x0) * view.step, height: (y1 + 1 - y0) * view.step };
+        });
+        return out;
+    },
+    /**
+     * Canvas column the hull drawn at `x` is mirrored about: between the wings, else the middle of the core.
+     * Computed here because the game bakes the hull into a cached buffer, so its own axis is buffer-local or stale.
+     */
+    partsMirrorAxis(model, x, unit) {
+        const segs = (model.layout && model.layout.segments) || [];
+        const by = (id) => segs.find((s) => s.id === id);
+        const wl = by('wingLeft'), wr = by('wingRight'), cs = by('center');
+        if (!(wl && wr) && !cs) return null;
+        const mid = wl && wr ? (wl.x + wr.x + wr.width) / 2 : cs.x + cs.width / 2;
+        return Math.round(x) + Math.round(mid * unit);
     },
     /**
      * Puts guns and area boxes on the painted pixel grid, mirrored about the very column the hull was
@@ -513,6 +809,17 @@ extendClass(ProfileSelectionManager, {
         (layout.modules || []).forEach(snap);
         (layout.segments || []).forEach(snap);
     },
+    /**
+     * The editor's art resolution: that of the ship at stock size. The game fits every ship into one footprint,
+     * so taking the resized ship here would make its pixels coarser the larger its parts are.
+     */
+    partsStockUnit() {
+        const o = this._startOpts, keep = [o.segmentScale, o.segmentOffset, o.wingSpread, o.wingRotation];
+        o.segmentScale = {}; o.segmentOffset = {}; o.wingSpread = undefined; o.wingRotation = undefined;
+        const stock = this.partsModel();
+        [o.segmentScale, o.segmentOffset, o.wingSpread, o.wingRotation] = keep;
+        return this.partsShipUnit(Math.max(1, stock.width || 20), Math.max(1, stock.height || 16));
+    },
     /** Playfield units (= pixels of the game's ship sprite) per model unit. */
     partsShipUnit(mw, mh) {
         const unit = typeof PLAYER_UNIT_SCALE !== 'undefined' ? PLAYER_UNIT_SCALE : 0.5;
@@ -535,19 +842,9 @@ extendClass(ProfileSelectionManager, {
             if (ch === '#') c.fillRect(x + i * 2, y + r * 2, 2, 2);
         }));
     },
-    /** Workshop floor seen from straight above, plus the pixel raster around the pointer. */
+    /** Workshop floor seen from straight above. */
     drawPartsWorkshop(c, W, H, p, cell, fit) {
         this.drawPartsBackdrop(c, W, H, p, cell, fit);
-        // The raster only shows around the pointer, fading out; its lines fall on the ship's voxel edges.
-        const m = this._partsMouse;
-        if (!m) return;
-        const r = Math.max(90, cell * 10);
-        const fade = c.createRadialGradient(m.x, m.y, 0, m.x, m.y, r);
-        fade.addColorStop(0, 'rgba(160,210,255,0.55)'); fade.addColorStop(1, 'rgba(160,210,255,0)');
-        c.fillStyle = fade;
-        const first = (v, origin) => v - ((((v - origin) % cell) + cell) % cell);
-        for (let x = first(m.x - r, p.x); x <= m.x + r; x += cell) c.fillRect(Math.round(x), m.y - r, 1, 2 * r);
-        for (let y = first(m.y - r, p.y); y <= m.y + r; y += cell) c.fillRect(m.x - r, Math.round(y), 2 * r, 1);
     },
 
     /**
@@ -555,6 +852,7 @@ extendClass(ProfileSelectionManager, {
      * The Flux-rendered backdrop (Backdrop Editor → WORKSHOP) wins; until one exists the floor is drawn here.
      */
     drawPartsBackdrop(c, W, H, p, cell, fit) {
+        this.ensurePartsSpace(c.canvas);
         const faction = String(this.pendingFaction || 'terran').toLowerCase();
         if (!this._partsBg || this._partsBg.faction !== faction) {
             const img = new Image();
@@ -573,99 +871,372 @@ extendClass(ProfileSelectionManager, {
             if (ready) {
                 const k = Math.max(full.width / img.naturalWidth, full.height / img.naturalHeight);
                 f.drawImage(img, (full.width - img.naturalWidth * k) / 2, (full.height - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
-            } else this.drawPartsShopFloor(f, W, H, Math.max(4, Math.round(base * 0.6)));
+            }
             this._partsFull = { key, full };
             this._partsPix = null;
         }
-        // Painted pixels per floor voxel: the room then grows with the zoom exactly like the ship (3 views at any zoom).
-        const d = base * cell / fit;
-        if (!this._partsPix || this._partsPix.d !== d) {
+        // Lit once per room, at a capped resolution, and only scaled for zoom and pan: baking it anew at every
+        // zoom step (a few hundred ms at fine voxel sizes) made zooming stutter.
+        const d = Math.max(1, base / ((this._partsLock && this._partsLock.unit) || 1));
+        const size = d * fit / base;                                             // canvas px per floor voxel
+        // A lamp being moved is switched off: the room is lit by the other one until it is set down.
+        const off = this.partsLampOff();
+        const lit = off == null ? JSON.stringify(this.partsLampSpots()) : 'off' + off + JSON.stringify(this.partsLampSpots().filter((_, n) => n !== off));
+        if (!this._partsPix || this._partsPix.d !== d || this._partsPix.lit !== lit) {
             const full = this._partsFull.full;
             const low = document.createElement('canvas');
             low.width = Math.ceil(full.width / d); low.height = Math.ceil(full.height / d);
             const l = low.getContext('2d');
             l.imageSmoothingQuality = 'high';
             l.drawImage(full, 0, 0, low.width, low.height);
-            l.fillStyle = 'rgba(3,5,10,0.55)'; l.fillRect(0, 0, low.width, low.height);
-            this._partsPix = { d, low };
+            const deck = document.createElement('canvas');
+            deck.width = low.width; deck.height = low.height;
+            this.drawPartsPlatform(deck.getContext('2d'), W / d, H / d);
+            this.lightPartsFloor(l, W / d, H / d, deck, !ready);
+            this._partsPix = { d, low, lit };
         }
-        // Centred under the ship and on its voxel lattice.
+        // Centred on the room's middle (`p`), never on the ship.
         const low = this._partsPix.low;
-        // The floor stands still while something on the ship is dragged.
-        const at = this._partsHold && this._partsBgAt ? this._partsBgAt : (this._partsBgAt = {
-            x: p.x + Math.round(p.width / 2 / cell - low.width / 2) * cell, y: p.y + Math.round(p.height / 2 / cell - low.height / 2) * cell });
-        const x = at.x, y = at.y;
-        c.drawImage(low, x, y, low.width * cell, low.height * cell);
+        const x = Math.round(p.x - low.width * size / 2), y = Math.round(p.y - low.height * size / 2);
+        this._partsFloorMap = { x, y, k: size / d, cell: size };
+        const room = this._partsRoomLayer || (this._partsRoomLayer = document.createElement('canvas'));
+        const roomKey = [this._partsFull.key, d, x, y, size, W, H, this._partsLampRev].join();
+        if (room.vfKey !== roomKey || room.vfLow !== low) {
+            room.vfKey = roomKey; room.vfLow = low;
+            room.width = W; room.height = H;
+            const r = room.getContext('2d');
+            r.imageSmoothingEnabled = false;
+            r.drawImage(low, x, y, low.width * size, low.height * size);
+            this.drawPartsFloodlights(r, W, H);
+        }
+        c.drawImage(room, 0, 0);
     },
 
-    /** Top-down floor plates and workshop gear along the edges, in pixel blocks of size u. */
-    drawPartsShopFloor(c, W, H, u) {
-        const box = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-        // An object seen from above: drop shadow, dark outline, body, lit top edge.
-        const solid = (x, y, w, h, body, lit) => {
-            box(x + u, y + u, w * u, h * u, 'rgba(0,0,0,0.45)');
-            box(x, y, w * u, h * u, '#07090e');
-            box(x + u / 2, y + u / 2, (w - 1) * u, (h - 1) * u, body);
-            box(x + u / 2, y + u / 2, (w - 1) * u, u / 2, lit);
-        };
-        const disc = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
-        // Floor plates with seams and rivets.
-        const tile = u * 14;
-        for (let ty = 0, j = 0; ty < H * 3; ty += tile, j++) for (let tx = 0, i = 0; tx < W * 3; tx += tile, i++) {
-            box(tx, ty, tile, tile, (i + j) % 2 ? '#1a1f29' : '#1d232e');
-            box(tx, ty, tile, 2, '#0b0e14'); box(tx, ty, 2, tile, '#0b0e14');
-            box(tx + 2, ty + 2, tile - 2, 1, 'rgba(255,255,255,0.07)');
-            [[u, u], [tile - 2 * u, u], [u, tile - 2 * u], [tile - 2 * u, tile - 2 * u]].forEach(([dx, dy]) => box(tx + dx, ty + dy, u / 2, u / 2, '#454e60'));
-        }
-        // Outer room: parked plates, crate stacks, drums and marked bays, each placed once.
+    /**
+     * Drifting space behind the editor: nebula and two star depths as tiling layers the browser moves itself
+     * (CSS transform), so the editor canvas, transparent there, is not repainted for it.
+     */
+    ensurePartsSpace(cv) {
+        if (!cv.parentNode || cv.previousElementSibling && cv.previousElementSibling.className === 'ps-space') return;
         const hash = (n) => { const v = Math.sin((n + 1) * 91.73) * 43758.5453; return v - Math.floor(v); };
-        for (let n = 0, gx = 0; gx < 3; gx++) for (let gy = 0; gy < 3; gy++) {
-            if (gx === 1 && gy === 1) continue;                              // the middle view keeps its own gear
-            for (let i = 0; i < 6; i++, n++) {
-                const x = (gx + 0.08 + hash(n * 3) * 0.75) * W, y = (gy + 0.08 + hash(n * 3 + 1) * 0.75) * H, kind = Math.floor(hash(n * 3 + 2) * 4);
-                if (kind === 0) solid(x, y, 10 + (n % 3) * 4, 8, '#3b4354', '#667089');
-                else if (kind === 1) { solid(x, y, 8, 8, '#54462c', '#8a7446'); solid(x + 9 * u, y + 3 * u, 6, 6, '#4a3a28', '#7a6040'); }
-                else if (kind === 2) [0, 1, 2].forEach((d) => { disc(x + d * 8 * u, y, 4 * u, '#07090e'); disc(x + d * 8 * u, y, 3.4 * u, d % 2 ? '#7a3a32' : '#2f6b4a'); disc(x + d * 8 * u, y, 1.2 * u, '#c9d2e0'); });
-                else { c.strokeStyle = '#2a3242'; c.lineWidth = u; c.strokeRect(x, y, 30 * u, 22 * u); solid(x + 4 * u, y + 4 * u, 14, 3, '#556074', '#8b96ad'); }
+        const tile = (paint) => {
+            const t = document.createElement('canvas');
+            t.width = t.height = 512;
+            paint(t.getContext('2d'));
+            return t.toDataURL();
+        };
+        const stars = (seed, count, size, dim) => tile((c) => {
+            for (let n = 0; n < count; n++) {
+                const x = Math.floor(hash(seed + n * 3) * 508), y = Math.floor(hash(seed + n * 3 + 1) * 508), b = hash(seed + n * 3 + 2);
+                c.fillStyle = `rgba(${b > 0.9 ? '255,224,190' : '200,220,255'},${(0.25 + b * 0.75) * dim})`;
+                c.fillRect(x, y, size, size);
             }
+        });
+        const nebula = tile((c) => {
+            for (let n = 0; n < 9; n++) {
+                const x = hash(n * 5) * 512, y = hash(n * 5 + 1) * 512, r = 70 + hash(n * 5 + 2) * 130;
+                for (let ox = -512; ox <= 512; ox += 512) for (let oy = -512; oy <= 512; oy += 512) {      // wraps seamlessly
+                    const g = c.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+                    g.addColorStop(0, ['rgba(60,80,170,0.20)', 'rgba(120,60,140,0.16)', 'rgba(40,120,140,0.14)'][n % 3]); g.addColorStop(1, 'rgba(0,0,0,0)');
+                    c.fillStyle = g; c.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r);
+                }
+            }
+        });
+        const space = document.createElement('div');
+        space.className = 'ps-space';
+        [[nebula, 0], [stars(1, 150, 1, 0.7), 110], [stars(900, 55, 2, 1), 55]].forEach(([url, seconds]) => {
+            const layer = document.createElement('i');
+            layer.style.backgroundImage = `url(${url})`;
+            layer.vfSpeed = seconds ? 512 / seconds : 0;               // px per second
+            space.appendChild(layer);
+        });
+        if (getComputedStyle(cv).position === 'static') cv.style.position = 'relative';      // paints above the layers
+        cv.parentNode.insertBefore(space, cv);
+        // Moved a few times a second by a timer: a running CSS animation makes the browser recomposite every frame.
+        if (document.documentElement.hasAttribute('data-vf-performance')) return;
+        const since = performance.now();
+        const timer = setInterval(() => {
+            if (!space.isConnected) { clearInterval(timer); return; }
+            const t = (performance.now() - since) / 1000;
+            Array.from(space.children).forEach((l) => { if (l.vfSpeed) l.style.transform = `translate3d(0, ${Math.round(t * l.vfSpeed) % 512}px, 0)`; });
+        }, 200);
+    },
+
+    /** The two floodlights: fixed spots in the room (they pan and zoom with the floor), given in canvas px. */
+    /** Where the lamps sit, as fractions of one view: just outside the platform (which spans 0.29 – 0.71). */
+    partsLampSpots() {
+        if (!this._partsLampPos) {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem('vfPartsLamps')); } catch (e) { /* defaults */ }
+            const ok = Array.isArray(saved) && saved.length === 2 && saved.every((v) => Array.isArray(v) && v.every(Number.isFinite));
+            this._partsLampPos = (ok ? saved : [[0.24, 0.2], [0.76, 0.2]]).map(([fx, fy]) => this.partsLampOrbit(fx, fy));
         }
+        return this._partsLampPos.map(([fx, fy], n) => [fx, fy, n ? '190,220,255' : '255,226,180']);
+    },
+    /** The lamps only circle the platform: the point of that ring towards (fx, fy). */
+    partsLampOrbit(fx, fy, turn = 0) {
+        // Only on the shadows' pixel angles, so lamp and shadow always line up. `turn` = steps along that ring.
+        const room = this._partsRoomLayer, W = (room && room.width) || 1418, H = (room && room.height) || 929;
+        const spots = [];
+        this.partsSlopes().forEach(([u, v]) => [[u, v], [-u, v], [u, -v], [-u, -v]].forEach(([x, y]) => {
+            const a = Math.atan2(y / (0.4 * H), x / (0.28 * W));             // ring point lying in that direction
+            if (!spots.some((q) => Math.abs(q - a) < 1e-6 || Math.abs(Math.abs(q - a) - 2 * Math.PI) < 1e-6)) spots.push(a);
+        }));
+        spots.sort((u, v) => u - v);
+        const want = Math.atan2((fy - 0.42) / 0.4, (fx - 0.5) / 0.28);
+        const off = (a) => Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+        const at = spots.reduce((best, a, n) => (off(a) < off(spots[best]) ? n : best), 0);
+        const a = spots[(at + turn + spots.length) % spots.length];
+        return [0.5 + 0.28 * Math.cos(a), 0.42 + 0.4 * Math.sin(a)];
+    },
+    partsSlopes() { return [[1, 0], [6, 1], [4, 1], [3, 1], [2, 1], [3, 2], [4, 3], [1, 1], [3, 4], [2, 3], [1, 2], [1, 3], [1, 4], [1, 6], [0, 1]]; },
+    /** Puts lamp `n` at (fx, fy) of the view; `done` stores it and lights the floor anew. */
+    movePartsLamp(n, fx, fy, done) {
+        this.partsLampSpots();
+        this._partsLampPos = this._partsLampPos.map((v, i) => (i === n ? this.partsLampOrbit(fx, fy) : v));
+        this._partsLampMoving = !done;
+        this._partsLampOff = done ? null : n;
+        this._partsLampRev = (this._partsLampRev || 0) + 1;                      // repaint
+        if (done) try { localStorage.setItem('vfPartsLamps', JSON.stringify(this._partsLampPos)); } catch (e) { /* not stored */ }
+    },
+    /** Index of the lamp that is switched off because it is being moved, else null. */
+    partsLampOff() { return this._partsLampMoving && this._partsLampOff != null ? this._partsLampOff : null; },
+    /** The lamp under the canvas point, else -1. */
+    partsLampAt(p) {
+        const m = this._partsFloorMap, cv = p && this._partsRoomLayer;
+        if (!m || !cv) return -1;
+        const reach = 16 * Math.max(3, 5 * m.k);
+        return this.partsLamps(cv.width, cv.height).findIndex((l) => Math.hypot(p.x - l.x, p.y - l.y) <= reach);
+    },
+    partsLamps(W, H) {
+        const m = this._partsFloorMap || { x: -W, y: -H, k: 1 };
+        return this.partsLampSpots()
+            .map(([fx, fy, color]) => ({ x: m.x + W * (1 + fx) * m.k, y: m.y + H * (1 + fy) * m.k, k: m.k, color }));
+    },
+
+    /**
+     * Lights the floor picture as an HDR image, once: linear values that may go far above 1 (lamp lenses),
+     * bloom from whatever is that bright, then tone mapping. One pixel per floor voxel, dithered.
+     * (W, H) = one view in picture px; the picture is three views wide and high.
+     */
+    lightPartsFloor(ctx, W, H, deck, open) {
+        // Over open space only the middle view holds anything, so only that (plus a rim) is worked on.
+        const ox = open ? Math.floor(W * 0.9) : 0, oy = open ? Math.floor(H * 0.9) : 0;
+        const w = open ? Math.min(ctx.canvas.width - ox, Math.ceil(W * 1.2)) : ctx.canvas.width;
+        const h = open ? Math.min(ctx.canvas.height - oy, Math.ceil(H * 1.2)) : ctx.canvas.height;
+        const img = ctx.getImageData(ox, oy, w, h), d = img.data;
+        const solid = deck.getContext('2d').getImageData(ox, oy, w, h).data;       // platform pixels take the lamp light
+        const hdr = new Float32Array(w * h * 3), bright = new Float32Array(w * h * 3);
+        const tx = W * 1.5, ty = H * 1.42;                              // the bay's middle, where the lamps aim
+        const lamps = this.partsLamps(W, H).map((l, n) => {
+            const spot = this.partsLampSpots()[n], m = { x: W * (1 + spot[0]), y: H * (1 + spot[1]), rgb: l.color.split(',').map((v) => Math.pow(v / 255, 2.2)) };
+            const len = Math.hypot(tx - m.x, ty - m.y) || 1;
+            return Object.assign(m, { ux: (tx - m.x) / len, uy: (ty - m.y) / len });
+        }).filter((_, n) => n !== this.partsLampOff());
+        const reach = H * 0.42;
+        for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+            const far = Math.hypot((x + ox - tx) / (W * 0.5), (y + oy - ty) / (H * 0.62));
+            const ambient = 0.05 + 1.15 * Math.exp(-far * far * 1.6);
+            const light = [ambient, ambient, ambient * 1.12];
+            lamps.forEach((l) => {
+                const dx = x + ox - l.x, dy = y + oy - l.y, dist = Math.hypot(dx, dy) || 1;
+                const cone = Math.pow(Math.max(0, (dx * l.ux + dy * l.uy) / dist), 10);       // a floodlight, not a bulb
+                const fall = 1 / (1 + (dist / reach) * (dist / reach) * 3);
+                const spill = 1 / (1 + (dist * dist) / (H * H * 0.004));
+                for (let k = 0; k < 3; k++) light[k] += l.rgb[k] * (7 * cone * fall + 1.6 * spill);
+            });
+            // Space glows by itself; only the platform is lit.
+            const on = solid[i * 4 + 3] > 128;
+            for (let k = 0; k < 3; k++) hdr[i * 3 + k] = on ? Math.pow(solid[i * 4 + k] / 255, 2.2) * light[k] : Math.pow(d[i * 4 + k] / 255, 2.2) * 1.5;
+        }
+        // The lenses are far brighter than white, so the bloom starts at them.
+        const u = Math.max(1, H / 70);
+        lamps.forEach((l) => {
+            const size = Math.max(2, Math.round(u * 1.5));
+            const lx = Math.round(l.x - ox + l.ux * u - size / 2), ly = Math.round(l.y - oy + l.uy * u - size / 2);
+            for (let py = Math.max(0, ly); py < Math.min(h, ly + size); py++)
+                for (let px = Math.max(0, lx); px < Math.min(w, lx + size); px++) hdr.set(l.rgb.map((v) => v * 14), (py * w + px) * 3);
+        });
+        // Bloom: what exceeds white bleeds over its surroundings (two wide box blurs).
+        for (let i = 0; i < hdr.length; i++) bright[i] = Math.max(0, hdr[i] - 1);
+        const blur = (r, weight) => {
+            let src = Float32Array.from(bright);
+            [0, 1, 2].flatMap(() => [[1, w, h, w], [w, h, w, 1]]).forEach(      // three rounds: a round glow, not a square
+                ([step, len, lines, line]) => {
+                const out = new Float32Array(src.length);
+                for (let n = 0; n < lines; n++) for (let k = 0; k < 3; k++) {
+                    const at = (q) => (q < 0 || q >= len ? 0 : src[(n * line + q * step) * 3 + k]);
+                    let sum = 0;
+                    for (let q = -r; q <= r; q++) sum += at(q);
+                    for (let q = 0; q < len; q++) { out[(n * line + q * step) * 3 + k] = sum / (2 * r + 1); sum += at(q + r + 1) - at(q - r); }
+                }
+                src = out;
+            });
+            for (let i = 0; i < hdr.length; i++) hdr[i] += src[i] * weight;
+        };
+        const small = Math.max(1, Math.round(u * 2));
+        blur(small, 0.6); blur(small * 2, 0.9);
+        const tone = (v) => Math.min(1, (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14));      // ACES fit
+        for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+            const dither = (((x & 1) * 2 + (y & 1) * 3) % 4) / 4 - 0.375;
+            for (let k = 0; k < 3; k++) d[i * 4 + k] = Math.round(Math.pow(tone(hdr[i * 3 + k]), 1 / 2.2) * 255 + dither);
+            // Over open space only the lamps' glow remains; the rest lets the drifting layers through.
+            if (open && solid[i * 4 + 3] <= 128) {
+                const a = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+                for (let k = 0; k < 3; k++) d[i * 4 + k] = a ? Math.round(d[i * 4 + k] * 255 / a) : 0;
+                d[i * 4 + 3] = a;
+            } else d[i * 4 + 3] = 255;
+        }
+        ctx.putImageData(img, ox, oy);
+    },
+
+    /** The two work lamps on their brackets, pixel art seen from above, each turned towards the bay's middle. */
+    drawPartsFloodlights(c, W, H) {
+        const m = this._partsFloorMap;
+        if (!m) return;
+        const tx = m.x + W * 1.5 * m.k, ty = m.y + H * 1.42 * m.k;
+        const px = m.cell, unit = Math.max(3, 5 * m.k);                    // ship pixel; canvas px per drawing unit
+        const span = Math.ceil(15 * unit / px);
+        const snap = (v, origin) => origin + Math.round((v - origin) / px) * px;
+        this.partsLamps(W, H).forEach((l, n) => {
+            const dark = n === this.partsLampOff();
+            const a = Math.atan2(ty - l.y, tx - l.x), cos = Math.cos(a), sin = Math.sin(a);
+            // A work lamp on its bracket, built of rounded metal: a swivel foot, a short neck and a domed head
+            // with its lens towards the bay. (f = towards the light, s = sideways; u / v = on screen.)
+            const METAL = ['#161a23', '#2a303d', '#414a5d', '#5d677d', '#808ba2', '#aab4c8', '#d5dcea'];
+            const metal = (v) => METAL[Math.max(0, Math.min(6, Math.round(v)))];
+            // A dome lit from the upper left, whichever way the lamp is turned.
+            const dome = (du, dv, r) => {
+                const nx = du / r, ny = dv / r, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+                return 0.6 - nx * 3 - ny * 3.6 + nz * 2.6;
+            };
+            const paint = (u, v) => {
+                const f = u * cos + v * sin, s = -u * sin + v * cos;
+                const glass = Math.hypot((f - 4.8) / 2.8, s / 5.2);
+                if (glass <= 1) {                                                       // lens in its ring
+                    if (glass > 0.72) return metal(dome(u - 4.8 * cos, v - 4.8 * sin, 6));
+                    if (dark) return glass < 0.3 ? '#4a5368' : '#232935';
+                    return glass < 0.38 ? '#ffffff' : `rgb(${l.color})`;
+                }
+                if (f * f + s * s <= 44) {                                              // head
+                    if (Math.abs(f + 1.6) < 0.55) return metal(dome(u, v, 6.8) - 2);    // seam around the shell
+                    if (Math.abs(f + 3.6) < 0.8 && Math.abs(Math.abs(s) - 3) < 0.8) return metal(dome(u, v, 6.8) + 2);   // rivets
+                    return metal(dome(u, v, 6.8));
+                }
+                if (f >= -10 && f < -5 && Math.abs(s) <= 2.4) {                          // neck: a round bar
+                    const t = s / 2.6;
+                    return metal(2.6 + Math.sqrt(Math.max(0, 1 - t * t)) * 1.8 - t * (cos * 2.2 - sin * 1.4));
+                }
+                const du = u + 11 * cos, dv = v + 11 * sin, foot = Math.hypot(du, dv);   // swivel foot on the bracket
+                if (foot <= 4.6) return foot < 1.4 ? '#c9a046' : metal(dome(du, dv, 5) - 0.6);
+                return null;
+            };
+            const solid = new Map();
+            for (let y = -span; y <= span; y++) for (let x = -span; x <= span; x++) {
+                const color = paint(x * px / unit, y * px / unit);
+                if (color) solid.set(x + ',' + y, [x, y, color]);
+            }
+            const cells = Array.from(solid.values());
+            if (dark) {                                                              // its bracket, live while it moves
+                const [fx, fy] = this.partsLampSpots()[n];
+                const lx = W * (1 + fx), ly = H * (1 + fy), mx = W * 1.5, my = H * 1.42, rx = W * 0.21, ry = H * 0.34;
+                const ax = Math.max(mx - rx, Math.min(mx + rx, lx)), ay = Math.max(my - ry, Math.min(my + ry, ly));
+                const steps = Math.ceil(Math.max(Math.abs(lx - ax), Math.abs(ly - ay)) * m.k / px);
+                for (let i = 0; i <= steps && steps; i++) {
+                    const x = snap(m.x + (ax + (lx - ax) * i / steps) * m.k, m.x), y = snap(m.y + (ay + (ly - ay) * i / steps) * m.k, m.y);
+                    c.fillStyle = '#3a4150'; c.fillRect(x - px, y - px, Math.ceil(px * 3), Math.ceil(px * 3));
+                    c.fillStyle = '#6b7486'; c.fillRect(x - px, y - px, Math.ceil(px * 3), Math.ceil(px));
+                }
+            }
+            const bx = snap(l.x, m.x), by = snap(l.y, m.y);                          // no shadow of its own
+            cells.forEach(([x, y, color]) => { c.fillStyle = color; c.fillRect(bx + x * px, by + y * px, Math.ceil(px), Math.ceil(px)); });
+            if (dark) return;                                                        // no glow while it is moved
+            c.save();
+            c.globalCompositeOperation = 'lighter';
+            const gx = l.x + cos * 6 * unit, gy = l.y + sin * 6 * unit;
+            const g = c.createRadialGradient(gx, gy, 0, gx, gy, 7 * unit);
+            g.addColorStop(0, `rgba(${l.color},0.35)`); g.addColorStop(1, `rgba(${l.color},0)`);
+            c.fillStyle = g; c.fillRect(gx - 7 * unit, gy - 7 * unit, 14 * unit, 14 * unit);
+            c.restore();
+        });
+    },
+
+    /**
+     * The raised platform the ship stands on, painted into the floor picture before it is lit: the same
+     * grey steel plates and seams as the deck, one picture pixel per voxel. (W, H) = one view in picture px.
+     */
+    drawPartsPlatform(c, W, H) {
+        const mx = Math.round(W * 1.5), my = Math.round(H * 1.42);
+        const rx = Math.max(6, Math.round(W * 0.21)), ry = Math.max(6, Math.round(H * 0.34));
+        const cut = Math.round(Math.min(rx, ry) * 0.45), lift = 2;
+        const inside = (x, y, d) => Math.abs(x) <= rx - d && Math.abs(y) <= ry - d && Math.abs(x) + Math.abs(y) <= rx + ry - cut - d * 1.5;
+        const put = (x, y, color) => { c.fillStyle = color; c.fillRect(mx + x, my + y, 1, 1); };
+        const hash = (x, y) => { const v = Math.sin(x * 12.99 + y * 78.23) * 43758.5453; return v - Math.floor(v); };
+        for (let y = -ry; y <= ry + lift + 2; y++) for (let x = -rx; x <= rx + 2; x++) {
+            if (inside(x, y, 0)) {
+                const plate = Math.round(70 + hash(Math.floor((x + rx) / 11), Math.floor((y + ry) / 11)) * 10 + (hash(x, y) - 0.5) * 5);
+                const seam = (x + rx) % 11 === 0 || (y + ry) % 11 === 0;
+                const worn = !inside(x, y, 3) && inside(x, y, 2) && hash(x, y) > 0.2;           // faded paint line
+                const v = seam ? plate - 18 : plate;
+                put(x, y, !inside(x, y, 1) ? '#262b35' : !inside(x, y - 1, 1) ? '#7b8393' : worn ? '#77704f' : `rgb(${v - 4},${v},${v + 7})`);
+            } else if (inside(x, y - 1, 0) || inside(x, y - lift, 0)) put(x, y, '#2a2f3a');
+        }
+        // Brackets that carry the floodlights outside the platform's flanks.
+        this.partsLampSpots().forEach(([fx, fy], n) => {
+            if (n === this.partsLampOff()) return;                  // it travels with its lamp (drawPartsFloodlights)
+            const lx = Math.round(W * (1 + fx)), ly = Math.round(H * (1 + fy));
+            const ax = Math.max(mx - rx, Math.min(mx + rx, lx)), ay = Math.max(my - ry, Math.min(my + ry, ly));   // nearest edge
+            const steps = Math.max(Math.abs(lx - ax), Math.abs(ly - ay));
+            for (let n = 0; n <= steps && steps; n++) {
+                const x = Math.round(ax + (lx - ax) * n / steps), y = Math.round(ay + (ly - ay) * n / steps);
+                c.fillStyle = '#3a4150'; c.fillRect(x - 1, y - 1, 3, 3);
+                c.fillStyle = '#6b7486'; c.fillRect(x - 1, y - 1, 3, 1);
+            }
+        });
+    },
+
+    /** The ship's hard drop shadow on the platform, one cast away from each lamp. */
+    drawPartsShipShadow(c, art, x, y, w, h) {
+        const m = this._partsFloorMap;
+        if (!m || !m.cell) return;
+        // On the ship's own pixel grid (finer than the floor's), locked to the ship: it cannot swim against it.
+        const W = c.canvas.width, H = c.canvas.height;
+        const fx = w / art.width, fy = h / art.height;
+        // Direction from each lamp to the platform's middle (not to the screen's, which changes with panning), snapped to
+        // pixel slopes with a short repeating stair (15 per quadrant): the edges stay even and don't ripple.
+        const tx = m.x + W * 1.5 * m.k, ty = m.y + H * 1.42 * m.k;
+        const slopes = this.partsSlopes();
+        const casts = this.partsLamps(W, H).filter((_, n) => n !== this.partsLampOff()).map((l) => {
+            const dx = tx - l.x, dy = ty - l.y, a = Math.atan2(Math.abs(dy), Math.abs(dx));
+            const [u, v] = slopes.reduce((best, q) => (Math.abs(Math.atan2(q[1], q[0]) - a) < Math.abs(Math.atan2(best[1], best[0]) - a) ? q : best));
+            const t = Math.max(1, Math.round(130 * m.k / fx / Math.hypot(u, v)));
+            return [u * t * Math.sign(dx || 1), v * t * Math.sign(dy || 1)];
+        });
+        const pad = Math.max(1, ...casts.map(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy))));
+        const cv = this._partsShadow || (this._partsShadow = document.createElement('canvas'));
+        cv.width = art.width + 2 * pad; cv.height = art.height + 2 * pad;
+        const sh = cv.getContext('2d');
+        // Drawn all the way from the ship to the far end, fading with the distance. Far copies first; each nearer
+        // one replaces what lies under it (erase, then draw), so alphas never pile up.
+        const most = Math.max(1, ...casts.map(([dx, dy]) => Math.max(Math.abs(dx), Math.abs(dy))));
+        for (let n = most; n >= 0; n--) casts.forEach(([dx, dy]) => {
+            const ax = pad + Math.round(dx * n / most), ay = pad + Math.round(dy * n / most);
+            sh.globalCompositeOperation = 'destination-out'; sh.globalAlpha = 1; sh.drawImage(art, ax, ay);
+            sh.globalCompositeOperation = 'source-over'; sh.globalAlpha = [1, 0.75, 0.5][Math.min(2, Math.floor(3 * n / (most + 1)))]; sh.drawImage(art, ax, ay);      // three hard bands
+        });
+        sh.globalAlpha = 1;
+        sh.globalCompositeOperation = 'source-in';                             // only the coverage counts: paint it black
+        sh.fillStyle = '#000'; sh.fillRect(0, 0, cv.width, cv.height);
         c.save();
-        c.translate(W, H);                                                   // the middle view
-        // Workbench on the right wall with tools lying on it.
-        const bx = W - 16 * u, by = H * 0.22;
-        solid(bx, by, 14, 36, '#4a3a28', '#7a6040');
-        [0, 1].forEach((i) => {                                             // open-end wrenches
-            const x = bx + (3 + i * 4) * u, y = by + 3 * u;
-            box(x, y, u, 9 * u, '#aab4c6');
-            box(x - u, y - u, u, 2 * u, '#aab4c6'); box(x + u, y - u, u, 2 * u, '#aab4c6');
-            disc(x + u / 2, y + 10 * u, 1.2 * u, '#aab4c6'); disc(x + u / 2, y + 10 * u, 0.5 * u, '#4a3a28');
-        });
-        box(bx + 3 * u, by + 18 * u, 7 * u, 2 * u, '#8b93a7'); box(bx + 6 * u, by + 18 * u, u, 8 * u, '#b5462f');   // hammer
-        solid(bx + 2 * u, by + 28 * u, 10, 6, '#b23b32', '#e0655a');        // toolbox
-        box(bx + 5 * u, by + 30 * u, 4 * u, u, '#07090e');
-        // Fuel drums in the top right corner.
-        [[W - 6 * u, 7 * u], [W - 14 * u, 6 * u]].forEach(([x, y]) => {
-            disc(x + u, y + u, 4 * u, 'rgba(0,0,0,0.45)');
-            disc(x, y, 4 * u, '#07090e'); disc(x, y, 3.5 * u, '#2f6b4a'); disc(x, y, 2.4 * u, '#3d8a60'); disc(x + u, y - u, 0.8 * u, '#c9d2e0');
-        });
-        // Spare plates and crates along the bottom.
-        solid(W - 26 * u, H - 14 * u, 10, 10, '#3b4354', '#667089');
-        solid(W - 15 * u, H - 11 * u, 8, 8, '#54462c', '#8a7446');
-        [0, 1, 2].forEach((i) => solid(W * 0.3 + i * 2 * u, H - 9 * u + i * u, 16, 4, '#556074', '#8b96ad'));
-        // Service cables snaking in from the bench.
-        [['#d0a02a', 0.38], ['#2f77c4', 0.62]].forEach(([color, at], i) => {
-            c.lineCap = 'round'; c.beginPath(); c.moveTo(W - 14 * u, H * at);
-            c.bezierCurveTo(W - 34 * u, H * at + (i ? 16 : -16) * u, W * 0.62, H * at - (i ? 10 : -10) * u, W * 0.55, H * at);
-            c.strokeStyle = '#07090e'; c.lineWidth = u * 1.6; c.stroke();
-            c.strokeStyle = color; c.lineWidth = u * 0.8; c.stroke();
-        });
-        c.restore();
-        // Lamp light falling on the middle of the bay.
-        c.save();
-        c.translate(W, H);
-        const light = c.createRadialGradient(W * 0.55, H * 0.45, 0, W * 0.55, H * 0.45, Math.max(W, H) * 0.7);
-        light.addColorStop(0, 'rgba(190,215,255,0.10)'); light.addColorStop(1, 'rgba(0,0,0,0.45)');
-        c.fillStyle = light; c.fillRect(-W, -H, W * 3, H * 3);
+        c.imageSmoothingEnabled = false;
+        const rx = W * 0.21 * m.k, ry = H * 0.34 * m.k;
+        const cut = Math.min(rx, ry) * 0.45;
+        c.beginPath();
+        [[-rx + cut, -ry], [rx - cut, -ry], [rx, -ry + cut], [rx, ry - cut], [rx - cut, ry], [-rx + cut, ry], [-rx, ry - cut], [-rx, -ry + cut]]
+            .forEach(([px, py], n) => c[n ? 'lineTo' : 'moveTo'](tx + px, ty + py));
+        c.closePath(); c.clip();
+        c.globalAlpha = 0.55;
+        c.drawImage(cv, x - pad * fx, y - pad * fy, cv.width * fx, cv.height * fy);
         c.restore();
     },
 

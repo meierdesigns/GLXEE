@@ -591,7 +591,11 @@ extendClass(StartScreenManager, {
         panel.appendChild(detail);
         const open = dets.find((d) => d.open) || dets[0];
         const requested = clusters.get(opts?.category);
-        if (requested) selectCluster(requested);
+        const goto = this._settingsGoto;
+        if (goto && items.has(goto)) {
+            this._settingsGoto = null;
+            show(goto);
+        } else if (requested) selectCluster(requested);
         else show(open.dataset.section);
     },
 });

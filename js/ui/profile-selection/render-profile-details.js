@@ -95,8 +95,8 @@ extendClass(ProfileSelectionManager, {
         // The markup is inserted by the caller: paint once it is in the page.
         requestAnimationFrame(() => this.paintCurrentShip(profile, shipId, 0));
         return `<div class="pd-ship-card"><div class="pd-ship-view"><canvas data-pd-ship></canvas><b>${this.shipName(shipId)}</b></div>` +
-            `<div class="pd-ship-stats">${stat('SPEED', cfg.speed, 'statSpeed', '#5ad8f0')}${stat('HULL', cfg.maxHealth, 'statHealth', '#6ee878')}` +
-            `${stat('ARMOR', cfg.armor, 'statArmor', '#f0b03c')}${stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', '#f06450')}</div></div>`;
+            `<div class="pd-ship-stats">${stat('THRUST', cfg.speed != null ? window.vfStats.thrust(cfg.speed) : null, 'statSpeed', window.vfStats.color('speed'))}${stat('HULL', cfg.maxHealth, 'statHealth', window.vfStats.color('hull'))}` +
+            `${stat('ARMOR', cfg.armor, 'statArmor', window.vfStats.color('armor'))}${stat('DAMAGE', cfg.weaponDamage || cfg.damage, 'statDamage', window.vfStats.color('damage'))}</div></div>`;
     },
 
     paintCurrentShip(profile, shipId, tries) {
@@ -442,6 +442,7 @@ extendClass(ProfileSelectionManager, {
         if (kitShip && typeof shipConfigManager !== 'undefined' && shipConfigManager.getConfig(kitShip)) {
             p.ownedShipIds = [kitShip];
             p.activeShipId = kitShip;
+            p.startShipId = kitShip;
             if (profileManager.discoverShipContents) profileManager.discoverShipContents(kitShip);
         }
         if (!p.shipUpgrades) p.shipUpgrades = {};

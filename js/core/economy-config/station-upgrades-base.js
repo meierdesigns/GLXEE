@@ -101,7 +101,7 @@ function createBaseStationUpgradeNodes() {
             id: 'impulse_drive',
             label: 'IMPULSE DRIVE',
             icon: 'hsTeleport',
-            maxLevel: 3,
+            maxLevel: 1,
             requires: 'core',
             requireLevel: 1,
             treeX: 72,
@@ -109,9 +109,7 @@ function createBaseStationUpgradeNodes() {
             desc: 'Stabilize home-galaxy station travel.',
             effect: (lv) => ({ impulseDrive: Math.min(1, lv) }),
             costs: [
-                { scrap: 70, ore: 30 },
-                { scrap: 140, ore: 60, crystal: 25 },
-                { scrap: 220, ore: 100, crystal: 50, voltex: 20 }
+                { scrap: 70, ore: 30 }
             ]
         },
         reactor: {

@@ -69,7 +69,7 @@ extendClass(ShipViewerUI, {
                 </div>
                 <div class="cv-stat-cluster">
                     <div class="cv-stat-cluster-title">Mobility</div>
-                    ${this.statRowHtml('statSpeed', 'Speed', s.speed)}
+                    ${this.statRowHtml('statSpeed', 'Thrust', window.vfStats.thrust(s.speed))}
                 </div>
                 <div class="cv-stat-cluster">
                     <div class="cv-stat-cluster-title">Abilities</div>

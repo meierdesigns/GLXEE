@@ -323,22 +323,7 @@ extendClass(HomeStationUI, {
         const replacedId = (moduleId && prevId && prevId !== moduleId) ? prevId : null;
         const res = shipLoadoutManager.setSlotModule(this.hangarShipId, kind, slotIndex, moduleId);
         if (!res.ok) {
-            let msg = 'SLOT UPDATE FAILED';
-            if (res.reason === 'NEED_WEAPON') msg = 'NEED AT LEAST ONE WEAPON';
-            if (res.reason === 'NEED_ENERGY') msg = 'NEED AN ENERGY CORE';
-            if (res.reason === 'NEED_CHARGE_SHOT') msg = 'NEED CHARGE SHOT FIRST';
-            if (res.reason === 'NEED_CHARGE_DRIVE') msg = 'NEED CHARGE DRIVE FIRST';
-            if (res.reason === 'NO_SLOT') msg = 'NO SLOT';
-            if (res.reason === 'TOO_BIG') {
-                // Size is per slot: nose gun starts M, everything else S;
-                // each can be upgraded — say which applies here.
-                const slm = shipLoadoutManager;
-                const split = slm.isSplitSlot && slm.isSplitSlot(this.hangarShipId, kind, slotIndex);
-                msg = this.hangarModuleLabel(moduleId) + ' (' + slm.slotSizeLabel(res.need) + ')'
-                    + ' DOESN\'T FIT · SLOT IS ' + slm.slotSizeLabel(res.have)
-                    + (split ? ' (SPLIT) · MOVE IT TO THE CENTRE OR UPGRADE THE SLOT' : ' · UPGRADE THE SLOT');
-            }
-            if (res.reason === 'AREA_OFF') msg = 'THAT AREA IS OFF';
+            const msg = this.slotFailText(res, this.hangarShipId, kind, moduleId, slotIndex);
             if (sourceEl) this.playButtonResult(sourceEl, false, msg);
             else {
                 // The hangar has no status line: show it as a toast.

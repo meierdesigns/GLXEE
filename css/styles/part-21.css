@@ -285,19 +285,17 @@ html body .hs-ship-table .hs-ship-stat b { display: block; color: var(--stat, va
 /* Storage hover / selected part would change this ship stat — punch the number. */
 html body .hs-ship-table .hs-ship-stat.is-worse b {
     color: #ff6a5d !important;
-    text-shadow: 0 0 0 1px #05060a, 0 0 10px color-mix(in srgb, #ff4d4d 75%, transparent);
+    text-shadow: 0 0 0 1px #05060a, 0 0 5px #ff4d4d, 0 0 14px #ff4d4d;
 }
-html body .hs-ship-table .hs-ship-stat.is-worse {
-    outline: 2px solid color-mix(in srgb, #ff4d4d 70%, transparent);
-    outline-offset: 2px;
+html body .hs-ship-table .hs-ship-stat.is-worse .hs-ship-stat-ico img {
+    filter: drop-shadow(0 0 1px #05060a) drop-shadow(0 0 6px #ff4d4d);
 }
 html body .hs-ship-table .hs-ship-stat.is-better b {
     color: #6dff8a !important;
-    text-shadow: 0 0 0 1px #05060a, 0 0 10px color-mix(in srgb, #6dff8a 75%, transparent);
+    text-shadow: 0 0 0 1px #05060a, 0 0 5px #6dff8a, 0 0 14px #6dff8a;
 }
-html body .hs-ship-table .hs-ship-stat.is-better {
-    outline: 2px solid color-mix(in srgb, #6dff8a 70%, transparent);
-    outline-offset: 2px;
+html body .hs-ship-table .hs-ship-stat.is-better .hs-ship-stat-ico img {
+    filter: drop-shadow(0 0 1px #05060a) drop-shadow(0 0 6px #6dff8a);
 }
 
 /* Craft tab: roomy rows that use the width; big name, large cost tiles, icon-only craft button. */

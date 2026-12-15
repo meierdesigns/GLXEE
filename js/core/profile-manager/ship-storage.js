@@ -313,6 +313,7 @@ extendClass(ProfileManager, {
             (map[bucket] || []).forEach((id) => {
                 if (!id) return;
                 if (this._ownedStorageCount(profile, bucket, id) > 0) return; // owned parts always show (station/ship)
+                if (profile.soldParts && profile.soldParts[bucket + ':' + id]) return; // sold on purpose
                 if (this.getShipStorageQty(profile, shipId, bucket, id) > 0) return; // filed or equipped here
                 // Starter part not equipped/filed on this ship: only restore if no other ship holds it.
                 if (this._allocatedStorageCount(profile, bucket, id) > 0 || this._equippedStorageCountAll(profile, bucket, id) > 0) return;

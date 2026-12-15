@@ -49,6 +49,17 @@ extendClass(GamepadManager, {
     },
 
     updateMenu(gamepad) {
+        // Shop: X / LB / RB are free in menus and drive equip + area jumps.
+        const held = this._shopPad || (this._shopPad = {});
+        for (const [name, index] of [['x', 2], ['lb', 4], ['rb', 5]]) {
+            const down = this.isButtonPressed(gamepad, index);
+            if (down && !held[name] && typeof inStageShop !== 'undefined' && inStageShop.isOpen
+                && controlBindings.padAction('menu', index) === 'none') {
+                if (typeof gamepadCursor !== 'undefined') gamepadCursor.markGamepad();
+                inStageShop.padButton(name);
+            }
+            held[name] = down;
+        }
         const actions = this.readActions(gamepad, 'menu', this._padActions);
         this.addStickDirections(gamepad, actions);
         for (const [direction, key] of Object.entries(PAD_DIRECTIONS)) {

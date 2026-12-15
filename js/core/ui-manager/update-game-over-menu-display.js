@@ -34,6 +34,47 @@ extendClass(UIManager, {
         }
     },
 
+    /** Fire button / fire keys currently down (keyboard or gamepad). */
+    isFireHeld() {
+        const input = window.game && window.game.inputHandler;
+        if (input && [' ', 'Space', 'a', 'A', 's', 'S', 'd', 'D'].some((k) => input.keys[k])) return true;
+        if (typeof gamepadManager === 'undefined' || !navigator.getGamepads) return false;
+        return Array.from(navigator.getGamepads()).some((pad) => pad && pad.connected
+            && gamepadManager.readActions(pad, 'combat', new Set()).has('fire'));
+    },
+
+    /** End screens open locked: no button works until a direction is pressed with fire released. */
+    armEndScreenLock(overlay) {
+        this.endScreenLocked = true;
+        overlay.classList.add('vf-end-locked');
+        if (overlay.dataset.lockBound) return;
+        overlay.dataset.lockBound = '1';
+        // Mouse: only blocked while fire is still held.
+        overlay.addEventListener('click', (event) => {
+            if (!event.target.closest('.victory-button') || !this.isFireHeld()) return;
+            event.preventDefault();
+            event.stopPropagation();
+        }, true);
+        overlay.addEventListener('mouseover', (event) => {
+            if (event.target.closest('.victory-button') && !this.isFireHeld()) this.releaseEndScreenLock();
+        });
+    },
+
+    releaseEndScreenLock() {
+        this.endScreenLocked = false;
+        document.querySelectorAll('.vf-end-locked').forEach((el) => el.classList.remove('vf-end-locked'));
+    },
+
+    /** True = swallow this key; a fresh arrow press without fire unlocks. */
+    endScreenKeyLocked(event) {
+        if (!this.endScreenLocked) return false;
+        if (/^Arrow/.test(event.key) && !event.repeat && !this.isFireHeld()) {
+            this.releaseEndScreenLock();
+            return false;
+        }
+        return true;
+    },
+
     handleVictoryInput(event) {
         event.preventDefault();
         if (typeof event.stopPropagation === 'function') event.stopPropagation();
@@ -47,6 +88,8 @@ extendClass(UIManager, {
             }
             return;
         }
+
+        if (this.endScreenKeyLocked(event)) return;
 
         // Buttons sit side by side: every arrow steps through the visible ones.
         const count = this.getVictoryButtons().length || this.victoryMenuItems.length || 1;

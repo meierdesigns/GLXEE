@@ -161,12 +161,12 @@ extendClass(HomeStationUI, {
             `</div>`;
     },
 
-    resolveResourceTradeQty(profile, resourceId, bag, mode) {
+    resolveResourceTradeQty(profile, resourceId, bag, mode, quantity) {
         const stockMap = bag === 'cargo'
             ? ((profile.cargo && profile.cargo.resources) || {})
             : (profile.resources || {});
         const stock = Math.max(0, Math.round(Number(stockMap[resourceId]) || 0));
-        const selected = this.shopResourceQty;
+        const selected = quantity || this.shopResourceQty;
         if (selected !== 'all') {
             return Math.max(1, Math.round(Number(selected) || 1));
         }
@@ -176,9 +176,10 @@ extendClass(HomeStationUI, {
         const credits = (typeof profileManager !== 'undefined' && profileManager.getCredits)
             ? profileManager.getCredits(profile)
             : Math.max(0, Math.round(Number((profile && profile.credits) || 0)));
-        const cap = (typeof profileManager !== 'undefined' && profileManager.getResourceBagCap)
+        // Same per-resource limit as the silo and buyShopResource.
+        const cap = bag === 'cargo'
             ? profileManager.getResourceBagCap(bag, profile)
-            : 80;
+            : profileManager.getResourceCap(profile, resourceId);
         const room = Math.max(0, cap - stock);
         if (room < 1 || typeof economyConfig === 'undefined') return 0;
         const unitCost = economyConfig.getResourceBuyCost(resourceId, 1);
@@ -232,50 +233,49 @@ extendClass(HomeStationUI, {
                 sellPay: sellPay
             };
         });
-        if (this.shopSort === 'cost') {
-            entries.sort((a, b) => (a.costTotal || 0) - (b.costTotal || 0) || a.name.localeCompare(b.name));
-        } else if (this.shopSort === 'tier') {
-            entries.sort((a, b) => (b.stock || 0) - (a.stock || 0) || a.name.localeCompare(b.name));
-        } else {
-            entries.sort((a, b) => a.name.localeCompare(b.name));
-        }
         const qtyLabel = qtyMode === 'all' ? 'ALL' : ('×' + qtyMode);
-        return entries.map((e) => {
-            const afford = e.buyCost ? this.canAffordCredits(e.buyCost, profile) : false;
-            const canSell = e.stock >= 1 && e.sellQty > 0;
-            const buyHtml = e.buyCost
-                ? `<span class="hs-cost-grid hs-res-buy-grid">` +
-                    `<span class="hs-cost-cell hs-res-credits${credits < (e.buyCost.credits || 0) ? ' hs-cost-short' : ''}">` +
-                    `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20')}</span>` +
-                    `<span class="hs-cost-amt">${e.buyCost.credits || 0}</span>` +
-                    `</span></span>`
-                : '<span class="hs-muted">—</span>';
-            const sellHtml = e.sellPay
-                ? `<span class="hs-cost-grid hs-res-sell-grid">` +
-                    `<span class="hs-cost-cell hs-res-credits">` +
-                    `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20')}</span>` +
-                    `<span class="hs-cost-amt">+${e.sellPay.credits || 0}</span>` +
-                    `</span></span>`
-                : '<span class="hs-muted">—</span>';
-            const metaQty = qtyMode === 'all'
-                ? (`ALL · buy ${e.buyQty} / sell ${e.sellQty}`)
-                : (qtyLabel + ' · ' + bag.toUpperCase());
-            return `<div class="hs-line hs-shop-line hs-shop-res-line">` +
-                `<span class="hs-line-name">` +
-                `<span class="hs-chip-icon">${this.iconHtml(this.resourceIconKey(e.id), 32, 'hs-pixel')}</span>` +
-                `<span class="hs-line-text">` +
-                `<strong>${e.name}</strong>` +
-                `<span class="hs-line-meta">${metaQty}</span>` +
-                `</span></span>` +
-                `<span class="hs-res-stock-col hs-res-stock">${e.stock}</span>` +
-                `<span class="hs-res-price-pair">` +
-                `<span class="hs-res-price-buy">${buyHtml}</span>` +
-                `<span class="hs-res-price-sell">${sellHtml}</span>` +
+        const coin = this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20');
+        const stats = profileManager.getStationStats(profile);
+        const baseCap = (economyConfig.stationBaseStats && economyConfig.stationBaseStats.resourceCap) || 80;
+        const cards = entries.map((e) => {
+            // Same store limits and silo art as the station's resource chambers.
+            const cap = Math.max(1, (bag === 'cargo' ? stats.cargoCap : profileManager.getResourceCap(profile, e.id, stats)) || 80);
+            const pct = Math.max(0, Math.min(100, Math.round(e.stock / cap * 100)));
+            const color = (economyConfig.resourceColors && economyConfig.resourceColors[e.id]) || 'var(--color-primary)';
+            const casing = typeof physicalItem !== 'undefined'
+                ? physicalItem.wrapChamber(e.id, 48, 140, color, pct, Math.max(1, Math.min(100, Math.round(baseCap / cap * 100))))
+                : '';
+            const button = (mode, q) => {
+                const buying = mode === 'buy';
+                let qty = e.tradeable ? this.resolveResourceTradeQty(profile, e.id, bag, mode, q) : 0;
+                // A purchase only fills the remaining room, so price exactly that.
+                if (buying) qty = Math.min(qty, Math.max(0, cap - e.stock));
+                // A blocked purchase (full store, no credits) still shows its price:
+                // the requested amount, for ALL whatever would fill the store.
+                const priceQty = !buying ? qty : (qty || (q === 'all' ? Math.max(0, cap - e.stock) : q));
+                const value = !e.tradeable || (!buying && !qty) ? null : buying
+                    ? (economyConfig.getResourceBuyCost(e.id, priceQty) || { credits: 0 }).credits
+                    : (economyConfig.getResourceSellPayout(e.id, qty) || {}).credits;
+                const short = buying && value > credits;
+                const ok = buying ? e.tradeable && qty > 0 && !short : value != null && e.stock >= qty;
+                return `<button class="action-button hs-line-action${buying ? '' : ' hs-sell-btn'}${short ? ' hs-cost-short' : ''}" ` +
+                    `data-${mode}-res="${e.id}" data-qty="${q}" aria-label="${mode} ${q} ${e.name}" ${ok ? '' : 'disabled'}>` +
+                    `<span class="vfs-res-price">${coin}<b>${value == null ? '—' : (buying ? '' : '+') + value}</b></span></button>`;
+            };
+            const row = (mode) => `<span class="vfs-res-trade is-${mode}"><em>${mode.toUpperCase()}</em>` +
+                `${this._resourceQtyOptions.map((q) => button(mode, q)).join('')}</span>`;
+            return `<div class="hs-shop-line hs-shop-res-line vfs-res-card vfs-res-${e.id}">` +
+                `<span class="vfs-res-gauge">` +
+                `<span class="vfs-res-head"><span class="vfs-res-ico" aria-hidden="true">${this.iconHtml(this.resourceIconKey(e.id), 20, 'hs-pixel hs-pixel-20', false)}</span>` +
+                `<strong class="vfs-res-name">${e.name}</strong></span>` +
+                `<span class="vfs-res-tank" role="meter" aria-label="${e.name} fill level" aria-valuemin="0" aria-valuemax="${cap}" aria-valuenow="${e.stock}">${casing}</span>` +
+                `<span class="vfs-res-stock"><b>${e.stock}</b><small>/${cap}</small></span>` +
                 `</span>` +
                 `<span class="hs-line-actions">` +
-                `<button class="action-button hs-line-action" data-buy-res="${e.id}" ${afford ? '' : 'disabled'}>BUY</button>` +
-                `<button class="action-button hs-line-action hs-sell-btn" data-sell-res="${e.id}" ${canSell ? '' : 'disabled'}>SELL</button>` +
-                `</span></div>`;
+                `<span class="vfs-res-trade is-head" aria-hidden="true"><em></em>` +
+                `${this._resourceQtyOptions.map((q) => `<b>${q === 'all' ? 'ALL' : '×' + q}</b>`).join('')}</span>` +
+                `${row('buy')}${row('sell')}</span></div>`;
         }).join('');
+        return `<div class="vfs-res-grid">${cards}</div>`;
     },
 });

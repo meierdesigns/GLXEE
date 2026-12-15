@@ -214,7 +214,7 @@ extendClass(HomeStationUI, {
             const short = have < creditNeed;
             const missing = short ? (creditNeed - have) : 0;
             cells.push(
-                `<span class="hs-cost-cell hs-res-credits${short ? ' hs-cost-short' : ''}" title="${short ? ('NEED ' + missing) : 'CREDITS'}">` +
+                `<span class="hs-cost-cell hs-res-credits${short ? ' hs-cost-short' : ''}" aria-label="${short ? ('NEED ' + missing) : 'CREDITS'}">` +
                 `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey('credits'), 20, 'hs-pixel hs-pixel-20')}</span>` +
                 `<span class="hs-cost-amt"${short ? ` data-need="−${missing}"` : ''}>${creditNeed}</span>` +
                 `</span>`
@@ -236,7 +236,7 @@ extendClass(HomeStationUI, {
             ].filter(Boolean).join(' ');
             const needAttr = short ? ` data-need="−${missing}"` : '';
             cells.push(
-                `<span class="${classes}" title="${short ? ('NEED ' + missing) : String(id).toUpperCase()}">` +
+                `<span class="${classes}" aria-label="${short ? ('NEED ' + missing) : String(id).toUpperCase()}">` +
                 `<span class="hs-cost-icon">${this.iconHtml(this.resourceIconKey(id), 20, 'hs-pixel hs-pixel-20')}</span>` +
                 `<span class="hs-cost-amt"${needAttr}>${n}</span>` +
                 `</span>`
@@ -246,3 +246,23 @@ extendClass(HomeStationUI, {
         return `<span class="hs-cost-grid">${cells.join('')}</span>`;
     },
 });
+
+// Hovering or focusing anything with a price lights up that price and the matching wallet counters.
+(function bindCostHighlight() {
+    let lit = null;
+    const mark = (target) => {
+        const box = target && target.closest ? target.closest('.hs-area-card, .hs-line, .hs-craft-line') : null;
+        if (box === lit) return;
+        lit = box;
+        document.querySelectorAll('.is-needed, .is-pricing').forEach((el) => el.classList.remove('is-needed', 'is-pricing'));
+        const cells = box ? box.querySelectorAll('.hs-cost-cell') : [];
+        if (!cells.length) return;
+        box.classList.add('is-pricing');
+        cells.forEach((cell) => {
+            const cls = Array.from(cell.classList).find((c) => c.indexOf('hs-res-') === 0);
+            if (cls) document.querySelectorAll(`[data-wallet-resource="${cls.slice(7)}"]`).forEach((el) => el.classList.add('is-needed'));
+        });
+    };
+    document.addEventListener('pointerover', (e) => mark(e.target), true);
+    document.addEventListener('focusin', (e) => mark(e.target), true);
+}());

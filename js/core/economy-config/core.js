@@ -96,10 +96,12 @@ class EconomyConfig {
             craftDiscount: 0,
             dropBonus: 0
         };
-        this.stationUpgradeNodes = {
+        this.stationUpgradeNodes = extendStationUpgradeLevels({
             ...createBaseStationUpgradeNodes(),
-            ...createAdvancedStationUpgradeNodes()
-        };
+            ...createAdvancedStationUpgradeNodes(),
+            ...createFactionStationUpgradeNodes()
+        });
+        Object.assign(this.stationUpgradeNodes, createShipStationUpgradeNodes());
         this.stationUpgradeOrder = [
             'core', 'storage', 'hangar', 'cargo', 'impulse_drive', 'reactor',
             'compactor', 'docking_ring', 'fabricator', 'warp_drive', 'cooling',
@@ -107,7 +109,7 @@ class EconomyConfig {
             'vault_omega', 'fleet_yard', 'quantum_array', 'stargate',
             'embassy', 'trade_desk', 'war_room',
             'armory', 'arm_plasma', 'arm_missile', 'arm_ion', 'arm_railgun', 'arm_pierce', 'arm_nova'
-        ];
+        ].concat(Object.keys(createFactionStationUpgradeNodes()), Object.keys(createShipStationUpgradeNodes()));
         /** Warp level required to travel to each galaxy (milky_way always free). */
         this.galaxyWarpRequirement = {
             milky_way: 0,
@@ -127,34 +129,34 @@ class EconomyConfig {
         this.maxShipFrameLevel = 8;
         this.moduleUpgradeDefs = {
             weapons: {
-                power: { label: 'POWER', desc: '+Damage (scales hard at high L)', maxLevel: 5, costMul: 1.2 },
-                cyclic: { label: 'CYCLIC', desc: '−Cooldown', maxLevel: 5, costMul: 1.0 },
-                barrel: { label: 'BARREL', desc: '+Projectiles / spread', maxLevel: 5, costMul: 1.4 }
+                power: { label: 'FIREPOWER', desc: '+Damage (scales hard at high L)', maxLevel: 5, costMul: 1.2 },
+                cyclic: { label: 'FIRE RATE', desc: '−Cooldown', maxLevel: 5, costMul: 1.0 },
+                barrel: { label: 'SALVO', desc: '+Projectiles / spread', maxLevel: 5, costMul: 1.4 }
             },
             defenses: {
-                capacity: { label: 'CAPACITY', desc: '+Shield / armor value', maxLevel: 5, costMul: 1.15 },
-                harden: { label: 'HARDEN', desc: 'Damage reduction', maxLevel: 5, costMul: 1.35 },
-                recover: { label: 'RECOVER', desc: '+Regen', maxLevel: 5, costMul: 0.95 }
+                capacity: { label: 'ENDURANCE', desc: '+Shield / armor value', maxLevel: 5, costMul: 1.15 },
+                harden: { label: 'TOUGHNESS', desc: 'Damage reduction', maxLevel: 5, costMul: 1.35 },
+                recover: { label: 'RECOVERY', desc: '+Regen', maxLevel: 5, costMul: 0.95 }
             },
             abilities: {
-                efficiency: { label: 'EFFICIENCY', desc: '−Cooldown', maxLevel: 5, costMul: 1.05 },
-                potency: { label: 'POTENCY', desc: '+Effect strength', maxLevel: 5, costMul: 1.3 },
-                duration: { label: 'DURATION', desc: '+Duration', maxLevel: 5, costMul: 1.1 }
+                efficiency: { label: 'READINESS', desc: '−Cooldown', maxLevel: 5, costMul: 1.05 },
+                potency: { label: 'IMPACT', desc: '+Effect strength', maxLevel: 5, costMul: 1.3 },
+                duration: { label: 'STAMINA', desc: '+Duration', maxLevel: 5, costMul: 1.1 }
             },
             charge: {
-                focus: { label: 'FOCUS', desc: '−Charge time (shot & drive)', maxLevel: 5, costMul: 1.15 },
-                output: { label: 'OUTPUT', desc: '+Charge power / shield fill / burst', maxLevel: 5, costMul: 1.4 },
-                ballast: { label: 'BALLAST', desc: '−Slowdown while drive-charging', maxLevel: 5, costMul: 0.9 }
+                focus: { label: 'QUICKNESS', desc: '−Charge time (shot & drive)', maxLevel: 5, costMul: 1.15 },
+                output: { label: 'BURST', desc: '+Charge power / shield fill / burst', maxLevel: 5, costMul: 1.4 },
+                ballast: { label: 'AGILITY', desc: '−Slowdown while drive-charging', maxLevel: 5, costMul: 0.9 }
             },
             energy: {
-                capacity: { label: 'CAPACITY', desc: '+Energy pool', maxLevel: 5, costMul: 1.2 },
-                regen: { label: 'REGEN', desc: '+Energy recharge', maxLevel: 5, costMul: 1.1 },
-                efficiency: { label: 'EFFICIENCY', desc: '−Power drain', maxLevel: 5, costMul: 1.25 }
+                capacity: { label: 'RESERVES', desc: '+Energy pool', maxLevel: 5, costMul: 1.2 },
+                regen: { label: 'SUPPLY', desc: '+Energy recharge', maxLevel: 5, costMul: 1.1 },
+                efficiency: { label: 'ECONOMY', desc: '−Power drain', maxLevel: 5, costMul: 1.25 }
             },
             collector: {
-                radius: { label: 'RADIUS', desc: '+Pickup collect radius', maxLevel: 6, costMul: 0.85 },
-                yield: { label: 'YIELD', desc: '+Resources per kill drop', maxLevel: 6, costMul: 1.25 },
-                magnet: { label: 'MAGNET', desc: '+Pull strength toward ship', maxLevel: 6, costMul: 1.0 }
+                radius: { label: 'REACH', desc: '+Pickup collect radius', maxLevel: 6, costMul: 0.85 },
+                yield: { label: 'SALVAGE', desc: '+Resources per kill drop', maxLevel: 6, costMul: 1.25 },
+                magnet: { label: 'PULL', desc: '+Pull strength toward ship', maxLevel: 6, costMul: 1.0 }
             }
         };
         /** Category base materials for module-type upgrades (scaled by level + track). */

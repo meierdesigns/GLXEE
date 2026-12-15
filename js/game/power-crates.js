@@ -398,7 +398,7 @@ extendClass(PickupManager, {
         if (slots.some((s) => bm.weaponAmmoMax(s.id) > 0)) types.push('ammo');
         if (slots.some((s) => !bm.weaponAmmoMax(s.id))) types.push('cell');
         return types.filter((t) => t === 'ammo'
-            ? (profileManager.ammoChamber() || { rounds: 0, max: 0 }).rounds < VF_AMMO_CHAMBER_MAX
+            ? ((c) => c.rounds < c.max)(profileManager.ammoChamber() || { rounds: 0, max: 0 })
             : t === 'cell' || profileManager.countShipSupply(t) < VF_SUPPLY_SHIP_MAX);
     },
 
@@ -415,7 +415,7 @@ extendClass(PickupManager, {
         // Extra boxes only when a gun is low and the hold has nothing left for it.
         const low = this.pickups.some((p) => p.ammoBox) ? null : this.supplyTypes()
             .find((t) => t === 'ammo'
-                ? (profileManager.ammoChamber() || { rounds: 0, max: 1 }).rounds / VF_AMMO_CHAMBER_MAX <= AMMO_LOW_SHARE
+                ? ((c) => c.rounds / c.max)(profileManager.ammoChamber() || { rounds: 0, max: 1 }) <= AMMO_LOW_SHARE
                 : this.supplyNeed(t) <= AMMO_LOW_SHARE && !profileManager.countShipSupply(t));
         if (!low) { this.ammoTimer = null; return; }
         if (this.ammoTimer == null) this.ammoTimer = 4000;   // first box soon after running low

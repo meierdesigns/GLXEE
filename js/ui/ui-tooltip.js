@@ -174,6 +174,23 @@ class UiTooltipManager {
         }, delay);
     }
 
+    /** Icon + colour code for a "LABEL: value" row; the same stat always looks the same. */
+    _styleRow(k, v, label, value) {
+        const key = String(label).trim().toUpperCase();
+        const hit = window.vfStats.match(key);
+        const color = hit.color;
+        k.style.color = color;
+        k.style.opacity = '1';
+        const ico = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? String(iconRenderer.imgHtml(hit.icon, 16, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
+            : '';
+        if (ico) k.insertAdjacentHTML('afterbegin', '<span style="display:inline-block;vertical-align:middle;margin-right:6px">' + ico + '</span>');
+        // Value: gains green, losses red, otherwise numbers carry the row colour.
+        const sign = /^\+\d/.test(value) ? '#6dff8a' : (/^[−-]\d/.test(value) ? '#ff6a5d' : '');
+        if (sign) v.style.color = sign;
+        else if (/^[\d.]+(\/\d+)?$/.test(value)) v.style.color = color;
+    }
+
     reveal(anchor, text) {
         const tip = this.ensureEl();
         // Optional heading (data-ui-tip-head) and "LABEL: value" rows laid out
@@ -295,6 +312,7 @@ class UiTooltipManager {
                     const v = document.createElement('span');
                     v.className = 'ui-tooltip-val';
                     v.textContent = m[2];
+                    this._styleRow(k, v, m[1], m[2]);
                     row.append(k, v);
                 } else {
                     const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
@@ -347,9 +365,9 @@ class UiTooltipManager {
                         if (sm) {
                             const delta = this._weaponStatDeltas(anchor, sm);
                             return [
-                                ['statDamage', sm[1], '#ff6a4a', delta[0], 'DAMAGE'],
-                                ['statSpeed', sm[2], '#4ad8ff', delta[1], 'SHOT SPEED'],
-                                sm[3] ? ['shotRapid', sm[3], '#ffa04a', delta[2], 'FIRE RATE'] : null
+                                [window.vfStats.icon('damage'), sm[1], window.vfStats.color('damage'), delta[0], 'DAMAGE'],
+                                [window.vfStats.icon('shotSpeed'), sm[2], window.vfStats.color('shotSpeed'), delta[1], 'SHOT SPEED'],
+                                sm[3] ? [window.vfStats.icon('fireRate'), sm[3], window.vfStats.color('fireRate'), delta[2], 'FIRE RATE'] : null
                             ].filter(Boolean);
                         }
                         // What the weapon consumes is a filled banner, not one stat among others.
@@ -384,14 +402,21 @@ class UiTooltipManager {
                         // (render-shop-tab.js hangarModuleTip, concrete numbers computed from
                         // this ship's own base stats) -> same icon as the matching ship stat
                         // elsewhere instead of plain text.
-                        const statIcon = { SPEED: 'statSpeed', DAMAGE: 'statDamage', ARMOR: 'statArmor', 'FIRE RATE': 'shotRapid' };
-                        const statCol = { SPEED: '#4ad8ff', DAMAGE: '#ff6a4a', ARMOR: '#5ce1ff', 'FIRE RATE': '#ffa04a' };
+                        const flight = line.split(' · ')[0].match(/^([+−])(\d+) MW THRUST$/);
+                        if (flight) {
+                            const st = window.vfStats.get('speed');
+                            const chip = [st.icon, flight[1] + flight[2] + ' MW THRUST', st.color, flight[1] === '−' ? 'down' : 'up'];
+                            const armor = line.match(/ · ([+-]\d+) ARMOR$/);
+                            const ar = window.vfStats.get('armor');
+                            return armor ? [chip, [ar.icon, armor[1] + ' ARMOR', ar.color, Number(armor[1]) < 0 ? 'down' : 'up']] : [chip];
+                        }
                         const statParts = line.split(' · ').map((part) => part.match(/^([+-]\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/));
                         if (statParts.length && statParts.every(Boolean)) {
                             return statParts.map((pm) => {
                                 const n = Number(pm[1]);
                                 const d = Number.isFinite(n) ? (n < 0 ? 'down' : (n > 0 ? 'up' : null)) : null;
-                                return [statIcon[pm[2]], pm[1] + ' ' + pm[2], statCol[pm[2]], d];
+                                const st = window.vfStats.match(pm[2]);
+                                return [st.icon, pm[1] + ' ' + pm[2], st.color, d];
                             });
                         }
                         return null;
@@ -419,6 +444,7 @@ class UiTooltipManager {
                 }
                 tip.appendChild(row);
             });
+            this._appendBadgeLegend(anchor, tip);
         } else {
             tip.textContent = text;
         }
@@ -430,6 +456,46 @@ class UiTooltipManager {
             this.position(anchor, tip);
             tip.classList.add('visible');
         });
+    }
+
+    /** One row per badge on the hovered item: the badge itself plus what it stands for. */
+    _appendBadgeLegend(anchor, tip) {
+        if (!anchor || !anchor.querySelector) return;
+        const kind = anchor.getAttribute('data-part-kind') || '';
+        const id = anchor.getAttribute('data-part-id') || '';
+        const kindName = { weapon: 'WEAPON', defense: 'DEFENSE', energy: 'ENERGY', ability: 'ABILITY' }[kind];
+        if (!kindName) return;
+        const row = (mark, label) => {
+            const el = document.createElement('div');
+            el.className = 'ui-tooltip-badge-row';
+            el.appendChild(mark);
+            const text = document.createElement('span');
+            text.textContent = label;
+            el.appendChild(text);
+            tip.appendChild(el);
+        };
+        const copy = (node) => {
+            const el = node.cloneNode(true);
+            el.className = 'ui-tooltip-badge ' + node.className;
+            return el;
+        };
+        const art = anchor.querySelector('.ps-art-badge');
+        if (art && id) {
+            const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+            const key = String((slm && slm.resolveModuleIcon && slm.resolveModuleIcon({ kind: kind, id: id })) || id);
+            const what = key.replace(/^(ability_|shot|stat)/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toUpperCase();
+            row(copy(art), kindName + ' · TYPE: ' + what);
+        }
+        const slotKind = anchor.querySelector('.hs-storage-slot-kind');
+        if (slotKind) row(copy(slotKind), 'FITS ' + kindName + ' SLOTS');
+        if (document.querySelector('.hs-cmp-badge')) {
+            [['is-better', '+', 'MARKED PART IS STRONGER THAN THIS'], ['is-worse', '−', 'MARKED PART IS WEAKER THAN THIS']].forEach(([cls, sign, label]) => {
+                const mark = document.createElement('span');
+                mark.className = 'ui-tooltip-badge hs-cmp-badge-key ' + cls;
+                mark.textContent = sign;
+                row(mark, label);
+            });
+        }
     }
 
     /** Keep a viewport box fully inside the window with a pad. */
@@ -612,8 +678,8 @@ class UiTooltipManager {
     }
 }
 
-UiTooltipManager.SHOW_DELAY_MS = 450;
-UiTooltipManager.COMPACT_DELAY_MS = 650;
+UiTooltipManager.SHOW_DELAY_MS = 90;
+UiTooltipManager.COMPACT_DELAY_MS = 150;
 
 const uiTooltip = new UiTooltipManager();
 window.uiTooltip = uiTooltip;

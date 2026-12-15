@@ -137,8 +137,6 @@ extendClass(ProfileSelectionManager, {
     partArtHtml(kind, id, size, height) {
         const icon = `<span class="ps-art-badge" style="--pk-c:${this.PART_KINDS[kind].color}">${this.partIconHtml(kind, id, 18)}</span>`;
         // Own picture per part (part-art.js), in the tile's proportions.
-        const pic = window.vfPartArt && window.vfPartArt.draw(kind, id, size > 64 ? 2 : 1, (height || size) > 64 ? 2 : 1);
-        if (pic) return `<span class="hs-item-body" style="background-image:url(${pic});background-size:contain;background-position:center"></span>${icon}`;
         if (typeof physicalItem === 'undefined' || !physicalItem.wrap) return icon;
         try { return physicalItem.wrap(kind, id, size, height || size, this.PART_KINDS[kind].color, icon, { plain: true }); /* no glow emblem, the badge says it */ } catch (e) { return icon; }
     },
@@ -409,10 +407,15 @@ extendClass(ProfileSelectionManager, {
         delete o.cellPos[donor.id];
         this.partsFx(host.id);
     },
-    /** Replaces the fit of the unpacked slots with the best one the budget allows; capsules stay packed. */
+    /** Unpacks every capsule, then replaces the fit with the best one the budget allows. */
     autoDeployParts() {
         const o = this._startOpts;
         this.ensureParts();
+        for (let guard = 0; guard < 24; guard++) {
+            const cap = this.partsInvItems().find((it) => it.capsule);
+            if (!cap) break;
+            this.deployCapsule(cap.id.slice(4));
+        }
         const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
         let next = this.bestPartsSetup();
         for (let i = 0; i < 6 && same(next, o.parts); i++) next = this.bestPartsSetup();      // another set each press
@@ -878,25 +881,14 @@ extendClass(ProfileSelectionManager, {
         run.oncancel = done;
     },
 
-    PART_STATS: {
-        'DAMAGE': ['statDamage', '#ff9d3c'], 'DPS': ['statWeapon', '#ff6a4a'], 'SHOTS': ['statWeapon', '#ffb37a'],
-        'FIRE RATE': ['statWeapon', '#ffd24a'], 'COOLDOWN': ['statAbilities', '#9ab4c8'], 'DURATION': ['statAbilities', '#9ab4c8'],
-        'SHOT SPEED': ['statSpeed', '#8fe3ff'], 'SPEED': ['statSpeed', '#5ad1ff'], 'PIERCE': ['statDamage', '#e0b0ff'],
-        'AMMO': ['statEnergy', '#ffb04a'],
-        'ENERGY / SHOT': ['statEnergy', '#ffd24a'], 'ENERGY COST': ['statEnergy', '#ffd24a'], 'DRAIN': ['statEnergy', '#ffb04a'],
-        'CAPACITY': ['statEnergy', '#6dff8a'], 'ENERGY': ['statEnergy', '#6dff8a'], 'REGEN': ['statEnergy', '#9dffc4'],
-        'ARMOR': ['statArmor', '#c9b28a'], 'SHIELD': ['statShield', '#7aa8ff'], 'SHIELD TYPE': ['statShield', '#7aa8ff'],
-        'REFLECT': ['statShield', '#ffd24a'], 'ABSORB': ['statShield', '#6dff8a'], 'DODGE': ['statAbilities', '#c9a8ff'],
-        'TIER': ['statHealth', '#d8d8e8'], 'HULL': ['statHealth', '#ff7a6a'], 'GUN DPS': ['statWeapon', '#ff6a4a']
-    },
     partStatIconHtml(label) {
-        const [icon, color] = this.PART_STATS[label] || ['statAbilities', '#c8d0e0'];
+        const { icon, color } = window.vfStats.match(label);
         const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
         return ir ? String(ir.imgHtml(icon, 14, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '') : '';
     },
     /** One value: stat icon, label in the stat's colour; a drawback is red. */
     partStatRowHtml(label, value) {
-        const color = (this.PART_STATS[label] || [0, '#c8d0e0'])[1];
+        const color = window.vfStats.match(label).color;
         const img = this.partStatIconHtml(label);
         const bad = /^[-−]/.test(String(value));
         return `<dt style="color:${color}">${img}<span>${label}</span></dt><dd style="color:${bad ? '#ff6a5a' : color}">${value}</dd>`;
@@ -925,7 +917,7 @@ extendClass(ProfileSelectionManager, {
         const e = slm.getAbilityStatEffect ? slm.getAbilityStatEffect(id) : null;
         const pct = (v) => (v > 1 ? '+' : '') + Math.round((v - 1) * 100) + '%';
         if (e) {
-            if (e.speedMul) add('SPEED', pct(e.speedMul));
+            if (e.speedMul) add('THRUST', window.vfStats.thrustDelta(e.speedMul, this.partsModel().baseSpeed));
             if (e.damageMul) add('DAMAGE', pct(e.damageMul));
             if (e.fireRateMul) add('FIRE RATE', pct(e.fireRateMul));
             if (e.armor) add('ARMOR', '+' + e.armor);
@@ -981,7 +973,7 @@ extendClass(ProfileSelectionManager, {
             const d = this.partDetails(kind, id);
             desc = d.desc; rows = d.rows;
             // Extra values only the ability definition knows (cooldown, duration, …) join the table; no repeats.
-            const same = { 'MOVE SPEED': 'SPEED', 'ENERGY RECOVERY': 'REGEN' };
+            const same = { 'MOVE SPEED': 'THRUST', 'ENERGY RECOVERY': 'REGEN' };
             if (kind !== 'weapon') this.partTip(kind, id).split('&#10;').forEach((l) => {
                 const m = /^([A-Z ]+): (.+)$/.exec(l);
                 const k = m && (same[m[1]] || m[1]);
@@ -1049,7 +1041,7 @@ extendClass(ProfileSelectionManager, {
         const pct = (k, d) => (m) => Math.round((Number(m[k]) || d || 0) * 100);
         const STATS = [                                                  // offence first, then movement, defence, energy
             ['DAMAGE', pct('abilityDamageMul', 1), '%', '#ff9d3c', 160], ['GUN DPS', (m) => this.partsGunDps(m), '', '#ff6a4a', 120],
-            ['FIRE RATE', pct('abilityFireRateMul', 1), '%', '#ffd24a', 160], ['SPEED', num('speed'), '', '#5ad1ff', 6],
+            ['FIRE RATE', pct('abilityFireRateMul', 1), '%', '#ffd24a', 160], ['THRUST', (m) => Math.round((Number(m.speed) || 0) * 100), ' MW', '#5ad1ff', 600],
             ['HULL', num('maxHealth'), '', '#ff7a6a', 120], ['ARMOR', num('armor'), '', '#c9b28a', 20],
             ['SHIELD', num('shieldMax'), '', '#7aa8ff', 60], ['DODGE', pct('abilityDodge'), '%', '#c9a8ff', 45],
             ['ENERGY', num('maxEnergy'), '', '#6dff8a', 250], ['REGEN', num('energyRegen'), '/s', '#9dffc4', 60]
@@ -1091,7 +1083,7 @@ extendClass(ProfileSelectionManager, {
         const H = drag.h || 1;
         const off = (id) => Number((drag.all[id] || {}).y) || 0;
         const gap = (a, b) => (by[a] && by[b] ? Math.max(0, by[b].y - by[a].y - by[a].height) : Infinity);
-        const up = (id) => (-1 - off(id)) * H, down = (id) => (1 - off(id)) * H;   // stored offsets end at ±1
+        const up = (id) => (-3 - off(id)) * H, down = (id) => (3 - off(id)) * H;   // stored offsets end at ±3
         const move = {};
         if (drag.id === 'center') {
             const lo = Math.max(up('center'), by.front ? up('front') - gap('front', 'center') : -Infinity);

@@ -294,7 +294,16 @@ extendClass(HomeStationUI, {
         if (at !== -1 && cell.classList.contains('is-equipped')) { this._applyStorageSlotChoice(shipId, kind, at, '', cell, id); return; }
         const fits = (i) => !slm.partFitsSlot || slm.partFitsSlot(shipId, kind, id, i).ok;
         let target = -1;
-        for (let i = 0; i < cap; i++) { if (!(list[i] || null) && fits(i)) { target = i; break; } }
+        // Slots swallowed by a merge / capsule stack are not on the grid: a part put there would vanish.
+        const gone = (i) => !!(slm.isSlotAbsorbed && slm.isSlotAbsorbed(shipId, kind, i));
+        const pill = (i) => !!((slm.isSlotPacked && slm.isSlotPacked(shipId, kind, i)) || (slm.isSlotPackedStack && slm.isSlotPackedStack(shipId, kind, i)));
+        for (let i = 0; i < cap; i++) { if (!(list[i] || null) && !gone(i) && !pill(i) && fits(i)) { target = i; break; } }
+        // No open slot: unpack a single pill (stacks stay as they are).
+        for (let i = 0; target === -1 && i < cap; i++) {
+            if ((list[i] || null) || gone(i) || (slm.isSlotPackedStack && slm.isSlotPackedStack(shipId, kind, i)) || !pill(i)) continue;
+            slm.setSlotPacked(shipId, kind, i, false);
+            if (fits(i)) target = i; else slm.setSlotPacked(shipId, kind, i, true);
+        }
         // No free slot: leave everything as it is (no swapping).
         if (target === -1) { this.playButtonResult(cell, false, 'NO FREE ' + kind.toUpperCase() + ' SLOT'); return; }
         this._applyStorageSlotChoice(shipId, kind, target, id, cell);
@@ -338,22 +347,34 @@ extendClass(HomeStationUI, {
                 if (slm.isSlotPacked(shipId, m[1], idx) || slm.isSlotPackedStack(shipId, m[1], idx)) { box[k].w = 1; box[k].h = 1; return; }
                 const sp = spanOf((slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, m[1], idx));
                 box[k].w = sp[0]; box[k].h = sp[1];
+                // Shrunk under a drop: keep the tile the part was dragged onto, not the top one.
+                const d = this._dropTile, o = lay[k];
+                if (d && d.key === k) {
+                    box[k].col = Math.min(Math.max(o.col, d.col - sp[0] + 1), o.col + o.w - sp[0]);
+                    box[k].row = Math.min(Math.max(o.row, d.row - sp[1] + 1), o.row + o.h - sp[1]);
+                }
             });
             const taken = (c, r, w, h, skip) => c < 1 || r < 1 || c + w - 1 > cols || r + h - 1 > rows
                 || Object.keys(box).some((k) => k !== skip && c < box[k].col + box[k].w && box[k].col < c + w && r < box[k].row + box[k].h && box[k].row < r + h);
-            Object.keys(near).forEach((slotNm) => {
+            // Biggest freed slot first: cut from an L, the M needs the free column before the S takes a tile.
+            const sizeOf = (nm) => { const m = /^(\w+):(\d+)$/.exec(nm); return m ? (slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, m[1], Number(m[2])) : 0; };
+            Object.keys(near).sort((a, b) => sizeOf(b) - sizeOf(a)).forEach((slotNm) => {
                 const sk = 'slot:' + slotNm, hk = 'slot:' + near[slotNm];
                 if (box[sk] || !box[hk]) return;   // not freed now / host unknown
                 const m = /^(\w+):(\d+)$/.exec(slotNm);
                 const sp = spanOf(m ? (slm.getSlotEffectiveSizeLevel || slm.getSlotSizeLevel).call(slm, shipId, m[1], Number(m[2])) : 0);
                 const h = box[hk];
                 let spot = null;
-                [[h.col, h.row + h.h], [h.col + h.w, h.row]].some((c) => { if (!taken(c[0], c[1], sp[0], sp[1])) { spot = c; return true; } return false; });
+                // The tiles the host just gave up come first.
+                const was = lay[hk];
+                for (let r = was.row; r < was.row + was.h && !spot; r++) for (let c = was.col; c < was.col + was.w && !spot; c++) if (!taken(c, r, sp[0], sp[1])) spot = [c, r];
+                if (!spot) [[h.col, h.row + h.h], [h.col + h.w, h.row]].some((c) => { if (!taken(c[0], c[1], sp[0], sp[1])) { spot = c; return true; } return false; });
                 for (let r = 1; r <= rows && !spot; r++) for (let c = 1; c <= cols && !spot; c++) if (!taken(c, r, sp[0], sp[1])) spot = [c, r];
                 if (spot) { box[sk] = { col: spot[0], row: spot[1], w: sp[0], h: sp[1] }; delete near[slotNm]; }
             });
             const pos = {};
             Object.keys(box).forEach((k) => { pos[k] = [box[k].col, box[k].row]; });
+            if (this._dropPin) pos[this._dropPin.key] = [this._dropPin.col, this._dropPin.row];
             profileManager.freezeStoragePositions(prof, 'ship', shipId, pos);
         } catch (e) { /* never block the change itself */ }
     },
@@ -400,6 +421,32 @@ extendClass(HomeStationUI, {
         return cols * rows - used;
     },
 
+    /** Why a part could not go into a slot, in words. */
+    slotFailText(res, shipId, kind, moduleId, slotIndex) {
+        const slm = shipLoadoutManager;
+        const part = moduleId ? this.hangarModuleLabel(moduleId) : 'THIS PART';
+        const cfg = typeof shipConfigManager !== 'undefined' ? shipConfigManager.getConfig(shipId) : null;
+        const ship = String((cfg && (cfg.name || cfg.label)) || 'THIS SHIP').toUpperCase();
+        const texts = {
+            'NOT USABLE ON THIS SHIP': part + ' CAN\'T BE MOUNTED ON ' + ship,
+            NEED_WEAPON: 'NEED AT LEAST ONE WEAPON',
+            NEED_ENERGY: 'NEED AN ENERGY CORE',
+            NEED_CHARGE_SHOT: part + ' NEEDS CHARGE SHOT FIRST',
+            NEED_CHARGE_DRIVE: part + ' NEEDS CHARGE DRIVE FIRST',
+            NO_SLOT: ship + ' HAS NO ' + String(kind).toUpperCase() + ' SLOT',
+            AREA_OFF: 'THE SHIP AREA OF THIS SLOT IS SWITCHED OFF',
+            'SLOT MERGED': 'THIS SLOT IS MERGED INTO ANOTHER SLOT',
+            FULL: 'ALL ' + String(kind).toUpperCase() + ' SLOTS ARE FULL',
+            INVALID: 'NOT A VALID PART FOR A ' + String(kind).toUpperCase() + ' SLOT'
+        };
+        if (res.reason === 'TOO_BIG') {
+            const split = slm.isSplitSlot && slm.isSplitSlot(shipId, kind, slotIndex);
+            return part + ' (' + slm.slotSizeLabel(res.need) + ') DOESN\'T FIT · SLOT IS ' + slm.slotSizeLabel(res.have)
+                + (split ? ' (SPLIT) · MOVE IT TO THE CENTRE OR UPGRADE THE SLOT' : ' · UPGRADE THE SLOT');
+        }
+        return texts[res.reason] || (part + ' NOT MOUNTED · ' + String(res.reason || 'UNKNOWN REASON'));
+    },
+
     _applyStorageSlotChoice(shipId, kind, slotIndex, moduleId, sourceEl, clearedId, toStationDirect) {
         let sendToStation = false;
         // Pin everything where it is now, so the re-render after equipping / unequipping can't re-sort the grid.
@@ -428,14 +475,7 @@ extendClass(HomeStationUI, {
         const replacedId = (moduleId && prevId && prevId !== moduleId) ? prevId : null;
         const res = shipLoadoutManager.setSlotModule(shipId, kind, slotIndex, moduleId);
         if (!res.ok) {
-            let msg = 'SLOT UPDATE FAILED';
-            if (res.reason === 'NEED_WEAPON') msg = 'NEED AT LEAST ONE WEAPON';
-            if (res.reason === 'NEED_ENERGY') msg = 'NEED AN ENERGY CORE';
-            if (res.reason === 'NEED_CHARGE_SHOT') msg = 'NEED CHARGE SHOT FIRST';
-            if (res.reason === 'NEED_CHARGE_DRIVE') msg = 'NEED CHARGE DRIVE FIRST';
-            if (res.reason === 'NO_SLOT') msg = 'NO SLOT';
-            if (res.reason === 'TOO_BIG') msg = this.hangarModuleLabel(moduleId) + ' DOESN\'T FIT · UPGRADE THE SLOT';
-            if (res.reason === 'AREA_OFF') msg = 'THAT AREA IS OFF';
+            const msg = this.slotFailText(res, shipId, kind, moduleId, slotIndex);
             if (sourceEl) this.playButtonResult(sourceEl, false, msg);
             if (this.showStatusToast) this.showStatusToast(msg);
             return;
@@ -965,9 +1005,19 @@ extendClass(HomeStationUI, {
                 if (ownHit) return;
                 const prof = this.getProfile();
                 this._freezeGridLayout(grid, 'ship', shipId);
+                // Onto a tile it cannot go into (other slot type, loose part): the mounted tile moves there
+                // and whatever was in the way makes room. A free tile below still unmounts the part.
+                const onLoose = Object.keys(lay).some((k) => k !== key && k.indexOf('slot:') !== 0
+                    && dropTarget.col < lay[k].col + lay[k].w && lay[k].col < dropTarget.col + dropTarget.w
+                    && dropTarget.row < lay[k].row + lay[k].h && lay[k].row < dropTarget.row + dropTarget.h);
+                if (hitKey ? hitKey.split(':')[1] !== kind1 : onLoose) {
+                    if (physicalItem.reflowGrid(shipId, lay, key, dropTarget.col, dropTarget.row,
+                        Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')))) this.createUI();
+                    else this.setStatus('NO ROOM');
+                    return;
+                }
                 if (hitKey) {
                     const hp = hitKey.split(':');
-                    if (hp[1] !== kind1) { if (this.showStatusToast) this.showStatusToast('WRONG SLOT TYPE'); return; }
                     // MOVE the part between two slots of this ship: the source slot gets the target's part (swap) or becomes
                     // empty — never a second copy. Nothing is filed into cargo, so nothing can be duplicated or lost.
                     const slm = shipLoadoutManager;
@@ -988,8 +1038,11 @@ extendClass(HomeStationUI, {
                 }
                 const bk = kind1 === 'weapon' ? 'weapons' : (kind1 === 'defense' ? 'defenses' : (kind1 === 'energy' ? 'energy' : 'abilities'));
                 // Pin first: _applyStorageSlotChoice files the part into ship cargo and re-renders.
-                profileManager.setStoragePos(prof, 'ship', shipId, bk + ':' + mod1, dropTarget.col, dropTarget.row);
-                this._applyStorageSlotChoice(shipId, kind1, idx1, '', srcEl, mod1);
+                // _pinAfterSlotChange rewrites the whole pin map, so it has to carry this pin along.
+                this._dropPin = { key: bk + ':' + mod1, col: dropTarget.col, row: dropTarget.row };
+                profileManager.setStoragePos(prof, 'ship', shipId, this._dropPin.key, dropTarget.col, dropTarget.row);
+                try { this._applyStorageSlotChoice(shipId, kind1, idx1, '', srcEl, mod1); }
+                finally { this._dropPin = null; }
                 return;
             }
             const parts = key.split(':');
@@ -1037,7 +1090,22 @@ extendClass(HomeStationUI, {
                 const kind = sc ? sc.getAttribute('data-part-kind') : '';
                 const tShip = grid.getAttribute('data-ship') || '';
                 const profile1 = this.getProfile();
-                if (kind !== sp[1] || bucket === 'blueprints') { if (this.showStatusToast) this.showStatusToast('WRONG SLOT TYPE'); return; }
+                if (kind !== sp[1] || bucket === 'blueprints') {
+                    if (source === 'ship' && shipId === tShip && physicalItem.reflowGrid(tShip, lay, key, dropTarget.col, dropTarget.row,
+                        Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')))) this.createUI();
+                    else if (source === 'station' && bucket !== 'blueprints') {
+                        // From the station onto another kind's slot: it goes to that tile and the slot makes way.
+                        const tr0 = this._transferStorageItem(profile1, 'station', null, 'ship', tShip, bucket, id);
+                        if (!tr0.ok) { if (this.showStatusToast) this.showStatusToast(tr0.reason || 'MOVE FAILED'); return; }
+                        const k0 = tr0.instanceKey || key;
+                        lay[k0] = { col: dropTarget.col, row: 0, w: dropTarget.w, h: dropTarget.h };
+                        physicalItem.reflowGrid(tShip, lay, k0, dropTarget.col, dropTarget.row,
+                            Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')));
+                        profileManager.save();
+                        this.createUI();
+                    } else if (this.showStatusToast) this.showStatusToast(kind ? 'WRONG SLOT TYPE · ' + kind.toUpperCase() + ' PART ON ' + sp[1].toUpperCase() + ' SLOT' : 'WRONG SLOT TYPE');
+                    return;
+                }
                 const parsed = profileManager.parsePartInstanceId ? profileManager.parsePartInstanceId(id) : { defId: id };
                 const defId = parsed.defId || id;
                 if (srcG) this._freezeGridLayout(srcG, source === 'ship' ? 'ship' : 'station', source === 'ship' ? shipId : null);
@@ -1063,7 +1131,9 @@ extendClass(HomeStationUI, {
                 }
                 const tr = this._transferStorageItem(profile1, source, shipId, 'ship', tShip, bucket, id);
                 if (!tr.ok) { if (this.showStatusToast) this.showStatusToast(tr.reason || 'MOVE FAILED'); return; }
-                this._applyStorageSlotChoice(tShip, kind, slotIdx, defId, sc);
+                // A smaller part on a bigger slot takes the tile it was dropped on.
+                this._dropTile = { key: hit, col: dropTarget.col, row: dropTarget.row };
+                try { this._applyStorageSlotChoice(tShip, kind, slotIdx, defId, sc); } finally { this._dropTile = null; }
                 // Equip refused for any other reason: the part goes straight back where it came from.
                 if (slm1.getSlotList(slm1.getLoadout(tShip), kind)[slotIdx] !== defId
                     && !slm1.getSlotList(slm1.getLoadout(tShip), kind).includes(defId)) {
@@ -1082,11 +1152,6 @@ extendClass(HomeStationUI, {
                 }
                 profileManager.save();
                 return;
-            }
-            if (source === 'ship' && shipId === (grid.getAttribute('data-ship') || '')) {
-                // Cargo rearranged within a slot grid must not land on a slot tile.
-                const lay2 = this._readStorageLayout(grid);
-                if (Object.keys(lay2).some((k) => k.indexOf('slot:') === 0 && dropTarget.col < lay2[k].col + lay2[k].w && lay2[k].col < dropTarget.col + dropTarget.w && dropTarget.row < lay2[k].row + lay2[k].h && lay2[k].row < dropTarget.row + dropTarget.h)) return;
             }
         }
         const targetShip = grid.getAttribute('data-ship') || '';
@@ -1115,6 +1180,9 @@ extendClass(HomeStationUI, {
                         && dropTarget.row < o.row + o.h && o.row < dropTarget.row + dropTarget.h;
                 });
                 if (!this._canSwapInto(layout, key, dropTarget, overlaps, dragged, Number(grid.getAttribute('data-inv-cols')) || 8)) {
+                    // No 1:1 swap (several or bigger tiles in the way): they move to free spots instead.
+                    if (scope === 'ship' && physicalItem.reflowGrid(scopeShip, layout, key, dropTarget.col, dropTarget.row,
+                        Number(grid.getAttribute('data-inv-cols')), Number(grid.getAttribute('data-inv-rows')))) { this.createUI(); return; }
                     if (typeof soundManager !== 'undefined' && soundManager.playUIDeny) soundManager.playUIDeny();
                     this.setStatus('NO ROOM TO SWAP');
                     return;

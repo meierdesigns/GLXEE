@@ -287,6 +287,7 @@ class GamepadManager {
     isCombatMode() {
         const g = (typeof window !== 'undefined') ? window.game : null;
         if (!g || !g.gameLoop || !g.gameState) return false;
+        if (typeof inStageShop !== 'undefined' && inStageShop.isOpen) return false;
         if (g.gameState.isPaused) return false;
         // Victory/game-over sit on top of the combat surface without
         // hiding it, so isCombatSurfaceActive() stays true there too;
@@ -353,6 +354,11 @@ class GamepadManager {
                 const menu = this.readActions(gamepad, 'menu', this._padActions);
                 this._menuState.a = menu.has('confirm');
                 this._menuState.b = menu.has('back');
+                // Same for a stick / d-pad still held from flying: not a fresh press.
+                this.addStickDirections(gamepad, menu);
+                for (const direction of Object.keys(PAD_DIRECTIONS)) {
+                    this._menuState[direction].active = menu.has(direction);
+                }
             }
             if (window.game?.gameState?.isPaused && document.getElementById('pauseOverlay')?.matches(':not(.hidden)')) {
                 const pausing = this.readActions(gamepad, 'combat', this._padActions).has('pause');

@@ -11,10 +11,12 @@ extendClass(ProfileManager, {
         if (!profile || typeof economyConfig === 'undefined') return null;
         this.ensureEconomyDefaults(profile);
         const stats = this.getStationStats(profile);
-        const chance = Math.min(0.5, economyConfig.getBlueprintDropChance(killInfo) + (stats.dropBonus || 0));
+        if (this.runDropsFull('blueprint')) return null;
+        const chance = Math.min(0.3, economyConfig.getBlueprintDropChance(killInfo) * (1 + (stats.dropBonus || 0)));
         if (Math.random() > chance) return null;
         const pool = this.getBlueprintPool();
         if (!pool.length) return null;
+        this.countRunDrop('blueprint');
         return pool[Math.floor(Math.random() * pool.length)];
     },
 
@@ -72,14 +74,16 @@ extendClass(ProfileManager, {
         const base = economyConfig.getPartDropChance
             ? economyConfig.getPartDropChance(killInfo)
             : 0.012;
-        let chance = Math.min(0.35, base + (stats.dropBonus || 0) * 0.5);
+        if (this.runDropsFull('part')) return null;
+        let chance = Math.min(0.1, base * (1 + (stats.dropBonus || 0)));
         // Pirates are scavengers: they carry loose gear, so their wrecks shed parts far more often.
         if (killInfo && String(killInfo.faction || '').toLowerCase() === 'pirate') {
-            chance = Math.min(0.5, Math.max(chance * 3, 0.15));
+            chance = Math.min(0.12, Math.max(chance * 2, 0.03));
         }
         if (Math.random() > chance) return null;
         const pool = this.getEnemySalvagePool(killInfo);
         if (!pool.length) return null;
+        this.countRunDrop('part');
         return pool[Math.floor(Math.random() * pool.length)];
     },
 
@@ -494,6 +498,9 @@ extendClass(ProfileManager, {
         if (profile.ownedShipIds.indexOf(id) !== -1) {
             return { ok: false, reason: 'OWNED' };
         }
+        if (!this.isShipClassUnlocked(id, profile)) {
+            return { ok: false, reason: 'CLASS LOCKED' };
+        }
         if (this.getFreeShipSlots(profile) < 1) {
             return { ok: false, reason: 'NO SHIP SLOTS' };
         }
@@ -521,4 +528,15 @@ extendClass(ProfileManager, {
         this.save();
         return { ok: true };
     },
+});
+
+// Ceiling per run: however high the drop bonuses are, one game never floods the bays.
+extendClass(ProfileManager, {
+    runDropLimit(kind) { return kind === 'part' ? 3 : 2; },
+    resetRunDrops() { this._runDrops = { part: 0, blueprint: 0 }; },
+    runDropsFull(kind) { return !!this._runDrops && this._runDrops[kind] >= this.runDropLimit(kind); },
+    countRunDrop(kind) {
+        if (!this._runDrops) this.resetRunDrops();
+        this._runDrops[kind] += 1;
+    }
 });

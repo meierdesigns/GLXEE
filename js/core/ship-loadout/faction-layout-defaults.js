@@ -5,8 +5,8 @@
 const FACTION_LAYOUT_KEYS = [
     'wingOffsetX', 'wingOffsetY', 'wingConnectionY', 'wingConnectionYEnd', 'wingConnectionWidth',
     'wingConnectionWidthEnd', 'wingRotation', 'voxelScale', 'wingConnectionVoxelScale',
-    'wingConnectionStyle', 'spineConnectionStyle', 'spineConnectionWidth',
-    'spineConnectionWidthEnd', 'spineConnectionX', 'wingJointSides', 'spineJoints',
+    'wingConnectionStyle', 'wingLinkWidth', 'wingLinkAt', 'spineConnectionStyle', 'spineConnectionWidth',
+    'spineConnectionWidthEnd', 'spineConnectionX', 'wingJointSides', 'spineJoints', 'spineJointScale',
     'hideWingConnection', 'hideSpineFront', 'hideSpineBack', 'disabledAreas',
     'segmentScale', 'segmentOffset', 'moduleOffset', 'moduleOffsets',
     'slotAnchors', 'singleWeaponSide'

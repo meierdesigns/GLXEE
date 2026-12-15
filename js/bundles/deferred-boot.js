@@ -373,6 +373,7 @@ window.VF_DEV_DEFAULTS = {
  "vf-bezel-tool-layout-v1": "{\"x\":79,\"y\":0,\"scale\":1,\"buttons\":{\"mute\":{\"x\":500,\"y\":0},\"fs\":{\"x\":500,\"y\":3.0203930592579815},\"wiki\":{\"x\":500,\"y\":3.93920709779772}}}",
  "vf-bezel-tool-layout-v2": "{\"x\":79,\"y\":0,\"scale\":1,\"buttons\":{}}",
  "vf-bezel-visible-v1": "1",
+ "vf-control-settings-place": "{\"view\":\"list\",\"listDevice\":\"controller\",\"padMode\":\"combat\",\"selectedKey\":\"Space\"}",
  "vf-edit-dock": "1",
  "vf-edit-dock-collapsed": "1",
  "vf-edit-dock-side": "right",
@@ -382,13 +383,15 @@ window.VF_DEV_DEFAULTS = {
  "vf-ssd-panel-maximized": "0",
  "vf-stage-bg-v1": "1",
  "vf-stage-scale": "0.99908",
- "vf.galaxyMapViewV1": "{\"andromeda\":{\"z\":2.897134355667235,\"a\":{\"x\":556.096,\"y\":218.24},\"p\":{\"x\":0,\"y\":0}},\"milky_way\":{\"z\":3.205623623590203,\"a\":{\"x\":320.00499725341797,\"y\":7.68499755859375},\"p\":{\"x\":-7.160552117935099,\"y\":11.328347496516953}},\"scrap_belt\":{\"z\":3,\"a\":{\"x\":173.12,\"y\":115.20000000000002},\"p\":{\"x\":0,\"y\":0}},\"synth_grid\":{\"z\":3,\"a\":{\"x\":228.60799999999998,\"y\":162.24},\"p\":{\"x\":0,\"y\":0}},\"void_reach\":{\"z\":2.090855296120984,\"a\":{\"x\":-97.79200000000003,\"y\":104.44800000000001},\"p\":{\"x\":0,\"y\":0}}}",
+ "vf.galaxyMapViewV1": "{\"andromeda\":{\"z\":3,\"a\":{\"x\":556.096,\"y\":218.24},\"p\":{\"x\":0,\"y\":0}},\"milky_way\":{\"z\":1.3595268995268648,\"a\":{\"x\":197.6669921875,\"y\":171.6776123046875},\"p\":{\"x\":333.25216249853423,\"y\":-36.07367787673363}},\"scrap_belt\":{\"z\":3,\"a\":{\"x\":173.12,\"y\":115.20000000000002},\"p\":{\"x\":0,\"y\":0}},\"synth_grid\":{\"z\":3,\"a\":{\"x\":228.60799999999998,\"y\":162.24},\"p\":{\"x\":0,\"y\":0}},\"void_reach\":{\"z\":2.090855296120984,\"a\":{\"x\":-97.79200000000003,\"y\":104.44800000000001},\"p\":{\"x\":0,\"y\":0}}}",
  "vf.galaxyMapZoomV2": "3",
- "vf.galaxySelV1": "{\"milky_way\":{\"p\":\"mars\",\"s\":null},\"scrap_belt\":{\"p\":\"scr_pir_x9_93a3\",\"s\":null},\"andromeda\":{\"p\":\"and_kro_x8_a581\",\"s\":null},\"void_reach\":{\"p\":\"voi_voi_x3_7e32\",\"s\":null}}",
+ "vf.galaxySelV1": "{\"milky_way\":{\"p\":\"jupiter\",\"s\":null},\"scrap_belt\":{\"p\":\"scr_pir_x9_93a3\",\"s\":null},\"andromeda\":{\"p\":\"and_kro_x8_a581\",\"s\":null},\"void_reach\":{\"p\":\"voi_voi_x3_7e32\",\"s\":null}}",
  "vf.menuAreas": "[{\"id\":\"station\",\"tabs\":[\"station\",\"travel\"],\"defaultTab\":\"station\"},{\"id\":\"upgrade\",\"tabs\":[\"upgrade\"],\"defaultTab\":\"upgrade\"},{\"id\":\"hangar\",\"tabs\":[\"hangar\",\"craft\",\"shop\"],\"defaultTab\":\"hangar\"},{\"id\":\"missions\",\"tabs\":[\"missions\"],\"defaultTab\":\"missions\"},{\"id\":\"factions\",\"tabs\":[\"factions\",\"ffleet\",\"ftrade\",\"fcontracts\"],\"defaultTab\":null}]",
  "vf.menuBtnHidden": "0",
  "vf.menuLabels": "{}",
  "vf.menuOrder": "{\"main\":[\"station\",\"travel\",\"play\",\"explorations\",\"|\",\"upgrade\",\"hangar\",\"missions\",\"craft\",\"|\",\"shop\"],\"esc\":[\"settings\",\"audio\",\"layout\",\"assets\",\"components\",\"portraits\",\"credits\"]}",
+ "vfPartsLamps": "[[0.2718022306457504,0.1882111355629223],[0.7281977693542496,0.18821113556292235]]",
+ "vfUpgradeCluster": "fleet",
  "vf_ag_area_sel_v1": "{\"id\":\"kit-voidborn-void_drifter-front\",\"styles\":{\"kit-terran-fleet_charter-front\":5,\"kit-terran-standard_issue-back\":5,\"kit-terran-standard_issue-center\":5,\"kit-terran-engineer_corps-back\":3,\"kit-terran-engineer_corps-center\":3,\"kit-kronax-warlord_tithe-back\":5,\"kit-voidborn-echo_deep-back\":4,\"kit-machine-harvester-wing\":0,\"kit-machine-boot_sequence-front\":7,\"kit-machine-boot_sequence-center\":7,\"kit-machine-boot_sequence-back\":2},\"results\":{\"kit-machine-harvester-wing\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA9ElEQVR4nM1TwQ3DIAyEKqPAIH0yTDJDuwIM42HwLlQXYctBqKJVHz0JxXbk4ziDc/+AlFKT+PYNQQih5ZxbCEFr26cKQm8mIuT6z68qSL2JmZGfcSnljJnZbysKYoyu1qp1yUEu9SnRvu9q4ghpxAaIoWZmdpuRENGpQr4zj1QRptB3UNlAjFGbc87uOA43gxczrQ/SaI8CgARK5GiIL0dDUmu9g0AMlMlEQwpF+IdllU7Hb0c9+kBD3m14MvPj3T2C8W4E7g6UgdRObeVCtpFQ/ASpcKy8NV9KwdICFAH2rS09EQuZsICIlhVdAE+k2Sr6GV691JwJp8LOvQAAAABJRU5ErkJggg==\",\"kit-machine-harvester-center\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAy0lEQVR4nOVTwQ3DIAyEKqPAMAwTVqi6QjxMhol3cXURVh03jtRvehIS2OZyZ4eUboscJVprUko5xIgorH9ECU8ClFIk/Up0BmYOc19S53mWdV1h7ZKUnM3J5aXWmrBAdob2+YAsy5J67zthtv5RBJJxvrS3bdtB2eSbCDKoUUIPG4ci3GXmnC0RiqAkIrGAIrUPol0RLqpUAAXWWjXENqdx2NVmv5j5GY2a3dhtn6AG+8MIfa/OQES7okEW/ukKGU9EsMcaU9XzP+ENowpk8TEATl0AAAAASUVORK5CYII=\",\"kit-machine-boot_sequence-front\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABN0lEQVR4nL1UwW0EIQxko5SC60i+FMO2sEkLUAzPpA/cC9EgD2LZvVMeUSzdHTJ4Zhjjc+6f4gNf3vsWQmjPDr7eJVEUQnD7vrsY46GqyGGrg5VStrVmWwFqrU5EoOJCoKr9F3s551PtCxfe+2+wAqSU0ouwFvsgBxKAGFHz3r9friYib1zHGEexN2UARt6u1q+qql+q2pUNeWAwwM6cUhoAtdaxJjDBeEUCQeaniByUfhcpJTcZPwLmd4/Mm2M2dI1aaz8HIqih6VQ7zKY3LOIBBNc0nopASo86EFmoht2bQWYC+mR77eQRZa/dKmYqg81AnmeBw/ZveIw0cy4WUzZ7l3PuREb2uP0Mmhqnd8U8QAz8DGQFje/mrs1u6t46IpfhQ3DSOXezKlx/BflV2Ew9/Qv50/gBMybR94DA7SYAAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s6.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAoElEQVR4nM1T0Q3FIAj0dRYYxmVcz2F0lzaYXsMzgP40711CoqDHccaU/g2fqEhEp9733t3zx6pTKWXECkuiXbxLRESnRM75yckaeeuOad5MolFrNU03FclBuSBg5hERiUvkKcr3eFtEIIGK1toIqPPIlq/GarQIz7zo4pk8Ax7Csy9FIIkU8F2bGx5WJ3iCrkmtpabzwJDlvcQuos/8O1wgB0qhWuA/NAAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s0.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAqUlEQVR4nNWT0Q3DIAwFDeooMIyHYRmW8TLeJdVDOEKNCaRf7ZOsIEKOIwDR3yWldKBW4+IKwsyEWsFuQU8SVzaWldUUlHM+AdyB1rcNwsyllNYWkVYI+mZWYTYDM2O3yGwAU1U8wyMjQJx+mhlF78zUWs2KYIEyM7zzztbFyD6eRQfomOAdvp1I3wRVbYyXN+CbxNGm74oLlY+2LdH+VdPauZR3seX9Vt4bbV85ybG1WQAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s4.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAyklEQVR4nM2T0QnEIBBENaQULcZitBibsRjt5Y6RbBhXc+dnBiSwzk5eBmLM22T1wDn32VlsrQ27VoeklLYIcs5D2PEvpNbajxa8TH8HrYQA730/qzDWoWlkAegSUK9AzNjDVDcRLnkZJk2UaAYvU/YglFZK6UYO00SVQuDFjhQ+dRRC+NnFk8dyR4zKBBBTiYQOVENHsoQnsPWnlWsmnseOWDHGqewY4+Dhjk6+YKrW2vBW732frWiWv8hO2UbRTEESthOkf9r36Qvg17OrcHN8SAAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s3.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABD0lEQVR4nK1TwQ3DIAyEzmLmaL8ZBg/DMny7B+yS6lAOWYaqrdSTosQEH3e2CeHfKKWcx3GcIjKeX/Nv/Ki1jndKaTw550GWcx4HtNbOj0RUkHMei6210HufZLXWoKojFpHHjiiSCCoIECEWkbkGMu7BOr5VNS7WCCZbEgCK7BoOo2JgMhJXPWwcLFhLoPce3xIB9iRPAGLbmFprXKxhBHy9VHUmcZ0qrfKpSESeKaW7iUdiKWWxZ1XSXtzVBz/9UCbXRYwH9y7W4BcJIKQKvaxZq55kIaIi2rrqFmgVBCBibbB/6/lKgJqHi09cEd5DXhubt22/x+GSoI6Tvm3/O3AzbXOOtu3/Fr6btuB/wQsRVLPtKCflXQAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s1.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABCklEQVR4nNVTwY0DIQyE6EoxdUR5UgyuIWkBelm+6QP3sqdB8coLJPnejcSysjzjwQbn/iv2bdv6IqJ9leA/sUGKMfb/EIJrrfU95+xE5MS9rARyzlPl1tqxhxBuI2cSijHuSIYTEZmKIF5rfb4VWrlIKZ2Sa62ulNKPvBRCE5m5V1OCQgZXENc8C69utAe2sRbBxCBea/Uppb2U4g9HIwnuQLRumskhIjjrxyOi59RskNW+HlUWDbcQkeskpGJYqKrT+wQdyMU6Ufu4cCrQXjF7MTXf4gcfZkbD8AROE1Mwc4+b8Z/ED0cveGZ+jCKllO4AYtovdTUO5B3wzo6LR0T3GOMd+1fmn8AvQciabfEzhiAAAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s0.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA8UlEQVR4nL2TAQrDIAxFu7GjpIfxMPYM2xXiYXoYcxfHF7+kw67CYB+kYpOXn4jL8meVq4DbVUAIoYhI3e/7vpjZMOc+A1nXtUL8+bSjGGMPNrMOijH2mJRSZwwdoSKSKRGpCxCeA8yWhyA6yTl3FyklwDvUt0k9RhA6YOXo2jnTwRGGiuqsiG9oTijvZniDIgI3hV+4aw6L/8d16gh0VkcrvHIRqa7Yqr+EIQhVkAgApKp1r6q9HQIZc+oIQbgtJnFuFIDbttHpsMWDGKSqJefs5+Ln9PwK8bD2FAqT25MZurh8tB+JLzObc3Ki+VZ+1RuW8pzAlQm5KAAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s2.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABCElEQVR4nNVTwQ3DIAx0qo7iDONhyArNDLBLMkzYheoQhwxNpX57UoRx8HE+QOQvoKq7iJQ2ipmV4zhKjLF+IYQy1yw3PLuZvcxsSF7XJTnnGp/nCXKMvf4xs4BEVWshPmDbNiFAEkLgWG4VoRUQIU4p1V1VtRNAkc9hDTmeJIEH7ifmVYmq1hxU3GAZAkrEjmgHBFCA2Mx6nr41dUM3flKagWyzF+ZGtK6r92og6mbP0lHE0wGokgeBjcVhYMV94WIetTlzZ6SURo9mMu8NgXmMsSplm+0glo97hFtLEm84gJge8TTnS+tRmul4HsMoUx6L27h/bc17JO15zK38BOwKBXeP83/wBi8txEHDA/CFAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s4.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABA0lEQVR4nNVTwQ3DIAyEqKPgOfL2MGQYZ5h8u0eyC9UhLnIJldp+qlqKAOc43xkI4W8i51xUtbyLn0bJlFI5jiPs+/5EjPyrQnFAcheROaUU1nU9MZ5kWRZiw7ZtwMVbT6Sqs4hUQM4ZqcK1V4hAbmjNzAoBqAZ70kiwxtzMKmFPOnnP+InN2OSlJ7fGfypR1boeNpubCDSz0wZ7gzx7RfxJhIbRBqug2UvbTCKqbgcRLqeG/gBE2SBlNRGpBOwRxs5qPBV5AlbuVVizCQLM/V2LbLQ/HYzoA77NWfUKSdQw8XIhcW9wf2gHwTlPlEpa8RHHkLS0p1DH/ql8FSD65CH/Nh7yhdDpP4K1owAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s5.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA0klEQVR4nO2S3Q2DMAyETdVR4mE8DJmhM8AwHibskuosLnJRqvahjz0pAvnn88Ug8tdPtG1bb631Ukpf17XPau7vmtmgqtJak1orYpED0N2RW6YgM8NUyQB3R3zmMurdPWCDeLV8HEc4UNWApebIURi87/ty4w7whH26QQEAtdZxNUCQyxBCA0QRhMl0Yee1+EQcAEIwZIDQCDF43YmZRQ6NdEoIa5frkrmfbF9Vh0scvKea12Xjk+b7052e++KSCcu9X6mU8jgdxxGR6Q/5l3zUE8s8ipTQ7WhGAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s6.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA2UlEQVR4nO1SwQ3DIAw0VUchg/TJMDBDZ0iGYRi8C9EhLnWcqlL/OQlhjH0+G0Ru/I2ccxeRnlLq67qOhbNdMca3zwueZFmWrwVaa2NX1eOsqkf+kwYq11rFEjGZ2LZt7DlnujrJApWApJRyqhxjHDbucE4pDRt+2JP8Q0RFIEEg4FtsswD8luxCRGVWDUkB3zLVk+jhZ4AEPxtVHT4sFCCpJT+GDSAIwQxA1eoeADbbm0AX4aQILwCpDLLK2rRLKYH2VPi6zMipG/NK83XQXq01+Hv7l27IT+xiK5enkcf8nwAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-back-s7.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABE0lEQVR4nM1S0XEFIQjUNynlLMZivBaSGrQXKEZ6MbOMOHjx5Tdh5uYUYdkFQvgru65rnPwfb4K/QgifzBzu+/b+AN/Jor8Q0WitaYKIvGXFzFse7GWHWutANYBY9d77CiylrPtJ3suDgEVKKeSc9RFnAwVTLzPnvIFFXwGJqFpr1UQApJS0L8/+TOlxYyQi0RLAxvep974AEAMfmCHOS1SgUoo6TskisrEhImVswBtQay0aG2uo9So/+uXfZs7YpnZKQGVmXj4UgWwzP9kFZGP3IzcAZl5yzJz0uG025Pl+AcSaSkT6t/V4FtzG55gNWwM/SW/25jf9BxAMDTxJDNNsulPeEcMHD3xzKnrG/9ekf2Xfvgi+l2t8mLYAAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s1.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAyUlEQVR4nM1TwQ3DIAwkUUYxw7AMM7QrsAzD4F2IDsmRcZy0lfrISX7kbJ85TEJ4GhZLEFH/ppGZp97NKyql3IrknE/cdjPR5YnI5dfwJ6xmWsexa60H11obIUAONfYu7YneViSlNMKKofZSiJlf0iCCMcYRmkMNaj9a02jGGuBZO94CEli7bAvb0TYBWNR5CMp7utwaGtDoiXg4CWESwtoBwEnefZByN5joCWjoJaCnlNJhbxEhbQPQdxGcby08CU3ZH2F/4GdgB7uMf8mJXdMFAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s2.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA0UlEQVR4nK1UiQ3DIAw0VUchwzAMDAPDeBjYJZVRjcxnoqonoWBwLne2FYA/wWiX1tpbxqWUbb7RSJxzcF1XjXPOgIhbMqORrIAbshcc4Jyr64T34sWmhr7OKKUAW0XEGxE7VWZli+vive/uUkqtXqO9yRolUOKoCL/7FcnS2kAKtHivQSViBU+gEllr2xydVE1evfe12KREkhD4jJ4pJaMqkgVmVVINT/gIM7Y+hCBjkJDWYoxd946K4CEmIlmbsWO7c0KTxhP9tN2cq/1afsIHO7mAw/CcKn4AAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s3.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAmklEQVR4nNVQwQ0EIQjUzZaixdgMxdiMxUgvdxkTNiyr8rnH7SQaRBhmCOF1SCl9cLy641cDj3cRJbUbb0+uolrrOB5Or4CZXZKtIljJOV9vxDt7UyI0ENEjT0RLsrgi6b0PFa21kS+lXDnsjJnjVpEo0bYEkpupvRFZ2aLGxrPaaC3pBrESTAzAqrY4LpDgYzZ5BV1v9/Uf+AKv1El2kAW6iAAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s4.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAyElEQVR4nM1T3Q3EIAjWi6PgMA7jEDcDw/h8c+guvWDUIIXe9a1f0lh+PkBA554GzwUAOO6QW2uLH6QxpfRXkFLKJoeLbKoeAFR9sIJYhGbYXlYl/GyK7legt1LEZ3zuyneb2pxcjHHJpZTuk1JaE621bhM7BeLOEznnfiLiqaSZRG02byT1AlkAaVMryjkfZKQ9mgTpDExPe0QyIvpVEfVljpVntVYAht/gENdvV6MmW4soIX2Dtvb8CmD8S/T73X2sEnIVnoEvE1ZttWYW2tMAAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s5.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA60lEQVR4nM1T0Q2EMAjFi6PQYTpMXUFnqMM4jOzi5TViOKS5+/Ne0tAWeMIrEv0bhp6DmQ/YlFI77/verIiEOUOPZJomWLIQEaq1hmSviCTnfFVggTv4tNouETMvukdLqGDbtraw1zZ97I2IiGYl0ApSSm0ZjZRw7hKhd69LBMR4nUYfZKuxFrBVfdPo0IoQbBPEnBHjBbdEi+qBl4kIAPg0Djm3OcIXPMl5T1E7eEm0qlqNdgDh7InNwT1yaq0HyC6xQVJKoXVd6RcUF/shNhz2tXSS8znp1uc/2PqzL2CHT8+a3Ivp/cjP4g2ovaFnA9EW5gAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-front-s7.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA2UlEQVR4nNVSwQ3DIAwkUUcxw3gZVmhmYJhkGLxLqrN6kpOQIvXVnmTFguNyZ0jp7yAiO2rEm0cipZSEGonNIxFiJPbREbBtm9dXwJ9rrbuq7uu6eqHH2p2rqSeCGK21pKoXdznnVGtNZjYNo0GEBwn23DvjICQiC1yYWbqDmblTcOP6gwL45pyfcRMxYh/dRK6ZLZ6TA6QbETmIRECMHMbFvDwaB8fDIIIEsqoyiq8xduD62cPk4Sze1NlVC9HeotPtrcWbwjW31rzQ9zhE9x1dWB2c39Hv4QWR+YmOJRkn1AAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s0.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA0klEQVR4nM1TwQ3DIAwkUUcxw3gZhskyDGN2SXWojg6HKm2kSr1HwOZsDttJ6d+w+EZVd6xm1u2c8zTAwnmttefoHxHZSym3lGzbllpry/ruRrZt4otYIwGSneh2nvhisiGRE7DWWg/bJr5YwzUU7iCq6kmRkg9cjh26BiIIHGDUJU7iXO/a8TQPEJF0BXlxuE5D+/kg1sImRYZ9aj8cHnRVbE5yUoQ3Mz5RBCD5oMi743tfjRTFMx6Bh2/4ptnk2sV090SQ1lrrP+23QOyduN/jCWcauo8L1dSQAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s1.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAxElEQVR4nK2UgQ0DIQhFbdNRcBiXcRiXcRjZpc0n0nAeatr4E3IE5YkQL4RDeqhDRO9/AMwsjJcNllJ+guScv/5zt7nWKrbTDcTMYgqJMYopzK5PQXYDyk4phdaaGHx7lRF2ARGR9AmJ+I4VFbOGvcurQZo4VlQ72NNlarYymE2sHTzTdGpeQ9mJTUE4VRPsNWL3seZV5laEnuBq+K5iW5CO2ht/mvTJbTZkxw/p+Ge6geyJOvLgxJeg1Zvavbdjv5Fj+gAVnocHvNzFTQAAAABJRU5ErkJggg==\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s2.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAzElEQVR4nK1Uiw3FIAj0NR1FhnEYHcZlHAZ3eS8YaPDz1CaSGLHK9e6oNeZQfPTCWvt9U5xzfurvdjPGuAUSQqjW16ogpVTGKjpGOecyW2sLgHPuAaRc9tu4ZtSpMDEjyls5SyDyiYYAOAaU51vSSJKWktgfncuZLWkAUPwAgCp/JW1WAH/2OiB6s/feIGKRgIhVTnujznUeSZF4AsxAfwp0Zkuabj8yo1X7O0YS0n5QjGbXp2MkHaJoGRn2cGT40CM9S6zu27HfyLH4AQSohbkiYUDsAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s3.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAyUlEQVR4nK1UgRHDIAi0uY6iw2QZZmhWcBmHgV3aw5MeUoxt4995IQgvIBjCItxEiDE+/yEgospx10oA+Ikk5/yWt5kxItY1Q0dkHfg/pVSXt+cSca6llC5sIcBGqFNhW6nPMDV24HrZiACgIxumFkI4xFm+Aq1raR1DIiJ6cMj7vtfQLYraY9sh0RVsow0++RudS8TdLU1prxxVzdjGTsJHROJ8dv3oNGg3a/rKbRToyEzszpqkpGVsp1u9RUd0NlOzeVv2jCzDCzfyj9mjRtLUAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s5.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAz0lEQVR4nK1UiwnEIAy1R0cxw3QZh3EZh0l2uSNiSnwN4nH3QJqG5PnywZT+hAMdOef3TqKITLlnFFRKWZLUWh++F6pBEmbuBy9C5RMRQgmIqB8kWypC+UbAgzAq6UFkZVmw2qiojLI1BsubOm9krTW1p5Jo2CKSruvqZH5yyx59g9P/6K1D2a2Ahs/bFqvqwh6pZEvwXw58Gut7FC4kJqIvQtgjG3U0fnLleYSKcPwKP/4tImwou/FHMSGR7U8E7I2fmOJeqN3nA4HPyc/4AABCk4o9OvgSAAAAAElFTkSuQmCC\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s6.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAA1ElEQVR4nK1TiQ0DIQyjqKPAMCzDMCzDMLBLKyNMA8ejq84SIgrBcRJQ6iG8aBhjPv8Q5JwLx1s6Qwi3SLz3zdan4BhjWSdsiUBgrS3rRKZ3sp1zKqVUFmxZypEIwciOfo2KQvXNCDsiyudF7Kkqkj4ZeyHCGJkNmUliqyLaOKNqjn7bo7vQMyeyUkESpWFfvTUtXzYkIxhYlQbARqz8DV2PZDbY4/jDcC571H0RCTl+gONfYUqUc4bsVpKqpfJshiaNQN0oY4dx9EuiLctP9eXuI/gCBWmeMvV0ksUAAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-machine-boot_sequence-center-s7.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAsElEQVR4nM1T2w3EIAyjpxsFhmEZhmEZhgm79BREqtQJ6qnqR/0T8sA4aRrC27DJIca43yHovQ+OTUhKKbeU1FoH2QcTRGR8cmKILyZTSuOsLQNjSDYUsbTW2qmQJYtPTowt35EZHYoEnGTwzFBRmTF51ChCYAvktIowRDlnt/CqxrTGuBq2h2Vrevikhrtq7bSQ+rV/FKX5Jc1CyiVtSSnyapYLieewiKH/2E/7PvwAOBydkuHBxBQAAAAASUVORK5CYII=\",\"assets/ships/sprites/kit-voidborn-void_drifter-front-s0.png\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAnUlEQVR4nLVSAQ6AIAhE51PwMT7G1/gYHyN/qeFGw5KstW5zE+OOAwL4E4i48bnL8V+L+K8CwfrA1mOMEm5E5B47wJEMfLdmESwyIgIRyZvpJFgtMDnn3O+lFCsNBrWU0mGTq0obrbXDDaPW6pZbIKIuoluZweuAK61wznE6kEnrDczI1kpBRPQsBPw2W+VFafXvn6sPM1iRn+a8wg6oAkQEsoP2NwAAAABJRU5ErkJggg==\"},\"saved\":{\"assets/ships/sprites/kit-machine-boot_sequence-front-s6.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s4.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s3.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s1.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s0.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s2.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s4.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s5.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s6.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-back-s7.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s0.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s1.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s2.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s3.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s4.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s5.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-front-s7.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s0.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s1.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s2.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s3.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s5.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s6.png\":1,\"assets/ships/sprites/kit-machine-boot_sequence-center-s7.png\":1},\"keep\":{\"kit-machine-boot_sequence-center\":85}}",
  "vf_ag_area_traits_v1": "{\"kit-machine-harvester-wing\":{\"wear\":\"used\",\"detail\":\"pipes\",\"plating\":\"smooth\",\"armor\":\"heavy\"},\"kit-voidborn-void_drifter-center\":{},\"kit-voidborn-void_drifter-front\":{\"wear\":\"mature\",\"detail\":\"eyes\"}}",
  "vf_ag_area_view_v1": "{\"compare\":\"result\",\"ship\":true,\"split\":50}",
@@ -450,11 +453,11 @@ window.VF_DEV_DEFAULTS = {
  "vf_devgui_v1": "{}",
  "vf_difficulty_config_v2": "{\"current\":\"normal\",\"profiles\":{\"easy\":{\"playerSpeedMul\":0.5,\"enemyDamageMul\":0.7,\"playerDamageMul\":1.15,\"enemyHealthMul\":0.8,\"enemySpeedMul\":0.5,\"enemyCountMul\":0.75,\"enemyMaxActive\":2,\"evasionMul\":0.55,\"predictionMul\":0.35,\"obstacleSpawnMul\":1.5,\"championDamageMul\":0.75,\"championHealthMul\":0.85,\"championSpeedMul\":0.9,\"championEvasionMul\":0.7,\"sideDamageMul\":0.55,\"sideHealthMul\":0.75,\"sideSpeedMul\":0.85,\"sideCountMul\":0.7,\"bossDamageMul\":0.8,\"bossHealthMul\":0.8,\"bossSpeedMul\":0.9,\"bossAttackRateMul\":0.85},\"normal\":{\"playerSpeedMul\":0.5,\"enemyDamageMul\":1,\"playerDamageMul\":1,\"enemyHealthMul\":1,\"enemySpeedMul\":0.5,\"enemyCountMul\":1,\"enemyMaxActive\":3,\"evasionMul\":1,\"predictionMul\":1,\"obstacleSpawnMul\":1,\"championDamageMul\":1,\"championHealthMul\":1,\"championSpeedMul\":1,\"championEvasionMul\":1,\"sideDamageMul\":1,\"sideHealthMul\":1,\"sideSpeedMul\":1,\"sideCountMul\":1,\"bossDamageMul\":1,\"bossHealthMul\":1,\"bossSpeedMul\":1,\"bossAttackRateMul\":1},\"hard\":{\"playerSpeedMul\":0.5,\"enemyDamageMul\":1.3,\"playerDamageMul\":0.9,\"enemyHealthMul\":1.25,\"enemySpeedMul\":0.5,\"enemyCountMul\":1.3,\"enemyMaxActive\":5,\"evasionMul\":1.35,\"predictionMul\":1.3,\"obstacleSpawnMul\":0.65,\"championDamageMul\":1.2,\"championHealthMul\":1.2,\"championSpeedMul\":1.12,\"championEvasionMul\":1.25,\"sideDamageMul\":1.2,\"sideHealthMul\":1.15,\"sideSpeedMul\":1.15,\"sideCountMul\":1.35,\"bossDamageMul\":1.35,\"bossHealthMul\":1.3,\"bossSpeedMul\":1.15,\"bossAttackRateMul\":1.3}}}",
  "vf_enemy_card_layout_v1": "{\"title\":{\"x\":0,\"y\":0,\"s\":100,\"z\":6},\"bar\":{\"x\":472,\"y\":-19,\"s\":100,\"z\":5},\"face\":{\"x\":473,\"y\":-70,\"s\":140,\"z\":4},\"ship\":{\"x\":156,\"y\":-8,\"s\":105,\"z\":5},\"planet\":{\"x\":-167,\"y\":9,\"s\":180,\"z\":0}}",
- "vf_galaxies_v1": "{\"milky_way\":{\"id\":\"milky_way\",\"name\":\"MILKY WAY\",\"faction\":\"terran\",\"baseColor\":null,\"planetIds\":[\"mars\",\"jupiter\",\"saturn\",\"neptune\",\"pluto\"],\"map\":{\"startPlanetId\":\"mars\",\"nodes\":[{\"planetId\":\"mars\",\"x\":0.18,\"y\":0.22},{\"planetId\":\"jupiter\",\"x\":0.5,\"y\":0.16},{\"planetId\":\"saturn\",\"x\":0.82,\"y\":0.28},{\"planetId\":\"neptune\",\"x\":0.32,\"y\":0.62},{\"planetId\":\"pluto\",\"x\":0.68,\"y\":0.72}],\"edges\":[[\"mars\",\"jupiter\"],[\"jupiter\",\"saturn\"],[\"mars\",\"neptune\"],[\"jupiter\",\"neptune\"],[\"jupiter\",\"pluto\"],[\"saturn\",\"pluto\"],[\"neptune\",\"pluto\"]]}},\"andromeda\":{\"id\":\"andromeda\",\"name\":\"ANDROMEDA\",\"faction\":\"kronax\",\"baseColor\":\"#C44B2F\",\"planetIds\":[\"and_ter_x1_9c81\",\"and_kro_x2_9b81\",\"and_kro_x3_9a81\",\"and_voi_x4_9981\",\"and_voi_x5_9881\",\"and_ter_x6_9781\",\"and_kro_x7_9681\",\"and_kro_x8_a581\"],\"map\":{\"startPlanetId\":\"and_ter_x1_9c81\",\"nodes\":[{\"planetId\":\"and_ter_x1_9c81\",\"x\":0.544,\"y\":0.554},{\"planetId\":\"and_kro_x2_9b81\",\"x\":0.113,\"y\":0.162},{\"planetId\":\"and_kro_x3_9a81\",\"x\":0.888,\"y\":0.822},{\"planetId\":\"and_voi_x4_9981\",\"x\":0.19,\"y\":0.853},{\"planetId\":\"and_voi_x5_9881\",\"x\":0.751,\"y\":0.133},{\"planetId\":\"and_ter_x6_9781\",\"x\":0.402,\"y\":0.14},{\"planetId\":\"and_kro_x7_9681\",\"x\":0.374,\"y\":0.832},{\"planetId\":\"and_kro_x8_a581\",\"x\":0.717,\"y\":0.63}],\"edges\":[[\"and_ter_x1_9c81\",\"and_kro_x2_9b81\"],[\"and_ter_x1_9c81\",\"and_kro_x3_9a81\"],[\"and_ter_x1_9c81\",\"and_voi_x4_9981\"],[\"and_ter_x1_9c81\",\"and_voi_x5_9881\"],[\"and_kro_x2_9b81\",\"and_ter_x6_9781\"],[\"and_voi_x4_9981\",\"and_kro_x7_9681\"],[\"and_ter_x1_9c81\",\"and_kro_x8_a581\"]]},\"world\":{\"owners\":{\"and_kro_x3_9a81\":{\"faction\":\"kronax\",\"pilot\":\"SKARR VELKHAR\",\"at\":1796648058414},\"and_ter_x1_9c81\":{\"faction\":\"kronax\",\"pilot\":\"SKARR VELKHAR\",\"at\":1796649701105}},\"control\":\"contested\",\"rivals\":[\"terran\",\"voidborn\"],\"originalFaction\":null}},\"void_reach\":{\"id\":\"void_reach\",\"name\":\"VOID REACH\",\"faction\":\"voidborn\",\"baseColor\":\"#7B2E86\",\"planetIds\":[\"voi_mac_x1_8032\",\"voi_voi_x2_7d32\",\"voi_voi_x3_7e32\",\"voi_mac_x4_7b32\",\"voi_mac_x5_7c32\",\"voi_voi_x6_7932\",\"voi_mac_x7_7a32\"],\"map\":{\"startPlanetId\":\"voi_mac_x1_8032\",\"nodes\":[{\"planetId\":\"voi_mac_x1_8032\",\"x\":0.483,\"y\":0.518},{\"planetId\":\"voi_voi_x2_7d32\",\"x\":0.887,\"y\":0.825},{\"planetId\":\"voi_voi_x3_7e32\",\"x\":0.116,\"y\":0.376},{\"planetId\":\"voi_mac_x4_7b32\",\"x\":0.77,\"y\":0.201},{\"planetId\":\"voi_mac_x5_7c32\",\"x\":0.327,\"y\":0.247},{\"planetId\":\"voi_voi_x6_7932\",\"x\":0.666,\"y\":0.797},{\"planetId\":\"voi_mac_x7_7a32\",\"x\":0.279,\"y\":0.829}],\"edges\":[[\"voi_mac_x1_8032\",\"voi_voi_x2_7d32\"],[\"voi_mac_x1_8032\",\"voi_voi_x3_7e32\"],[\"voi_mac_x1_8032\",\"voi_mac_x4_7b32\"],[\"voi_voi_x3_7e32\",\"voi_mac_x5_7c32\"],[\"voi_voi_x2_7d32\",\"voi_voi_x6_7932\"],[\"voi_mac_x1_8032\",\"voi_mac_x7_7a32\"]]}},\"scrap_belt\":{\"id\":\"scrap_belt\",\"name\":\"SCRAP BELT\",\"faction\":\"pirate\",\"baseColor\":\"#8B6914\",\"planetIds\":[\"scr_mac_x1_9ba3\",\"scr_kro_x2_9ea3\",\"scr_pir_x3_9da3\",\"scr_mac_x4_a0a3\",\"scr_kro_x5_9fa3\",\"scr_pir_x6_a2a3\",\"scr_pir_x7_a1a3\",\"scr_pir_x8_94a3\",\"scr_pir_x9_93a3\"],\"map\":{\"startPlanetId\":\"scr_mac_x1_9ba3\",\"nodes\":[{\"planetId\":\"scr_mac_x1_9ba3\",\"x\":0.547,\"y\":0.478},{\"planetId\":\"scr_kro_x2_9ea3\",\"x\":0.102,\"y\":0.77},{\"planetId\":\"scr_pir_x3_9da3\",\"x\":0.892,\"y\":0.737},{\"planetId\":\"scr_mac_x4_a0a3\",\"x\":0.246,\"y\":0.154},{\"planetId\":\"scr_kro_x5_9fa3\",\"x\":0.762,\"y\":0.125},{\"planetId\":\"scr_pir_x6_a2a3\",\"x\":0.311,\"y\":0.722},{\"planetId\":\"scr_pir_x7_a1a3\",\"x\":0.691,\"y\":0.806},{\"planetId\":\"scr_pir_x8_94a3\",\"x\":0.103,\"y\":0.323},{\"planetId\":\"scr_pir_x9_93a3\",\"x\":0.365,\"y\":0.4}],\"edges\":[[\"scr_mac_x1_9ba3\",\"scr_kro_x2_9ea3\"],[\"scr_mac_x1_9ba3\",\"scr_pir_x3_9da3\"],[\"scr_mac_x1_9ba3\",\"scr_mac_x4_a0a3\"],[\"scr_mac_x1_9ba3\",\"scr_kro_x5_9fa3\"],[\"scr_kro_x2_9ea3\",\"scr_pir_x6_a2a3\"],[\"scr_pir_x3_9da3\",\"scr_pir_x7_a1a3\"],[\"scr_mac_x4_a0a3\",\"scr_pir_x8_94a3\"],[\"scr_mac_x1_9ba3\",\"scr_pir_x9_93a3\"]]},\"world\":{\"owners\":{\"scr_mac_x1_9ba3\":{\"faction\":\"pirate\",\"pilot\":\"MAGPIE RENN\",\"at\":1796475865877}},\"control\":\"contested\",\"rivals\":[\"kronax\",\"machine\"],\"originalFaction\":null}},\"synth_grid\":{\"id\":\"synth_grid\",\"name\":\"SYNTH GRID\",\"faction\":\"machine\",\"baseColor\":\"#2F8F6B\",\"planetIds\":[\"syn_ter_x1_5211\",\"syn_mac_x2_5511\",\"syn_mac_x3_5411\",\"syn_mac_x4_4f11\",\"syn_pir_x5_4e11\",\"syn_ter_x6_5111\",\"syn_mac_x7_5011\"],\"map\":{\"startPlanetId\":\"syn_ter_x1_5211\",\"nodes\":[{\"planetId\":\"syn_ter_x1_5211\",\"x\":0.416,\"y\":0.505},{\"planetId\":\"syn_mac_x2_5511\",\"x\":0.868,\"y\":0.642},{\"planetId\":\"syn_mac_x3_5411\",\"x\":0.143,\"y\":0.218},{\"planetId\":\"syn_mac_x4_4f11\",\"x\":0.661,\"y\":0.147},{\"planetId\":\"syn_pir_x5_4e11\",\"x\":0.137,\"y\":0.782},{\"planetId\":\"syn_ter_x6_5111\",\"x\":0.615,\"y\":0.868},{\"planetId\":\"syn_mac_x7_5011\",\"x\":0.885,\"y\":0.211}],\"edges\":[[\"syn_ter_x1_5211\",\"syn_mac_x2_5511\"],[\"syn_ter_x1_5211\",\"syn_mac_x3_5411\"],[\"syn_ter_x1_5211\",\"syn_mac_x4_4f11\"],[\"syn_ter_x1_5211\",\"syn_pir_x5_4e11\"],[\"syn_mac_x2_5511\",\"syn_ter_x6_5111\"],[\"syn_mac_x4_4f11\",\"syn_mac_x7_5011\"]]}}}",
+ "vf_galaxies_v1": "{\"milky_way\":{\"id\":\"milky_way\",\"name\":\"MILKY WAY\",\"faction\":\"terran\",\"baseColor\":null,\"planetIds\":[\"mars\",\"jupiter\",\"saturn\",\"neptune\",\"pluto\"],\"map\":{\"startPlanetId\":\"mars\",\"nodes\":[{\"planetId\":\"mars\",\"x\":0.18,\"y\":0.22},{\"planetId\":\"jupiter\",\"x\":0.5,\"y\":0.16},{\"planetId\":\"saturn\",\"x\":0.82,\"y\":0.28},{\"planetId\":\"neptune\",\"x\":0.32,\"y\":0.62},{\"planetId\":\"pluto\",\"x\":0.68,\"y\":0.72}],\"edges\":[[\"mars\",\"jupiter\"],[\"jupiter\",\"saturn\"],[\"mars\",\"neptune\"],[\"jupiter\",\"neptune\"],[\"jupiter\",\"pluto\"],[\"saturn\",\"pluto\"],[\"neptune\",\"pluto\"]]},\"world\":{\"owners\":{\"jupiter\":{\"faction\":\"terran\",\"pilot\":\"ADA VOSS\",\"at\":1797217163747}},\"control\":\"contested\",\"rivals\":[\"pirate\"],\"originalFaction\":null}},\"andromeda\":{\"id\":\"andromeda\",\"name\":\"ANDROMEDA\",\"faction\":\"kronax\",\"baseColor\":\"#C44B2F\",\"planetIds\":[\"and_ter_x1_9c81\",\"and_kro_x2_9b81\",\"and_kro_x3_9a81\",\"and_voi_x4_9981\",\"and_voi_x5_9881\",\"and_ter_x6_9781\",\"and_kro_x7_9681\",\"and_kro_x8_a581\"],\"map\":{\"startPlanetId\":\"and_ter_x1_9c81\",\"nodes\":[{\"planetId\":\"and_ter_x1_9c81\",\"x\":0.544,\"y\":0.554},{\"planetId\":\"and_kro_x2_9b81\",\"x\":0.113,\"y\":0.162},{\"planetId\":\"and_kro_x3_9a81\",\"x\":0.888,\"y\":0.822},{\"planetId\":\"and_voi_x4_9981\",\"x\":0.19,\"y\":0.853},{\"planetId\":\"and_voi_x5_9881\",\"x\":0.751,\"y\":0.133},{\"planetId\":\"and_ter_x6_9781\",\"x\":0.402,\"y\":0.14},{\"planetId\":\"and_kro_x7_9681\",\"x\":0.374,\"y\":0.832},{\"planetId\":\"and_kro_x8_a581\",\"x\":0.717,\"y\":0.63}],\"edges\":[[\"and_ter_x1_9c81\",\"and_kro_x2_9b81\"],[\"and_ter_x1_9c81\",\"and_kro_x3_9a81\"],[\"and_ter_x1_9c81\",\"and_voi_x4_9981\"],[\"and_ter_x1_9c81\",\"and_voi_x5_9881\"],[\"and_kro_x2_9b81\",\"and_ter_x6_9781\"],[\"and_voi_x4_9981\",\"and_kro_x7_9681\"],[\"and_ter_x1_9c81\",\"and_kro_x8_a581\"]]},\"world\":{\"owners\":{\"and_kro_x3_9a81\":{\"faction\":\"kronax\",\"pilot\":\"SKARR VELKHAR\",\"at\":1796648058414},\"and_ter_x1_9c81\":{\"faction\":\"kronax\",\"pilot\":\"SKARR VELKHAR\",\"at\":1796649701105}},\"control\":\"contested\",\"rivals\":[\"terran\",\"voidborn\"],\"originalFaction\":null}},\"void_reach\":{\"id\":\"void_reach\",\"name\":\"VOID REACH\",\"faction\":\"voidborn\",\"baseColor\":\"#7B2E86\",\"planetIds\":[\"voi_mac_x1_8032\",\"voi_voi_x2_7d32\",\"voi_voi_x3_7e32\",\"voi_mac_x4_7b32\",\"voi_mac_x5_7c32\",\"voi_voi_x6_7932\",\"voi_mac_x7_7a32\"],\"map\":{\"startPlanetId\":\"voi_mac_x1_8032\",\"nodes\":[{\"planetId\":\"voi_mac_x1_8032\",\"x\":0.483,\"y\":0.518},{\"planetId\":\"voi_voi_x2_7d32\",\"x\":0.887,\"y\":0.825},{\"planetId\":\"voi_voi_x3_7e32\",\"x\":0.116,\"y\":0.376},{\"planetId\":\"voi_mac_x4_7b32\",\"x\":0.77,\"y\":0.201},{\"planetId\":\"voi_mac_x5_7c32\",\"x\":0.327,\"y\":0.247},{\"planetId\":\"voi_voi_x6_7932\",\"x\":0.666,\"y\":0.797},{\"planetId\":\"voi_mac_x7_7a32\",\"x\":0.279,\"y\":0.829}],\"edges\":[[\"voi_mac_x1_8032\",\"voi_voi_x2_7d32\"],[\"voi_mac_x1_8032\",\"voi_voi_x3_7e32\"],[\"voi_mac_x1_8032\",\"voi_mac_x4_7b32\"],[\"voi_voi_x3_7e32\",\"voi_mac_x5_7c32\"],[\"voi_voi_x2_7d32\",\"voi_voi_x6_7932\"],[\"voi_mac_x1_8032\",\"voi_mac_x7_7a32\"]]}},\"scrap_belt\":{\"id\":\"scrap_belt\",\"name\":\"SCRAP BELT\",\"faction\":\"pirate\",\"baseColor\":\"#8B6914\",\"planetIds\":[\"scr_mac_x1_9ba3\",\"scr_kro_x2_9ea3\",\"scr_pir_x3_9da3\",\"scr_mac_x4_a0a3\",\"scr_kro_x5_9fa3\",\"scr_pir_x6_a2a3\",\"scr_pir_x7_a1a3\",\"scr_pir_x8_94a3\",\"scr_pir_x9_93a3\"],\"map\":{\"startPlanetId\":\"scr_mac_x1_9ba3\",\"nodes\":[{\"planetId\":\"scr_mac_x1_9ba3\",\"x\":0.547,\"y\":0.478},{\"planetId\":\"scr_kro_x2_9ea3\",\"x\":0.102,\"y\":0.77},{\"planetId\":\"scr_pir_x3_9da3\",\"x\":0.892,\"y\":0.737},{\"planetId\":\"scr_mac_x4_a0a3\",\"x\":0.246,\"y\":0.154},{\"planetId\":\"scr_kro_x5_9fa3\",\"x\":0.762,\"y\":0.125},{\"planetId\":\"scr_pir_x6_a2a3\",\"x\":0.311,\"y\":0.722},{\"planetId\":\"scr_pir_x7_a1a3\",\"x\":0.691,\"y\":0.806},{\"planetId\":\"scr_pir_x8_94a3\",\"x\":0.103,\"y\":0.323},{\"planetId\":\"scr_pir_x9_93a3\",\"x\":0.365,\"y\":0.4}],\"edges\":[[\"scr_mac_x1_9ba3\",\"scr_kro_x2_9ea3\"],[\"scr_mac_x1_9ba3\",\"scr_pir_x3_9da3\"],[\"scr_mac_x1_9ba3\",\"scr_mac_x4_a0a3\"],[\"scr_mac_x1_9ba3\",\"scr_kro_x5_9fa3\"],[\"scr_kro_x2_9ea3\",\"scr_pir_x6_a2a3\"],[\"scr_pir_x3_9da3\",\"scr_pir_x7_a1a3\"],[\"scr_mac_x4_a0a3\",\"scr_pir_x8_94a3\"],[\"scr_mac_x1_9ba3\",\"scr_pir_x9_93a3\"]]},\"world\":{\"owners\":{\"scr_mac_x1_9ba3\":{\"faction\":\"pirate\",\"pilot\":\"MAGPIE RENN\",\"at\":1796475865877}},\"control\":\"contested\",\"rivals\":[\"kronax\",\"machine\"],\"originalFaction\":null}},\"synth_grid\":{\"id\":\"synth_grid\",\"name\":\"SYNTH GRID\",\"faction\":\"machine\",\"baseColor\":\"#2F8F6B\",\"planetIds\":[\"syn_ter_x1_5211\",\"syn_mac_x2_5511\",\"syn_mac_x3_5411\",\"syn_mac_x4_4f11\",\"syn_pir_x5_4e11\",\"syn_ter_x6_5111\",\"syn_mac_x7_5011\"],\"map\":{\"startPlanetId\":\"syn_ter_x1_5211\",\"nodes\":[{\"planetId\":\"syn_ter_x1_5211\",\"x\":0.416,\"y\":0.505},{\"planetId\":\"syn_mac_x2_5511\",\"x\":0.868,\"y\":0.642},{\"planetId\":\"syn_mac_x3_5411\",\"x\":0.143,\"y\":0.218},{\"planetId\":\"syn_mac_x4_4f11\",\"x\":0.661,\"y\":0.147},{\"planetId\":\"syn_pir_x5_4e11\",\"x\":0.137,\"y\":0.782},{\"planetId\":\"syn_ter_x6_5111\",\"x\":0.615,\"y\":0.868},{\"planetId\":\"syn_mac_x7_5011\",\"x\":0.885,\"y\":0.211}],\"edges\":[[\"syn_ter_x1_5211\",\"syn_mac_x2_5511\"],[\"syn_ter_x1_5211\",\"syn_mac_x3_5411\"],[\"syn_ter_x1_5211\",\"syn_mac_x4_4f11\"],[\"syn_ter_x1_5211\",\"syn_pir_x5_4e11\"],[\"syn_mac_x2_5511\",\"syn_ter_x6_5111\"],[\"syn_mac_x4_4f11\",\"syn_mac_x7_5011\"]]}}}",
  "vf_galaxy_viewer_selected_v1": "synth_grid",
  "vf_galaxy_viewer_state_v1": "{\"gid\":\"synth_grid\",\"focus\":null,\"scroll\":{\".galaxy-viewer-list\":0,\".galaxy-viewer-directory\":0,\".galaxy-viewer-stats\":0}}",
  "vf_global_look_v1": "{\"brightness\":45,\"contrast\":95,\"saturation\":90,\"iconContrast\":70,\"iconBrightness\":50,\"iconSaturation\":50,\"tones\":{\"primary\":52,\"secondary\":68,\"accent\":58,\"background\":2,\"backgroundLight\":5,\"surface\":3,\"border\":48,\"outline\":55,\"text\":96,\"textSecondary\":80,\"textMuted\":58,\"textDisabled\":42,\"hover\":22,\"active\":34,\"focus\":55,\"selected\":65,\"disabled\":14,\"player\":96,\"enemy\":82,\"bullet\":88,\"powerup\":78,\"obstacle\":48,\"success\":72,\"warning\":78,\"error\":55,\"info\":70,\"explosion\":90,\"particle\":92,\"glow\":80,\"shadow\":1,\"highlight\":96}}",
- "vf_hs_shop_prefs_v1": "{\"resources\":{\"filter\":\"station\",\"sort\":\"name\",\"qty\":1}}",
+ "vf_hs_shop_prefs_v1": "{\"resources\":{\"filter\":\"station\",\"sort\":\"name\",\"qty\":1},\"blueprints\":{\"filter\":\"all\",\"sort\":\"name\",\"qty\":1},\"styles\":{\"filter\":\"all\",\"sort\":\"name\",\"qty\":1}}",
  "vf_hs_station_layout": "stacked",
  "vf_hud_layout_v4": "{\"clusters\":{},\"container\":{},\"scales\":{}}",
  "vf_item_look_v1": "{\"weapon:spread\":{\"width\":0.83,\"length\":0.94}}",
@@ -478,7 +481,7 @@ window.VF_DEV_DEFAULTS = {
  "vf_planet_configs_v1": "{\"mars\":{\"id\":\"mars\",\"name\":\"MARS\",\"galaxyId\":\"milky_way\",\"difficulty\":\"EASY\",\"description\":\"Red planet with basic enemies\",\"factions\":[\"pirate\",\"terran\"],\"enemyType\":\"fighter\",\"enemySpeed\":0.8,\"enemyHealth\":145,\"obstacleSpawnRate\":3000,\"obstacles\":[{\"id\":\"o1\",\"kind\":\"asteroid\",\"type\":\"small_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":true,\"reflectsShots\":false,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleSmall\",\"opacity\":1},{\"id\":\"o2\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1}],\"obstacleTypes\":[\"small_asteroid\",\"medium_asteroid\"],\"enemies\":[{\"id\":\"mars1\",\"type\":\"fighter\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":0},{\"id\":\"side2\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"mars1\"},\"stages\":{},\"dailies\":{\"enabled\":true,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[{\"type\":\"enemyBasic\",\"weight\":1,\"chance\":0.15}],\"backgroundLayers\":[{\"pattern\":\"mars_surface\",\"speed\":0.2,\"opacity\":0.18,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_dust\",\"speed\":0.4,\"opacity\":0.12,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_sky\",\"speed\":0.6,\"opacity\":0.08,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"fighter\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":\"fire\",\"baseColor\":\"#C44B2F\",\"background\":\"mars\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":4,\"min\":12,\"max\":28},{\"id\":\"ore\",\"weight\":2,\"min\":6,\"max\":16}],\"levelWidth\":360,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"jupiter\":{\"id\":\"jupiter\",\"name\":\"JUPITER\",\"galaxyId\":\"milky_way\",\"difficulty\":\"NORMAL\",\"description\":\"Gas giant with medium enemies\",\"factions\":[\"kronax\",\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1,\"enemyHealth\":190,\"obstacleSpawnRate\":2000,\"obstacles\":[{\"id\":\"o3\",\"kind\":\"asteroid\",\"type\":\"small_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":true,\"reflectsShots\":false,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleSmall\",\"opacity\":1},{\"id\":\"o4\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1},{\"id\":\"o5\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"small_asteroid\",\"medium_asteroid\",\"small_shield\"],\"enemies\":[{\"id\":\"jupiter3\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":0},{\"id\":\"side4\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"side5\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"jupiter3\"},\"stages\":{},\"dailies\":{\"enabled\":true,\"enemyType\":\"enemyFast\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[{\"type\":\"enemyFast\",\"weight\":2,\"chance\":0.2},{\"type\":\"interceptor\",\"weight\":1,\"chance\":0.1}],\"backgroundLayers\":[{\"pattern\":\"jupiter_bands\",\"speed\":0.2,\"opacity\":0.16,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_storms\",\"speed\":0.4,\"opacity\":0.12,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_atmosphere\",\"speed\":0.6,\"opacity\":0.08,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"banded\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":\"sunset\",\"baseColor\":\"#D4893A\",\"background\":\"jupiter\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"ore\",\"weight\":3,\"min\":10,\"max\":22},{\"id\":\"crystal\",\"weight\":2,\"min\":6,\"max\":16}],\"levelWidth\":420,\"levelHeight\":350,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"saturn\":{\"id\":\"saturn\",\"name\":\"SATURN\",\"galaxyId\":\"milky_way\",\"difficulty\":\"HARD\",\"description\":\"Ringed planet with tough enemies\",\"factions\":[\"machine\",\"voidborn\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.2,\"enemyHealth\":240,\"obstacleSpawnRate\":1500,\"obstacles\":[{\"id\":\"o6\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1},{\"id\":\"o7\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o8\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o9\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"medium_asteroid\",\"large_asteroid\",\"small_shield\",\"medium_shield\"],\"enemies\":[{\"id\":\"saturn6\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":0},{\"id\":\"side7\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"side8\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"saturn6\"},\"stages\":{},\"dailies\":{\"enabled\":true,\"enemyType\":\"enemyHeavy\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":4},\"sideEnemies\":[{\"type\":\"enemyHeavy\",\"weight\":2,\"chance\":0.22},{\"type\":\"cruiser\",\"weight\":1,\"chance\":0.12}],\"backgroundLayers\":[{\"pattern\":\"saturn_rings\",\"speed\":0.2,\"opacity\":0.16,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_clouds\",\"speed\":0.4,\"opacity\":0.12,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_sky\",\"speed\":0.6,\"opacity\":0.08,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"mixed\",\"iconStyle\":\"ringed\"},\"starsEnabled\":true,\"starsOpacity\":0.3,\"theme\":\"retro\",\"baseColor\":\"#C9A84C\",\"background\":\"saturn\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"crystal\",\"weight\":4,\"min\":12,\"max\":28},{\"id\":\"ore\",\"weight\":1,\"min\":6,\"max\":12}],\"levelWidth\":480,\"levelHeight\":400,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"neptune\":{\"id\":\"neptune\",\"name\":\"NEPTUNE\",\"galaxyId\":\"milky_way\",\"difficulty\":\"EXPERT\",\"description\":\"Ice giant with elite enemies\",\"factions\":[\"voidborn\",\"kronax\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.5,\"enemyHealth\":290,\"obstacleSpawnRate\":1000,\"obstacles\":[{\"id\":\"o10\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o11\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o12\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o13\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_asteroid\",\"small_shield\",\"medium_shield\",\"large_shield\"],\"enemies\":[{\"id\":\"nep_champ\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":3,\"spawnAt\":0,\"combatEvents\":[{\"id\":\"nep_blocker\",\"trigger\":\"hpBelow\",\"threshold\":0.5,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":1,\"role\":\"blocker\",\"type\":\"enemyHeavy\"},{\"id\":\"nep_reinforce\",\"trigger\":\"hpBelow\",\"threshold\":0.35,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":2,\"role\":\"gunner\",\"type\":\"enemyFast\"},{\"id\":\"nep_repair\",\"trigger\":\"hpBelow\",\"threshold\":0.2,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":2,\"role\":\"repair\",\"type\":\"enemyBasic\"}]},{\"id\":\"nep_escort\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8,\"role\":\"gunner\"},{\"id\":\"nep_flyby\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"beta\",\"champion\":false,\"level\":1,\"spawnAt\":16,\"role\":\"assault\"}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"nep_champ\"},\"stages\":{},\"dailies\":{\"enabled\":true,\"enemyType\":\"enemyHeavy\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":5},\"sideEnemies\":[{\"type\":\"enemyHeavy\",\"weight\":2,\"chance\":0.25},{\"type\":\"enemyBoss\",\"weight\":1,\"chance\":0.08}],\"backgroundLayers\":[{\"pattern\":\"neptune_deep\",\"speed\":0.2,\"opacity\":0.15,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_storms\",\"speed\":0.4,\"opacity\":0.11,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_ice\",\"speed\":0.6,\"opacity\":0.08,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"banded\"},\"starsEnabled\":true,\"starsOpacity\":0.4,\"theme\":\"ocean\",\"baseColor\":\"#3A6EA5\",\"background\":\"neptune\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"crystal\",\"weight\":3,\"min\":10,\"max\":22},{\"id\":\"voltex\",\"weight\":2,\"min\":5,\"max\":12}],\"levelWidth\":408,\"levelHeight\":340,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"pluto\":{\"id\":\"pluto\",\"name\":\"PLUTO\",\"galaxyId\":\"milky_way\",\"difficulty\":\"NIGHTMARE\",\"description\":\"Distant ice world\",\"factions\":[\"voidborn\",\"pirate\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.6,\"enemyHealth\":300,\"obstacleSpawnRate\":800,\"obstacles\":[{\"id\":\"o14\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o15\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o16\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1},{\"id\":\"o17\",\"kind\":\"shield\",\"type\":\"fragmented_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_asteroid\",\"large_shield\",\"fragmented_asteroid\",\"fragmented_shield\"],\"enemies\":[{\"id\":\"plu_champ\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":3,\"spawnAt\":0,\"combatEvents\":[{\"id\":\"plu_jammer\",\"trigger\":\"hpBelow\",\"threshold\":0.55,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":1,\"role\":\"jammer\",\"type\":\"enemyFast\"},{\"id\":\"plu_bombers\",\"trigger\":\"hpBelow\",\"threshold\":0.4,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":2,\"role\":\"bomber\",\"type\":\"enemyFast\"},{\"id\":\"plu_reinforce\",\"trigger\":\"hpBelow\",\"threshold\":0.35,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":2,\"role\":\"gunner\",\"type\":\"enemyHeavy\"},{\"id\":\"plu_tether_repair\",\"trigger\":\"hpBelow\",\"threshold\":0.2,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":1,\"role\":\"repair\",\"type\":\"enemyBasic\"},{\"id\":\"plu_tether\",\"trigger\":\"hpBelow\",\"threshold\":0.2,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":1,\"role\":\"tether\",\"type\":\"enemyBasic\"},{\"id\":\"plu_shield_bat\",\"trigger\":\"shieldBelow\",\"threshold\":0.25,\"elapsedSec\":0,\"once\":true,\"cooldownMs\":0,\"action\":\"summon\",\"count\":1,\"role\":\"shieldBattery\",\"type\":\"enemyBasic\"}]},{\"id\":\"plu_fast\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8,\"role\":\"gunner\"},{\"id\":\"plu_heavy\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16,\"role\":\"blocker\"},{\"id\":\"plu_boss_fly\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"beta\",\"champion\":false,\"level\":1,\"spawnAt\":24,\"role\":\"assault\"}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"plu_champ\"},\"stages\":{},\"dailies\":{\"enabled\":true,\"enemyType\":\"enemyBoss\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":3,\"requiredDays\":5},\"sideEnemies\":[{\"type\":\"enemyFast\",\"weight\":1,\"chance\":0.2},{\"type\":\"enemyHeavy\",\"weight\":2,\"chance\":0.2},{\"type\":\"enemyBoss\",\"weight\":1,\"chance\":0.1}],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.2,\"opacity\":0.12,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.4,\"opacity\":0.1,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.6,\"opacity\":0.07,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"mixed\",\"iconStyle\":\"pocked\"},\"starsEnabled\":true,\"starsOpacity\":0.5,\"theme\":\"purple\",\"baseColor\":\"#8A7A9A\",\"background\":\"pluto\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"voltex\",\"weight\":4,\"min\":10,\"max\":22},{\"id\":\"crystal\",\"weight\":1,\"min\":5,\"max\":12}],\"levelWidth\":540,\"levelHeight\":450,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_ter_x1_9c81\":{\"id\":\"and_ter_x1_9c81\",\"name\":\"NEW TERRA\",\"galaxyId\":\"andromeda\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 TERRAN \u00b7 seed 9c8114\",\"factions\":[\"terran\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.16,\"enemyHealth\":119,\"obstacleSpawnRate\":2120,\"obstacles\":[{\"id\":\"o18\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1}],\"obstacleTypes\":[\"medium_asteroid\"],\"enemies\":[{\"id\":\"gen_and_ter_x1_9c81_0\",\"type\":\"fighter\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_ter_x1_9c81_1\",\"type\":\"cruiser\",\"faction\":\"terran\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_ter_x1_9c81_boss\",\"type\":\"battleship\",\"faction\":\"terran\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":16}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_ter_x1_9c81_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"banded\",\"faction\":\"terran\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_ter_x1_9c81\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":12,\"max\":26},{\"id\":\"ore\",\"weight\":2,\"min\":7,\"max\":16},{\"id\":\"crystal\",\"weight\":2,\"min\":5,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_kro_x2_9b81\":{\"id\":\"and_kro_x2_9b81\",\"name\":\"ASH CLAW\",\"galaxyId\":\"andromeda\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 KRONAX \u00b7 seed 9b8112\",\"factions\":[\"kronax\"],\"enemyType\":\"battleship\",\"enemySpeed\":0.94,\"enemyHealth\":130,\"obstacleSpawnRate\":2040,\"obstacles\":[{\"id\":\"o19\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1},{\"id\":\"o20\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_asteroid\",\"medium_shield\"],\"enemies\":[{\"id\":\"gen_and_kro_x2_9b81_0\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_kro_x2_9b81_1\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_kro_x2_9b81_2\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_kro_x2_9b81_boss\",\"type\":\"battleship\",\"faction\":\"kronax\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_kro_x2_9b81_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"mars_dust\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_storms\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_bands\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"cragged\",\"faction\":\"kronax\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_kro_x2_9b81\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":14,\"max\":30},{\"id\":\"ore\",\"weight\":2,\"min\":8,\"max\":18},{\"id\":\"crystal\",\"weight\":2,\"min\":6,\"max\":16}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_kro_x3_9a81\":{\"id\":\"and_kro_x3_9a81\",\"name\":\"BLOOD RIFT\",\"galaxyId\":\"andromeda\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 KRONAX \u00b7 seed 9a8111\",\"factions\":[\"kronax\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.34,\"enemyHealth\":161,\"obstacleSpawnRate\":1960,\"obstacles\":[{\"id\":\"o21\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o22\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1}],\"obstacleTypes\":[\"medium_shield\",\"large_asteroid\"],\"enemies\":[{\"id\":\"gen_and_kro_x3_9a81_0\",\"type\":\"enemyHeavy\",\"faction\":\"kronax\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_kro_x3_9a81_1\",\"type\":\"enemyHeavy\",\"faction\":\"kronax\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_kro_x3_9a81_2\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_kro_x3_9a81_boss\",\"type\":\"battleship\",\"faction\":\"kronax\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_kro_x3_9a81_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"jupiter_storms\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_bands\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_bands\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"cragged\",\"faction\":\"kronax\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_kro_x3_9a81\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":16,\"max\":34},{\"id\":\"ore\",\"weight\":2,\"min\":9,\"max\":20},{\"id\":\"crystal\",\"weight\":2,\"min\":7,\"max\":18},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":11}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_voi_x4_9981\":{\"id\":\"and_voi_x4_9981\",\"name\":\"SHADE GATE\",\"galaxyId\":\"andromeda\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 VOIDBORN \u00b7 seed 99810f\",\"factions\":[\"voidborn\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.36,\"enemyHealth\":212,\"obstacleSpawnRate\":1880,\"obstacles\":[{\"id\":\"o23\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_shield\"],\"enemies\":[{\"id\":\"gen_and_voi_x4_9981_0\",\"type\":\"cruiser\",\"faction\":\"voidborn\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_voi_x4_9981_1\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_voi_x4_9981_2\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_voi_x4_9981_3\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_and_voi_x4_9981_boss\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_voi_x4_9981_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_ice\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"ringed\",\"faction\":\"voidborn\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_voi_x4_9981\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":18,\"max\":38},{\"id\":\"ore\",\"weight\":2,\"min\":10,\"max\":22},{\"id\":\"crystal\",\"weight\":2,\"min\":8,\"max\":20},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":12}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_voi_x5_9881\":{\"id\":\"and_voi_x5_9881\",\"name\":\"DRIFT TOMB\",\"galaxyId\":\"andromeda\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 VOIDBORN \u00b7 seed 98810e\",\"factions\":[\"voidborn\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.49,\"enemyHealth\":232,\"obstacleSpawnRate\":1800,\"obstacles\":[{\"id\":\"o24\",\"kind\":\"shield\",\"type\":\"fragmented_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o25\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_shield\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_and_voi_x5_9881_0\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_voi_x5_9881_1\",\"type\":\"enemyFast\",\"faction\":\"voidborn\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_voi_x5_9881_2\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_voi_x5_9881_3\",\"type\":\"enemyFast\",\"faction\":\"voidborn\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_and_voi_x5_9881_boss\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_voi_x5_9881_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_ice\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_ice\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"ringed\",\"faction\":\"voidborn\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_voi_x5_9881\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":20,\"max\":42},{\"id\":\"ore\",\"weight\":2,\"min\":11,\"max\":24},{\"id\":\"crystal\",\"weight\":2,\"min\":9,\"max\":22},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":13}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_ter_x6_9781\":{\"id\":\"and_ter_x6_9781\",\"name\":\"DAWN COLONY\",\"galaxyId\":\"andromeda\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 TERRAN \u00b7 seed 97810c\",\"factions\":[\"terran\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.12,\"enemyHealth\":237,\"obstacleSpawnRate\":1720,\"obstacles\":[{\"id\":\"o26\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"medium_shield\"],\"enemies\":[{\"id\":\"gen_and_ter_x6_9781_0\",\"type\":\"fighter\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_ter_x6_9781_1\",\"type\":\"player_assault\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_ter_x6_9781_2\",\"type\":\"fighter\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_ter_x6_9781_3\",\"type\":\"enemyBasic\",\"faction\":\"terran\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_and_ter_x6_9781_4\",\"type\":\"cruiser\",\"faction\":\"terran\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_and_ter_x6_9781_boss\",\"type\":\"battleship\",\"faction\":\"terran\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_ter_x6_9781_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"dots\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_surface\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_dust\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"banded\",\"faction\":\"terran\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_ter_x6_9781\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":22,\"max\":46},{\"id\":\"ore\",\"weight\":2,\"min\":12,\"max\":26},{\"id\":\"crystal\",\"weight\":2,\"min\":10,\"max\":24},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_kro_x7_9681\":{\"id\":\"and_kro_x7_9681\",\"name\":\"KRON SPIRE 7\",\"galaxyId\":\"andromeda\",\"difficulty\":\"EXPERT\",\"description\":\"Arrival sector \u00b7 KRONAX \u00b7 seed 96810a\",\"factions\":[\"kronax\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.36,\"enemyHealth\":271,\"obstacleSpawnRate\":1640,\"obstacles\":[{\"id\":\"o27\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o28\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_asteroid\",\"medium_shield\"],\"enemies\":[{\"id\":\"gen_and_kro_x7_9681_0\",\"type\":\"enemyHeavy\",\"faction\":\"kronax\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_kro_x7_9681_1\",\"type\":\"enemyHeavy\",\"faction\":\"kronax\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_kro_x7_9681_2\",\"type\":\"enemyHeavy\",\"faction\":\"kronax\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_kro_x7_9681_3\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_and_kro_x7_9681_4\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_and_kro_x7_9681_boss\",\"type\":\"battleship\",\"faction\":\"kronax\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_kro_x7_9681_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"mars_dust\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_bands\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_dust\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"cragged\",\"faction\":\"kronax\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_kro_x7_9681\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":24,\"max\":50},{\"id\":\"ore\",\"weight\":2,\"min\":13,\"max\":28},{\"id\":\"crystal\",\"weight\":2,\"min\":11,\"max\":26},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":15}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"and_kro_x8_a581\":{\"id\":\"and_kro_x8_a581\",\"name\":\"ASH CLAW 8\",\"galaxyId\":\"andromeda\",\"difficulty\":\"EXPERT\",\"description\":\"Arrival sector \u00b7 KRONAX \u00b7 seed a58122\",\"factions\":[\"kronax\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.31,\"enemyHealth\":295,\"obstacleSpawnRate\":1560,\"obstacles\":[{\"id\":\"o29\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1},{\"id\":\"o30\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o31\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1}],\"obstacleTypes\":[\"medium_asteroid\",\"medium_shield\",\"fragmented_asteroid\"],\"enemies\":[{\"id\":\"gen_and_kro_x8_a581_0\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_and_kro_x8_a581_1\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_and_kro_x8_a581_2\",\"type\":\"fighter\",\"faction\":\"kronax\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_and_kro_x8_a581_3\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_and_kro_x8_a581_4\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_and_kro_x8_a581_5\",\"type\":\"fighter\",\"faction\":\"kronax\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":40},{\"id\":\"gen_and_kro_x8_a581_boss\",\"type\":\"battleship\",\"faction\":\"kronax\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":48}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_and_kro_x8_a581_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"mars_dust\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_storms\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"cragged\",\"faction\":\"kronax\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#C44B2F\",\"background\":\"and_kro_x8_a581\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":26,\"max\":54},{\"id\":\"ore\",\"weight\":2,\"min\":14,\"max\":30},{\"id\":\"crystal\",\"weight\":2,\"min\":12,\"max\":28},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":16}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_mac_x1_8032\":{\"id\":\"voi_mac_x1_8032\",\"name\":\"NODE ARRAY\",\"galaxyId\":\"void_reach\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 80328d\",\"factions\":[\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.04,\"enemyHealth\":113,\"obstacleSpawnRate\":2120,\"obstacles\":[{\"id\":\"o32\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o33\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o34\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o35\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"medium_shield\",\"large_asteroid\",\"small_shield\",\"large_shield\"],\"enemies\":[{\"id\":\"gen_voi_mac_x1_8032_0\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_mac_x1_8032_1\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_mac_x1_8032_boss\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":16}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_mac_x1_8032_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_mac_x1_8032\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":12,\"max\":26},{\"id\":\"ore\",\"weight\":2,\"min\":7,\"max\":16},{\"id\":\"crystal\",\"weight\":2,\"min\":5,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_voi_x2_7d32\":{\"id\":\"voi_voi_x2_7d32\",\"name\":\"ECHO HOLLOW\",\"galaxyId\":\"void_reach\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 VOIDBORN \u00b7 seed 7d3289\",\"factions\":[\"voidborn\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.26,\"enemyHealth\":165,\"obstacleSpawnRate\":2040,\"obstacles\":[{\"id\":\"o36\",\"kind\":\"shield\",\"type\":\"fragmented_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o37\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o38\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o39\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_shield\",\"medium_shield\",\"small_shield\",\"large_shield\"],\"enemies\":[{\"id\":\"gen_voi_voi_x2_7d32_0\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_voi_x2_7d32_1\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_voi_x2_7d32_2\",\"type\":\"cruiser\",\"faction\":\"voidborn\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_voi_voi_x2_7d32_boss\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_voi_x2_7d32_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"neptune_storms\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_deep\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"ringed\",\"faction\":\"voidborn\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_voi_x2_7d32\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":14,\"max\":30},{\"id\":\"ore\",\"weight\":2,\"min\":8,\"max\":18},{\"id\":\"crystal\",\"weight\":2,\"min\":6,\"max\":16}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_voi_x3_7e32\":{\"id\":\"voi_voi_x3_7e32\",\"name\":\"NULL RING\",\"galaxyId\":\"void_reach\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 VOIDBORN \u00b7 seed 7e328a\",\"factions\":[\"voidborn\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":0.98,\"enemyHealth\":194,\"obstacleSpawnRate\":1960,\"obstacles\":[{\"id\":\"o40\",\"kind\":\"shield\",\"type\":\"fragmented_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o41\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o42\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_shield\",\"medium_shield\",\"large_shield\"],\"enemies\":[{\"id\":\"gen_voi_voi_x3_7e32_0\",\"type\":\"cruiser\",\"faction\":\"voidborn\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_voi_x3_7e32_1\",\"type\":\"enemyFast\",\"faction\":\"voidborn\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_voi_x3_7e32_2\",\"type\":\"cruiser\",\"faction\":\"voidborn\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_voi_voi_x3_7e32_boss\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_voi_x3_7e32_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"neptune_storms\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_ice\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"ringed\",\"faction\":\"voidborn\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_voi_x3_7e32\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":16,\"max\":34},{\"id\":\"ore\",\"weight\":2,\"min\":9,\"max\":20},{\"id\":\"crystal\",\"weight\":2,\"min\":7,\"max\":18},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":11}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_mac_x4_7b32\":{\"id\":\"voi_mac_x4_7b32\",\"name\":\"PULSE CORE\",\"galaxyId\":\"void_reach\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 7b3285\",\"factions\":[\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.2,\"enemyHealth\":200,\"obstacleSpawnRate\":1880,\"obstacles\":[{\"id\":\"o43\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o44\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"small_shield\",\"large_shield\"],\"enemies\":[{\"id\":\"gen_voi_mac_x4_7b32_0\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_mac_x4_7b32_1\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_mac_x4_7b32_2\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_voi_mac_x4_7b32_3\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_voi_mac_x4_7b32_boss\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_mac_x4_7b32_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"lines\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_mac_x4_7b32\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":18,\"max\":38},{\"id\":\"ore\",\"weight\":2,\"min\":10,\"max\":22},{\"id\":\"crystal\",\"weight\":2,\"min\":8,\"max\":20},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":12}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_mac_x5_7c32\":{\"id\":\"voi_mac_x5_7c32\",\"name\":\"GRID SPIRE\",\"galaxyId\":\"void_reach\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 7c3287\",\"factions\":[\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.29,\"enemyHealth\":232,\"obstacleSpawnRate\":1800,\"obstacles\":[{\"id\":\"o45\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o46\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_shield\",\"medium_shield\"],\"enemies\":[{\"id\":\"gen_voi_mac_x5_7c32_0\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_mac_x5_7c32_1\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_mac_x5_7c32_2\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_voi_mac_x5_7c32_3\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_voi_mac_x5_7c32_boss\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_mac_x5_7c32_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"jupiter_atmosphere\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_rings\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_mac_x5_7c32\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":20,\"max\":42},{\"id\":\"ore\",\"weight\":2,\"min\":11,\"max\":24},{\"id\":\"crystal\",\"weight\":2,\"min\":9,\"max\":22},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":13}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_voi_x6_7932\":{\"id\":\"voi_voi_x6_7932\",\"name\":\"ABYSS KEY\",\"galaxyId\":\"void_reach\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 VOIDBORN \u00b7 seed 793282\",\"factions\":[\"voidborn\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.52,\"enemyHealth\":241,\"obstacleSpawnRate\":1720,\"obstacles\":[{\"id\":\"o47\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o48\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_shield\",\"medium_shield\"],\"enemies\":[{\"id\":\"gen_voi_voi_x6_7932_0\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_voi_x6_7932_1\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_voi_x6_7932_2\",\"type\":\"battleship\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_voi_voi_x6_7932_3\",\"type\":\"cruiser\",\"faction\":\"voidborn\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_voi_voi_x6_7932_4\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_voi_voi_x6_7932_boss\",\"type\":\"enemyBoss\",\"faction\":\"voidborn\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_voi_x6_7932_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"neptune_storms\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"neptune_deep\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"ringed\",\"faction\":\"voidborn\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_voi_x6_7932\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":22,\"max\":46},{\"id\":\"ore\",\"weight\":2,\"min\":12,\"max\":26},{\"id\":\"crystal\",\"weight\":2,\"min\":10,\"max\":24},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"voi_mac_x7_7a32\":{\"id\":\"voi_mac_x7_7a32\",\"name\":\"NODE ARRAY 7\",\"galaxyId\":\"void_reach\",\"difficulty\":\"EXPERT\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 7a3284\",\"factions\":[\"machine\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.3,\"enemyHealth\":285,\"obstacleSpawnRate\":1640,\"obstacles\":[{\"id\":\"o49\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o50\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_asteroid\",\"large_shield\"],\"enemies\":[{\"id\":\"gen_voi_mac_x7_7a32_0\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_voi_mac_x7_7a32_1\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_voi_mac_x7_7a32_2\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_voi_mac_x7_7a32_3\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_voi_mac_x7_7a32_4\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_voi_mac_x7_7a32_boss\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_voi_mac_x7_7a32_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#7B2E86\",\"background\":\"voi_mac_x7_7a32\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":24,\"max\":50},{\"id\":\"ore\",\"weight\":2,\"min\":13,\"max\":28},{\"id\":\"crystal\",\"weight\":2,\"min\":11,\"max\":26},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":15}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_mac_x1_9ba3\":{\"id\":\"scr_mac_x1_9ba3\",\"name\":\"NODE ARRAY\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 9ba330\",\"factions\":[\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.19,\"enemyHealth\":120,\"obstacleSpawnRate\":2120,\"obstacles\":[{\"id\":\"o51\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o52\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o53\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_asteroid\",\"large_shield\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_scr_mac_x1_9ba3_0\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_mac_x1_9ba3_1\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_mac_x1_9ba3_boss\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":16}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_mac_x1_9ba3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"dots\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_rings\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_mac_x1_9ba3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":12,\"max\":26},{\"id\":\"ore\",\"weight\":2,\"min\":7,\"max\":16},{\"id\":\"crystal\",\"weight\":2,\"min\":5,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_kro_x2_9ea3\":{\"id\":\"scr_kro_x2_9ea3\",\"name\":\"ASH CLAW\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 ALLIED KRONAX + MACHINE \u00b7 seed 9ea335\",\"factions\":[\"kronax\",\"machine\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.38,\"enemyHealth\":159,\"obstacleSpawnRate\":2040,\"obstacles\":[{\"id\":\"o54\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1},{\"id\":\"o55\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o56\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_asteroid\",\"medium_shield\",\"medium_asteroid\"],\"enemies\":[{\"id\":\"gen_scr_kro_x2_9ea3_0\",\"type\":\"fighter\",\"faction\":\"kronax\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_kro_x2_9ea3_1\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_kro_x2_9ea3_2\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_kro_x2_9ea3_3\",\"type\":\"enemyFast\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_kro_x2_9ea3_boss\",\"type\":\"battleship\",\"faction\":\"kronax\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_kro_x2_9ea3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"jupiter_bands\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_bands\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"cragged\",\"faction\":\"kronax\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_kro_x2_9ea3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":18,\"max\":38},{\"id\":\"ore\",\"weight\":2,\"min\":10,\"max\":23},{\"id\":\"crystal\",\"weight\":2,\"min\":8,\"max\":20}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_pir_x3_9da3\":{\"id\":\"scr_pir_x3_9da3\",\"name\":\"LOOT REEF\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 PIRATE \u00b7 seed 9da333\",\"factions\":[\"pirate\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.3,\"enemyHealth\":180,\"obstacleSpawnRate\":1960,\"obstacles\":[{\"id\":\"o57\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o58\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1}],\"obstacleTypes\":[\"small_shield\",\"medium_asteroid\"],\"enemies\":[{\"id\":\"gen_scr_pir_x3_9da3_0\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_pir_x3_9da3_1\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_pir_x3_9da3_2\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_pir_x3_9da3_boss\",\"type\":\"cruiser\",\"faction\":\"pirate\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_pir_x3_9da3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\",\"faction\":\"pirate\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_pir_x3_9da3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":16,\"max\":34},{\"id\":\"ore\",\"weight\":2,\"min\":9,\"max\":20},{\"id\":\"crystal\",\"weight\":2,\"min\":7,\"max\":18},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":11}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_mac_x4_a0a3\":{\"id\":\"scr_mac_x4_a0a3\",\"name\":\"PULSE CORE\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed a0a338\",\"factions\":[\"machine\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.3,\"enemyHealth\":191,\"obstacleSpawnRate\":1880,\"obstacles\":[{\"id\":\"o59\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o60\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_asteroid\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_scr_mac_x4_a0a3_0\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_mac_x4_a0a3_1\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_mac_x4_a0a3_2\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_mac_x4_a0a3_3\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_mac_x4_a0a3_boss\",\"type\":\"enemyBoss\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_mac_x4_a0a3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"jupiter_atmosphere\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_rings\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_mac_x4_a0a3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":18,\"max\":38},{\"id\":\"ore\",\"weight\":2,\"min\":10,\"max\":22},{\"id\":\"crystal\",\"weight\":2,\"min\":8,\"max\":20},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":12}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_kro_x5_9fa3\":{\"id\":\"scr_kro_x5_9fa3\",\"name\":\"SCAR REACH\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 ALLIED KRONAX + MACHINE \u00b7 seed 9fa336\",\"factions\":[\"kronax\",\"machine\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.22,\"enemyHealth\":251,\"obstacleSpawnRate\":1800,\"obstacles\":[{\"id\":\"o61\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1},{\"id\":\"o62\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_asteroid\",\"medium_shield\"],\"enemies\":[{\"id\":\"gen_scr_kro_x5_9fa3_0\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_kro_x5_9fa3_1\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_kro_x5_9fa3_2\",\"type\":\"fighter\",\"faction\":\"kronax\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_kro_x5_9fa3_3\",\"type\":\"interceptor\",\"faction\":\"kronax\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_kro_x5_9fa3_4\",\"type\":\"enemyHeavy\",\"faction\":\"kronax\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_scr_kro_x5_9fa3_boss\",\"type\":\"enemyBoss\",\"faction\":\"kronax\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_kro_x5_9fa3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"jupiter_storms\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_storms\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"cragged\",\"faction\":\"kronax\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_kro_x5_9fa3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":25,\"max\":53},{\"id\":\"ore\",\"weight\":2,\"min\":14,\"max\":30},{\"id\":\"crystal\",\"weight\":2,\"min\":11,\"max\":28},{\"id\":\"voltex\",\"weight\":1,\"min\":4,\"max\":16}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_pir_x6_a2a3\":{\"id\":\"scr_pir_x6_a2a3\",\"name\":\"WRECK ORBIT\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 PIRATE \u00b7 seed a2a33b\",\"factions\":[\"pirate\"],\"enemyType\":\"enemyHeavy\",\"enemySpeed\":1.42,\"enemyHealth\":237,\"obstacleSpawnRate\":1720,\"obstacles\":[{\"id\":\"o63\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o64\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1}],\"obstacleTypes\":[\"small_shield\",\"fragmented_asteroid\"],\"enemies\":[{\"id\":\"gen_scr_pir_x6_a2a3_0\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_pir_x6_a2a3_1\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_pir_x6_a2a3_2\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_pir_x6_a2a3_3\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_pir_x6_a2a3_4\",\"type\":\"fighter\",\"faction\":\"pirate\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_scr_pir_x6_a2a3_boss\",\"type\":\"enemyHeavy\",\"faction\":\"pirate\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_pir_x6_a2a3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyHeavy\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\",\"faction\":\"pirate\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_pir_x6_a2a3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":22,\"max\":46},{\"id\":\"ore\",\"weight\":2,\"min\":12,\"max\":26},{\"id\":\"crystal\",\"weight\":2,\"min\":10,\"max\":24},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_pir_x7_a1a3\":{\"id\":\"scr_pir_x7_a1a3\",\"name\":\"SCRAP YARD 7\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"EXPERT\",\"description\":\"Arrival sector \u00b7 PIRATE \u00b7 seed a1a339\",\"factions\":[\"pirate\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.53,\"enemyHealth\":256,\"obstacleSpawnRate\":1640,\"obstacles\":[{\"id\":\"o65\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1},{\"id\":\"o66\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1},{\"id\":\"o67\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"medium_asteroid\",\"fragmented_asteroid\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_scr_pir_x7_a1a3_0\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_pir_x7_a1a3_1\",\"type\":\"fighter\",\"faction\":\"pirate\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_pir_x7_a1a3_2\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_pir_x7_a1a3_3\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_pir_x7_a1a3_4\",\"type\":\"fighter\",\"faction\":\"pirate\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_scr_pir_x7_a1a3_boss\",\"type\":\"cruiser\",\"faction\":\"pirate\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_pir_x7_a1a3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_clouds\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\",\"faction\":\"pirate\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_pir_x7_a1a3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":24,\"max\":50},{\"id\":\"ore\",\"weight\":2,\"min\":13,\"max\":28},{\"id\":\"crystal\",\"weight\":2,\"min\":11,\"max\":26},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":15}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_pir_x8_94a3\":{\"id\":\"scr_pir_x8_94a3\",\"name\":\"BLACK DOCK 8\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"EXPERT\",\"description\":\"Arrival sector \u00b7 PIRATE \u00b7 seed 94a325\",\"factions\":[\"pirate\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.12,\"enemyHealth\":293,\"obstacleSpawnRate\":1560,\"obstacles\":[{\"id\":\"o68\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_asteroid\"],\"enemies\":[{\"id\":\"gen_scr_pir_x8_94a3_0\",\"type\":\"enemyBasic\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_pir_x8_94a3_1\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_pir_x8_94a3_2\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_pir_x8_94a3_3\",\"type\":\"fighter\",\"faction\":\"pirate\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_pir_x8_94a3_4\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_scr_pir_x8_94a3_5\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":40},{\"id\":\"gen_scr_pir_x8_94a3_boss\",\"type\":\"enemyBoss\",\"faction\":\"pirate\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":48}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_pir_x8_94a3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"saturn_clouds\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_clouds\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_dust\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\",\"faction\":\"pirate\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_pir_x8_94a3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":26,\"max\":54},{\"id\":\"ore\",\"weight\":2,\"min\":14,\"max\":30},{\"id\":\"crystal\",\"weight\":2,\"min\":12,\"max\":28},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":16}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"scr_pir_x9_93a3\":{\"id\":\"scr_pir_x9_93a3\",\"name\":\"LOOT REEF 9\",\"galaxyId\":\"scrap_belt\",\"difficulty\":\"NIGHTMARE\",\"description\":\"Arrival sector \u00b7 PIRATE \u00b7 seed 93a323\",\"factions\":[\"pirate\"],\"enemyType\":\"enemyHeavy\",\"enemySpeed\":1.53,\"enemyHealth\":307,\"obstacleSpawnRate\":1480,\"obstacles\":[{\"id\":\"o69\",\"kind\":\"asteroid\",\"type\":\"fragmented_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":9,\"height\":11,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":true,\"fragmentCount\":3,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleMedium\",\"opacity\":1}],\"obstacleTypes\":[\"fragmented_asteroid\"],\"enemies\":[{\"id\":\"gen_scr_pir_x9_93a3_0\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_scr_pir_x9_93a3_1\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_scr_pir_x9_93a3_2\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_scr_pir_x9_93a3_3\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_scr_pir_x9_93a3_4\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_scr_pir_x9_93a3_5\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":40},{\"id\":\"gen_scr_pir_x9_93a3_boss\",\"type\":\"enemyHeavy\",\"faction\":\"pirate\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":48}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_scr_pir_x9_93a3_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"saturn_clouds\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_dust\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_clouds\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyHeavy\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\",\"faction\":\"pirate\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#8B6914\",\"background\":\"scr_pir_x9_93a3\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":28,\"max\":58},{\"id\":\"ore\",\"weight\":2,\"min\":15,\"max\":32},{\"id\":\"crystal\",\"weight\":2,\"min\":13,\"max\":30},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":17}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_ter_x1_5211\":{\"id\":\"syn_ter_x1_5211\",\"name\":\"NEW TERRA\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 TERRAN \u00b7 seed 521188\",\"factions\":[\"terran\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.05,\"enemyHealth\":125,\"obstacleSpawnRate\":2120,\"obstacles\":[{\"id\":\"o70\",\"kind\":\"asteroid\",\"type\":\"small_asteroid\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":true,\"reflectsShots\":false,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleSmall\",\"opacity\":1},{\"id\":\"o71\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1},{\"id\":\"o72\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"small_asteroid\",\"medium_asteroid\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_syn_ter_x1_5211_0\",\"type\":\"player_assault\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_ter_x1_5211_1\",\"type\":\"player_assault\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_ter_x1_5211_boss\",\"type\":\"battleship\",\"faction\":\"terran\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":16}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_ter_x1_5211_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_sky\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"banded\",\"faction\":\"terran\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_ter_x1_5211\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":12,\"max\":26},{\"id\":\"ore\",\"weight\":2,\"min\":7,\"max\":16},{\"id\":\"crystal\",\"weight\":2,\"min\":5,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_mac_x2_5511\":{\"id\":\"syn_mac_x2_5511\",\"name\":\"CIRCUIT WELL\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"EASY\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 55118d\",\"factions\":[\"machine\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.31,\"enemyHealth\":163,\"obstacleSpawnRate\":2040,\"obstacles\":[{\"id\":\"o73\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o74\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"large_shield\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_syn_mac_x2_5511_0\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_mac_x2_5511_1\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_mac_x2_5511_2\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_syn_mac_x2_5511_boss\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_mac_x2_5511_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"grid\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_rings\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_mac_x2_5511\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":14,\"max\":30},{\"id\":\"ore\",\"weight\":2,\"min\":8,\"max\":18},{\"id\":\"crystal\",\"weight\":2,\"min\":6,\"max\":16}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_mac_x3_5411\":{\"id\":\"syn_mac_x3_5411\",\"name\":\"FORGE HEX\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 54118b\",\"factions\":[\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.23,\"enemyHealth\":179,\"obstacleSpawnRate\":1960,\"obstacles\":[{\"id\":\"o75\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o76\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1}],\"obstacleTypes\":[\"large_shield\",\"large_asteroid\"],\"enemies\":[{\"id\":\"gen_syn_mac_x3_5411_0\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_mac_x3_5411_1\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_mac_x3_5411_2\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_syn_mac_x3_5411_boss\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":24}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_mac_x3_5411_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"lines\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_atmosphere\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"dots\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_mac_x3_5411\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":16,\"max\":34},{\"id\":\"ore\",\"weight\":2,\"min\":9,\"max\":20},{\"id\":\"crystal\",\"weight\":2,\"min\":7,\"max\":18},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":11}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_mac_x4_4f11\":{\"id\":\"syn_mac_x4_4f11\",\"name\":\"PULSE CORE\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"NORMAL\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 4f1183\",\"factions\":[\"machine\"],\"enemyType\":\"cruiser\",\"enemySpeed\":1.46,\"enemyHealth\":206,\"obstacleSpawnRate\":1880,\"obstacles\":[{\"id\":\"o77\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o78\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"small_shield\",\"medium_shield\"],\"enemies\":[{\"id\":\"gen_syn_mac_x4_4f11_0\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_mac_x4_4f11_1\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_mac_x4_4f11_2\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_syn_mac_x4_4f11_3\",\"type\":\"enemyHeavy\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_syn_mac_x4_4f11_boss\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_mac_x4_4f11_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"lines\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"cruiser\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_mac_x4_4f11\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":18,\"max\":38},{\"id\":\"ore\",\"weight\":2,\"min\":10,\"max\":22},{\"id\":\"crystal\",\"weight\":2,\"min\":8,\"max\":20},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":12}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_pir_x5_4e11\":{\"id\":\"syn_pir_x5_4e11\",\"name\":\"SMUGGLER DEN\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 PIRATE \u00b7 seed 4e1182\",\"factions\":[\"pirate\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.43,\"enemyHealth\":223,\"obstacleSpawnRate\":1800,\"obstacles\":[{\"id\":\"o79\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o80\",\"kind\":\"asteroid\",\"type\":\"medium_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":true,\"reflectsShots\":false,\"health\":2,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacle\",\"opacity\":1}],\"obstacleTypes\":[\"small_shield\",\"medium_asteroid\"],\"enemies\":[{\"id\":\"gen_syn_pir_x5_4e11_0\",\"type\":\"fighter\",\"faction\":\"pirate\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_pir_x5_4e11_1\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_pir_x5_4e11_2\",\"type\":\"enemyFast\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_syn_pir_x5_4e11_3\",\"type\":\"interceptor\",\"faction\":\"pirate\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_syn_pir_x5_4e11_boss\",\"type\":\"enemyBoss\",\"faction\":\"pirate\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":32}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_pir_x5_4e11_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"lines\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_clouds\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"saturn_clouds\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"pocked\",\"faction\":\"pirate\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_pir_x5_4e11\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":20,\"max\":42},{\"id\":\"ore\",\"weight\":2,\"min\":11,\"max\":24},{\"id\":\"crystal\",\"weight\":2,\"min\":9,\"max\":22},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":13}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_ter_x6_5111\":{\"id\":\"syn_ter_x6_5111\",\"name\":\"DAWN COLONY\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"HARD\",\"description\":\"Arrival sector \u00b7 TERRAN \u00b7 seed 511187\",\"factions\":[\"terran\"],\"enemyType\":\"enemyBoss\",\"enemySpeed\":1.41,\"enemyHealth\":251,\"obstacleSpawnRate\":1720,\"obstacles\":[{\"id\":\"o81\",\"kind\":\"shield\",\"type\":\"medium_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":10,\"height\":10,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o82\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"medium_shield\",\"small_shield\"],\"enemies\":[{\"id\":\"gen_syn_ter_x6_5111_0\",\"type\":\"fighter\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_ter_x6_5111_1\",\"type\":\"cruiser\",\"faction\":\"terran\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_ter_x6_5111_2\",\"type\":\"player_assault\",\"faction\":\"terran\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_syn_ter_x6_5111_3\",\"type\":\"cruiser\",\"faction\":\"terran\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_syn_ter_x6_5111_4\",\"type\":\"enemyBasic\",\"faction\":\"terran\",\"enemyClass\":\"scout\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_syn_ter_x6_5111_boss\",\"type\":\"enemyBoss\",\"faction\":\"terran\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_ter_x6_5111_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"grid\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"secondary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_surface\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"mars_dust\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"accent\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"enemyBoss\",\"obstacleStyle\":\"asteroid\",\"iconStyle\":\"banded\",\"faction\":\"terran\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_ter_x6_5111\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":22,\"max\":46},{\"id\":\"ore\",\"weight\":2,\"min\":12,\"max\":26},{\"id\":\"crystal\",\"weight\":2,\"min\":10,\"max\":24},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":14}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null},\"syn_mac_x7_5011\":{\"id\":\"syn_mac_x7_5011\",\"name\":\"NODE ARRAY 7\",\"galaxyId\":\"synth_grid\",\"difficulty\":\"EXPERT\",\"description\":\"Arrival sector \u00b7 MACHINE \u00b7 seed 501185\",\"factions\":[\"machine\"],\"enemyType\":\"battleship\",\"enemySpeed\":1.18,\"enemyHealth\":274,\"obstacleSpawnRate\":1640,\"obstacles\":[{\"id\":\"o83\",\"kind\":\"shield\",\"type\":\"small_shield\",\"cluster\":\"alpha\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":7,\"height\":7,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1},{\"id\":\"o84\",\"kind\":\"asteroid\",\"type\":\"large_asteroid\",\"cluster\":\"bravo\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":true,\"reflectsShots\":false,\"health\":3,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"asteroid_burst\",\"sprite\":\"obstacleLarge\",\"opacity\":1},{\"id\":\"o85\",\"kind\":\"shield\",\"type\":\"large_shield\",\"cluster\":\"charlie\",\"weight\":1,\"direction\":\"ltr\",\"speed\":0.8,\"width\":14,\"height\":14,\"destructible\":false,\"reflectsShots\":true,\"health\":1,\"fragmentOnDestroy\":false,\"fragmentCount\":0,\"fragmentDepth\":0,\"fragmentSizeRatio\":0.45,\"fragmentDamage\":8,\"fragmentHealth\":1,\"childFragmentChance\":0,\"collisionDamage\":15,\"opticalMode\":\"none\",\"prismSplitCount\":3,\"prismAngleDeg\":25,\"explosionId\":\"small_pop\",\"sprite\":\"shield\",\"opacity\":1}],\"obstacleTypes\":[\"small_shield\",\"large_asteroid\",\"large_shield\"],\"enemies\":[{\"id\":\"gen_syn_mac_x7_5011_0\",\"type\":\"fighter\",\"faction\":\"machine\",\"enemyClass\":\"assault\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":0},{\"id\":\"gen_syn_mac_x7_5011_1\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":8},{\"id\":\"gen_syn_mac_x7_5011_2\",\"type\":\"cruiser\",\"faction\":\"machine\",\"enemyClass\":\"heavy\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":16},{\"id\":\"gen_syn_mac_x7_5011_3\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":24},{\"id\":\"gen_syn_mac_x7_5011_4\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":false,\"level\":1,\"spawnAt\":32},{\"id\":\"gen_syn_mac_x7_5011_boss\",\"type\":\"battleship\",\"faction\":\"machine\",\"enemyClass\":\"capital\",\"cluster\":\"alpha\",\"champion\":true,\"level\":2,\"spawnAt\":40}],\"objective\":{\"type\":\"hunt\",\"targetEnemyId\":\"gen_syn_mac_x7_5011_boss\"},\"stages\":{},\"dailies\":{\"enabled\":false,\"enemyType\":\"enemyBasic\",\"faction\":null,\"enemyClass\":null,\"killCountPerDay\":5,\"requiredDays\":3},\"sideEnemies\":[],\"backgroundLayers\":[{\"pattern\":\"dots\",\"speed\":0.15,\"opacity\":0.35,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_atmosphere\",\"speed\":0.35,\"opacity\":0.5,\"scale\":1,\"visible\":true,\"colorSource\":\"primary\",\"color\":null,\"height\":300,\"y\":0},{\"pattern\":\"jupiter_atmosphere\",\"speed\":0.55,\"opacity\":0.6499999999999999,\"scale\":1,\"visible\":true,\"colorSource\":\"custom\",\"color\":null,\"height\":300,\"y\":0}],\"graphics\":{\"enemyShip\":\"battleship\",\"obstacleStyle\":\"shield\",\"iconStyle\":\"faceted\",\"faction\":\"machine\"},\"starsEnabled\":true,\"starsOpacity\":0.35,\"theme\":null,\"baseColor\":\"#2F8F6B\",\"background\":\"syn_mac_x7_5011\",\"soundtrackUrl\":\"\",\"soundtrackBpm\":null,\"resources\":[{\"id\":\"scrap\",\"weight\":3,\"min\":24,\"max\":50},{\"id\":\"ore\",\"weight\":2,\"min\":13,\"max\":28},{\"id\":\"crystal\",\"weight\":2,\"min\":11,\"max\":26},{\"id\":\"voltex\",\"weight\":1,\"min\":3,\"max\":15}],\"levelWidth\":405,\"levelHeight\":300,\"viewZoom\":1,\"encounter\":false,\"ambushVariant\":null}}",
  "vf_portrait_light_v1": "{\"on\":true,\"angle\":150,\"height\":45,\"intensity\":1.3,\"ambient\":0.55,\"color\":\"#e3e3e3\",\"steps\":4}",
  "vf_schema_volume": "3",
- "vf_server_save_rev": "1627",
+ "vf_server_save_rev": "2650",
  "vf_sidebar_widths_v1": "{\"spe-body>dlNav\":163}",
  "vf_soundEnabled": "1",
  "vf_soundVolume": "0.5",
@@ -489,7 +492,7 @@ window.VF_DEV_DEFAULTS = {
  "vf_transmission_overrides_v1": "{\"lane_duty\":{\"lines\":[{\"who\":\"COMMAND\",\"text\":\"Lane 9 is bleeding. Ration convoys will not wait.\"},{\"who\":\"OPS\",\"text\":\"Your job: escort the freighters and keep the lane open.\"},{\"who\":\"YOU\",\"text\":\"Copy. I will hold the route.\"},{\"who\":\"COMMAND\",\"text\":\"Then launch. Concord is watching the ledger.\"}]}}",
  "vf_uiAppearance": "{\"borderWeight\":\"THICK\",\"indicatorWeight\":\"1\",\"shipRenderStyle\":\"FLAT\",\"voxelSize\":\"0.75\",\"enemyClassSizes\":{\"scout\":\"L\",\"assault\":\"L\",\"heavy\":\"L\",\"elite\":\"L\",\"capital\":\"L\"},\"shotSizes\":{\"player\":\"L\",\"enemy\":\"L\",\"boss\":\"L\"},\"playerSize\":\"L\",\"sizePx\":{\"player\":43,\"enemy:scout\":38,\"enemy:assault\":37,\"enemy:heavy\":37,\"enemy:elite\":42,\"enemy:capital\":36,\"boss:pct\":80,\"side:pct\":80,\"shot:player\":10,\"shot:enemy\":7,\"shot:boss\":7},\"shotSpeeds\":{\"player\":100,\"enemy\":100,\"boss\":100},\"uiScale\":\"75\",\"font\":\"COURIER\",\"fontSizes\":{\"h1\":\"48\",\"h2\":\"14\",\"text\":\"14\",\"small\":\"11\",\"game\":\"100\"},\"fontFamilies\":{\"h1\":\"GLOBAL\",\"h2\":\"GLOBAL\",\"text\":\"GLOBAL\",\"small\":\"GLOBAL\",\"game\":\"GLOBAL\"},\"controlsHints\":\"OFF\",\"glow\":\"10%\",\"scanlines\":\"OFF\",\"crt\":\"10%\",\"chroma\":\"10%\",\"vignette\":\"OFF\",\"noise\":\"OFF\",\"flicker\":\"OFF\",\"bloom\":\"10%\",\"bloomSpread\":\"20%\",\"bloomThreshold\":\"90%\",\"hdr\":\"35%\",\"arcade\":\"OFF\",\"fxScale\":235,\"scanSize\":25,\"scanSpeed\":0,\"vineMotion\":20,\"scanWarp\":0,\"fxArea\":\"SCREEN\",\"guiVoxel\":\"OFF\",\"guiVoxelCell\":\"AUTO\",\"framePx\":\"OFF\",\"pixelSize\":\"1\",\"frameRound\":\"0\",\"guiVoxelParts\":{\"lines\":\"ON\",\"corners\":\"ON\",\"text\":\"ON\",\"images\":\"ON\",\"svg\":\"ON\"}}",
  "vf_volumeSchema": "3",
- "vf_weapon_behavior_v1": "{\"laser\":{\"id\":\"laser\",\"name\":\"Laser\",\"description\":\"Focused single beam\",\"iconKey\":\"shotLaser\",\"mountSprite\":\"mount_laser\",\"damage\":11,\"speed\":10.5,\"cooldown\":300,\"energyCost\":3,\"ammoMax\":0,\"width\":1,\"height\":14,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":18,\"lightIntensity\":0.85,\"lightColor\":\"#808080\",\"bulletType\":\"laser_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":null,\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"spread\":{\"id\":\"spread\",\"name\":\"Spread\",\"description\":\"Fan of scrap slugs — unlockable chain shot slows targets\",\"iconKey\":\"shotSpread\",\"mountSprite\":\"mount_spread\",\"damage\":6,\"speed\":9.5,\"cooldown\":320,\"energyCost\":4,\"ammoMax\":0,\"width\":2,\"height\":7,\"bulletCount\":2,\"spreadAngle\":0.3,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.7,\"lightColor\":\"#808080\",\"bulletType\":\"spread_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"pirate\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"rapid\":{\"id\":\"rapid\",\"name\":\"Rapid\",\"description\":\"Twin rapid bolts\",\"iconKey\":\"shotRapid\",\"mountSprite\":\"mount_rapid\",\"damage\":5,\"speed\":10.5,\"cooldown\":260,\"energyCost\":4,\"ammoMax\":0,\"width\":3,\"height\":6,\"bulletCount\":2,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":1,\"hitHeight\":6,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":12,\"lightIntensity\":0.65,\"lightColor\":\"#808080\",\"bulletType\":\"rapid_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"plasma\":{\"id\":\"plasma\",\"name\":\"Plasma\",\"description\":\"Heavy energy orb\",\"iconKey\":\"shotPlasma\",\"mountSprite\":\"mount_plasma\",\"damage\":22,\"speed\":9,\"cooldown\":600,\"energyCost\":6,\"ammoMax\":0,\"width\":4,\"height\":8,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":22,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"plasma_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"missile\":{\"id\":\"missile\",\"name\":\"Missile\",\"description\":\"Slow high-damage rocket\",\"iconKey\":\"shotMissile\",\"mountSprite\":\"mount_missile\",\"damage\":26,\"speed\":4,\"cooldown\":610,\"energyCost\":6,\"ammoMax\":14,\"width\":3,\"height\":8,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":16,\"lightIntensity\":0.75,\"lightColor\":\"#808080\",\"bulletType\":\"missile_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"ion\":{\"id\":\"ion\",\"name\":\"Ion\",\"description\":\"Triple ion stream\",\"iconKey\":\"shotIon\",\"mountSprite\":\"mount_ion\",\"damage\":5,\"speed\":9.5,\"cooldown\":400,\"energyCost\":4,\"ammoMax\":0,\"width\":3,\"height\":10,\"bulletCount\":3,\"spreadAngle\":0,\"bulletSpacing\":5,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"ion_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"wave\":{\"id\":\"wave\",\"name\":\"Wave\",\"description\":\"Wavering energy arc\",\"iconKey\":\"shotWave\",\"mountSprite\":\"mount_wave\",\"damage\":12,\"speed\":9,\"cooldown\":320,\"energyCost\":4,\"ammoMax\":0,\"width\":4,\"height\":10,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":1.2,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"wave_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"burst\":{\"id\":\"burst\",\"name\":\"Burst\",\"description\":\"Short-range shotgun burst — unlockable chain shot slows targets\",\"iconKey\":\"shotBurst\",\"mountSprite\":\"mount_burst\",\"damage\":5,\"speed\":9.5,\"cooldown\":600,\"energyCost\":5,\"ammoMax\":0,\"width\":3,\"height\":8,\"bulletCount\":5,\"spreadAngle\":0.45,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":0.85,\"lightColor\":\"#808080\",\"bulletType\":\"burst_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"pierce\":{\"id\":\"pierce\",\"name\":\"Pierce\",\"description\":\"Thin piercing lance\",\"iconKey\":\"shotPierce\",\"mountSprite\":\"mount_pierce\",\"damage\":12,\"speed\":11,\"cooldown\":360,\"energyCost\":5,\"ammoMax\":16,\"width\":2,\"height\":14,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":true,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"pierce_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"nova\":{\"id\":\"nova\",\"name\":\"Nova\",\"description\":\"Expanding energy ring around the ship\",\"iconKey\":\"shotNova\",\"mountSprite\":\"mount_nova\",\"damage\":3,\"speed\":9,\"cooldown\":600,\"energyCost\":6,\"ammoMax\":8,\"width\":4,\"height\":8,\"bulletCount\":8,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"nova_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"claw_beam\":{\"id\":\"claw_beam\",\"name\":\"Claw Beam\",\"description\":\"Kronax twin claw lances\",\"iconKey\":\"shotClawBeam\",\"mountSprite\":\"mount_claw_beam\",\"damage\":7,\"speed\":10.5,\"cooldown\":370,\"energyCost\":6,\"ammoMax\":0,\"width\":3,\"height\":14,\"bulletCount\":2,\"spreadAngle\":0,\"bulletSpacing\":6,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"pierce_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"spike_burst\":{\"id\":\"spike_burst\",\"name\":\"Spike Burst\",\"description\":\"Kronax spike shotgun cluster\",\"iconKey\":\"shotBurst\",\"mountSprite\":\"mount_spike_burst\",\"damage\":4,\"speed\":9.5,\"cooldown\":600,\"energyCost\":5,\"ammoMax\":0,\"width\":3,\"height\":9,\"bulletCount\":6,\"spreadAngle\":0.5,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":0.95,\"lightColor\":\"#808080\",\"bulletType\":\"burst_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"laser_twin\":{\"id\":\"laser_twin\",\"name\":\"Twin Laser\",\"description\":\"Compact twin-linked hardpoint. Lower damage per bolt, faster fire rate.\",\"iconKey\":\"shotLaser\",\"mountSprite\":\"mount_laser_twin\",\"damage\":5,\"speed\":10.5,\"cooldown\":260,\"energyCost\":4,\"ammoMax\":0,\"width\":1,\"height\":11,\"bulletCount\":2,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":16,\"lightIntensity\":0.8,\"lightColor\":\"#808080\",\"bulletType\":\"laser_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":null,\"visual\":\"hardpoint_twin\",\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"railgun\":{\"id\":\"railgun\",\"name\":\"Railgun\",\"description\":\"Heavy single-shot rail cannon. Slow but devastating, needs a reinforced mount.\",\"iconKey\":\"shotPierce\",\"mountSprite\":\"mount_railgun\",\"damage\":20,\"speed\":12,\"cooldown\":600,\"energyCost\":8,\"ammoMax\":0,\"width\":2,\"height\":16,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":true,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":24,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"pierce_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":null,\"visual\":\"hardpoint_heavy\",\"slotMode\":\"expand\",\"slotZone\":\"front\",\"slotSize\":3},\"spread_scatter\":{\"id\":\"spread_scatter\",\"name\":\"Scatter Spread\",\"description\":\"Wide scatter of light slugs — more pellets, less punch\",\"iconKey\":\"shotSpread\",\"mountSprite\":\"mount_spread_scatter\",\"damage\":4,\"speed\":10,\"cooldown\":520,\"energyCost\":5,\"ammoMax\":0,\"width\":2,\"height\":6,\"bulletCount\":4,\"spreadAngle\":0.55,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.7,\"lightColor\":\"#808080\",\"bulletType\":\"spread_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"pirate\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"rapid_pulse\":{\"id\":\"rapid_pulse\",\"name\":\"Rapid Pulse\",\"description\":\"Fast single pulses with a short cooldown\",\"iconKey\":\"shotRapid\",\"mountSprite\":\"mount_rapid_pulse\",\"damage\":5,\"speed\":15,\"cooldown\":130,\"energyCost\":5,\"ammoMax\":0,\"width\":2,\"height\":5,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.75,\"lightColor\":\"#808080\",\"bulletType\":\"rapid_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"plasma_lance\":{\"id\":\"plasma_lance\",\"name\":\"Plasma Lance\",\"description\":\"Narrow, fast plasma bolt — less area, more reach\",\"iconKey\":\"shotPlasma\",\"mountSprite\":\"mount_plasma_lance\",\"damage\":16,\"speed\":13,\"cooldown\":380,\"energyCost\":6,\"ammoMax\":0,\"width\":3,\"height\":10,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":20,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"plasma_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"missile_swarm\":{\"id\":\"missile_swarm\",\"name\":\"Missile Swarm\",\"description\":\"Light rockets in quick succession\",\"iconKey\":\"shotMissile\",\"mountSprite\":\"mount_missile_swarm\",\"damage\":11,\"speed\":6,\"cooldown\":340,\"energyCost\":5,\"ammoMax\":24,\"width\":2,\"height\":6,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.7,\"lightColor\":\"#808080\",\"bulletType\":\"missile_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"ion_lance\":{\"id\":\"ion_lance\",\"name\":\"Ion Lance\",\"description\":\"Single heavy ion bolt\",\"iconKey\":\"shotIon\",\"mountSprite\":\"mount_ion_lance\",\"damage\":14,\"speed\":12,\"cooldown\":420,\"energyCost\":5,\"ammoMax\":0,\"width\":3,\"height\":12,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":20,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"ion_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"wave_ripple\":{\"id\":\"wave_ripple\",\"name\":\"Ripple Wave\",\"description\":\"Wide, slow wave arc with strong sway\",\"iconKey\":\"shotWave\",\"mountSprite\":\"mount_wave_ripple\",\"damage\":9,\"speed\":7,\"cooldown\":260,\"energyCost\":4,\"ammoMax\":0,\"width\":4,\"height\":8,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":2,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":18,\"lightIntensity\":0.8,\"lightColor\":\"#808080\",\"bulletType\":\"wave_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"nova_flare\":{\"id\":\"nova_flare\",\"name\":\"Nova Flare\",\"description\":\"Small nova pulse with a fast cooldown\",\"iconKey\":\"shotNova\",\"mountSprite\":\"mount_nova_flare\",\"damage\":12,\"speed\":8,\"cooldown\":360,\"energyCost\":5,\"ammoMax\":0,\"width\":4,\"height\":6,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":20,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"nova_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"voidborn\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null}}",
+ "vf_weapon_behavior_v1": "{\"laser\":{\"id\":\"laser\",\"name\":\"Laser\",\"description\":\"Focused single beam\",\"iconKey\":\"shotLaser\",\"mountSprite\":\"mount_laser\",\"damage\":14,\"speed\":26,\"cooldown\":294,\"energyCost\":3,\"ammoMax\":0,\"width\":1,\"height\":14,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":18,\"lightIntensity\":0.85,\"lightColor\":\"#808080\",\"bulletType\":\"laser_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":null,\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"spread\":{\"id\":\"spread\",\"name\":\"Spread\",\"description\":\"Fan of scrap slugs \u2014 unlockable chain shot slows targets\",\"iconKey\":\"shotSpread\",\"mountSprite\":\"mount_spread\",\"damage\":6,\"speed\":10,\"cooldown\":400,\"energyCost\":4,\"ammoMax\":0,\"width\":2,\"height\":7,\"bulletCount\":2,\"spreadAngle\":0.3,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.7,\"lightColor\":\"#808080\",\"bulletType\":\"spread_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"pirate\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"rapid\":{\"id\":\"rapid\",\"name\":\"Rapid\",\"description\":\"Twin rapid bolts\",\"iconKey\":\"shotRapid\",\"mountSprite\":\"mount_rapid\",\"damage\":5,\"speed\":14,\"cooldown\":240,\"energyCost\":9,\"ammoMax\":0,\"width\":3,\"height\":6,\"bulletCount\":2,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":1,\"hitHeight\":6,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":12,\"lightIntensity\":0.65,\"lightColor\":\"#808080\",\"bulletType\":\"rapid_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"plasma\":{\"id\":\"plasma\",\"name\":\"Plasma\",\"description\":\"Heavy energy orb\",\"iconKey\":\"shotPlasma\",\"mountSprite\":\"mount_plasma\",\"damage\":22,\"speed\":8,\"cooldown\":520,\"energyCost\":6,\"ammoMax\":0,\"width\":4,\"height\":8,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":22,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"plasma_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"missile\":{\"id\":\"missile\",\"name\":\"Missile\",\"description\":\"Slow high-damage rocket\",\"iconKey\":\"shotMissile\",\"mountSprite\":\"mount_missile\",\"damage\":26,\"speed\":4,\"cooldown\":610,\"energyCost\":6,\"ammoMax\":14,\"width\":3,\"height\":8,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":16,\"lightIntensity\":0.75,\"lightColor\":\"#808080\",\"bulletType\":\"missile_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"ion\":{\"id\":\"ion\",\"name\":\"Ion\",\"description\":\"Triple ion stream\",\"iconKey\":\"shotIon\",\"mountSprite\":\"mount_ion\",\"damage\":5,\"speed\":11,\"cooldown\":340,\"energyCost\":4,\"ammoMax\":0,\"width\":3,\"height\":10,\"bulletCount\":3,\"spreadAngle\":0,\"bulletSpacing\":5,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"ion_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"wave\":{\"id\":\"wave\",\"name\":\"Wave\",\"description\":\"Wavering energy arc\",\"iconKey\":\"shotWave\",\"mountSprite\":\"mount_wave\",\"damage\":12,\"speed\":8,\"cooldown\":300,\"energyCost\":4,\"ammoMax\":0,\"width\":4,\"height\":10,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":1.2,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"wave_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"burst\":{\"id\":\"burst\",\"name\":\"Burst\",\"description\":\"Short-range shotgun burst \u2014 unlockable chain shot slows targets\",\"iconKey\":\"shotBurst\",\"mountSprite\":\"mount_burst\",\"damage\":5,\"speed\":9,\"cooldown\":520,\"energyCost\":5,\"ammoMax\":0,\"width\":3,\"height\":8,\"bulletCount\":5,\"spreadAngle\":0.45,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":0.85,\"lightColor\":\"#808080\",\"bulletType\":\"burst_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"pierce\":{\"id\":\"pierce\",\"name\":\"Pierce\",\"description\":\"Thin piercing lance\",\"iconKey\":\"shotPierce\",\"mountSprite\":\"mount_pierce\",\"damage\":12,\"speed\":16,\"cooldown\":380,\"energyCost\":5,\"ammoMax\":16,\"width\":2,\"height\":14,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":true,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"pierce_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"nova\":{\"id\":\"nova\",\"name\":\"Nova\",\"description\":\"Expanding energy ring around the ship\",\"iconKey\":\"shotNova\",\"mountSprite\":\"mount_nova\",\"damage\":7,\"speed\":6,\"cooldown\":800,\"energyCost\":6,\"ammoMax\":8,\"width\":4,\"height\":8,\"bulletCount\":8,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"nova_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"claw_beam\":{\"id\":\"claw_beam\",\"name\":\"Claw Beam\",\"description\":\"Kronax twin claw lances\",\"iconKey\":\"shotClawBeam\",\"mountSprite\":\"mount_claw_beam\",\"damage\":7,\"speed\":13,\"cooldown\":330,\"energyCost\":6,\"ammoMax\":0,\"width\":3,\"height\":14,\"bulletCount\":2,\"spreadAngle\":0,\"bulletSpacing\":6,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"pierce_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"spike_burst\":{\"id\":\"spike_burst\",\"name\":\"Spike Burst\",\"description\":\"Kronax spike shotgun cluster\",\"iconKey\":\"shotBurst\",\"mountSprite\":\"mount_spike_burst\",\"damage\":4,\"speed\":10,\"cooldown\":550,\"energyCost\":5,\"ammoMax\":0,\"width\":3,\"height\":9,\"bulletCount\":6,\"spreadAngle\":0.5,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":28,\"lightIntensity\":0.95,\"lightColor\":\"#808080\",\"bulletType\":\"burst_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"laser_twin\":{\"id\":\"laser_twin\",\"name\":\"Twin Laser\",\"description\":\"Compact twin-linked hardpoint. Lower damage per bolt, faster fire rate.\",\"iconKey\":\"shotLaser\",\"mountSprite\":\"mount_laser_twin\",\"damage\":5,\"speed\":13,\"cooldown\":250,\"energyCost\":4,\"ammoMax\":0,\"width\":1,\"height\":11,\"bulletCount\":2,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":16,\"lightIntensity\":0.8,\"lightColor\":\"#808080\",\"bulletType\":\"laser_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":null,\"visual\":\"hardpoint_twin\",\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"railgun\":{\"id\":\"railgun\",\"name\":\"Railgun\",\"description\":\"Heavy single-shot rail cannon. Slow but devastating, needs a reinforced mount.\",\"iconKey\":\"shotPierce\",\"mountSprite\":\"mount_railgun\",\"damage\":28,\"speed\":18,\"cooldown\":900,\"energyCost\":8,\"ammoMax\":0,\"width\":2,\"height\":16,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":true,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":24,\"lightIntensity\":1,\"lightColor\":\"#808080\",\"bulletType\":\"pierce_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":null,\"visual\":\"hardpoint_heavy\",\"slotMode\":\"expand\",\"slotZone\":\"front\",\"slotSize\":3},\"spread_scatter\":{\"id\":\"spread_scatter\",\"name\":\"Scatter Spread\",\"description\":\"Wide scatter of light slugs \u2014 more pellets, less punch\",\"iconKey\":\"shotSpread\",\"mountSprite\":\"mount_spread_scatter\",\"damage\":4,\"speed\":10,\"cooldown\":520,\"energyCost\":5,\"ammoMax\":0,\"width\":2,\"height\":6,\"bulletCount\":4,\"spreadAngle\":0.55,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.7,\"lightColor\":\"#808080\",\"bulletType\":\"spread_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"pirate\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"rapid_pulse\":{\"id\":\"rapid_pulse\",\"name\":\"Rapid Pulse\",\"description\":\"Fast single pulses with a short cooldown\",\"iconKey\":\"shotRapid\",\"mountSprite\":\"mount_rapid_pulse\",\"damage\":3,\"speed\":15,\"cooldown\":130,\"energyCost\":5,\"ammoMax\":0,\"width\":2,\"height\":5,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.75,\"lightColor\":\"#808080\",\"bulletType\":\"rapid_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"plasma_lance\":{\"id\":\"plasma_lance\",\"name\":\"Plasma Lance\",\"description\":\"Narrow, fast plasma bolt \u2014 less area, more reach\",\"iconKey\":\"shotPlasma\",\"mountSprite\":\"mount_plasma_lance\",\"damage\":16,\"speed\":13,\"cooldown\":380,\"energyCost\":6,\"ammoMax\":0,\"width\":3,\"height\":10,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":20,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"plasma_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"missile_swarm\":{\"id\":\"missile_swarm\",\"name\":\"Missile Swarm\",\"description\":\"Light rockets in quick succession\",\"iconKey\":\"shotMissile\",\"mountSprite\":\"mount_missile_swarm\",\"damage\":11,\"speed\":6,\"cooldown\":340,\"energyCost\":5,\"ammoMax\":24,\"width\":2,\"height\":6,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":14,\"lightIntensity\":0.7,\"lightColor\":\"#808080\",\"bulletType\":\"missile_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"terran\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"ion_lance\":{\"id\":\"ion_lance\",\"name\":\"Ion Lance\",\"description\":\"Single heavy ion bolt\",\"iconKey\":\"shotIon\",\"mountSprite\":\"mount_ion_lance\",\"damage\":14,\"speed\":12,\"cooldown\":420,\"energyCost\":5,\"ammoMax\":0,\"width\":3,\"height\":12,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":20,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"ion_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"wave_ripple\":{\"id\":\"wave_ripple\",\"name\":\"Ripple Wave\",\"description\":\"Wide, slow wave arc with strong sway\",\"iconKey\":\"shotWave\",\"mountSprite\":\"mount_wave_ripple\",\"damage\":8,\"speed\":7,\"cooldown\":260,\"energyCost\":4,\"ammoMax\":0,\"width\":4,\"height\":8,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":2,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":18,\"lightIntensity\":0.8,\"lightColor\":\"#808080\",\"bulletType\":\"wave_beam\",\"soundEffect\":\"laser-shoot\",\"faction\":\"kronax\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null},\"nova_flare\":{\"id\":\"nova_flare\",\"name\":\"Nova Flare\",\"description\":\"Small nova pulse with a fast cooldown\",\"iconKey\":\"shotNova\",\"mountSprite\":\"mount_nova_flare\",\"damage\":9,\"speed\":8,\"cooldown\":360,\"energyCost\":5,\"ammoMax\":0,\"width\":4,\"height\":6,\"bulletCount\":1,\"spreadAngle\":0,\"bulletSpacing\":4,\"waveAmp\":0,\"pierce\":false,\"hitWidth\":null,\"hitHeight\":null,\"hitX\":0,\"hitY\":0,\"split\":false,\"heatFollow\":false,\"shotCharge\":false,\"shotChargeTime\":800,\"shotChargeMult\":2.5,\"burstMode\":false,\"burstCount\":3,\"burstDelay\":90,\"traitMaxLevel\":{\"pierce\":3,\"split\":3,\"heatFollow\":3,\"shotCharge\":3,\"burstMode\":3},\"lightRadius\":20,\"lightIntensity\":0.9,\"lightColor\":\"#808080\",\"bulletType\":\"nova_shot\",\"soundEffect\":\"laser-shoot\",\"faction\":\"voidborn\",\"visual\":null,\"slotMode\":null,\"slotZone\":null,\"slotSize\":null}}",
  "vf_youtube_soundtracks_v1": "{\"menuUrl\":\"\"}"
 };
 
@@ -1427,7 +1430,7 @@ function createBaseStationUpgradeNodes() {
             id: 'impulse_drive',
             label: 'IMPULSE DRIVE',
             icon: 'hsTeleport',
-            maxLevel: 3,
+            maxLevel: 1,
             requires: 'core',
             requireLevel: 1,
             treeX: 72,
@@ -1435,9 +1438,7 @@ function createBaseStationUpgradeNodes() {
             desc: 'Stabilize home-galaxy station travel.',
             effect: (lv) => ({ impulseDrive: Math.min(1, lv) }),
             costs: [
-                { scrap: 70, ore: 30 },
-                { scrap: 140, ore: 60, crystal: 25 },
-                { scrap: 220, ore: 100, crystal: 50, voltex: 20 }
+                { scrap: 70, ore: 30 }
             ]
         },
         reactor: {
@@ -1910,6 +1911,163 @@ function createAdvancedStationUpgradeNodes() {
 }
 
 
+/* --- js/core/economy-config/station-upgrades-faction.js --- */
+"use strict";
+
+/** Price of level i (0-based) of a faction node. */
+function factionUpgradeCost(i) {
+    const cost = { scrap: 80 + i * 60, ore: 30 + i * 25 };
+    if (i >= 2) cost.crystal = 25 + (i - 2) * 25;
+    if (i >= 5) cost.voltex = 15 + (i - 5) * 15;
+    return cost;
+}
+
+// What one level of a faction node gives: [stat key, amount, text shown on screen].
+var FACTION_UPGRADE_BONUS = {
+    shipHull: { icon: 'statHealth', per: 6, text: (v) => '+' + v + ' HULL (ALL SHIPS)' },
+    shipArmor: { icon: 'statArmor', per: 1, text: (v) => '+' + v + ' ARMOR (ALL SHIPS)' },
+    shipDamage: { icon: 'statDamage', per: 0.02, text: (v) => '+' + Math.round(v * 100) + '% DAMAGE (ALL SHIPS)' },
+    shipThrust: { icon: 'statSpeed', per: 0.015, text: (v) => '+' + Math.round(v * 1000) / 10 + '% THRUST (ALL SHIPS)' },
+    shipEnergy: { icon: 'statEnergy', per: 8, text: (v) => '+' + v + ' ENERGY (ALL SHIPS)' },
+    cargoCap: { icon: 'hsCargo', per: 20, text: null },
+    resourceCap: { icon: 'hsStores', per: 25, text: null },
+    storageSlots: { icon: 'hsHangar', per: 1, text: null },
+    craftDiscount: { icon: 'hsCraft', per: 0.02, text: null },
+    dropBonus: { icon: 'hsBlueprint', per: 0.01, text: null },
+    tradeBonus: { icon: 'hsShop', per: 0.02, text: null }
+};
+
+// Three nodes per faction, each the requirement of the next: [name, stat, description].
+var FACTION_UPGRADE_TREES = {
+    terran: ['DOCTRINE', [['FLEET PLATING', 'shipHull', 'Navy-grade hull plates for every ship.'], ['COMPOSITE ARMOR', 'shipArmor', 'Layered armor doctrine.'], ['SUPPLY CONTRACTS', 'craftDiscount', 'Fixed prices from navy suppliers.'], ['RELAY CORE', 'shipEnergy', 'Fleet-standard power relays.'], ['STRIKE CANNONS', 'shipDamage', 'Navy gunnery drills.'], ['AFTERBURNERS', 'shipThrust', 'Sharper burns for interceptors.']]],
+    kronax: ['BLOODRITE', [['CLAW GUNNERY', 'shipDamage', 'War rites: every gun bites harder.'], ['HUNTER SINEW', 'shipThrust', 'Overdriven engines for the chase.'], ['BONE CARAPACE', 'shipHull', 'Grown hull for the warfleet.'], ['BLOOD ENGINE', 'shipEnergy', 'The nest feeds the reactors.'], ['TROPHY PLATES', 'shipArmor', 'Armor taken from the beaten.'], ['PLUNDER HOLD', 'cargoCap', 'Room for the spoils.']]],
+    voidborn: ['ATTUNEMENT', [['DEEP CURRENT', 'shipEnergy', 'The void feeds your reactors.'], ['DRIFT SONG', 'shipThrust', 'Ships slide along the current.'], ['FAR SIGHT', 'dropBonus', 'Whispers point to better wrecks.'], ['NULL SKIN', 'shipArmor', 'Damage slides off the void.'], ['RIFT EDGE', 'shipDamage', 'Weapons cut through the rift.'], ['ECHO HOLD', 'storageSlots', 'Folded space for more items.']]],
+    pirate: ['SMUGGLING', [['FALSE BOTTOMS', 'cargoCap', 'More room than the manifest says.'], ['FENCE NETWORK', 'tradeBonus', 'Friends who pay well and ask nothing.'], ['SAWN-OFF GUNS', 'shipDamage', 'Illegal mods, more punch.'], ['BOLTED PLATES', 'shipHull', 'Scrap welded where it counts.'], ['NITRO FEED', 'shipThrust', 'Fast enough to get away.'], ['LUCKY WRECKS', 'dropBonus', 'You know where to look.']]],
+    machine: ['ITERATION', [['CELL ARRAYS', 'shipEnergy', 'Denser energy lattice.'], ['ALLOY PROTOCOL', 'shipArmor', 'Self-similar armor weave.'], ['PRINT OPTIMIZER', 'craftDiscount', 'Less waste per unit.'], ['FRAME LATTICE', 'shipHull', 'Self-repairing frames.'], ['TARGET SOLVER', 'shipDamage', 'Every shot computed.'], ['CACHE BANKS', 'resourceCap', 'Denser material storage.']]]
+};
+
+// Deeper rows for every faction's station trees: [id, label, stat, parent, description].
+var DEEP_UPGRADE_NODES = [
+    ['core_ops', 'OPERATIONS', 'craftDiscount', 'core', 'Tighter routines, cheaper builds.'],
+    ['core_stock', 'QUARTERMASTER', 'resourceCap', 'core_ops', 'Better bookkeeping, fuller stores.'],
+    ['core_bays', 'BAY PLANNER', 'storageSlots', 'core_stock', 'Every corner gets a shelf.'],
+    ['core_freight', 'FREIGHT OFFICE', 'cargoCap', 'core_bays', 'Loads more per run.'],
+    ['core_scouts', 'SCOUT DESK', 'dropBonus', 'core_freight', 'Tips on rich wrecks.'],
+    ['deep_vault', 'DEEP VAULT', 'resourceCap', 'vault_omega', 'A second floor of storage.'],
+    ['vault_racks', 'HIGH RACKS', 'storageSlots', 'deep_vault', 'Stack it higher.'],
+    ['hull_works', 'HULL WORKS', 'shipHull', 'fleet_yard', 'The yard reinforces every hull.'],
+    ['armor_works', 'ARMOR WORKS', 'shipArmor', 'hull_works', 'Fitted plating from the yard.'],
+    ['salvage_lab', 'SALVAGE LAB', 'dropBonus', 'quantum_array', 'Recover more from wrecks.'],
+    ['cargo_web', 'CARGO WEB', 'cargoCap', 'salvage_lab', 'Nets the overflow.'],
+    ['engine_tuning', 'ENGINE TUNING', 'shipThrust', 'stargate', 'Gate research applied to engines.'],
+    ['drive_cells', 'DRIVE CELLS', 'shipEnergy', 'engine_tuning', 'Gate-grade energy cells.'],
+    ['power_grid', 'POWER GRID', 'shipEnergy', 'cooling', 'Station power for the fleet.'],
+    ['weapon_bus', 'WEAPON BUS', 'shipDamage', 'power_grid', 'More power to the guns.'],
+    ['shield_bank', 'HULL BANK', 'shipHull', 'weapon_bus', 'Reserve plating.'],
+    ['aux_store', 'AUX TANKS', 'resourceCap', 'shield_bank', 'Spare tanks by the reactor.'],
+    ['guild_hall', 'GUILD HALL', 'tradeBonus', 'war_room', 'Traders meet here.'],
+    ['freight_pact', 'FREIGHT PACT', 'cargoCap', 'guild_hall', 'Allies share their holds.'],
+    ['supply_pact', 'SUPPLY PACT', 'craftDiscount', 'freight_pact', 'Allied parts at cost.'],
+    ['war_chest', 'WAR CHEST', 'resourceCap', 'supply_pact', 'Shared reserves.']
+];
+
+function createFactionStationUpgradeNodes() {
+    const out = {};
+    DEEP_UPGRADE_NODES.forEach(([id, label, stat, parent, desc], i) => {
+        const bonus = FACTION_UPGRADE_BONUS[stat];
+        out[id] = {
+            id: id, label: label, bonusStat: stat, icon: bonus.icon, maxLevel: 5,
+            requires: parent, requireLevel: 2, coreChain: parent.indexOf('core') === 0, desc: desc,
+            effect: (lv) => ({ [stat]: Math.round(lv * bonus.per * 1000) / 1000 }),
+            costs: Array.from({ length: 5 }, (_, n) => factionUpgradeCost(n + 2))
+        };
+    });
+    Object.keys(FACTION_UPGRADE_TREES).forEach((faction) => {
+        FACTION_UPGRADE_TREES[faction][1].forEach(([label, stat, desc], i) => {
+            const id = 'f_' + faction + '_' + (i + 1);
+            const bonus = FACTION_UPGRADE_BONUS[stat];
+            out[id] = {
+                id: id,
+                faction: faction,
+                bonusStat: stat,
+                label: label,
+                icon: bonus.icon,
+                maxLevel: 8,
+                requires: i ? 'f_' + faction + '_' + i : 'core',
+                requireLevel: i ? 3 : 1,
+                desc: desc,
+                effect: (lv) => ({ [stat]: Math.round(lv * bonus.per * 1000) / 1000 }),
+                costs: Array.from({ length: 8 }, (_, n) => factionUpgradeCost(n + i))      // deeper = dearer
+            };
+        });
+    });
+    return out;
+}
+
+/** Half again as many levels on the tiered nodes; each further level costs a quarter more. */
+function extendStationUpgradeLevels(nodes) {
+    Object.values(nodes).forEach((node) => {
+        // Warp levels open galaxies and one-off unlocks have no steps.
+        if (node.faction || node.bonusStat || node.maxLevel < 3 || node.id === 'warp_drive' || node.id === 'stargate') return;
+        const target = Math.min(15, Math.round(node.maxLevel * 1.5));
+        while (node.costs.length < target) {
+            const last = node.costs[node.costs.length - 1];
+            const next = {};
+            Object.keys(last).forEach((k) => { next[k] = Math.round(last[k] * 1.25 / 5) * 5; });
+            node.costs.push(next);
+        }
+        node.maxLevel = target;
+    });
+    return nodes;
+}
+
+
+/* --- js/core/economy-config/station-upgrades-ship.js --- */
+"use strict";
+
+/**
+ * SHIP DESIGN and SHIPYARD trees (FLEET cluster of the station TREE): hull areas, shape skill,
+ * hull size and ship classes. Added after extendStationUpgradeLevels: their levels are fixed.
+ * What a profile's start hull already has counts as bought (ProfileManager.inherentShipSkill).
+ */
+function createShipStationUpgradeNodes() {
+    const node = (id, label, icon, requires, maxLevel, costs, desc, skillText, extra) => Object.assign({
+        id, label, icon, requires, requireLevel: requires ? 1 : 0, maxLevel, costs, desc, skillText,
+        effect: () => ({})
+    }, extra || {});
+    const unlock = { scrap: 120, ore: 60, crystal: 20 };
+    const klass = (id, label, shipId, requires, costs) => node(id, label, 'sfClass' + label[0] + label.slice(1).toLowerCase(), requires, 1, [costs],
+        'Unlocks this class in the shipyard so you can buy it.', () => label + ' CLASS', { shipClass: shipId });
+    const AREA_ICON = { front: 'Nose', center: 'Core', wing: 'Wing', back: 'Aft' };
+    // One branch per area: the section itself, then its own shape skill (the core only has shapes).
+    const shapes = (area, name, requires) => node('sf_shapes_' + area, name + ' SHAPES', 'sfShapes' + AREA_ICON[area], requires, 3,
+        [{ scrap: 50, ore: 15 }, { scrap: 100, ore: 40, crystal: 15 }, { scrap: 180, ore: 80, crystal: 40 }],
+        'More ' + name.toLowerCase() + ' shapes to pick in the ship editor. Each level adds two, level 3 unlocks all.', (lv) => (lv >= 3 ? 'ALL ' + name + ' SHAPES' : (1 + 2 * lv) + ' SHAPES + STANDARD'));
+    const section = (id, area, name) => node(id, name + ' SECTION', 'sf' + AREA_ICON[area], 'sf_design', 1, [unlock],
+        'Adds the ' + name.toLowerCase() + ' section to your ships, so you can shape it in the ship editor.', () => name + ' UNLOCKED',
+        { shipArea: area });
+    const list = [
+        node('sf_design', 'DESIGN OFFICE', 'hsShip', null, 1, [{ scrap: 30 }],
+            'Entry to the design tree: unlocks hull sections and their shapes.', () => 'DESIGN OPEN'),
+        section('sf_nose', 'front', 'NOSE'), shapes('front', 'NOSE', 'sf_nose'),
+        shapes('center', 'CORE', 'sf_design'),
+        section('sf_wing', 'wing', 'WING'), shapes('wing', 'WING', 'sf_wing'),
+        section('sf_aft', 'back', 'AFT'), shapes('back', 'AFT', 'sf_aft'),
+        node('sf_size', 'HULL SIZE', 'hsUpgrade', null, 4,
+            [{ scrap: 100, ore: 30 }, { scrap: 180, ore: 70 }, { scrap: 280, ore: 120, crystal: 40 }, { scrap: 420, ore: 200, crystal: 90 }],
+            'Raises the largest hull you can build in the ship editor. Bigger hulls hold longer and wider shapes.', (lv) => 'MAX ' + SHIP_SIZE_STEPS[Math.min(4, lv)].join(' × ')),
+        klass('sf_class_starfighter', 'STARFIGHTER', 'player_scrap', 'sf_size', { scrap: 160, ore: 80 }),
+        klass('sf_class_heavy', 'HEAVY', 'player_heavy', 'sf_class_starfighter', { scrap: 320, ore: 180, crystal: 70 }),
+        klass('sf_class_interceptor', 'INTERCEPTOR', 'player_interceptor', 'sf_size', { scrap: 200, ore: 100, crystal: 40 }),
+        klass('sf_class_assault', 'ASSAULT', 'player_assault', 'sf_class_interceptor', { scrap: 360, ore: 200, crystal: 90 })
+    ];
+    return Object.fromEntries(list.map((n) => [n.id, n]));
+}
+
+/** Largest hull (width, height in layout units) per HULL SIZE level. */
+var SHIP_SIZE_STEPS = [[52, 42], [58, 46], [66, 52], [73, 58], [80, 64]];
+
+
 /* --- js/core/economy-config/core.js?v=loot-12s --- */
 "use strict";
 
@@ -2009,10 +2167,12 @@ var EconomyConfig = class EconomyConfig {
             craftDiscount: 0,
             dropBonus: 0
         };
-        this.stationUpgradeNodes = {
+        this.stationUpgradeNodes = extendStationUpgradeLevels({
             ...createBaseStationUpgradeNodes(),
-            ...createAdvancedStationUpgradeNodes()
-        };
+            ...createAdvancedStationUpgradeNodes(),
+            ...createFactionStationUpgradeNodes()
+        });
+        Object.assign(this.stationUpgradeNodes, createShipStationUpgradeNodes());
         this.stationUpgradeOrder = [
             'core', 'storage', 'hangar', 'cargo', 'impulse_drive', 'reactor',
             'compactor', 'docking_ring', 'fabricator', 'warp_drive', 'cooling',
@@ -2020,7 +2180,7 @@ var EconomyConfig = class EconomyConfig {
             'vault_omega', 'fleet_yard', 'quantum_array', 'stargate',
             'embassy', 'trade_desk', 'war_room',
             'armory', 'arm_plasma', 'arm_missile', 'arm_ion', 'arm_railgun', 'arm_pierce', 'arm_nova'
-        ];
+        ].concat(Object.keys(createFactionStationUpgradeNodes()), Object.keys(createShipStationUpgradeNodes()));
         /** Warp level required to travel to each galaxy (milky_way always free). */
         this.galaxyWarpRequirement = {
             milky_way: 0,
@@ -2040,34 +2200,34 @@ var EconomyConfig = class EconomyConfig {
         this.maxShipFrameLevel = 8;
         this.moduleUpgradeDefs = {
             weapons: {
-                power: { label: 'POWER', desc: '+Damage (scales hard at high L)', maxLevel: 5, costMul: 1.2 },
-                cyclic: { label: 'CYCLIC', desc: '−Cooldown', maxLevel: 5, costMul: 1.0 },
-                barrel: { label: 'BARREL', desc: '+Projectiles / spread', maxLevel: 5, costMul: 1.4 }
+                power: { label: 'FIREPOWER', desc: '+Damage (scales hard at high L)', maxLevel: 5, costMul: 1.2 },
+                cyclic: { label: 'FIRE RATE', desc: '−Cooldown', maxLevel: 5, costMul: 1.0 },
+                barrel: { label: 'SALVO', desc: '+Projectiles / spread', maxLevel: 5, costMul: 1.4 }
             },
             defenses: {
-                capacity: { label: 'CAPACITY', desc: '+Shield / armor value', maxLevel: 5, costMul: 1.15 },
-                harden: { label: 'HARDEN', desc: 'Damage reduction', maxLevel: 5, costMul: 1.35 },
-                recover: { label: 'RECOVER', desc: '+Regen', maxLevel: 5, costMul: 0.95 }
+                capacity: { label: 'ENDURANCE', desc: '+Shield / armor value', maxLevel: 5, costMul: 1.15 },
+                harden: { label: 'TOUGHNESS', desc: 'Damage reduction', maxLevel: 5, costMul: 1.35 },
+                recover: { label: 'RECOVERY', desc: '+Regen', maxLevel: 5, costMul: 0.95 }
             },
             abilities: {
-                efficiency: { label: 'EFFICIENCY', desc: '−Cooldown', maxLevel: 5, costMul: 1.05 },
-                potency: { label: 'POTENCY', desc: '+Effect strength', maxLevel: 5, costMul: 1.3 },
-                duration: { label: 'DURATION', desc: '+Duration', maxLevel: 5, costMul: 1.1 }
+                efficiency: { label: 'READINESS', desc: '−Cooldown', maxLevel: 5, costMul: 1.05 },
+                potency: { label: 'IMPACT', desc: '+Effect strength', maxLevel: 5, costMul: 1.3 },
+                duration: { label: 'STAMINA', desc: '+Duration', maxLevel: 5, costMul: 1.1 }
             },
             charge: {
-                focus: { label: 'FOCUS', desc: '−Charge time (shot & drive)', maxLevel: 5, costMul: 1.15 },
-                output: { label: 'OUTPUT', desc: '+Charge power / shield fill / burst', maxLevel: 5, costMul: 1.4 },
-                ballast: { label: 'BALLAST', desc: '−Slowdown while drive-charging', maxLevel: 5, costMul: 0.9 }
+                focus: { label: 'QUICKNESS', desc: '−Charge time (shot & drive)', maxLevel: 5, costMul: 1.15 },
+                output: { label: 'BURST', desc: '+Charge power / shield fill / burst', maxLevel: 5, costMul: 1.4 },
+                ballast: { label: 'AGILITY', desc: '−Slowdown while drive-charging', maxLevel: 5, costMul: 0.9 }
             },
             energy: {
-                capacity: { label: 'CAPACITY', desc: '+Energy pool', maxLevel: 5, costMul: 1.2 },
-                regen: { label: 'REGEN', desc: '+Energy recharge', maxLevel: 5, costMul: 1.1 },
-                efficiency: { label: 'EFFICIENCY', desc: '−Power drain', maxLevel: 5, costMul: 1.25 }
+                capacity: { label: 'RESERVES', desc: '+Energy pool', maxLevel: 5, costMul: 1.2 },
+                regen: { label: 'SUPPLY', desc: '+Energy recharge', maxLevel: 5, costMul: 1.1 },
+                efficiency: { label: 'ECONOMY', desc: '−Power drain', maxLevel: 5, costMul: 1.25 }
             },
             collector: {
-                radius: { label: 'RADIUS', desc: '+Pickup collect radius', maxLevel: 6, costMul: 0.85 },
-                yield: { label: 'YIELD', desc: '+Resources per kill drop', maxLevel: 6, costMul: 1.25 },
-                magnet: { label: 'MAGNET', desc: '+Pull strength toward ship', maxLevel: 6, costMul: 1.0 }
+                radius: { label: 'REACH', desc: '+Pickup collect radius', maxLevel: 6, costMul: 0.85 },
+                yield: { label: 'SALVAGE', desc: '+Resources per kill drop', maxLevel: 6, costMul: 1.25 },
+                magnet: { label: 'PULL', desc: '+Pull strength toward ship', maxLevel: 6, costMul: 1.0 }
             }
         };
         /** Category base materials for module-type upgrades (scaled by level + track). */
@@ -2420,7 +2580,7 @@ extendClass(EconomyConfig, {
         stats.shipSlots = Math.max(1, Math.round(stats.shipSlots));
         stats.storageSlots = Math.max(8, Math.round(stats.storageSlots || 12));
         stats.craftDiscount = Math.max(0, Math.min(0.7, Number(stats.craftDiscount) || 0));
-        stats.dropBonus = Math.max(0, Math.min(0.4, Number(stats.dropBonus) || 0));
+        stats.dropBonus = Math.max(0, Math.min(0.25, Number(stats.dropBonus) || 0));
         stats.impulseDrive = Math.max(0, Math.round(stats.impulseDrive || 0));
         stats.warpDrive = Math.max(0, Math.round(stats.warpDrive || 0));
         stats.exploreBudget = Math.max(1, Math.round(this.getExploreBudget(lv)));
@@ -2486,8 +2646,9 @@ extendClass(EconomyConfig, {
         const key = String(id || '').toLowerCase();
         const n = Math.max(0, Math.round(Number(amount) || 0));
         if (!this.isResourceTradeable(key) || n <= 0) return null;
-        const unit = this.getResourceTradeValue(key) * this.resourceBuyMult;
-        return { credits: Math.max(1, Math.ceil(unit * n)) };
+        // Whole-credit unit price, so ×10 always costs exactly ten times ×1.
+        const unit = Math.max(1, Math.ceil(this.getResourceTradeValue(key) * this.resourceBuyMult));
+        return { credits: unit * n };
     },
 
     /** Credits payout for selling `amount` units of a material resource. */
@@ -2495,8 +2656,8 @@ extendClass(EconomyConfig, {
         const key = String(id || '').toLowerCase();
         const n = Math.max(0, Math.round(Number(amount) || 0));
         if (!this.isResourceTradeable(key) || n <= 0) return null;
-        const unit = this.getResourceTradeValue(key) * this.resourceSellMult;
-        return { credits: Math.max(1, Math.floor(unit * n)) };
+        const unit = Math.max(1, Math.floor(this.getResourceTradeValue(key) * this.resourceSellMult));
+        return { credits: unit * n };
     },
 
     /**
@@ -2694,8 +2855,8 @@ extendClass(EconomyConfig, {
     previewKillDropRates(info, dropBonus) {
         const bonus = Math.max(0, Number(dropBonus) || 0);
         return {
-            blueprint: Math.min(0.5, this.getBlueprintDropChance(info) + bonus),
-            part: Math.min(0.35, this.getPartDropChance(info) + bonus * 0.5),
+            blueprint: Math.min(0.3, this.getBlueprintDropChance(info) * (1 + bonus)),
+            part: Math.min(0.1, this.getPartDropChance(info) * (1 + bonus)),
             resourceScale: this.getEnemyDropScale(info)
         };
     },
@@ -7104,7 +7265,33 @@ var ProfileManager = class ProfileManager {
 
     getStationUpgradeLevel(nodeId, profile) {
         const levels = this.getStationUpgradeLevels(profile);
-        return Math.max(0, Math.round(Number(levels[nodeId]) || 0));
+        const node = typeof economyConfig !== 'undefined' && economyConfig.getStationUpgradeNode(nodeId);
+        const free = node && (node.shipArea || node.shipClass) ? this.inherentShipSkill(node, profile || this.getActiveProfile()) : 0;
+        return Math.max(free, Math.round(Number(levels[nodeId]) || 0));
+    }
+
+    /** Exclusive tree a node belongs to: 'diplo', 'doctrine' or null. */
+    stationPathOf(nodeId) {
+        let node = economyConfig.getStationUpgradeNode(nodeId);
+        while (node) {
+            if (node.faction) return 'doctrine';
+            if (node.id === 'embassy') return 'diplo';
+            node = node.requires ? economyConfig.getStationUpgradeNode(node.requires) : null;
+        }
+        return null;
+    }
+
+    /** Exclusive paths already bought into (old saves may hold both). */
+    getStationPaths(profile) {
+        const owned = (profile && profile.homeStation && profile.homeStation.upgrades) || {};
+        return ['diplo', 'doctrine'].filter((path) =>
+            Object.keys(owned).some((id) => owned[id] > 0 && this.stationPathOf(id) === path));
+    }
+
+    /** The path this node would commit the profile to, or null if nothing is decided by it. */
+    stationPathToChoose(nodeId, profile) {
+        const path = this.stationPathOf(nodeId);
+        return path && !this.getStationPaths(profile || this.getActiveProfile()).length ? path : null;
     }
 
     canUnlockStationUpgrade(nodeId, profile) {
@@ -7115,14 +7302,20 @@ var ProfileManager = class ProfileManager {
         this.ensureEconomyDefaults(p);
         const node = economyConfig.getStationUpgradeNode(nodeId);
         if (!node) return { ok: false, reason: 'INVALID' };
+        if (node.faction && node.faction !== p.faction) return { ok: false, reason: 'OTHER FACTION' };
+        const path = this.stationPathOf(nodeId);
+        const paths = path ? this.getStationPaths(p) : [];
+        if (paths.length && paths.indexOf(path) === -1) return { ok: false, reason: 'PATH CLOSED' };
         const level = this.getStationUpgradeLevel(nodeId, p);
         if (level >= node.maxLevel) return { ok: false, reason: 'MAX LEVEL' };
+        if (this.upgradeSeal && this.upgradeSeal(nodeId, p)) return { ok: false, reason: 'SEALED' };
         if (node.requires) {
             const reqLv = this.getStationUpgradeLevel(node.requires, p);
             if (reqLv < (node.requireLevel || 1)) {
                 return { ok: false, reason: 'LOCKED' };
             }
         }
+        if (this.upgradeStepCap && level >= this.upgradeStepCap(nodeId, p).cap) return { ok: false, reason: 'SEALED' };
         const cost = economyConfig.getStationUpgradeCost(nodeId, level + 1);
         if (!cost) return { ok: false, reason: 'INVALID' };
         if (!economyConfig.canAfford(p.resources, cost)) {
@@ -7478,7 +7671,8 @@ extendClass(ProfileManager, {
 
 // ProfileManager methods, split from profile-manager.js.
 extendClass(ProfileManager, {
-    getModuleUpgradeBonuses(profile) {
+    /** Limited to what `shipId` can use (default: the active ship; null: every track). */
+    getModuleUpgradeBonuses(profile, shipId) {
         const p = profile || this.getActiveProfile();
         if (!p) {
             return {
@@ -7529,7 +7723,7 @@ extendClass(ProfileManager, {
             for (let i = 1; i <= n; i++) total += base + (i - 1) * accel;
             return total;
         };
-        return {
+        const all = {
             weaponDamageMul: 1 + ramp(wPow, 0.07, 0.03),
             weaponCooldownMul: Math.max(0.48, 1 - ramp(wCyc, 0.06, 0.02)),
             weaponProjectileBonus: wBar >= 5 ? wBar + 1 : wBar,
@@ -7546,9 +7740,13 @@ extendClass(ProfileManager, {
             energyRegenBonus: Math.round(ramp(eReg, 2.5, 1.2)),
             energyDrainMul: Math.max(0.35, 1 - ramp(eEff, 0.1, 0.035)),
             collectRadiusBonus: Math.round(ramp(colRad, 12, 5)),
-            collectYieldMul: 1 + ramp(colYld, 0.14, 0.06),
+            collectYieldMul: 1 + ramp(colYld, 0.06, 0),
             collectMagnet: colMag
         };
+        const ship = shipId === undefined ? p.activeShipId : shipId;
+        return ship && typeof shipConfigManager !== 'undefined' && shipConfigManager.limitModuleBonuses
+            ? shipConfigManager.limitModuleBonuses(ship, all)
+            : all;
     },
 
     getExploreIndex(galaxyId, profile) {
@@ -8349,10 +8547,12 @@ extendClass(ProfileManager, {
         if (!profile || typeof economyConfig === 'undefined') return null;
         this.ensureEconomyDefaults(profile);
         const stats = this.getStationStats(profile);
-        const chance = Math.min(0.5, economyConfig.getBlueprintDropChance(killInfo) + (stats.dropBonus || 0));
+        if (this.runDropsFull('blueprint')) return null;
+        const chance = Math.min(0.3, economyConfig.getBlueprintDropChance(killInfo) * (1 + (stats.dropBonus || 0)));
         if (Math.random() > chance) return null;
         const pool = this.getBlueprintPool();
         if (!pool.length) return null;
+        this.countRunDrop('blueprint');
         return pool[Math.floor(Math.random() * pool.length)];
     },
 
@@ -8410,14 +8610,16 @@ extendClass(ProfileManager, {
         const base = economyConfig.getPartDropChance
             ? economyConfig.getPartDropChance(killInfo)
             : 0.012;
-        let chance = Math.min(0.35, base + (stats.dropBonus || 0) * 0.5);
+        if (this.runDropsFull('part')) return null;
+        let chance = Math.min(0.1, base * (1 + (stats.dropBonus || 0)));
         // Pirates are scavengers: they carry loose gear, so their wrecks shed parts far more often.
         if (killInfo && String(killInfo.faction || '').toLowerCase() === 'pirate') {
-            chance = Math.min(0.5, Math.max(chance * 3, 0.15));
+            chance = Math.min(0.12, Math.max(chance * 2, 0.03));
         }
         if (Math.random() > chance) return null;
         const pool = this.getEnemySalvagePool(killInfo);
         if (!pool.length) return null;
+        this.countRunDrop('part');
         return pool[Math.floor(Math.random() * pool.length)];
     },
 
@@ -8832,6 +9034,9 @@ extendClass(ProfileManager, {
         if (profile.ownedShipIds.indexOf(id) !== -1) {
             return { ok: false, reason: 'OWNED' };
         }
+        if (!this.isShipClassUnlocked(id, profile)) {
+            return { ok: false, reason: 'CLASS LOCKED' };
+        }
         if (this.getFreeShipSlots(profile) < 1) {
             return { ok: false, reason: 'NO SHIP SLOTS' };
         }
@@ -8859,6 +9064,17 @@ extendClass(ProfileManager, {
         this.save();
         return { ok: true };
     },
+});
+
+// Ceiling per run: however high the drop bonuses are, one game never floods the bays.
+extendClass(ProfileManager, {
+    runDropLimit(kind) { return kind === 'part' ? 3 : 2; },
+    resetRunDrops() { this._runDrops = { part: 0, blueprint: 0 }; },
+    runDropsFull(kind) { return !!this._runDrops && this._runDrops[kind] >= this.runDropLimit(kind); },
+    countRunDrop(kind) {
+        if (!this._runDrops) this.resetRunDrops();
+        this._runDrops[kind] += 1;
+    }
 });
 
 
@@ -9520,6 +9736,7 @@ extendClass(ProfileManager, {
             (map[bucket] || []).forEach((id) => {
                 if (!id) return;
                 if (this._ownedStorageCount(profile, bucket, id) > 0) return; // owned parts always show (station/ship)
+                if (profile.soldParts && profile.soldParts[bucket + ':' + id]) return; // sold on purpose
                 if (this.getShipStorageQty(profile, shipId, bucket, id) > 0) return; // filed or equipped here
                 // Starter part not equipped/filed on this ship: only restore if no other ship holds it.
                 if (this._allocatedStorageCount(profile, bucket, id) > 0 || this._equippedStorageCountAll(profile, bucket, id) > 0) return;
@@ -9544,8 +9761,31 @@ var VF_SUPPLY = {
 var VF_SUPPLY_SHIP_MAX = 6; // per type
 var VF_AMMO_CHAMBER_MAX = 120;
 var VF_AMMO_REFILL = 30;
+var VF_AMMO_STEP = 30;   // extra rounds per chamber upgrade
+var VF_AMMO_LEVELS = 5;
 
 extendClass(ProfileManager, {
+    ammoChamberLevel(shipId) {
+        const p = this.getActiveProfile();
+        return Math.max(0, Math.min(VF_AMMO_LEVELS, Number(p && p.ammoChamberLevels && p.ammoChamberLevels[shipId]) || 0));
+    },
+
+    /** Next chamber upgrade: { level, cost } or null at the top. */
+    ammoUpgradeOffer(shipId) {
+        const lv = this.ammoChamberLevel(shipId);
+        return lv >= VF_AMMO_LEVELS ? null : { level: lv, cost: 75 * (lv + 1), step: VF_AMMO_STEP };
+    },
+
+    buyAmmoUpgrade(shipId) {
+        const p = this.getActiveProfile();
+        const offer = p && this.ammoUpgradeOffer(shipId);
+        if (!offer) return { ok: false, reason: 'MAX LEVEL' };
+        if (!this.spendCredits(offer.cost)) return { ok: false, reason: 'NOT ENOUGH CREDITS' };
+        (p.ammoChamberLevels || (p.ammoChamberLevels = {}))[shipId] = offer.level + 1;
+        this.save();
+        return { ok: true, level: offer.level + 1 };
+    },
+
     ammoChamber(shipId) {
         const profile = this.getActiveProfile();
         const id = shipId || (this.getActiveShipId && this.getActiveShipId());
@@ -9563,7 +9803,8 @@ extendClass(ProfileManager, {
                 ...this.getSupplyList(profile, null).filter((u) => u.type !== 'ammo'));
             this.save();
         }
-        return { rounds: Math.max(0, Math.min(VF_AMMO_CHAMBER_MAX, profile.ammoChambers[id] | 0)), max: VF_AMMO_CHAMBER_MAX };
+        const max = VF_AMMO_CHAMBER_MAX + this.ammoChamberLevel(id) * VF_AMMO_STEP;
+        return { rounds: Math.max(0, Math.min(max, profile.ammoChambers[id] | 0)), max: max };
     },
 
     changeAmmoChamber(amount, shipId) {
@@ -11123,6 +11364,20 @@ extendClass(ProfileManager, {
         });
     },
 
+    /** Why a part cannot be sold ('' when it can). The last energy core is always restored by
+     *  ensureEconomyDefaults, so paying for it would be free money. */
+    getPartSellBlock(bucket, partId, profile) {
+        const p = profile || this.getActiveProfile();
+        if (bucket === 'energy' && this.parsePartInstanceId(partId).defId === 'energy_core'
+            && this._ownedStorageCount(p, 'energy', 'energy_core') <= 1) return 'LAST ENERGY CORE';
+        return '';
+    },
+
+    /** A sold part stays sold: reconcileShipParts must not hand a starter part out again. */
+    _markPartSold(profile, bucket, id) {
+        (profile.soldParts || (profile.soldParts = {}))[bucket + ':' + id] = true;
+    },
+
     /** Sells one stored part. Equipping depends on discovery, not the count.
      *  Accepts bare defIds or instance ids (`defId#unit`) from shop inventory cells. */
     sellPart(kind, partId) {
@@ -11141,6 +11396,9 @@ extendClass(ProfileManager, {
         const id = parsed.defId || String(partId || '');
         const ownedBefore = (bag && bag[id]) || 0;
         if (!bag || ownedBefore <= 0) return { ok: false, reason: 'NONE LEFT' };
+        const block = this.getPartSellBlock(bucket, id, profile);
+        if (block) return { ok: false, reason: block };
+        this._markPartSold(profile, bucket, id);
         const credits = this.getPartSellValue(kind, id);
         bag[id] -= 1;
         if (bag[id] <= 0) delete bag[id];
@@ -11158,6 +11416,8 @@ extendClass(ProfileManager, {
         if (!profile || !kinds[bucket]) return { ok: false, reason: 'NOT SELLABLE' };
         this.ensureEconomyDefaults(profile);
         const { defId: id, unit } = this.parsePartInstanceId(partId);
+        const block = this.getPartSellBlock(bucket, id, profile);
+        if (block) return { ok: false, reason: block };
         const owned = this._ownedStorageCount(profile, bucket, id);
         const layout = this.getPartInstanceLayout(profile, bucket, id);
         let units;
@@ -11173,6 +11433,7 @@ extendClass(ProfileManager, {
 
             if (owned <= 0) {
                 const soldUnit = unit ?? units[units.length - 1];
+                this._markPartSold(profile, bucket, id);
                 const credits = this.getPartSellValue(kinds[bucket], id);
                 this._compactPartInstanceUpgradesAfterSell(profile, bucket, id, soldUnit, layout.owned);
                 this._compactStoragePosAfterSell(profile, bucket, id, soldUnit, layout.owned);
@@ -11304,6 +11565,75 @@ extendClass(ProfileManager, {
     },
 });
 
+// Base-stat upgrades per ship: profile.shipUpgrades[shipId].statLevels = { hull: 2, ... }
+var SHIP_STAT_UPGRADES = [
+    { id: 'hull', label: 'HULL', stat: 'health', per: 5, unit: '', text: '+5 HP' },
+    { id: 'armor', label: 'ARMOR', stat: 'armor', per: 1, unit: '', text: '+1 ARMOR' },
+    { id: 'damage', label: 'DAMAGE', stat: 'damage', per: 0.03, unit: '', text: '+3% WEAPON DAMAGE' },
+    { id: 'thrust', label: 'THRUST', stat: 'speed', per: 0.02, unit: '', text: '+2% THRUST' },
+    { id: 'energy', label: 'ENERGY', stat: 'energy', per: 8, unit: '', text: '+8 ENERGY' }
+];
+
+extendClass(ProfileManager, {
+    shipStatUpgradeDefs() { return SHIP_STAT_UPGRADES; },
+    /** Upgrade steps of a stat: the ship type defines them (own types inherit their base type's). */
+    maxShipStatLevel(shipId, statId) {
+        if (typeof shipConfigManager === 'undefined') return 0;
+        const cfg = shipConfigManager.getConfig(shipId);
+        const defaults = shipConfigManager.createDefaults();
+        const own = cfg.statCaps || (defaults[shipId] || defaults[cfg.baseId] || {}).statCaps
+            // Unknown type: the first built-in ship of the same class.
+            || (Object.values(defaults).find((d) => d.modelClass === cfg.modelClass) || defaults.player).statCaps;
+        return Number(own[statId]) || 0;
+    },
+
+    getShipStatLevels(shipId, profile) {
+        const p = profile || this.getActiveProfile();
+        const e = p && p.shipUpgrades && p.shipUpgrades[String(shipId || '')];
+        const out = Object.assign({}, e && e.statLevels);
+        // Older saves counted in other step sizes: five big steps, then twenty tiny ones.
+        if (e && e.statSteps !== 3) {
+            Object.keys(out).forEach((k) => {
+                out[k] = Math.min(this.maxShipStatLevel(shipId, k), e.fineStats ? Math.ceil(out[k] / 2) : out[k] * 2);
+            });
+        }
+        return out;
+    },
+
+    getShipStatUpgradeCost(level) {
+        const cost = { scrap: 30 + 15 * level, ore: 12 + 6 * level };
+        if (level > 4) cost.crystal = 8 * (level - 4);
+        return cost;
+    },
+
+    canPurchaseShipStatUpgrade(shipId, statId, profile) {
+        const p = profile || this.getActiveProfile();
+        if (!p || typeof economyConfig === 'undefined') return { ok: false, reason: 'NO PROFILE' };
+        this.ensureEconomyDefaults(p);
+        if (!this.ownsShip(String(shipId), p)) return { ok: false, reason: 'NOT OWNED' };
+        if (!SHIP_STAT_UPGRADES.some((d) => d.id === statId)) return { ok: false, reason: 'INVALID' };
+        const level = this.getShipStatLevels(shipId, p)[statId] || 0;
+        if (level >= this.maxShipStatLevel(shipId, statId)) return { ok: false, reason: 'MAX LEVEL' };
+        const cost = this.getShipStatUpgradeCost(level + 1);
+        const ok = economyConfig.canAfford(p.resources, cost);
+        return { ok: ok, reason: ok ? '' : 'RESOURCES', cost: cost, nextLevel: level + 1 };
+    },
+
+    purchaseShipStatUpgrade(shipId, statId) {
+        const profile = this.getActiveProfile();
+        const id = String(shipId || '');
+        const check = this.canPurchaseShipStatUpgrade(id, statId, profile);
+        if (!check.ok) return check;
+        if (!this.spendResources(check.cost)) return { ok: false, reason: 'RESOURCES' };
+        if (!profile.shipUpgrades[id]) profile.shipUpgrades[id] = { frameLevel: 0 };
+        const entry = profile.shipUpgrades[id];
+        entry.statLevels = Object.assign(this.getShipStatLevels(id, profile), { [statId]: check.nextLevel });
+        entry.statSteps = 3;
+        this.save();
+        return { ok: true, level: check.nextLevel };
+    }
+});
+
 // The frame level shown across the UI is now the sum of the area levels.
 (function wrapFrameLevel() {
     const proto = ProfileManager.prototype;
@@ -11312,6 +11642,134 @@ extendClass(ProfileManager, {
         return Object.values(lv).reduce((s, v) => s + v, 0);
     };
 })();
+
+
+/* --- js/core/profile-manager/ship-skills.js --- */
+"use strict";
+
+// ProfileManager: what the SHIP DESIGN / SHIPYARD trees allow. Without a profile (profile wizard) = level 0.
+extendClass(ProfileManager, {
+    startShipIdOf(profile) {
+        return profile ? (profile.startShipId || (profile.ownedShipIds || [])[0] || this.getStarterShipId()) : null;
+    },
+
+    /** Level a tree node has for free: the areas and the class the start hull comes with. */
+    inherentShipSkill(node, profile) {
+        const start = this.startShipIdOf(profile);
+        if (!node || !start || typeof shipLoadoutManager === 'undefined') return 0;
+        if (node.shipArea) return shipLoadoutManager.getShipRoleOffAreas(start).indexOf(node.shipArea) < 0 ? 1 : 0;
+        return node.shipClass === start ? 1 : 0;
+    },
+
+    shipSkill(nodeId, profile) {
+        return profile ? this.getStationUpgradeLevel(nodeId, profile) : 0;
+    },
+
+    isShipAreaUnlocked(area, profile) {
+        const p = profile || this.getActiveProfile();
+        const id = { front: 'sf_nose', wing: 'sf_wing', back: 'sf_aft' }[area];
+        return !p || !id || this.shipSkill(id, p) > 0;
+    },
+
+    isShipClassUnlocked(shipId, profile) {
+        const p = profile || this.getActiveProfile();
+        const id = { player_scrap: 'sf_class_starfighter', player_interceptor: 'sf_class_interceptor', player_heavy: 'sf_class_heavy', player_assault: 'sf_class_assault' }[shipId];
+        return !p || !id || this.shipSkill(id, p) > 0;
+    },
+
+    shipSizeLimit(profile) {
+        const [width, height] = SHIP_SIZE_STEPS[Math.min(4, this.shipSkill('sf_size', profile))];
+        return { width, height };
+    },
+
+    /** How many shapes (besides STANDARD) are offered per area. */
+    shipShapeCount(profile, area) {
+        const lv = this.shipSkill('sf_shapes_' + area, profile);
+        return lv >= 3 ? Infinity : 1 + 2 * lv;
+    },
+});
+
+
+/* --- js/core/profile-manager/tree-reveal.js --- */
+"use strict";
+
+/**
+ * How much of the station TREE a pilot sees. Every step below a tree's root is sealed until
+ * enough bosses are beaten or missions flown; steps open one after the other. Upgrades that
+ * are already built always stay visible.
+ */
+
+/** Gates per tree root, one per level below the root: ['boss' | 'mission', how many]. */
+var TREE_REVEAL_GATES = (() => {
+    const b = (n) => ['boss', n];
+    const m = (n) => ['mission', n];
+    return {
+        core: [m(1), b(1), m(6), b(3), m(12)],
+        hangar: [b(1), m(4), b(3), m(10), b(5)],
+        storage: [m(2), b(2), m(8), b(4), m(14)],
+        cargo: [m(3), b(2), m(9), b(4), m(15)],
+        sf_design: [b(1), m(3), b(2), m(7), b(4)],
+        sf_size: [m(5), b(2), m(11), b(4), m(16)],
+        impulse_drive: [m(4), b(2), m(10), b(5), m(16)],
+        reactor: [b(2), m(6), b(4), m(14), b(6)],
+        embassy: [m(2), b(2), m(8), b(4), m(14)],
+        armory: [b(1), m(5), b(3), m(11), b(5)],
+        faction: [b(2), m(6), b(4), m(12), b(6)]
+    };
+})();
+
+/** Nodes with many levels show only the first block of steps; each further block has its own gate. */
+var STEP_BLOCK = 3;
+var STEP_BLOCK_GATES = [['mission', 6], ['boss', 3], ['mission', 14], ['boss', 5]];
+
+extendClass(ProfileManager, {
+    /** How many levels of this node are open, and what opens the next block (null when all are). */
+    upgradeStepCap(nodeId, profile) {
+        const node = economyConfig.getStationUpgradeNode(nodeId);
+        const max = node ? node.maxLevel : 0;
+        if (max <= STEP_BLOCK + 1) return { cap: max, next: null };
+        const have = this.revealProgress(profile);
+        const built = this.getStationUpgradeLevel(nodeId, profile);
+        let cap = STEP_BLOCK;
+        for (let i = 0; cap < max; i++) {
+            const [kind, need] = STEP_BLOCK_GATES[Math.min(i, STEP_BLOCK_GATES.length - 1)];
+            if (have[kind] < need && built <= cap) return { cap, next: { kind, need, have: have[kind] } };
+            cap = Math.min(max, cap + STEP_BLOCK);
+        }
+        return { cap: max, next: null };
+    },
+
+    revealProgress(profile) {
+        const p = profile || this.getActiveProfile();
+        let bosses = 0;
+        Object.values((p && p.progress && p.progress.galaxies) || {}).forEach((g) => {
+            bosses += Object.values((g && g.stages) || {}).filter((s) => s && s.bossCleared).length;
+        });
+        return { boss: bosses, mission: Number(p && p.missionsCompleted) || 0 };
+    },
+
+    /** The first gate still shut above this node, or null when the node may be shown. */
+    upgradeSeal(nodeId, profile) {
+        const p = profile || this.getActiveProfile();
+        let node = economyConfig.getStationUpgradeNode(nodeId);
+        if (!node || this.getStationUpgradeLevel(nodeId, p) > 0) return null;
+        let depth = 0;
+        // CORE is its own tree: other roots may require it without belonging to it.
+        while (node.requires && (node.requires !== 'core' || node.coreChain)) {
+            const parent = economyConfig.getStationUpgradeNode(node.requires);
+            if (!parent) break;
+            node = parent;
+            depth++;
+        }
+        const gates = TREE_REVEAL_GATES[node.id] || TREE_REVEAL_GATES.faction;
+        const have = this.revealProgress(p);
+        for (let i = 0; i < depth; i++) {
+            const [kind, need] = gates[Math.min(i, gates.length - 1)];
+            if (have[kind] < need) return { kind, need, have: have[kind] };
+        }
+        return null;
+    }
+});
 
 
 /* --- js/core/profile-manager.js?v=faction-gui-4 --- */
@@ -15658,6 +16116,7 @@ var ShipConfigManager = class ShipConfigManager {
         return {
             player_scrap: this.makeShip({
                 id: 'player_scrap',
+                statCaps: { hull: 5, armor: 4, damage: 4, thrust: 5, energy: 4 },
                 name: 'Scrap Fighter',
                 description: 'Self-built starter hull. Basic laser and a simple energy shield. Barely flightworthy.',
                 modelClass: 'starfighter',
@@ -15680,6 +16139,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player: this.makeShip({
                 id: 'player',
+                statCaps: { hull: 6, armor: 5, damage: 6, thrust: 6, energy: 6 },
                 name: 'Starfighter',
                 description: 'Fast and agile fighter with precision weapons. High speed and maneuverability.',
                 modelClass: 'starfighter',
@@ -15701,6 +16161,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_interceptor: this.makeShip({
                 id: 'player_interceptor',
+                statCaps: { hull: 4, armor: 3, damage: 6, thrust: 10, energy: 7 },
                 name: 'Interceptor',
                 description: 'Ultra-fast attack craft. Extreme speed and rapid fire rate. Low durability.',
                 modelClass: 'interceptor',
@@ -15722,6 +16183,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_heavy: this.makeShip({
                 id: 'player_heavy',
+                statCaps: { hull: 10, armor: 8, damage: 5, thrust: 3, energy: 5 },
                 name: 'Heavy Fighter',
                 description: 'Heavily armored combat unit. High health and powerful weapons. Slow but devastating.',
                 modelClass: 'heavy_fighter',
@@ -15743,6 +16205,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_assault: this.makeShip({
                 id: 'player_assault',
+                statCaps: { hull: 6, armor: 5, damage: 10, thrust: 4, energy: 6 },
                 name: 'Assault',
                 description: 'Balanced combat craft. Good all-around performance. Versatile weapon systems.',
                 modelClass: 'assault',
@@ -15764,6 +16227,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_kronax_raider: this.makeShip({
                 id: 'player_kronax_raider',
+                statCaps: { hull: 4, armor: 4, damage: 8, thrust: 9, energy: 4 },
                 name: 'Kronax Raider',
                 description: 'Andromeda strike craft. Aggressive Kronax thrusters and claw batteries.',
                 modelClass: 'interceptor',
@@ -15785,6 +16249,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_kronax_claw: this.makeShip({
                 id: 'player_kronax_claw',
+                statCaps: { hull: 8, armor: 7, damage: 7, thrust: 4, energy: 4 },
                 name: 'Kronax Claw',
                 description: 'Hardened Kronax hull with carapace plating and spike ordnance.',
                 modelClass: 'starfighter',
@@ -15806,6 +16271,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_voidborn_phantom: this.makeShip({
                 id: 'player_voidborn_phantom',
+                statCaps: { hull: 3, armor: 3, damage: 6, thrust: 9, energy: 10 },
                 name: 'Voidborn phantom',
                 description: 'Voidborn skirmisher that slips between folds of space. Fast and fragile.',
                 modelClass: 'interceptor',
@@ -15827,6 +16293,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_voidborn_wraith: this.makeShip({
                 id: 'player_voidborn_wraith',
+                statCaps: { hull: 5, armor: 4, damage: 6, thrust: 6, energy: 10 },
                 name: 'Voidborn wraith',
                 description: 'Voidborn warship that bends fire around its hull with phase fields.',
                 modelClass: 'starfighter',
@@ -15848,6 +16315,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_pirate_corsair: this.makeShip({
                 id: 'player_pirate_corsair',
+                statCaps: { hull: 5, armor: 3, damage: 7, thrust: 9, energy: 3 },
                 name: 'Pirate corsair',
                 description: 'Patched-together raider built for hit-and-run looting.',
                 modelClass: 'interceptor',
@@ -15869,6 +16337,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_pirate_marauder: this.makeShip({
                 id: 'player_pirate_marauder',
+                statCaps: { hull: 9, armor: 6, damage: 8, thrust: 3, energy: 3 },
                 name: 'Pirate marauder',
                 description: 'Armoured pirate gunboat with salvaged missile racks.',
                 modelClass: 'heavy_fighter',
@@ -15890,6 +16359,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_machine_drone: this.makeShip({
                 id: 'player_machine_drone',
+                statCaps: { hull: 5, armor: 7, damage: 5, thrust: 5, energy: 8 },
                 name: 'Machine drone',
                 description: 'Networked combat drone. Precise, efficient, expendable.',
                 modelClass: 'starfighter',
@@ -15911,6 +16381,7 @@ var ShipConfigManager = class ShipConfigManager {
             }),
             player_machine_sentinel: this.makeShip({
                 id: 'player_machine_sentinel',
+                statCaps: { hull: 7, armor: 9, damage: 6, thrust: 3, energy: 8 },
                 name: 'Machine sentinel',
                 description: 'Heavy machine-network platform with a capacitor-fed railgun.',
                 modelClass: 'assault',
@@ -15945,6 +16416,7 @@ var ShipConfigManager = class ShipConfigManager {
             name: data.name || data.id,
             description: data.description || '',
             modelClass: data.modelClass || 'starfighter',
+            statCaps: data.statCaps ? Object.assign({}, data.statCaps) : null,     // upgrade steps per base stat
             baseId: data.baseId || null,
             custom: !!data.custom,
             speed: data.speed != null ? Number(data.speed) : 4,
@@ -16224,8 +16696,9 @@ extendClass(ShipConfigManager, {
             const activeWeapon = (L.weapons && L.weapons[0]) || weaponKey;
             merged.defaultWeapon = activeWeapon;
             merged.weaponConfig = Object.assign({}, merged.weaponConfig || {});
-            const bonuses = (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses)
-                ? profileManager.getModuleUpgradeBonuses()
+            // MODULES upgrades only work on the part types that suit this ship.
+            const bonuses = (typeof profileManager !== 'undefined' && profileManager.getShipModuleBonuses)
+                ? profileManager.getShipModuleBonuses(cfg.id, { defenses: L.defenses, abilities: L.abilities })
                 : null;
             const weaponOcc = {};
             const resolveInstance = (bucket, defId) => {
@@ -16266,9 +16739,11 @@ extendClass(ShipConfigManager, {
                 const tuneDmgMul = 0.85 + tune * 0.3;
                 const tuneCdMul = 1.15 - tune * 0.3;
                 if (bonuses) {
-                    const dmgMul = bonuses.weaponDamageMul * ((itemBonus && itemBonus.damageMul) || 1)
+                    const gun = this.suitsPart(cfg.id, 'weapons', w) ? onlyTrackedBonuses(bonuses, 'weapons', [w])
+                        : { weaponDamageMul: 1, weaponCooldownMul: 1, weaponProjectileBonus: 0 };
+                    const dmgMul = gun.weaponDamageMul * ((itemBonus && itemBonus.damageMul) || 1)
                         * ((modeDef && modeDef.damageMul) || 1) * tuneDmgMul;
-                    const cdMul = bonuses.weaponCooldownMul * ((itemBonus && itemBonus.cooldownMul) || 1)
+                    const cdMul = gun.weaponCooldownMul * ((itemBonus && itemBonus.cooldownMul) || 1)
                         * ((modeDef && modeDef.cooldownMul) || 1) * tuneCdMul;
                     if (entry.damage != null) {
                         entry.damage = Math.max(1, Math.round(Number(entry.damage) * dmgMul));
@@ -16288,10 +16763,10 @@ extendClass(ShipConfigManager, {
                     if (entry.spreadAngle != null && modeDef && modeDef.spreadMul) {
                         entry.spreadAngle = Number(entry.spreadAngle) * modeDef.spreadMul;
                     }
-                    if (bonuses.weaponProjectileBonus > 0) {
+                    if (gun.weaponProjectileBonus > 0) {
                         entry.projectileCount = Math.max(
                             1,
-                            Math.round(Number(entry.projectileCount) || 1) + bonuses.weaponProjectileBonus
+                            Math.round(Number(entry.projectileCount) || 1) + gun.weaponProjectileBonus
                         );
                     }
                 }
@@ -16397,6 +16872,292 @@ extendClass(ShipConfigManager, {
         const data = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;
         return this.setConfig(typeId, data);
     },
+});
+
+
+/* --- js/core/ability-config/unique-icons.js --- */
+"use strict";
+
+/**
+ * No two parts share a picture: parts that would, get a small mark in the corner (one per
+ * family), and MK2 versions a double bar. Runs on demand, once all parts are registered.
+ */
+var PART_MARKS = [
+    '',
+    '<circle cx="19" cy="19" r="3" fill="currentColor"/>',
+    '<path d="M16 16 H22 V22 H16 Z" fill="currentColor"/>',
+    '<path d="M19 15 L23 22 H15 Z" fill="currentColor"/>',
+    '<path d="M19 15 V23 M15 19 H23"/>',
+    '<path d="M19 15 L23 19 L19 23 L15 19 Z" fill="currentColor"/>',
+    '<circle cx="19" cy="19" r="3.5"/>',
+    '<path d="M16 16 L22 22 M22 16 L16 22"/>',
+    '<path d="M15 17 H23 M15 21 H23"/>'
+];
+var PART_MK2_MARK = '<path d="M17 2 V9 M22 2 V9"/>';
+
+/** MK2, MK3 … only outdo their base part: part lists show each part once, as its MK1. */
+function isUpgradedPart(id, name) {
+    return /(_m\d*|_mk[2-9]|_t[2-9])$/i.test(id) || /\bMK\s*[2-9]\b/i.test(name || '');
+}
+
+/** A part's name without its mark number. */
+function partListName(name) {
+    return String(name).replace(/\s*\bMK\s*\d+\b/gi, '');
+}
+
+function ensureUniquePartIcons() {
+    const V = window.VF_VECTOR_ICONS;
+    if (!V || typeof abilityConfigManager === 'undefined') return;
+    const configs = abilityConfigManager.configs;
+    const used = new Map();                                    // picture -> families already on it
+    Object.keys(configs).sort().forEach((id) => {
+        const c = configs[id];
+        if (!c) return;
+        if (id.indexOf('energy_core') === 0) {                 // cores have their own drawings per people and tier
+            const base = 'ability_x_' + id.replace(/_m$/, '');
+            const art = V.body[V.map[base]];
+            if (!art) return;
+            if (!/_m$/.test(id)) { c.icon = base; return; }
+            V.body['vx_part_' + id] = art + PART_MK2_MARK;
+            V.color['vx_part_' + id] = V.color[V.map[base]];
+            V.map['part_' + id] = 'vx_part_' + id;
+            c.icon = 'part_' + id;
+            return;
+        }
+        const source = c.baseIcon || c.icon || '';
+        const art = V.body[V.map[source]];
+        if (!art) return;
+        const mk2 = /_m$/.test(id);
+        const family = id.replace(/_m$/, '');
+        const list = used.get(art) || used.set(art, []).get(art);
+        if (list.indexOf(family) === -1) list.push(family);
+        const at = list.indexOf(family);
+        const mark = PART_MARKS[at % PART_MARKS.length] + (mk2 ? PART_MK2_MARK : '');
+        c.baseIcon = source;
+        if (!mark) { c.icon = source; return; }
+        const key = 'part_' + id;
+        V.body['vx_' + key] = art + mark;
+        V.color['vx_' + key] = V.color[V.map[source]];
+        V.map[key] = 'vx_' + key;
+        c.icon = key;
+    });
+}
+
+
+/* --- js/core/ship-config/part-suits.js --- */
+"use strict";
+
+/**
+ * Which part types suit a ship type. The global MODULES upgrades only work on suited parts.
+ * A ship type may carry its own `suits`; otherwise its class decides.
+ */
+var SHIP_CLASS_SUITS = {
+    starfighter: { defenses: /energy_shield|shield_generator|regen|mirror|prism/, abilities: /charge_shot|charge_shield_sync|dodge_(reflex|sidestep|predictive)|evasion|weapon_systems|player_control/ },
+    interceptor: { defenses: /regen|energy_shield|evasion|reflex/, abilities: /dodge|high_speed|agile|spike_drive|charge_drive|rapid_fire|reflex/ },
+    heavy_fighter: { defenses: /armor|shield_generator|capacitor|absorber/, abilities: /overcharge|shield_divert|charge_shot|carapace|powerful|devastating/ },
+    assault: { defenses: /adaptive|absorber|shield_generator|carapace|armor/, abilities: /charge|spike|versatile|balanced|powerful|dodge_(gyro|afterimage|blink)/ }
+};
+
+extendClass(ShipConfigManager, {
+    /** Suited weapon ids: what the type ships with, its class favourites and the pilot's faction arms. */
+    suitedWeapons(shipId) {
+        const cfg = this.getConfig(shipId);
+        const fav = typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getShipClassWeaponAffinity
+            ? weaponConfigManager.getShipClassWeaponAffinity(cfg.modelClass) : [];
+        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+        const own = p && typeof weaponConfigManager !== 'undefined' && weaponConfigManager.getFactionWeaponAffinity
+            ? weaponConfigManager.getFactionWeaponAffinity(p.faction) : [];
+        const ids = Array.from(new Set((cfg.availableWeapons || []).concat(fav, own)));
+        // Every weapon track needs a gun on every ship: fill a missing type.
+        if (typeof weaponConfigManager === 'undefined') return ids;
+        return ids.concat(fillMissingTypes('weapons', Object.keys(weaponConfigManager.configs), ids, cfg.modelClass));
+    },
+
+    suitsPart(shipId, category, partId) {
+        const id = String(partId || '');
+        if (category === 'weapons') return this.suitedWeapons(shipId).indexOf(id) !== -1;
+        if (category === 'energy') {
+            // Cores are built for a people: the pilot's own, or the neutral one.
+            const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+            return id === 'energy_core' || id.indexOf('energy_core_' + ((p && p.faction) || 'terran') + '_') === 0;
+        }
+        const cfg = this.getConfig(shipId);
+        const rule = (cfg.suits || SHIP_CLASS_SUITS[cfg.modelClass] || SHIP_CLASS_SUITS.starfighter)[category];
+        if (!rule) return false;
+        if (rule.test(id)) return true;
+        if (typeof abilityConfigManager === 'undefined' || typeof shipLoadoutManager === 'undefined') return false;
+        const pool = Object.keys(abilityConfigManager.configs).filter((i) => !shipLoadoutManager.isEnergyId(i)
+            && (category === 'defenses') === shipLoadoutManager.isDefenseId(i));
+        return fillMissingTypes(category, pool, pool.filter((i) => rule.test(i)), cfg.modelClass).indexOf(id) !== -1;
+    }
+});
+
+extendClass(ProfileManager, {
+    /**
+     * Global module bonuses as they apply to one ship: a category counts only if a suited part of it
+     * is among `parts` ({ weapons: [ids], defenses: [...], abilities: [...], energy: [...] }).
+     * Categories not listed in `parts` are left as they are.
+     */
+    getShipModuleBonuses(shipId, parts, profile) {
+        let b = Object.assign({}, this.getModuleUpgradeBonuses(profile, shipId || null));
+        if (!shipId || typeof shipConfigManager === 'undefined') return b;
+        const neutral = {
+            weapons: { weaponDamageMul: 1, weaponCooldownMul: 1, weaponProjectileBonus: 0 },
+            defenses: { defenseCapacityMul: 1, defenseHarden: 0, defenseRegenMul: 1 },
+            abilities: { abilityCooldownMul: 1, abilityPotencyMul: 1, abilityDurationMul: 1 },
+            energy: { energyCapacityBonus: 0, energyRegenBonus: 0, energyDrainMul: 1 }
+        };
+        Object.keys(parts || {}).forEach((cat) => {
+            const suited = (parts[cat] || []).filter((id) => id && shipConfigManager.suitsPart(shipId, cat, id));
+            if (!suited.length) Object.assign(b, neutral[cat]);
+            else b = onlyTrackedBonuses(b, cat, suited);
+        });
+        return b;
+    }
+});
+
+/** Parts a hull class cannot mount at all. The ship's own arms and the pilot's faction arms always fit. */
+var SHIP_CLASS_BANNED = {
+    starfighter: { weapons: /^(railgun|nova)$/, defenses: /massive_armor/, abilities: /devastating/ },
+    interceptor: { weapons: /^(railgun|missile|plasma)$/, defenses: /massive_armor|heavy_armor/, abilities: /devastating|overcharge/ },
+    heavy_fighter: { weapons: /^(rapid|ion|wave)$/, defenses: /evasion|reflex/, abilities: /dodge|high_speed|agile/ },
+    assault: { weapons: /^(laser_twin)$/, defenses: /mirror/, abilities: /dodge_(phase_skin|ghost|void|mirage)/ }
+};
+
+/** PERFECT MATCH is the exception: two picks per kind, on top of the broader "suited" rules above. */
+var SHIP_CLASS_PERFECT = {
+    starfighter: { defenses: ['energy_shield', 'mirror_shield'], abilities: ['charge_shot', 'weapon_systems'] },
+    interceptor: { defenses: ['shield_regen', 'evasion_boost'], abilities: ['high_speed', 'dodge_blink_jets'] },
+    heavy_fighter: { defenses: ['massive_armor', 'shield_generator'], abilities: ['overcharge_core', 'devastating_cannon'] },
+    assault: { defenses: ['adaptive_shield', 'absorber_shield'], abilities: ['versatile_weapons', 'balanced_combat'] }
+};
+
+extendClass(ShipConfigManager, {
+    /** 'great' | 'ok' | 'no' for mounting a part on a ship type. */
+    partRating(shipId, category, partId) {
+        const id = String(partId || '');
+        const cfg = this.getConfig(shipId);
+        const cls = SHIP_CLASS_SUITS[cfg.modelClass] ? cfg.modelClass : 'starfighter';
+        if (category === 'weapons') {
+            const fav = weaponConfigManager.getShipClassWeaponAffinity(cfg.modelClass);
+            if (fav.slice(0, 2).indexOf(id) !== -1) return 'great';
+            if (this.suitedWeapons(shipId).indexOf(id) !== -1) return 'ok';
+        } else if (category === 'energy') {
+            // The pilot's own people's core; the neutral one and the rest simply work.
+            return id !== 'energy_core' && this.suitsPart(shipId, category, id) ? 'great' : 'ok';
+        } else {
+            if (SHIP_CLASS_PERFECT[cls][category].indexOf(id) !== -1) return 'great';
+            if (this.suitsPart(shipId, category, id)) return 'ok';
+        }
+        const banned = SHIP_CLASS_BANNED[cls][category];
+        return banned && banned.test(id) ? 'no' : 'ok';
+    }
+});
+
+/** Each MODULES track works on one type of part: [type name, test on the part id]. */
+var MODULE_TRACK_TYPES = (() => {
+    const heavy = /plasma|missile|rail|nova/;
+    const wide = /spread|wave|spike|claw|pierce/;
+    const plating = (id) => !/shield|ward|bloom/.test(id);
+    const store = /generator|capacitor|absorber|energy_shield|ember|adaptive/;
+    const attack = /cannon|rapid|weapon|charge|spike|fury|round|spore|burst|mine|drone/;
+    const move = /dodge|speed|agile|drive|jet|evasion|thrust|sail|reflex/;
+    return {
+        'weapons:power': ['HEAVY WEAPONS', (id) => heavy.test(id)],
+        'weapons:barrel': ['AREA WEAPONS', (id) => !heavy.test(id) && wide.test(id)],
+        'weapons:cyclic': ['LIGHT WEAPONS', (id) => !heavy.test(id) && !wide.test(id)],
+        'defenses:harden': ['PLATING', plating],
+        'defenses:capacity': ['STORAGE SHIELDS', (id) => !plating(id) && store.test(id)],
+        'defenses:recover': ['LIGHT SHIELDS', (id) => !plating(id) && !store.test(id)],
+        'abilities:potency': ['ATTACK SYSTEMS', (id) => !move.test(id) && attack.test(id)],
+        'abilities:duration': ['MOVEMENT SYSTEMS', (id) => move.test(id)],
+        'abilities:efficiency': ['SUPPORT SYSTEMS', (id) => !move.test(id) && !attack.test(id)],
+        'charge:focus': ['CHARGE TRIGGERS', (id) => /charge_shot|charge_drive|dampen/.test(id)],
+        'charge:output': ['CHARGE BOOSTERS', (id) => /overcharge|shield_divert|shield_sync/.test(id)],
+        'charge:ballast': ['DRIVE CHARGERS', (id) => /charge_drive|drive_charge/.test(id)],
+        'energy:capacity': ['ENERGY CORES', (id) => /^energy_core/.test(id)],
+        'energy:regen': ['ENERGY CORES', (id) => /^energy_core/.test(id)],
+        'energy:efficiency': ['ENERGY CORES', (id) => /^energy_core/.test(id)]
+    };
+})();
+
+/**
+ * Parts to add so that every track of a category has something on a hull: for each type with
+ * nothing suited, the parts of it the class may mount (all of them if it may mount none).
+ */
+function fillMissingTypes(category, pool, suited, modelClass) {
+    const banned = (SHIP_CLASS_BANNED[modelClass] || SHIP_CLASS_BANNED.starfighter)[category];
+    let extra = [];
+    Object.keys(MODULE_TRACK_TYPES).forEach((key) => {
+        if (key.indexOf(category + ':') !== 0) return;
+        const test = MODULE_TRACK_TYPES[key][1];
+        if (suited.some(test)) return;
+        const all = pool.filter(test);
+        const free = all.filter((i) => !(banned && banned.test(i)));
+        extra = extra.concat(free.length ? free : all);
+    });
+    return extra;
+}
+
+/** Which bonus values each track drives, with their untouched value. */
+var MODULE_TRACK_VALUES = {
+    'weapons:power': { weaponDamageMul: 1 }, 'weapons:cyclic': { weaponCooldownMul: 1 }, 'weapons:barrel': { weaponProjectileBonus: 0 },
+    'defenses:capacity': { defenseCapacityMul: 1 }, 'defenses:harden': { defenseHarden: 0 }, 'defenses:recover': { defenseRegenMul: 1 },
+    'abilities:efficiency': { abilityCooldownMul: 1 }, 'abilities:potency': { abilityPotencyMul: 1 }, 'abilities:duration': { abilityDurationMul: 1 }
+};
+
+/** Bonuses for these parts only: a track whose type none of them has is left out. */
+function onlyTrackedBonuses(bonuses, category, partIds) {
+    const b = Object.assign({}, bonuses);
+    Object.keys(MODULE_TRACK_VALUES).forEach((key) => {
+        if (key.indexOf(category + ':') !== 0) return;
+        if (!(partIds || []).some((id) => id && MODULE_TRACK_TYPES[key][1](String(id)))) Object.assign(b, MODULE_TRACK_VALUES[key]);
+    });
+    return b;
+}
+
+/** MODULES tracks a hull class has no hardware for. */
+var SHIP_CLASS_LOCKED_TRACKS = {
+    starfighter: ['defenses:harden', 'charge:ballast'],
+    interceptor: ['weapons:power', 'defenses:capacity', 'defenses:harden', 'charge:output'],
+    heavy_fighter: ['weapons:cyclic', 'abilities:duration', 'charge:ballast', 'collector:magnet'],
+    assault: ['abilities:efficiency', 'defenses:recover', 'collector:radius']
+};
+
+/** What the builders add to every hull of theirs, and what they leave out. */
+var SHIP_FACTION_TRACKS = {
+    terran: { gain: 'abilities:efficiency', lose: 'charge:output' },
+    kronax: { gain: 'weapons:power', lose: 'defenses:recover' },
+    voidborn: { gain: 'abilities:duration', lose: 'defenses:harden' },
+    pirate: { gain: 'collector:magnet', lose: 'energy:efficiency' },
+    machine: { gain: 'energy:efficiency', lose: 'abilities:potency' }
+};
+
+/** Bonus values of the tracks that have no part test, untouched. */
+var MODULE_OTHER_VALUES = {
+    'charge:focus': { chargeFocus: 0 }, 'charge:output': { chargeOutput: 0 }, 'charge:ballast': { chargeBallast: 0 },
+    'energy:capacity': { energyCapacityBonus: 0 }, 'energy:regen': { energyRegenBonus: 0 }, 'energy:efficiency': { energyDrainMul: 1 },
+    'collector:radius': { collectRadiusBonus: 0 }, 'collector:yield': { collectYieldMul: 1 }, 'collector:magnet': { collectMagnet: 0 }
+};
+
+extendClass(ShipConfigManager, {
+    /** Whether this ship ('category:track') can use a MODULES track: its class, then its builders. */
+    trackAvailable(shipId, key) {
+        const cfg = shipId ? this.getConfig(shipId) : null;
+        if (!cfg) return true;
+        const p = typeof profileManager !== 'undefined' && profileManager.getActiveProfile ? profileManager.getActiveProfile() : null;
+        const house = SHIP_FACTION_TRACKS[cfg.faction || (p && p.faction)] || {};
+        if (house.gain === key) return true;
+        if (house.lose === key) return false;
+        return (SHIP_CLASS_LOCKED_TRACKS[cfg.modelClass] || SHIP_CLASS_LOCKED_TRACKS.starfighter).indexOf(key) === -1;
+    },
+
+    /** Drops the bonuses of every track the ship cannot use. */
+    limitModuleBonuses(shipId, bonuses) {
+        const values = Object.assign({}, MODULE_TRACK_VALUES, MODULE_OTHER_VALUES);
+        Object.keys(values).forEach((key) => { if (!this.trackAvailable(shipId, key)) Object.assign(bonuses, values[key]); });
+        return bonuses;
+    }
 });
 
 
@@ -16658,7 +17419,7 @@ var ShipLoadoutManager = class ShipLoadoutManager {
             // Both wings share the same vertical shift and mirror their
             // horizontal distance from the centerline.
             wingOffsetY: Math.max(-1.5, Math.min(1.5, Number(src.wingOffsetY) || 0)),
-            wingOffsetX: Math.max(-2, Math.min(2, Number(src.wingOffsetX) || 0)),
+            wingOffsetX: Math.max(-4, Math.min(4, Number(src.wingOffsetX) || 0)),
             wingConnectionY: Math.max(-1, Math.min(1, Number(src.wingConnectionY) || 0)),
             // Where the bridge meets the wing root: −1..1 of the wing's height.
             wingConnectionYEnd: Math.max(-1, Math.min(1, Number(src.wingConnectionYEnd) || 0)),
@@ -16667,6 +17428,8 @@ var ShipLoadoutManager = class ShipLoadoutManager {
             voxelScale: Math.max(0.2, Math.min(1.5, Number(src.voxelScale) || 0.5)),
             // 0 = follow the hull's voxelScale instead of its own value.
             wingConnectionVoxelScale: Math.max(0, Math.min(10, Number(src.wingConnectionVoxelScale) || 0)),
+            wingLinkWidth: Math.max(0.2, Math.min(4, Number(src.wingLinkWidth) || 1)),
+            wingLinkAt: Math.max(-60, Math.min(60, Number(src.wingLinkAt) || 0)),
             wingConnectionStyle: ['strut', 'plate', 'double', 'hinge'].indexOf(src.wingConnectionStyle) !== -1
                 ? src.wingConnectionStyle
                 : 'strut',
@@ -16694,6 +17457,8 @@ var ShipLoadoutManager = class ShipLoadoutManager {
             wingJointSides: this.normalizeWingJointSides(src.wingJointSides),
             // Per-joint overrides for nose↔core and core↔aft (see resolveSpineJoint).
             spineJoints: this.normalizeSpineJoints(src.spineJoints),
+            // Drawn width of a link relative to the areas it joins (editor link tool).
+            spineJointScale: Object.assign({}, src.spineJointScale),
             spineConnectionX: Math.max(-1, Math.min(1, Number(src.spineConnectionX) || 0)),
             segmentScale: this.normalizeSegmentScale(src.segmentScale),
             segmentOffset: this.normalizeSegmentOffset(src.segmentOffset),
@@ -16907,8 +17672,8 @@ extendClass(ShipLoadoutManager, {
         const read = (id) => {
             const value = src[id] && typeof src[id] === 'object' ? src[id] : {};
             return {
-                x: Math.max(0.25, Math.min(6, Number(value.x) || 1)),
-                y: Math.max(0.25, Math.min(6, Number(value.y) || 1))
+                x: Math.max(0.25, Math.min(20, Number(value.x) || 1)),
+                y: Math.max(0.25, Math.min(20, Number(value.y) || 1))
             };
         };
         return {
@@ -16923,10 +17688,10 @@ extendClass(ShipLoadoutManager, {
         const src = raw && typeof raw === 'object' ? raw : {};
         const read = (id) => {
             const value = src[id] && typeof src[id] === 'object' ? src[id] : {};
-            const maxX = id === 'wing' ? 2 : 0.5;
+            const maxX = id === 'wing' ? 2 : 0.5, maxY = 3;
             return {
                 x: Math.max(-maxX, Math.min(maxX, Number(value.x) || 0)),
-                y: Math.max(-1, Math.min(1, Number(value.y) || 0))
+                y: Math.max(-maxY, Math.min(maxY, Number(value.y) || 0))
             };
         };
         return {
@@ -17348,7 +18113,7 @@ extendClass(ShipLoadoutManager, {
         this.dockLayoutParts(ctx, segments);
         this.applyWeaponSlotScales(ctx.parts, loadout && loadout.weaponSlotScales);
         this.applyPreviewGunSizes(ctx.parts, loadout && loadout.previewWeaponSizes);
-        this.applyLayoutModuleScales(ctx.parts, segments);
+        this.applyLayoutModuleScales(ctx.parts, segments, ctx.L);
         this.centerAxisParts(ctx.parts, segments);
         return this.finalizeLayout(ctx, segments, wingPanels);
     },
@@ -17382,8 +18147,8 @@ extendClass(ShipLoadoutManager, {
         Object.keys(scale).forEach((part) => {
             const a = anatomy[part] || {};
             out[part] = {
-                x: Math.max(0.25, Math.min(6, scale[part].x * (Number(a.x) || 1))),
-                y: Math.max(0.25, Math.min(6, scale[part].y * (Number(a.y) || 1)))
+                x: Math.max(0.25, Math.min(20, scale[part].x * (Number(a.x) || 1))),
+                y: Math.max(0.25, Math.min(20, scale[part].y * (Number(a.y) || 1)))
             };
         });
         return out;
@@ -17560,7 +18325,8 @@ extendClass(ShipLoadoutManager, {
 
         // Grow segments from inserts / expands
         const insertH = centerInserts.reduce((sum, it) => sum + it.size + gap, 0);
-        centerH += insertH;
+        // A core the player made smaller shrinks its insert room with it.
+        centerH += Math.round(insertH * Math.min(1, this.normalizeSegmentScale(L.segmentScale).center.y));
         frontH += expandFront;
         backH += expandBack;
 
@@ -17983,6 +18749,13 @@ extendClass(ShipLoadoutManager, {
 
 // ShipLoadoutManager methods, split from ship-loadout.js.
 extendClass(ShipLoadoutManager, {
+    /** Modules widen their area only until the player shrinks it: then they may overhang. */
+    areaShrunk(L, segmentId, axis) {
+        const scale = (L && L.segmentScale) || {};
+        const own = scale[segmentId === 'wingLeft' || segmentId === 'wingRight' ? 'wing' : segmentId];
+        return !!own && own[axis] < 1;
+    },
+
     /** buildLayout phase 4: apply segment/module offsets and dock parts to their segments. */
     dockLayoutParts(ctx, segments) {
         const { coreWidth, L, parts, segmentOffset, moduleOffset, totalCoreH } = ctx;
@@ -18012,6 +18785,17 @@ extendClass(ShipLoadoutManager, {
             part.x += Math.round(coreWidth * modOff.x);
             part.y += Math.round(offsetH * modOff.y);
         });
+        // The nose never ends up under the core, the aft never above it (compared by their middles).
+        const core = segments.find((seg) => seg.id === 'center');
+        [['front', -1], ['back', 1]].forEach(([id, dir]) => {
+            const seg = core && segments.find((s) => s.id === id);
+            if (!seg) return;
+            const past = (core.y + core.height / 2 - seg.y - seg.height / 2) * dir + 1;
+            if (past <= 0) return;
+            const dy = dir * Math.ceil(past);
+            seg.y += dy;
+            parts.forEach((part) => { if (part.mountSegment === id) part.y += dy; });
+        });
         // Re-dock modules to their segment roots after segment moves/scales so
         // growing frames stay attached to the hull instead of floating in empty space.
         parts.forEach((part) => {
@@ -18021,12 +18805,12 @@ extendClass(ShipLoadoutManager, {
             const segment = segments.find((seg) => seg.id === segmentId);
             if (!segment) return;
             // Expand segment plate symmetrically to contain the module frame.
-            if (part.width > segment.width) {
+            if (part.width > segment.width && !this.areaShrunk(L, segmentId, 'x')) {
                 const grow = part.width - segment.width;
                 segment.x -= Math.floor(grow / 2);
                 segment.width = part.width;
             }
-            if (part.height > segment.height) {
+            if (part.height > segment.height && !this.areaShrunk(L, segmentId, 'y')) {
                 const grow = part.height - segment.height;
                 segment.y -= Math.floor(grow / 2);
                 segment.height = part.height;
@@ -18176,7 +18960,7 @@ extendClass(ShipLoadoutManager, {
     },
 
     /** buildLayout phase 5: per-module scale. */
-    applyLayoutModuleScales(parts, segments) {
+    applyLayoutModuleScales(parts, segments, L) {
         // Apply per-module scale from the placed center so the hangar slider
         // grows in place instead of sliding left/right off the dock root.
         parts.forEach((part) => {
@@ -18204,12 +18988,12 @@ extendClass(ShipLoadoutManager, {
                 : part.mountSegment;
             const segment = segments.find((seg) => seg.id === segmentId);
             if (!segment) return;
-            if (part.width > segment.width) {
+            if (part.width > segment.width && !this.areaShrunk(L, segmentId, 'x')) {
                 const grow = part.width - segment.width;
                 segment.x -= Math.floor(grow / 2);
                 segment.width = part.width;
             }
-            if (part.height > segment.height) {
+            if (part.height > segment.height && !this.areaShrunk(L, segmentId, 'y')) {
                 const grow = part.height - segment.height;
                 segment.y -= Math.floor(grow / 2);
                 segment.height = part.height;
@@ -18239,8 +19023,7 @@ extendClass(ShipLoadoutManager, {
         } catch (e) { /* keep the frame pivot */ }
         const a = deg * Math.PI / 180 * (isLeft ? -1 : 1);
         // Same order as the art: turn the unsized wing, then apply WIDTH / HEIGHT.
-        const sx = Math.max(0.5, Math.min(2, Number(stretch && stretch.x) || 1));
-        const sy = Math.max(0.5, Math.min(2, Number(stretch && stretch.y) || 1));
+        const sx = 1, sy = 1;          // like the art: a rigid turn of the sized wing
         const dx = (x - px) / sx;
         const dy = (y - py) / sy;
         return {
@@ -18528,9 +19311,14 @@ extendClass(ShipLoadoutManager, {
     applyLinkStyles(loadout, styles) {
         const st = styles || {};
         if (st.wing) loadout.wingConnectionStyle = st.wing;
+        if (st.wingLinkWidth) loadout.wingLinkWidth = st.wingLinkWidth;
+        if (st.wingLinkAt != null) loadout.wingLinkAt = st.wingLinkAt;
         ['spineFront', 'spineBack'].filter((id) => st[id]).forEach((id) => {
             const joint = Object.assign({}, window.resolveSpineJoint(loadout, id), { style: st[id] });
             loadout.spineJoints = Object.assign({}, loadout.spineJoints, { [id]: joint });
+        });
+        ['spineFront', 'spineBack'].filter((id) => st[id + 'Width']).forEach((id) => {
+            loadout.spineJointScale = Object.assign({}, loadout.spineJointScale, { [id]: st[id + 'Width'] });
         });
     },
 
@@ -18539,9 +19327,10 @@ extendClass(ShipLoadoutManager, {
         const id = shipId || model.id;
         const coreSize = this.getCoreSize(model.modelClass, model);
         // A faction preview (profile creation) shows that faction's fresh ship.
+        // The anatomy editor lays out its not yet saved values (editLoadout).
         const loadout = model.factionPreview && model.faction
             ? Object.assign(this.defaultLoadoutFromShip(id, model.faction), { faction: model.faction })
-            : this.getLoadout(id);
+            : (model.editLoadout ? Object.assign({}, model.editLoadout) : this.getLoadout(id));
         if (model.factionPreview && model.previewDisabledAreas) loadout.disabledAreas = Object.assign({ front: false, back: false, wing: false }, model.previewDisabledAreas);
         if (model.factionPreview && model.previewSingleGun) {
             const gun = (loadout.weaponSlots || []).find(Boolean) || (loadout.weapons && loadout.weapons[0]) || 'laser';
@@ -18648,7 +19437,7 @@ extendClass(ShipLoadoutManager, {
         // Shield/armor mechanisms aren't only equipped as abilities or defenses — a shield
         // generator can sit in the energy slot too, so computeDefenseStats needs that list as
         // well or an energy-slot shield generator contributes no shieldMax at all.
-        const defStats = this.computeDefenseStats(model.abilities.concat(layout.loadout.energy || []));
+        const defStats = this.computeDefenseStats(model.abilities.concat(layout.loadout.energy || []), id);
         model.shieldMax = defStats.shieldMax;
         model.shieldRegen = defStats.shieldRegen;
         model.damageReduction = defStats.damageReduction;
@@ -18658,7 +19447,7 @@ extendClass(ShipLoadoutManager, {
         const chargeStats = this.computeChargeStats(model.abilities);
         model.chargeStats = chargeStats;
 
-        const energyStats = this.computeEnergyStats(layout.loadout);
+        const energyStats = this.computeEnergyStats(layout.loadout, id);
         model.maxEnergy = energyStats.maxEnergy;
         model.energyRegen = energyStats.regen;
         model.energyIdleDraw = energyStats.idleDraw;
@@ -18671,14 +19460,36 @@ extendClass(ShipLoadoutManager, {
         model.boostEnergyPerSec = energyStats.boostPerSec;
         model.boostSpeedMul = energyStats.boostSpeedMul;
 
+        this.applyShipStatUpgrades(model, id);
         return model;
+    },
+
+    /** Bought base-stat upgrades of this ship (SHIPS tab). */
+    applyShipStatUpgrades(model, shipId) {
+        if (model.factionPreview || typeof profileManager === 'undefined' || !profileManager.getShipStatLevels) return;
+        const st = profileManager.getStationStats ? profileManager.getStationStats() : {};
+        if (st.shipHull) model.maxHealth = (Number(model.maxHealth) || 0) + st.shipHull;
+        if (st.shipArmor) model.armor = (Number(model.armor) || 0) + st.shipArmor;
+        if (st.shipEnergy) model.maxEnergy = (Number(model.maxEnergy) || 0) + st.shipEnergy;
+        if (st.shipThrust) model.speed = Math.round((Number(model.speed) || 4) * (1 + st.shipThrust) * 100) / 100;
+        if (st.shipDamage) model.abilityDamageMul = (Number(model.abilityDamageMul) || 1) * (1 + st.shipDamage);
+        const lv = profileManager.getShipStatLevels(shipId);
+        profileManager.shipStatUpgradeDefs().forEach((d) => {
+            const n = lv[d.id] || 0;
+            if (!n) return;
+            if (d.id === 'hull') model.maxHealth = (Number(model.maxHealth) || 0) + d.per * n;
+            else if (d.id === 'armor') model.armor = (Number(model.armor) || 0) + d.per * n;
+            else if (d.id === 'energy') model.maxEnergy = (Number(model.maxEnergy) || 0) + d.per * n;
+            else if (d.id === 'thrust') model.speed = Math.round((Number(model.speed) || 4) * (1 + d.per * n) * 100) / 100;
+            else model.abilityDamageMul = (Number(model.abilityDamageMul) || 1) * (1 + d.per * n);
+        });
     },
 
     /**
      * Shield / armor / reflect values from equipped defense modules.
      * Shared by hangar preview and in-game player.
      */
-    computeDefenseStats(ids) {
+    computeDefenseStats(ids, shipId) {
         const list = Array.isArray(ids) ? ids : [];
         let shieldMax = 0;
         let shieldRegen = 0;
@@ -18713,7 +19524,7 @@ extendClass(ShipLoadoutManager, {
             reflectChance = Math.max(reflectChance, 20);
         }
         if (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses) {
-            const b = profileManager.getModuleUpgradeBonuses();
+            const b = profileManager.getShipModuleBonuses(shipId, { defenses: list.filter((id) => id && this.isDefenseId(id)) });
             shieldMax = Math.round(shieldMax * (b.defenseCapacityMul || 1));
             shieldRegen *= (b.defenseRegenMul || 1);
             damageReduction = Math.min(80, damageReduction + Math.round((b.defenseHarden || 0) * 100));
@@ -18755,14 +19566,14 @@ extendClass(ShipLoadoutManager, {
     /**
      * Energy pool + drain multipliers from loadout + upgrades.
      */
-    computeEnergyStats(loadout) {
+    computeEnergyStats(loadout, shipId) {
         const L = this.normalizeLoadout(loadout);
         const hasCore = (L.energy || []).some((id) => this.isEnergyId(id));
         let drainMul = 1;
         let capBonus = 0;
         let regenBonus = 0;
         if (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses) {
-            const b = profileManager.getModuleUpgradeBonuses();
+            const b = profileManager.getShipModuleBonuses(shipId, { energy: L.energy || [] });
             drainMul = Math.max(0.4, Number(b.energyDrainMul) || 1);
             capBonus = Math.max(0, Number(b.energyCapacityBonus) || 0);
             regenBonus = Math.max(0, Number(b.energyRegenBonus) || 0);
@@ -18928,10 +19739,12 @@ extendClass(ShipLoadoutManager, {
 
         let focus = 0;
         let output = 0;
+        // Each charge track only helps ships carrying its type of part.
+        const tracked = (key) => list.some((id) => MODULE_TRACK_TYPES[key][1](String(id)));
         if (typeof profileManager !== 'undefined' && profileManager.getModuleUpgradeBonuses) {
             const b = profileManager.getModuleUpgradeBonuses();
-            focus = Math.max(0, Number(b.chargeFocus) || 0);
-            output = Math.max(0, Number(b.chargeOutput) || 0);
+            focus = tracked('charge:focus') ? Math.max(0, Number(b.chargeFocus) || 0) : 0;
+            output = tracked('charge:output') ? Math.max(0, Number(b.chargeOutput) || 0) : 0;
         }
 
         let maxChargeMs = overcharge && weaponCharge ? 700 : 900;
@@ -19038,6 +19851,11 @@ extendClass(ShipLoadoutManager, {
         const id = String(moduleId || '');
         if (!id) return { ok: false, reason: 'INVALID' };
         if (L[key].indexOf(id) !== -1) return { ok: true, removing: true };
+        // Some parts do not fit this hull at all (already mounted ones may stay).
+        if (typeof shipConfigManager !== 'undefined' && shipConfigManager.partRating
+            && shipConfigManager.partRating(shipId, key, id) === 'no') {
+            return { ok: false, reason: 'NOT USABLE ON THIS SHIP' };
+        }
         if (id === 'overcharge_core' && L.abilities.indexOf('charge_shot') === -1) {
             return { ok: false, reason: 'NEED_CHARGE_SHOT' };
         }
@@ -20182,10 +21000,16 @@ extendClass(ShipLoadoutManager, {
 
     setAreaEnabled(shipId, areaId, enabled) {
         if (TOGGLEABLE_AREAS.indexOf(areaId) === -1) return { ok: false, reason: 'INVALID' };
+        // Switching an area ON needs its node in the SHIP DESIGN tree.
+        if (enabled && typeof profileManager !== 'undefined' && profileManager.isShipAreaUnlocked
+            && profileManager.getActiveProfile() && !profileManager.isShipAreaUnlocked(areaId)) return { ok: false, reason: 'LOCKED' };
         const L = this.getLoadout(shipId);
         L.disabledAreas = Object.assign({ front: false, back: false, wing: false }, L.disabledAreas || {});
         L.disabledAreas[areaId] = !enabled;
-        if (areaId === 'front' && !enabled) {
+        // Slot 0 is only the nose gun while it is mounted there; a core or wing gun stays where it is.
+        const own = (L.weaponMounts || {})['0'];
+        const onNose = !own || own.area === 'front' || (own.area === 'hull' && own.seg === 'front');
+        if (areaId === 'front' && !enabled && onNose) {
             // The nose gun moves to the first free wing slot (so the ship
             // keeps a weapon); with no free wing slot it is unequipped.
             const slots = (L.weaponSlots || L.weapons || []).slice();
@@ -20247,7 +21071,7 @@ extendClass(ShipLoadoutManager, {
             ctx.frontY = coreTop;
             for (let i = ctx.parts.length - 1; i >= 0; i--) {
                 const p = ctx.parts[i];
-                if (p.kind === 'weapon' && p.face === 'up' && p.y < coreTop) ctx.parts.splice(i, 1);
+                if (p.kind === 'weapon' && p.face === 'up' && p.y < coreTop && !(p.bodyMount && p.mountSegment !== 'front')) ctx.parts.splice(i, 1);
             }
             if (ctx.L) ctx.L.hideSpineFront = true;
         }
@@ -20270,12 +21094,35 @@ extendClass(ShipLoadoutManager, {
         return res;
     };
 
+    /** An S part sitting in a bigger slot: the rest becomes its own S slot (merged donors first, then a built-in M). */
+    proto.splitForSmallPart = function (shipId, kind, index) {
+        const id = this.getSlotList(this.getLoadout(shipId), kind)[index];
+        if (!id || !this.getPartSizeLevel || (this.getPartSizeLevel(kind, id) | 0) > 0) return;
+        if (this.releaseSlotsForPart) this.releaseSlotsForPart(shipId, kind, index, 0);
+        const donor = this.splitBaseSlot ? this.splitBaseSlot(shipId, kind, index, true) : null;
+        if (donor == null) return;
+        const entry = profileManager.getActiveProfile().shipUpgrades[String(shipId)];
+        (entry.slotNear = entry.slotNear || {})[kind + ':' + donor] = kind + ':' + index;
+        profileManager.save();
+    };
+
+    /** Saves made before the split rule: fix S parts that still sit in M / L slots. */
+    proto.repairSmallInBig = function (shipId) {
+        if (typeof profileManager === 'undefined' || !profileManager.getActiveProfile()) return;
+        ['weapon', 'defense', 'ability', 'energy'].forEach((kind) => {
+            (this.getSlotList(this.getLoadout(shipId), kind) || []).forEach((id, i) => {
+                if (id) this.splitForSmallPart(shipId, kind, i);
+            });
+        });
+    };
+
     // Keep the slot in the hangar's available-slot list when its area is
     // disabled. The area disappears from the ship layout, but the slot must
     // remain visible and reusable when the area is enabled again.
     const baseSlots = proto.buildHangarSlots;
     proto.buildHangarSlots = function (shipId, modelClass, model) {
         if (this.repairSlotMerges) this.repairSlotMerges(shipId);
+        this.repairSmallInBig(shipId);
         const res = baseSlots.call(this, shipId, modelClass, model);
         if (res && res.slots && this.isSlotAbsorbed) {
             res.slots = res.slots.filter((sl) => !sl || !this.isSlotAbsorbed(shipId, sl.kind, sl.index));
@@ -20297,7 +21144,7 @@ extendClass(ShipLoadoutManager, {
             const mountArea = mount && String(mount.area || '').toLowerCase();
             // When the nose is disabled, the remaining wing mount can be
             // compacted to slot index 0 by the hangar UI.
-            const area = mountArea === 'center' ? 'center'
+            const area = mountArea === 'center' || mountArea === 'hull' ? 'center'
                 : (mountArea === 'front' ? 'front'
                     : (mountArea === 'wing'
                         ? 'wing'
@@ -20313,6 +21160,7 @@ extendClass(ShipLoadoutManager, {
         if (moduleId && out && out.ok !== false && this.releaseSlotsForPart && this.getPartSizeLevel) {
             this.releaseSlotsForPart(shipId, kind, Number(slotIndex) || 0, this.getPartSizeLevel(kind, moduleId) | 0);
         }
+        if (moduleId && out && out.ok !== false) this.splitForSmallPart(shipId, kind, Number(slotIndex) || 0);
         return out;
     };
 })();
@@ -20340,8 +21188,8 @@ extendClass(ShipLoadoutManager, {
 var FACTION_LAYOUT_KEYS = [
     'wingOffsetX', 'wingOffsetY', 'wingConnectionY', 'wingConnectionYEnd', 'wingConnectionWidth',
     'wingConnectionWidthEnd', 'wingRotation', 'voxelScale', 'wingConnectionVoxelScale',
-    'wingConnectionStyle', 'spineConnectionStyle', 'spineConnectionWidth',
-    'spineConnectionWidthEnd', 'spineConnectionX', 'wingJointSides', 'spineJoints',
+    'wingConnectionStyle', 'wingLinkWidth', 'wingLinkAt', 'spineConnectionStyle', 'spineConnectionWidth',
+    'spineConnectionWidthEnd', 'spineConnectionX', 'wingJointSides', 'spineJoints', 'spineJointScale',
     'hideWingConnection', 'hideSpineFront', 'hideSpineBack', 'disabledAreas',
     'segmentScale', 'segmentOffset', 'moduleOffset', 'moduleOffsets',
     'slotAnchors', 'singleWeaponSide'
@@ -20454,16 +21302,18 @@ extendClass(ShipLoadoutManager, {
         Object.keys(raw).forEach((k) => {
             const m = raw[k];
             if (!m || typeof m !== 'object') return;
-            const area = ['front', 'center', 'wing'].indexOf(m.area) !== -1 ? m.area : null;
+            const area = ['front', 'center', 'wing', 'hull'].indexOf(m.area) !== -1 ? m.area : null;
             if (!area) return;
             out[String(Math.max(0, Math.round(Number(k) || 0)))] = {
                 area: area,
                 split: area === 'wing' ? true : !!m.split,
-                off: clamp(Number(m.off) || 0, 0, 0.5),
-                ny: clamp(m.ny == null ? 0.5 : Number(m.ny) || 0, 0, 1),
+                off: clamp(Number(m.off) || 0, 0, area === 'hull' ? 4 : 0.5),
+                ny: area === 'hull' ? clamp(Number(m.ny) || 0, -2, 3) : clamp(m.ny == null ? 0.5 : Number(m.ny) || 0, 0, 1),
                 // Wing mounts: spot along the left wing from its tip (0) to
                 // the hull root (1); the right wing mirrors it.
-                fx: clamp(m.fx == null ? WING_FX : Number(m.fx) || 0, 0, 1),
+                fx: area === 'hull' ? clamp(Number(m.fx) || 0, -2, 3) : clamp(m.fx == null ? WING_FX : Number(m.fx) || 0, 0, 1),
+                // Free hull mounts hang on one area (seg), so they move and resize with it.
+                seg: area === 'hull' && ['front', 'center', 'back', 'wingLeft'].indexOf(m.seg) !== -1 ? m.seg : undefined,
                 // Only mounts a start profile / faction layout fixed in place count; moved ones from old saves don't.
                 fixed: !!m.fixed
             };
@@ -20487,7 +21337,7 @@ extendClass(ShipLoadoutManager, {
     /** Nose/core mount of a slot (stored), or null when it is a nose default / wing slot. */
     proto.getBodyWeaponMount = function (L, index) {
         const m = this.getStoredWeaponMount(L, index);
-        return m && (m.area === 'front' || m.area === 'center') ? m : null;
+        return m && (m.area === 'front' || m.area === 'center' || m.area === 'hull') ? m : null;
     };
 
     /** Stored free spot of a wing slot, or null (then it uses its default row). */
@@ -20513,6 +21363,19 @@ extendClass(ShipLoadoutManager, {
                 mx: r ? r.x + r.width * (1 - mount.fx) : null, my: r ? r.y + r.height * mount.ny : null
             };
         }
+        if (mount.area === 'hull') {
+            const f = this.hullFrame(segments);
+            if (!f) return null;
+            const own = mount.seg && (segments || []).find((s) => s.id === mount.seg);
+            if (own) {
+                const y = own.y + own.height * mount.ny;
+                // On a wing: a spot on the left wing, mirrored for the right half.
+                const x = own.id === 'wingLeft' ? own.x + own.width * mount.fx : f.mid - (mount.split ? mount.off * own.width : 0);
+                return { area: 'hull', split: mount.split, x: x, y: y, mx: 2 * f.mid - x, my: y };
+            }
+            const hy = f.top + f.height * mount.ny, hx = mount.split ? mount.off * f.width : 0;
+            return { area: 'hull', split: mount.split, x: f.mid - hx, y: hy, mx: f.mid + hx, my: hy };
+        }
         const seg = (segments || []).find((s) => s.id === mount.area);
         if (!seg) return null;
         // The hull's own axis (middle of all segments), so single guns sit exactly centred even when a
@@ -20523,6 +21386,35 @@ extendClass(ShipLoadoutManager, {
         const y = seg.y + seg.height * mount.ny;
         const dx = mount.split ? mount.off * seg.width : 0;
         return { area: mount.area, split: mount.split, x: mid - dx, y: y, mx: mid + dx, my: y };
+    };
+
+    /** Box around all hull areas and its mirror axis, in layout units. */
+    proto.hullFrame = function (segments) {
+        const segs = segments || [];
+        if (!segs.length) return null;
+        const x0 = Math.min(...segs.map((s) => s.x)), x1 = Math.max(...segs.map((s) => s.x + s.width));
+        const y0 = Math.min(...segs.map((s) => s.y)), y1 = Math.max(...segs.map((s) => s.y + s.height));
+        return { mid: (x0 + x1) / 2, top: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+    };
+
+    /**
+     * Free mount at layout point (x, y), on any hull pixel: single on the axis, else a mirrored pair. It is stored
+     * relative to the area under it (or the nearest one), body areas before wings.
+     */
+    proto.hullMountAt = function (layout, x, y) {
+        const f = layout && this.hullFrame(layout.segments);
+        if (!f) return null;
+        const left = x > f.mid ? 2 * f.mid - x : x;             // wings are judged on the left side
+        const rank = { center: 0, front: 1, back: 2, wingLeft: 3 };
+        const away = (s) => Math.hypot(Math.max(s.x - left, 0, left - s.x - s.width), Math.max(s.y - y, 0, y - s.y - s.height));
+        const seg = layout.segments.filter((s) => rank[s.id] != null)
+            .sort((a, b) => away(a) - away(b) || rank[a.id] - rank[b.id])[0];
+        if (!seg) return null;
+        const dx = f.mid - left, split = dx >= 0.75;
+        return {
+            area: 'hull', seg: seg.id, split: split, off: split ? dx / Math.max(1, seg.width) : 0,
+            fx: (left - seg.x) / Math.max(1, seg.width), ny: (y - seg.y) / Math.max(1, seg.height)
+        };
     };
 
     /**
@@ -21143,6 +22035,11 @@ extendClass(ShipLoadoutManager, {
         const hk = key(kind, hostIdx);
         (m[hk] = m[hk] || []).push(donorIdx);
         setLevel(shipId, kind, hostIdx, a + 1);
+        // A cut-down host (below its hull base) grows back to at most that base: the repair must keep its donor.
+        if (a < this.getSlotBaseSizeLevel(shipId, kind, hostIdx)) {
+            const e = shipEntry(shipId, true);
+            (e.slotDonorFloor = e.slotDonorFloor || {})[hk] = m[hk].length;
+        }
         // Merged slots form a capsule stack: single-slot packing no longer applies to them.
         setPackFlag(shipId, kind, hostIdx, 0);
         setPackFlag(shipId, kind, donorIdx, 0);
@@ -21208,36 +22105,91 @@ extendClass(ShipLoadoutManager, {
     };
 
     /**
-     * Cut one S slot out of an empty wing-pair weapon slot that only counts as M by the split-mount rule:
-     * both halves become real S slots (the original + a brand-new extra slot). Returns the new slot index or null.
+     * Cut a slot that is bigger than S (built-in, upgraded or a wing pair that counts as M) into a smaller
+     * one of size S plus a brand-new extra slot with the rest (M → S + S, L → S + M). Every kind, every
+     * profile. Merged slots are released through releaseSlotsForPart instead. Returns the new index or null.
      */
-    slm.splitBaseSlot = function (shipId, kind, index) {
-        if (kind !== 'weapon' || typeof profileManager === 'undefined') return null;
-        const wingPair = !!(this.isSplitSlot && this.isSplitSlot(shipId, kind, index));
-        // Wing pair that only counts as M, or the base-M single nose gun.
-        if (wingPair) {
-            if (this.isSlotSizeExempt(shipId, kind, index) || this.getSlotSizeLevel(shipId, kind, index) > 0) return null;
-        } else if (this.getSlotSizeLevel(shipId, kind, index) !== 1) return null;
-        if (!profileManager.usesWeaponSlotPurchase || !profileManager.usesWeaponSlotPurchase()) return null;
-        const L = this.getLoadout(shipId);
-        const list = L.weaponSlots || L.weapons || [];
-        if (list[index]) return null;
-        const p = profileManager.getActiveProfile();
-        const id = String(shipId || '');
-        if (!p.shipUpgrades) p.shipUpgrades = {};
-        if (!p.shipUpgrades[id]) p.shipUpgrades[id] = { frameLevel: 0 };
-        const e = p.shipUpgrades[id];
-        const caps = this.getSlotCaps(id, this.resolveModelClass(id));
-        const newIndex = this.weaponMountSlots ? this.weaponMountSlots(caps.weapons) : (Number(caps.weapons) || 0);
-        e.weaponSlotsBought = (Number(e.weaponSlotsBought) || 0) + 1;
-        e.slotExemptS = e.slotExemptS || {};
+    slm.splitBaseSlot = function (shipId, kind, index, filled) {
+        if (typeof profileManager === 'undefined' || !profileManager.getActiveProfile()) return null;
+        const merged = mergeMap(shipId, false);
+        if (merged && merged[key(kind, index)] && merged[key(kind, index)].length) return null;
+        const lv = this.getSlotEffectiveSizeLevel(shipId, kind, index);
+        if (lv < 1) return null;
+        const list = this.getSlotList(this.getLoadout(shipId), kind);
+        if (list[index] && !filled) return null;
+        const newIndex = this.addExtraSlot(shipId, kind, lv - 1);
+        const e = shipEntry(shipId, true);
         e.slotExemptS[key(kind, index)] = true;
-        if (!wingPair) { e.slotSizeOverride = e.slotSizeOverride || {}; e.slotSizeOverride[key(kind, index)] = 0; }
+        e.slotSizeOverride[key(kind, index)] = 0;
+        profileManager.save();
+        return newIndex;
+    };
+
+    /** One more slot of this kind with the given size level, appended after the existing ones. Returns its index. */
+    slm.addExtraSlot = function (shipId, kind, level) {
+        const id = String(shipId || '');
+        const caps = this.getSlotCaps(id, this.resolveModelClass(id));
+        const capKey = this.kindToLoadoutKey(kind);
+        const newIndex = kind === 'weapon' && this.weaponMountSlots
+            ? this.weaponMountSlots(caps.weapons) : (Number(caps[capKey]) || 0);
+        const e = shipEntry(id, true);
+        e.splitSlots = e.splitSlots || {};
+        e.splitSlots[kind] = (Number(e.splitSlots[kind]) || 0) + 1;
+        // A leftover entry beyond the old slot count was invisible: it must not show up in the new slot.
+        const saved = (profileManager.getActiveProfile().shipLoadouts || {})[id];
+        if (saved) {
+            if (kind === 'weapon' && saved.weaponSlots && saved.weaponSlots[newIndex]) {
+                saved.weaponSlots[newIndex] = null;
+                saved.weapons = saved.weaponSlots.filter(Boolean);
+            }
+            const pos = kind !== 'weapon' && saved.slotLists && saved.slotLists[capKey];
+            if (pos && pos[newIndex]) {
+                saved[capKey] = (saved[capKey] || []).filter((x) => x !== pos[newIndex]);
+                pos[newIndex] = null;
+            }
+        }
+        e.slotExemptS = e.slotExemptS || {};
+        e.slotSizeOverride = e.slotSizeOverride || {};
         e.slotExemptS[key(kind, newIndex)] = true;
+        e.slotSizeOverride[key(kind, newIndex)] = level;
         e.slotGridOnly = e.slotGridOnly || {};
         e.slotGridOnly[key(kind, newIndex)] = true;
         profileManager.save();
         return newIndex;
+    };
+
+    // Extra slots sold by some planet traders, paid in credits.
+    const SHOP_SLOT_MAX = 3, SHOP_SLOT_PRICE = 1500;
+    ProfileManager.prototype.getShopSlotOffer = function (shipId) {
+        const e = shipEntry(shipId, false);
+        const bought = Number(e && e.shopSlots) || 0;
+        return bought >= SHOP_SLOT_MAX ? null : { price: SHOP_SLOT_PRICE * (bought + 1), left: SHOP_SLOT_MAX - bought };
+    };
+
+    ProfileManager.prototype.buyShopSlot = function (shipId, kind) {
+        const offer = this.getShopSlotOffer(shipId);
+        if (!offer) return { ok: false, reason: 'MAX SLOTS' };
+        if (!this.spendCredits(offer.price)) return { ok: false, reason: 'NOT ENOUGH CREDITS' };
+        shipLoadoutManager.addExtraSlot(shipId, kind, 0);
+        const e = shipEntry(shipId, true);
+        e.shopSlots = (Number(e.shopSlots) || 0) + 1;
+        this.save();
+        return { ok: true, price: offer.price };
+    };
+
+    // Slots created by splitting count on top of the hull's caps (weapons: 2 guns per mount slot).
+    const capsBeforeSplit = slm.getSlotCaps;
+    slm.getSlotCaps = function (shipId, modelClass) {
+        const caps = capsBeforeSplit.call(this, shipId, modelClass);
+        const e = shipEntry(shipId, false);
+        const add = e && e.splitSlots;
+        if (!add) return caps;
+        Object.keys(add).forEach((kind) => {
+            const capKey = this.kindToLoadoutKey(kind);
+            const n = Number(add[kind]) || 0;
+            caps[capKey] = (Number(caps[capKey]) || 0) + (kind === 'weapon' ? 2 * n : n);
+        });
+        return caps;
     };
 
     // ── Capsules: a merged empty slot is a collapsed capsule of its member slots. Click spreads it
@@ -23713,6 +24665,7 @@ var GameControlSystem = class GameControlSystem {
         }
         this.cancelVictoryLootPhase();
         this.ensureActiveHangarShip();
+        if (typeof profileManager !== 'undefined' && profileManager.resetRunDrops) profileManager.resetRunDrops();
 
         if (typeof menuStateManager !== 'undefined') {
             // levelId lets a page refresh start the same match again
@@ -24259,6 +25212,7 @@ extendClass(GameControlSystem, {
                 : {};
             this.applyGameOverFaction(gameOverOverlay, lost);
             gameOverOverlay.classList.remove('hidden');
+            if (typeof uiManager !== 'undefined') uiManager.armEndScreenLock(gameOverOverlay);
             if (typeof VFGameOverWreck !== 'undefined') VFGameOverWreck.start(gameOverOverlay);
             if (typeof VFBgMouseParallax !== 'undefined' && VFBgMouseParallax.refresh) {
                 VFBgMouseParallax.refresh();
@@ -25669,11 +26623,11 @@ var controlBindings = (() => {
     };
     const combat = {
         none: 'Unassigned',
-        up: 'Move ↑', down: 'Move ↓', left: 'Move ←', right: 'Move →',
-        fire: 'Primary fire', fireA: 'Fire A', fireS: 'Fire S', fireD: 'Fire D',
+        up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right',
+        fire: 'All shots', fireA: 'Shot 1 (primary)', fireS: 'Shot 2 (secondary)', fireD: 'Shot 3 (third)',
         boost: 'Boost', ability: 'Ability', perk: 'Use perk', next: 'Next weapon',
-        reload: 'Reload all', reloadA: 'Reload A', reloadS: 'Reload S', reloadD: 'Reload D',
-        pause: 'Pause', cycle: 'Cycle gun', temp: 'Temp modifier', tempSlot: 'Temp slot'
+        reload: 'Reload all', reloadA: 'Reload shot 1', reloadS: 'Reload shot 2', reloadD: 'Reload shot 3',
+        pause: 'Pause', cycle: 'Cycle gun', temp: 'Temp modifier', tempSlot: 'Temp weapon slot'
     };
     const menu = { none: 'Unassigned', confirm: 'Confirm', back: 'Back', up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
     const actions = { combat, menu };
@@ -25749,6 +26703,13 @@ var controlBindings = (() => {
                 return { ok: false, message: 'Assign ' + menu[old] + ' to another button first.' };
             }
             map[index] = id;
+            return { ok: true, saved: persist() };
+        },
+        /** Exchange two controller buttons; nothing gets lost, so Confirm / Back stay assigned. */
+        swapButtons(mode, a, b) {
+            const map = pads[mode];
+            if (!map || a === b || ![a, b].every((i) => Number.isInteger(i) && i >= 0 && i < buttons.length)) return { ok: false };
+            [map[a], map[b]] = [map[b], map[a]];
             return { ok: true, saved: persist() };
         },
         reset(mode) {
@@ -26871,8 +27832,8 @@ var UIManager = class UIManager {
         const stats = document.createElement('div');
         stats.className = 'enemy-stats';
         const dmg = Math.round(((cfg && cfg.weaponDamage) || 6) * (enemy.damageMul != null ? enemy.damageMul : 1));
-        stats.innerHTML = '<span class="is-armor" title="ARMOR">' + ico('statArmor', '#c9b28a') + '<b>' + Math.round(enemy.armor || 0) + '</b></span>' +
-            '<span class="is-damage" title="DAMAGE PER SHOT">' + ico('statWeapon', '#ff8a5a') + '<b>' + dmg + '</b></span>';
+        stats.innerHTML = '<span class="is-armor" title="ARMOR">' + ico('statArmor', window.vfStats.color('armor')) + '<b>' + Math.round(enemy.armor || 0) + '</b></span>' +
+            '<span class="is-damage" title="DAMAGE PER SHOT">' + ico('statDamage', window.vfStats.color('damage')) + '<b>' + dmg + '</b></span>';
         card.appendChild(stats);
         if (!(enemy.shieldMax > 0)) portrait.classList.add('is-no-shield');
         else {
@@ -27000,6 +27961,7 @@ var UIManager = class UIManager {
 
     handleGameOverInput(event) {
         event.preventDefault();
+        if (this.endScreenKeyLocked(event)) return;
 
         switch (event.key) {
             case 'ArrowUp':
@@ -27063,6 +28025,47 @@ extendClass(UIManager, {
         }
     },
 
+    /** Fire button / fire keys currently down (keyboard or gamepad). */
+    isFireHeld() {
+        const input = window.game && window.game.inputHandler;
+        if (input && [' ', 'Space', 'a', 'A', 's', 'S', 'd', 'D'].some((k) => input.keys[k])) return true;
+        if (typeof gamepadManager === 'undefined' || !navigator.getGamepads) return false;
+        return Array.from(navigator.getGamepads()).some((pad) => pad && pad.connected
+            && gamepadManager.readActions(pad, 'combat', new Set()).has('fire'));
+    },
+
+    /** End screens open locked: no button works until a direction is pressed with fire released. */
+    armEndScreenLock(overlay) {
+        this.endScreenLocked = true;
+        overlay.classList.add('vf-end-locked');
+        if (overlay.dataset.lockBound) return;
+        overlay.dataset.lockBound = '1';
+        // Mouse: only blocked while fire is still held.
+        overlay.addEventListener('click', (event) => {
+            if (!event.target.closest('.victory-button') || !this.isFireHeld()) return;
+            event.preventDefault();
+            event.stopPropagation();
+        }, true);
+        overlay.addEventListener('mouseover', (event) => {
+            if (event.target.closest('.victory-button') && !this.isFireHeld()) this.releaseEndScreenLock();
+        });
+    },
+
+    releaseEndScreenLock() {
+        this.endScreenLocked = false;
+        document.querySelectorAll('.vf-end-locked').forEach((el) => el.classList.remove('vf-end-locked'));
+    },
+
+    /** True = swallow this key; a fresh arrow press without fire unlocks. */
+    endScreenKeyLocked(event) {
+        if (!this.endScreenLocked) return false;
+        if (/^Arrow/.test(event.key) && !event.repeat && !this.isFireHeld()) {
+            this.releaseEndScreenLock();
+            return false;
+        }
+        return true;
+    },
+
     handleVictoryInput(event) {
         event.preventDefault();
         if (typeof event.stopPropagation === 'function') event.stopPropagation();
@@ -27076,6 +28079,8 @@ extendClass(UIManager, {
             }
             return;
         }
+
+        if (this.endScreenKeyLocked(event)) return;
 
         // Buttons sit side by side: every arrow steps through the visible ones.
         const count = this.getVictoryButtons().length || this.victoryMenuItems.length || 1;
@@ -39151,6 +40156,7 @@ window.vfPickLayers = function () {
         roots().forEach(function (el) {
             const tab = el.getAttribute('data-bz-card');
             el.innerHTML = '<div class="vf-bz-ed-body">' + bodyHtml(tab) + '</div>' + (tab === 'export' ? footHtml() : '');
+            el.querySelectorAll('.vf-bz-ed-body').forEach(function (b) { b.classList.toggle('has-canvas', !!b.querySelector(':scope > .vf-bz-ed-canvas')); });
         });
         paintViews();
         viewBar();
@@ -39254,6 +40260,7 @@ window.vfPickLayers = function () {
         h += '</div>';
         h += footHtml();
         plate.innerHTML = h;
+        plate.querySelectorAll('.vf-bz-ed-body').forEach(function (b) { b.classList.toggle('has-canvas', !!b.querySelector(':scope > .vf-bz-ed-canvas')); });
         toColumns(plate);
         paintViews();
         syncSide();
@@ -39350,6 +40357,7 @@ window.vfPickLayers = function () {
         [['FACTION', 'bzNavFac', tabRows[0]], ['SECTIONS', 'bzNavTabs', tabRows[1]]].forEach(function (c) {
             const title = el('div', 'de-section-title');
             title.textContent = c[0];
+            if (c[1] === 'bzNavTabs') title.classList.add('is-bz-tabs');
             c[2].id = c[1];
             nav.append(title, c[2]);
         });
@@ -54691,6 +55699,83 @@ var IconLabels = {
 window.IconLabels = IconLabels;
 
 
+/* --- js/core/stat-system.js?v=1 --- */
+"use strict";
+
+/**
+ * The one stat system: every screen takes a stat's name, icon and colour from here, and weapon
+ * numbers are computed here, so the same value never looks or reads differently between screens.
+ */
+(function () {
+    const C = {
+        damage: '#ff6a4a', fireRate: '#ffa04a', shotSpeed: '#4ad8ff', speed: '#6dff8a', defense: '#7aa8ff',
+        shield: '#5ce1ff', hull: '#ff7a6a', energy: '#ffd24a', dodge: '#c9a0ff', effect: '#c08cff',
+        tier: '#d8d8e8', money: '#ffd24a', area: '#7ec8ff', time: '#9ab4c8', other: '#9fb6cc'
+    };
+    // id -> [icon, colour, label pattern]. Order matters for match(): the more specific pattern comes first.
+    const DEFS = [
+        ['shotSpeed', 'statSpeed', C.shotSpeed, /SHOT ?SPEED|^SPD$|PROJECTILE/],
+        ['fireRate', 'shotRapid', C.fireRate, /FIRE ?RATE|^RATE$/],
+        ['dps', 'statDamage', C.damage, /DPS/],
+        ['shots', 'statWeapon', C.damage, /^SHOTS$/],
+        ['ammo', 'statWeapon', C.fireRate, /AMMO/],
+        ['energy', 'statEnergy', C.energy, /ENERGY|POWER|DRAIN|CAPACITY|REGEN/],
+        ['damage', 'statDamage', C.damage, /DAMAGE|^DMG$|PIERCE|GOOD AGAINST/],
+        ['dodge', 'ability_evasion_boost', C.dodge, /DODGE|EVASION/],
+        ['speed', 'statSpeed', C.speed, /SPEED|THRUST/],
+        ['shield', 'statShield', C.shield, /SHIELD|ABSORB|REFLECT/],
+        ['armor', 'statArmor', C.defense, /ARMOR|DEFENSE/],
+        ['hull', 'statHealth', C.hull, /HULL|HEALTH|^HP$/],
+        ['tier', 'hsBlueprint', C.tier, /TIER|LEVEL/],
+        ['money', 'resCredits', C.money, /COST|PRICE|CREDITS|ECONOMY/],
+        ['time', 'statAbilities', C.time, /COOLDOWN|DURATION/],
+        ['use', 'statSpeed', C.tier, /^USE/],
+        ['effect', 'statAbilities', C.effect, /^EFFECT/],
+        ['area', 'menuFactions', C.area, /^AREA|FACTION/],
+        ['size', 'hsBlueprint', C.fireRate, /NEEDS|REQUIRE|SIZE|SLOT/]
+    ].map(([id, icon, color, re]) => ({ id, icon, color, re }));
+    const byId = Object.fromEntries(DEFS.map((d) => [d.id, d]));
+    const other = { id: 'other', icon: 'statAbilities', color: C.other };
+    const match = (label) => {
+        const key = String(label || '').trim().toUpperCase();
+        return DEFS.find((d) => d.re.test(key)) || other;
+    };
+    const num = (v) => Math.round(Number(v) * 10) / 10;
+
+    window.vfStats = {
+        match,
+        /** Flight speed is shown as engine power: 1 game unit = 100 MW. */
+        thrust: (speed) => Math.round((Number(speed) || 0) * 100) + ' MW',
+        /** What a speed factor adds to or takes from a ship of that base speed, signed. */
+        thrustDelta(mul, base) {
+            const mw = Math.round(((Number(mul) || 1) - 1) * (Number(base) || 4) * 100);
+            return (mw < 0 ? '−' : '+') + Math.abs(mw) + ' MW';
+        },
+        get: (id) => byId[id] || other,
+        color: (id) => (byId[id] || other).color,
+        icon: (id) => (byId[id] || other).icon,
+        /** "LABEL: value" lines of a weapon: the real numbers, in the same units on every screen. */
+        weaponLines(cfg, damageMul) {
+            const c = cfg || {};
+            const lines = [];
+            const damage = Math.round((Number(c.damage) || 0) * (damageMul || 1));
+            const shots = Math.max(1, Number(c.bulletCount) || 1);
+            const cd = Number(c.cooldown) || 0;
+            if (damage) lines.push('DAMAGE: ' + damage);
+            if (shots > 1) lines.push('SHOTS: ' + shots);
+            if (cd) {
+                lines.push('FIRE RATE: ' + num(1000 / cd) + '/S');
+                lines.push('DPS: ' + Math.round(damage * shots * 1000 / cd));
+            }
+            if (Number(c.speed)) lines.push('SHOT SPEED: ' + num(c.speed));
+            if (Number(c.ammoMax) > 0) lines.push('AMMO: ' + c.ammoMax);
+            else if (Number(c.energyCost)) lines.push('ENERGY / SHOT: ' + num(c.energyCost));
+            return lines;
+        }
+    };
+}());
+
+
 /* --- js/graphics/icon-renderer/core.js?v=badge-ff-1 --- */
 "use strict";
 
@@ -55375,6 +56460,87 @@ Object.assign(window.VF_VECTOR_ICONS.map, {
     factionPirateHi: 'vx_factionPirate',
     factionMachineHi: 'vx_factionMachine',
 });
+
+/* SHIP DESIGN / SHIPYARD tree: hull areas, their shape skills (dashed outline) and ship classes. */
+(() => {
+    const area = {
+        Nose: 'M12 3 C15 6 18 12 19 20 H5 C6 12 9 6 12 3 Z',
+        Core: 'M8 4 H16 L19 8 V16 L16 20 H8 L5 16 V8 Z',
+        Wing: 'M9 6 L2 17 V20 L9 17 Z M15 6 L22 17 V20 L15 17 Z',
+        Aft: 'M5 4 H19 L17 14 H7 Z'
+    };
+    const extra = {                                             // fixed details, same for section and shapes
+        Nose: '', Core: '<circle cx="12" cy="12" r="2.5"/>', Wing: '<path d="M12 4 V20"/>',
+        Aft: '<path d="M9 18 V21 M15 18 V21"/>'
+    };
+    const hull = {
+        ClassStarfighter: 'M12 3 L15 12 L21 17 V20 L14 18 H10 L3 20 V17 L9 12 Z',
+        ClassInterceptor: 'M12 2 L14 13 L20 20 L12 17 L4 20 L10 13 Z',
+        ClassHeavy: 'M9 3 H15 L17 8 L22 11 V19 H16 L14 21 H10 L8 19 H2 V11 L7 8 Z',
+        ClassAssault: 'M10 4 H14 L15 11 H18 V4 L21 7 V19 L15 17 L12 21 L9 17 L3 19 V7 L6 4 V11 H9 Z'
+    };
+    const body = {}, color = {}, map = {};
+    const add = (key, drawing, col) => { body['v_' + key] = drawing; color['v_' + key] = col; map[key] = 'v_' + key; };
+    Object.keys(area).forEach((n) => {
+        add('sf' + n, '<path d="' + area[n] + '" fill="currentColor" fill-opacity=".4"/>' + extra[n], '#5ee07a');
+        add('sfShapes' + n, '<path d="' + area[n] + '" stroke-dasharray="1.5 3.8"/>' +
+            '<path d="M12 9 L15 12 L12 15 L9 12 Z" fill="currentColor" fill-opacity=".4"/>', '#5ee07a');
+    });
+    Object.keys(hull).forEach((n) => add('sf' + n, '<path d="' + hull[n] + '" fill="currentColor" fill-opacity=".4"/>', '#4fa8ff'));
+    Object.assign(window.VF_VECTOR_ICONS.body, body);
+    Object.assign(window.VF_VECTOR_ICONS.color, color);
+    Object.assign(window.VF_VECTOR_ICONS.map, map);
+})();
+
+/* Energy cores: one shape per people (battery, blood drop, void ring, scrap gear, chip); MK2 carries a second mark. */
+(() => {
+    const F = 'fill="currentColor" fill-opacity=".4"';
+    const cores = {
+        '': '<circle cx="12" cy="12" r="9" ' + F + '/><path d="M13 6 L8 13 H12 L11 18 L16 11 H12 Z"/>',
+        _terran_t1: '<path d="M9 2 H15 V5 H18 V22 H6 V5 H9 Z" ' + F + '/><path d="M9 14 H15"/>',
+        _terran_t2: '<path d="M9 2 H15 V5 H18 V22 H6 V5 H9 Z" ' + F + '/><path d="M9 11 H15 M9 17 H15"/>',
+        _kronax_t1: '<path d="M12 2 C16 9 20 12 20 16 C20 24 4 24 4 16 C4 12 8 9 12 2 Z" ' + F + '/>',
+        _kronax_t2: '<path d="M12 2 C16 9 20 12 20 16 C20 24 4 24 4 16 C4 12 8 9 12 2 Z" ' + F + '/><path d="M8 14 L12 19 L16 14"/>',
+        _voidborn_t1: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" ' + F + '/>',
+        _voidborn_t2: '<circle cx="12" cy="12" r="10"/><path d="M12 5 L19 12 L12 19 L5 12 Z" ' + F + '/><circle cx="12" cy="12" r="1.5"/>',
+        _pirate_t1: '<path d="M10 2 H14 L15 5 L19 5 L19 9 L22 10 V14 L19 15 V19 L15 19 L14 22 H10 L9 19 L5 19 V15 L2 14 V10 L5 9 V5 L9 5 Z" ' + F + '/>',
+        _pirate_t2: '<path d="M10 2 H14 L15 5 L19 5 L19 9 L22 10 V14 L19 15 V19 L15 19 L14 22 H10 L9 19 L5 19 V15 L2 14 V10 L5 9 V5 L9 5 Z" ' + F + '/><path d="M9 9 L15 15 M15 9 L9 15"/>',
+        _machine_t1: '<path d="M6 6 H18 V18 H6 Z" ' + F + '/><path d="M9 2 V6 M15 2 V6 M9 18 V22 M15 18 V22 M2 9 H6 M2 15 H6 M18 9 H22 M18 15 H22"/>',
+        _machine_t2: '<path d="M6 6 H18 V18 H6 Z" ' + F + '/><path d="M9 2 V6 M15 2 V6 M9 18 V22 M15 18 V22 M2 9 H6 M2 15 H6 M18 9 H22 M18 15 H22"/><path d="M10 10 H14 V14 H10 Z"/>'
+    };
+    Object.keys(cores).forEach((k) => {
+        const id = 'vx_ability_x_energy_core' + k;
+        window.VF_VECTOR_ICONS.body[id] = cores[k];
+        window.VF_VECTOR_ICONS.color[id] = '#ffe14a';
+        window.VF_VECTOR_ICONS.map['ability_x_energy_core' + k] = id;
+    });
+})();
+
+/* One silhouette per ship type (ship headers), in its faction's colour. Key: shipType_<type id>. */
+(() => {
+    const hulls = {
+        player_scrap: ['M10 3 H13 L14 9 L20 13 L19 17 L14 15 V20 H10 V16 L4 18 V14 L10 10 Z', '#c9b37a'],
+        player: ['M12 2 L14 9 L21 16 V19 L14 17 L12 21 L10 17 L3 19 V16 L10 9 Z', '#7ec8ff'],
+        player_interceptor: ['M12 2 L14 13 L20 20 L12 17 L4 20 L10 13 Z', '#7ec8ff'],
+        player_heavy: ['M9 3 H15 L17 8 L22 11 V19 H16 L14 21 H10 L8 19 H2 V11 L7 8 Z', '#7ec8ff'],
+        player_assault: ['M10 4 H14 L15 11 H18 V4 L21 7 V19 L15 17 L12 21 L9 17 L3 19 V7 L6 4 V11 H9 Z', '#7ec8ff'],
+        player_kronax_raider: ['M3 3 L9 11 L12 5 L15 11 L21 3 L19 17 L14 15 L12 21 L10 15 L5 17 Z', '#ff6a4a'],
+        player_kronax_claw: ['M7 2 C2 8 2 16 8 21 L9 15 L12 18 L15 15 L16 21 C22 16 22 8 17 2 L15 10 H9 Z', '#ff6a4a'],
+        player_voidborn_phantom: ['M12 2 C15 9 17 14 22 21 C16 17 8 17 2 21 C7 14 9 9 12 2 Z', '#b98cff'],
+        player_voidborn_wraith: ['M12 2 L18 9 L22 7 L19 19 L15 14 L12 22 L9 14 L5 19 L2 7 L6 9 Z', '#b98cff'],
+        player_pirate_corsair: ['M11 2 L15 10 L22 9 L17 15 L19 21 L12 17 L7 20 L8 14 L2 15 L9 9 Z', '#ffb03a'],
+        player_pirate_marauder: ['M8 3 H16 V7 H21 L22 16 L17 17 V21 H13 L12 17 L11 21 H6 L7 16 L2 14 L4 8 H8 Z', '#ffb03a'],
+        player_machine_drone: ['M12 3 L19 8 V16 L12 21 L5 16 V8 Z M1 10 H5 V14 H1 Z M19 10 H23 V14 H19 Z', '#6fe0c8'],
+        player_machine_sentinel: ['M7 3 H17 V7 H21 V17 H17 V21 H14 V17 H10 V21 H7 V17 H3 V7 H7 Z', '#6fe0c8']
+    };
+    Object.keys(hulls).forEach((id) => {
+        const [d, col] = hulls[id];
+        const key = 'v_shipType_' + id;
+        window.VF_VECTOR_ICONS.body[key] = '<path d="' + d + '" fill="currentColor" fill-opacity=".4"/>';
+        window.VF_VECTOR_ICONS.color[key] = col;
+        window.VF_VECTOR_ICONS.map['shipType_' + id] = key;
+    });
+})();
 
 /* The four pilot profiles of the create wizard. */
 Object.assign(window.VF_VECTOR_ICONS.body, {
@@ -56328,6 +57494,23 @@ var UiTooltipManager = class UiTooltipManager {
         }, delay);
     }
 
+    /** Icon + colour code for a "LABEL: value" row; the same stat always looks the same. */
+    _styleRow(k, v, label, value) {
+        const key = String(label).trim().toUpperCase();
+        const hit = window.vfStats.match(key);
+        const color = hit.color;
+        k.style.color = color;
+        k.style.opacity = '1';
+        const ico = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml
+            ? String(iconRenderer.imgHtml(hit.icon, 16, 'hs-pixel', color, false) || '').replace(/\s(?:data-ui-tip|title)="[^"]*"/g, '')
+            : '';
+        if (ico) k.insertAdjacentHTML('afterbegin', '<span style="display:inline-block;vertical-align:middle;margin-right:6px">' + ico + '</span>');
+        // Value: gains green, losses red, otherwise numbers carry the row colour.
+        const sign = /^\+\d/.test(value) ? '#6dff8a' : (/^[−-]\d/.test(value) ? '#ff6a5d' : '');
+        if (sign) v.style.color = sign;
+        else if (/^[\d.]+(\/\d+)?$/.test(value)) v.style.color = color;
+    }
+
     reveal(anchor, text) {
         const tip = this.ensureEl();
         // Optional heading (data-ui-tip-head) and "LABEL: value" rows laid out
@@ -56449,6 +57632,7 @@ var UiTooltipManager = class UiTooltipManager {
                     const v = document.createElement('span');
                     v.className = 'ui-tooltip-val';
                     v.textContent = m[2];
+                    this._styleRow(k, v, m[1], m[2]);
                     row.append(k, v);
                 } else {
                     const ir = typeof iconRenderer !== 'undefined' && iconRenderer.imgHtml ? iconRenderer : null;
@@ -56501,9 +57685,9 @@ var UiTooltipManager = class UiTooltipManager {
                         if (sm) {
                             const delta = this._weaponStatDeltas(anchor, sm);
                             return [
-                                ['statDamage', sm[1], '#ff6a4a', delta[0], 'DAMAGE'],
-                                ['statSpeed', sm[2], '#4ad8ff', delta[1], 'SHOT SPEED'],
-                                sm[3] ? ['shotRapid', sm[3], '#ffa04a', delta[2], 'FIRE RATE'] : null
+                                [window.vfStats.icon('damage'), sm[1], window.vfStats.color('damage'), delta[0], 'DAMAGE'],
+                                [window.vfStats.icon('shotSpeed'), sm[2], window.vfStats.color('shotSpeed'), delta[1], 'SHOT SPEED'],
+                                sm[3] ? [window.vfStats.icon('fireRate'), sm[3], window.vfStats.color('fireRate'), delta[2], 'FIRE RATE'] : null
                             ].filter(Boolean);
                         }
                         // What the weapon consumes is a filled banner, not one stat among others.
@@ -56538,14 +57722,21 @@ var UiTooltipManager = class UiTooltipManager {
                         // (render-shop-tab.js hangarModuleTip, concrete numbers computed from
                         // this ship's own base stats) -> same icon as the matching ship stat
                         // elsewhere instead of plain text.
-                        const statIcon = { SPEED: 'statSpeed', DAMAGE: 'statDamage', ARMOR: 'statArmor', 'FIRE RATE': 'shotRapid' };
-                        const statCol = { SPEED: '#4ad8ff', DAMAGE: '#ff6a4a', ARMOR: '#5ce1ff', 'FIRE RATE': '#ffa04a' };
+                        const flight = line.split(' · ')[0].match(/^([+−])(\d+) MW THRUST$/);
+                        if (flight) {
+                            const st = window.vfStats.get('speed');
+                            const chip = [st.icon, flight[1] + flight[2] + ' MW THRUST', st.color, flight[1] === '−' ? 'down' : 'up'];
+                            const armor = line.match(/ · ([+-]\d+) ARMOR$/);
+                            const ar = window.vfStats.get('armor');
+                            return armor ? [chip, [ar.icon, armor[1] + ' ARMOR', ar.color, Number(armor[1]) < 0 ? 'down' : 'up']] : [chip];
+                        }
                         const statParts = line.split(' · ').map((part) => part.match(/^([+-]\d+(?:\.\d+)?) (SPEED|DAMAGE|ARMOR|FIRE RATE)$/));
                         if (statParts.length && statParts.every(Boolean)) {
                             return statParts.map((pm) => {
                                 const n = Number(pm[1]);
                                 const d = Number.isFinite(n) ? (n < 0 ? 'down' : (n > 0 ? 'up' : null)) : null;
-                                return [statIcon[pm[2]], pm[1] + ' ' + pm[2], statCol[pm[2]], d];
+                                const st = window.vfStats.match(pm[2]);
+                                return [st.icon, pm[1] + ' ' + pm[2], st.color, d];
                             });
                         }
                         return null;
@@ -56573,6 +57764,7 @@ var UiTooltipManager = class UiTooltipManager {
                 }
                 tip.appendChild(row);
             });
+            this._appendBadgeLegend(anchor, tip);
         } else {
             tip.textContent = text;
         }
@@ -56584,6 +57776,46 @@ var UiTooltipManager = class UiTooltipManager {
             this.position(anchor, tip);
             tip.classList.add('visible');
         });
+    }
+
+    /** One row per badge on the hovered item: the badge itself plus what it stands for. */
+    _appendBadgeLegend(anchor, tip) {
+        if (!anchor || !anchor.querySelector) return;
+        const kind = anchor.getAttribute('data-part-kind') || '';
+        const id = anchor.getAttribute('data-part-id') || '';
+        const kindName = { weapon: 'WEAPON', defense: 'DEFENSE', energy: 'ENERGY', ability: 'ABILITY' }[kind];
+        if (!kindName) return;
+        const row = (mark, label) => {
+            const el = document.createElement('div');
+            el.className = 'ui-tooltip-badge-row';
+            el.appendChild(mark);
+            const text = document.createElement('span');
+            text.textContent = label;
+            el.appendChild(text);
+            tip.appendChild(el);
+        };
+        const copy = (node) => {
+            const el = node.cloneNode(true);
+            el.className = 'ui-tooltip-badge ' + node.className;
+            return el;
+        };
+        const art = anchor.querySelector('.ps-art-badge');
+        if (art && id) {
+            const slm = typeof shipLoadoutManager !== 'undefined' ? shipLoadoutManager : null;
+            const key = String((slm && slm.resolveModuleIcon && slm.resolveModuleIcon({ kind: kind, id: id })) || id);
+            const what = key.replace(/^(ability_|shot|stat)/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toUpperCase();
+            row(copy(art), kindName + ' · TYPE: ' + what);
+        }
+        const slotKind = anchor.querySelector('.hs-storage-slot-kind');
+        if (slotKind) row(copy(slotKind), 'FITS ' + kindName + ' SLOTS');
+        if (document.querySelector('.hs-cmp-badge')) {
+            [['is-better', '+', 'MARKED PART IS STRONGER THAN THIS'], ['is-worse', '−', 'MARKED PART IS WEAKER THAN THIS']].forEach(([cls, sign, label]) => {
+                const mark = document.createElement('span');
+                mark.className = 'ui-tooltip-badge hs-cmp-badge-key ' + cls;
+                mark.textContent = sign;
+                row(mark, label);
+            });
+        }
     }
 
     /** Keep a viewport box fully inside the window with a pad. */
@@ -56766,8 +57998,8 @@ var UiTooltipManager = class UiTooltipManager {
     }
 }
 
-UiTooltipManager.SHOW_DELAY_MS = 450;
-UiTooltipManager.COMPACT_DELAY_MS = 650;
+UiTooltipManager.SHOW_DELAY_MS = 90;
+UiTooltipManager.COMPACT_DELAY_MS = 150;
 
 var uiTooltip = new UiTooltipManager();
 window.uiTooltip = uiTooltip;
@@ -69466,6 +70698,7 @@ var MENU_ORDER = {
         'play',
         'explorations',
         '|',
+        'tree',
         'upgrade',
         'hangar',
         'missions',
@@ -69489,6 +70722,7 @@ var MENU_ORDER_DEFAULT_ESC = MENU_ORDER.esc.slice();
 // The first tab of an area is where a click on the area lands first.
 var MENU_AREAS = [
     { id: 'station', label: 'STATION', icon: 'hsStation', tabs: ['station', 'travel'], defaultTab: 'station' },
+    { id: 'tree', label: 'SKILL TREE', icon: 'hsStation', tabs: ['tree'], defaultTab: 'tree' },
     { id: 'upgrade', label: 'UPGRADE', icon: 'hsUpgrade', tabs: ['upgrade'], defaultTab: 'upgrade' },
     // defaultTab: where a click on the area lands (PLAY / the galaxy map is
     // only opened on purpose).
@@ -69557,6 +70791,11 @@ function getAreaOrder() {
         // Older saves had no UPGRADE area — keep it next to HANGAR, not at the end.
         if (id === 'upgrade' && out.indexOf('hangar') !== -1) {
             out.splice(out.indexOf('hangar'), 0, 'upgrade');
+            return;
+        }
+        // SKILL TREE got its own area: older saves get it right before UPGRADE.
+        if (id === 'tree' && out.indexOf('upgrade') !== -1) {
+            out.splice(out.indexOf('upgrade'), 0, 'tree');
             return;
         }
         // MISSIONS is its own area now — keep it right after HANGAR on older saves.
@@ -69671,6 +70910,11 @@ function resetMenuAreas() {
             const upg = { id: 'upgrade', tabs: ['upgrade'], defaultTab: 'upgrade' };
             if (hangarIdx !== -1) next.splice(hangarIdx, 0, upg);
             else next.push(upg);
+        }
+        if (!next.some((e) => e && e.id === 'tree')) {
+            migrated = true;
+            const upgradeIdx = next.findIndex((e) => e && e.id === 'upgrade');
+            next.splice(Math.max(0, upgradeIdx), 0, { id: 'tree', tabs: ['tree'], defaultTab: 'tree' });
         }
         saved = next;
         if (applyMenuAreasLayout(saved) && migrated) saveMenuAreas();
@@ -74228,7 +75472,11 @@ extendClass(StartScreenManager, {
         panel.appendChild(detail);
         const open = dets.find((d) => d.open) || dets[0];
         const requested = clusters.get(opts?.category);
-        if (requested) selectCluster(requested);
+        const goto = this._settingsGoto;
+        if (goto && items.has(goto)) {
+            this._settingsGoto = null;
+            show(goto);
+        } else if (requested) selectCluster(requested);
         else show(open.dataset.section);
     },
 });
@@ -74245,6 +75493,23 @@ var CONTROL_ACTION_ICONS = {
     reload: 'menuRetry', reloadA: 'menuRetry', reloadS: 'menuRetry', reloadD: 'menuRetry',
     pause: 'Ⅱ', confirm: '✓', back: '↶'
 };
+
+// Which shot or slot an action is: a short coloured tag on top of the icon.
+var CONTROL_ACTION_TAGS = { fire: 'ALL', fireA: '1', fireS: '2', fireD: '3', reload: 'ALL', reloadA: '1', reloadS: '2', reloadD: '3' };
+// Pill colour per tag owner (same values as the outline in CSS); the icon is drawn in it.
+var CONTROL_TAG_COLORS = { fire: '#ffffff', reload: '#ffffff', fireA: '#ffd24a', reloadA: '#ffd24a', fireS: '#4ad8ff', reloadS: '#4ad8ff', fireD: '#ff7ac8', reloadD: '#ff7ac8', tempSlot: '#6dff8a' };
+// D-pad buttons (12-15) hold the temporary weapon slots.
+var CONTROL_SLOT_TAGS = { 12: 'T1', 13: 'T2', 14: 'T3', 15: 'T4' };
+
+// The pad dropdown lists its choices in these columns.
+var CONTROL_ACTION_GROUPS = [
+    ['FIRE', ['fire', 'fireA', 'fireS', 'fireD', 'cycle']],
+    ['RELOAD', ['reload', 'reloadA', 'reloadS', 'reloadD']],
+    ['SHIP', ['boost', 'ability', 'perk', 'next']],
+    ['WEAPONS', ['temp', 'tempSlot']],
+    ['MOVE', ['up', 'down', 'left', 'right']],
+    ['MENU', ['confirm', 'back', 'pause', 'none']]
+];
 
 var controlSettings = {
     dialog: null,
@@ -74279,7 +75544,29 @@ var controlSettings = {
         panel.querySelector('[aria-selected="true"]').focus();
     },
 
+    /** Where the player was: tab, list device, pad context and selected key. */
+    restorePlace() {
+        if (this.placeRestored) return;
+        this.placeRestored = true;
+        let place = null;
+        try { place = JSON.parse(localStorage.getItem('vf-control-settings-place')); } catch (e) { /* defaults */ }
+        if (!place) return;
+        const pick = (key, allowed) => { if (allowed.includes(place[key])) this[key] = place[key]; };
+        pick('view', ['keyboard', 'controller', 'list']);
+        pick('listDevice', ['keyboard', 'controller']);
+        pick('padMode', ['combat', 'menu']);
+        pick('selectedKey', controlBindings.keyOptions.map(([code]) => code));
+    },
+
+    savePlace() {
+        const { view, listDevice, padMode, selectedKey } = this;
+        try {
+            localStorage.setItem('vf-control-settings-place', JSON.stringify({ view, listDevice, padMode, selectedKey }));
+        } catch (e) { /* the place is kept for this session */ }
+    },
+
     createPanel() {
+        this.restorePlace();
         const panel = document.createElement('div');
         panel.className = 'vf-controls-panel';
         panel.innerHTML = `
@@ -74331,6 +75618,8 @@ var controlSettings = {
         });
         // Native form controls own their keys in both Settings and the pause dialog.
         for (const type of ['keydown', 'keyup']) panel.addEventListener(type, (e) => e.stopPropagation());
+        // Any click or choice inside may move the player; note the place after it was applied.
+        for (const type of ['click', 'change']) panel.addEventListener(type, () => setTimeout(() => this.savePlace()), true);
         this.render(panel);
         return panel;
     },
@@ -74369,10 +75658,12 @@ var controlSettings = {
         return select;
     },
 
-    setActionIcon(icon, action) {
+    setActionIcon(icon, action, index) {
         const name = action || 'none';
-        if (icon.dataset.action === name) return;
+        const tag = name === 'tempSlot' ? (CONTROL_SLOT_TAGS[index] || 'T') : (CONTROL_ACTION_TAGS[name] || '');
+        if (icon.dataset.action === name && icon.dataset.tag === tag) return;
         icon.dataset.action = name;
+        icon.dataset.tag = tag;
         const key = CONTROL_ACTION_ICONS[name];
         if (!key || key.length === 1) {
             icon.textContent = key || '–';
@@ -74380,10 +75671,10 @@ var controlSettings = {
         }
         const size = icon.classList.contains('vf-control-cap-icon') ? 48 : 18;
         icon.innerHTML = typeof iconRenderer !== 'undefined'
-            ? iconRenderer.imgHtml(key, size, 'vf-control-icon-image', undefined, false) : '•';
-        if (/^(fire|reload)[ASD]$/.test(name)) {
+            ? iconRenderer.imgHtml(key, size, 'vf-control-icon-image', CONTROL_TAG_COLORS[name], false) : '•';
+        if (tag) {
             const group = document.createElement('small');
-            group.textContent = name.at(-1);
+            group.textContent = tag;
             icon.appendChild(group);
         }
     },
@@ -74469,34 +75760,77 @@ var controlSettings = {
                 this.setActionIcon(icon, binding);
             }
         };
-        const codes = (letters) => Array.from(letters, (letter) => 'Key' + letter);
-        const rows = [
-            ['Escape', ...Array.from('1234567890', (n) => 'Digit' + n)],
-            codes('QWERTYUIOP'),
-            codes('ASDFGHJKL'),
-            ['ShiftLeft', ...codes('ZXCVBNM'), 'ShiftRight'],
-            ['Space', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight']
+        // Full ANSI/ISO board: [code, width in key units, legend for keys that cannot be bound].
+        const letters = (text) => Array.from(text, (letter) => ['Key' + letter, 1]);
+        const fixed = (code, width, legend) => [code, width, legend];
+        const main = [
+            [['Escape', 1.5], ...Array.from({ length: 12 }, (_, i) => fixed('F' + (i + 1), 1.125, 'F' + (i + 1)))],
+            [fixed('Backquote', 1, '`'), ...Array.from('1234567890', (n) => ['Digit' + n, 1]), fixed('Minus', 1, '-'), fixed('Equal', 1, '='), fixed('Backspace', 2, '⌫')],
+            [fixed('Tab', 1.5, 'Tab'), ...letters('QWERTYUIOP'), fixed('BracketLeft', 1, '['), fixed('BracketRight', 1, ']'), fixed('Backslash', 1.5, '\\')],
+            [fixed('CapsLock', 1.75, 'Caps'), ...letters('ASDFGHJKL'), fixed('Semicolon', 1, ';'), fixed('Quote', 1, "'"), fixed('Enter', 2.25, 'Enter')],
+            [['ShiftLeft', 2.25], ...letters('ZXCVBNM'), fixed('Comma', 1, ','), fixed('Period', 1, '.'), fixed('Slash', 1, '/'), ['ShiftRight', 2.75]],
+            [fixed('ControlLeft', 1.5, 'Ctrl'), fixed('MetaLeft', 1.25, 'Win'), fixed('AltLeft', 1.25, 'Alt'), ['Space', 7], fixed('AltRight', 1.25, 'AltGr'), fixed('MetaRight', 1.25, 'Win'), fixed('ControlRight', 1.5, 'Ctrl')]
         ];
-        for (const row of rows) {
-            const line = document.createElement('div');
-            line.className = 'vf-keyboard-row';
-            for (const code of row) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'vf-key-cap';
-                button.dataset.keyCode = code;
-                const legend = document.createElement('span');
-                legend.className = 'vf-control-key-badge';
-                const icon = this.makeIcon(undefined, true);
-                button.append(legend, icon);
-                button.addEventListener('click', () => {
-                    selectedKey = this.selectedKey = code;
-                    sync();
-                });
-                buttons.set(code, { button, legend, icon });
-                line.appendChild(button);
+        const gap = [null, 1];
+        const arrows = [[], [], [], [], [gap, ['ArrowUp', 1], gap], [['ArrowLeft', 1], ['ArrowDown', 1], ['ArrowRight', 1]]];
+        let dragged = false;
+        const addRows = (block, rows) => {
+            for (const row of rows) {
+                const line = document.createElement('div');
+                line.className = 'vf-keyboard-row';
+                for (const [code, width, fixedLegend] of row) {
+                    if (!code) {
+                        const spacer = document.createElement('span');
+                        spacer.style.flex = width + ' 1 0';
+                        line.appendChild(spacer);
+                        continue;
+                    }
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'vf-key-cap';
+                    button.dataset.keyCode = code;
+                    button.style.flex = width + ' 1 0';
+                    const legend = document.createElement('span');
+                    legend.className = 'vf-control-key-badge';
+                    if (fixedLegend) {
+                        // Shown so the board looks complete; the game cannot bind it.
+                        legend.textContent = fixedLegend;
+                        button.disabled = true;
+                        button.tabIndex = -1;
+                        button.append(legend);
+                        line.appendChild(button);
+                        continue;
+                    }
+                    const icon = this.makeIcon(undefined, true);
+                    button.append(legend, icon);
+                    button.addEventListener('click', () => {
+                        if (dragged) { dragged = false; return; }
+                        selectedKey = this.selectedKey = code;
+                        sync();
+                    });
+                    button.addEventListener('pointerdown', (e) => {
+                        dragged = false;
+                        this.dragCap(e, button, keyboard, '.vf-key-cap', () => { dragged = true; }, (drop) => {
+                            // setKey swaps: whatever sat on the target moves back to this key.
+                            const to = drop.dataset.keyCode;
+                            const saved = controlBindings.setKey(controlBindings.actionForKey(code), to);
+                            announce(saved ? 'Swapped.' : 'Swapped for this session.');
+                            selectedKey = this.selectedKey = to;
+                            sync();
+                        });
+                    });
+                    buttons.set(code, { button, legend, icon });
+                    line.appendChild(button);
+                }
+                if (!row.length) line.classList.add('is-empty');
+                block.appendChild(line);
             }
-            keyboard.appendChild(line);
+        };
+        for (const [name, rows] of [['vf-keyboard-main', main], ['vf-keyboard-arrows', arrows]]) {
+            const block = document.createElement('div');
+            block.className = name;
+            addRows(block, rows);
+            keyboard.appendChild(block);
         }
         const reset = this.makeReset(() => {
             const saved = controlBindings.reset('keyboard');
@@ -74519,15 +75853,34 @@ var controlSettings = {
         const list = document.createElement('div');
         list.className = 'vf-controls-list';
         const rows = document.createElement('div');
-        const device = this.makeSelect('List device', [['keyboard', 'Keyboard'], ['controller', 'Controller']],
-            this.listDevice, (field) => {
-                this.listDevice = field.value;
+        // Two choices only: a switch, not a dropdown.
+        const device = document.createElement('div');
+        device.className = 'vf-device-switch';
+        device.setAttribute('role', 'group');
+        device.setAttribute('aria-label', 'List device');
+        const options = [['keyboard', 'Keyboard'], ['controller', 'Controller']].map(([id, text]) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.textContent = text;
+            option.addEventListener('click', () => {
+                if (this.listDevice === id) return;
+                this.listDevice = id;
                 showDevice();
             });
+            device.appendChild(option);
+            return [id, option];
+        });
         const showDevice = () => {
-            rows.replaceChildren(device.value === 'keyboard' ? this.buildKeyboardList(announce) : this.buildPadList(announce));
+            for (const [id, option] of options) option.setAttribute('aria-pressed', String(id === this.listDevice));
+            rows.replaceChildren(this.listDevice === 'keyboard' ? this.buildKeyboardList(announce) : this.buildPadList(announce));
         };
-        list.append(this.makeRow('Device', device), rows);
+        const head = document.createElement('div');
+        head.className = 'vf-control-binding';
+        const title = document.createElement('span');
+        title.className = 'vf-control-row-title';
+        title.textContent = 'Device';
+        head.append(title, device);
+        list.append(head, rows);
         showDevice();
         return list;
     },
@@ -74583,21 +75936,105 @@ var controlSettings = {
             }));
     },
 
+    /** The grouped choice list for one controller button: icon pill and name per action. */
+    buildActionMenu(mode, index, pick) {
+        const el = document.createElement('div');
+        el.className = 'vf-pad-menu';
+        el.setAttribute('role', 'listbox');
+        el.setAttribute('aria-label', controlBindings.buttons[index]);
+        const head = document.createElement('strong');
+        head.textContent = controlBindings.buttons[index];
+        el.appendChild(head);
+        const current = controlBindings.padAction(mode, index);
+        const choices = controlBindings.actions[mode];
+        for (const [title, ids] of CONTROL_ACTION_GROUPS) {
+            const list = ids.filter((id) => Object.hasOwn(choices, id) && (id !== 'tempSlot' || PAD_TEMP_BUTTONS[index]));
+            if (!list.length) continue;
+            const group = document.createElement('div');
+            group.className = 'vf-pad-menu-group';
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', title);
+            const name = document.createElement('em');
+            name.textContent = title;
+            group.appendChild(name);
+            for (const action of list) {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.setAttribute('role', 'option');
+                item.setAttribute('aria-selected', String(action === current));
+                const icon = this.makeIcon();
+                this.setActionIcon(icon, action, index);
+                item.append(icon, choices[action]);
+                item.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); pick(action); });
+                group.appendChild(item);
+            }
+            el.appendChild(group);
+        }
+        return el;
+    },
+
     makePadBinding(mode, index, announce) {
-        const choices = Object.entries(controlBindings.actions[mode])
-            .filter(([action]) => action !== 'tempSlot' || PAD_TEMP_BUTTONS[index]);
         const label = controlBindings.buttons[index];
-        const select = this.makeSelect(label, choices, controlBindings.padAction(mode, index), (field) => {
-            const result = controlBindings.setButton(mode, index, field.value);
-            row.syncControlBindings();
-            announce(result.message || (result.saved ? 'Saved.' : 'Applied for this session.'));
-        });
-        const row = this.makeRow(label, select, controlBindings.padAction(mode, index));
-        this.observeBindings(row, () => {
+        // A dropdown of its own: native options cannot show the icon pills.
+        const field = document.createElement('button');
+        field.type = 'button';
+        field.className = 'vf-action-field';
+        field.setAttribute('aria-haspopup', 'listbox');
+        field.setAttribute('aria-expanded', 'false');
+        const icon = this.makeIcon();
+        const text = document.createElement('span');
+        field.append(icon, text);
+        const show = () => {
             const action = controlBindings.padAction(mode, index);
-            select.value = action;
-            this.setActionIcon(row.querySelector('.vf-control-icon'), action);
+            this.setActionIcon(icon, action, index);
+            text.textContent = controlBindings.actions[mode][action];
+            field.setAttribute('aria-label', label + ': ' + text.textContent);
+        };
+        const row = this.makeRow(label, field); // the pill sits with the action on the right only
+        const sync = show;
+        field.addEventListener('click', (e) => {
+            e.preventDefault();
+            const panel = field.closest('.vf-controls-panel');
+            if (!panel) return;
+            const open = panel.querySelector('.vf-pad-menu');
+            const wasOwn = open?.owner === field;
+            open?.close();
+            if (wasOwn) return;
+            const menu = this.buildActionMenu(mode, index, (action) => {
+                const result = controlBindings.setButton(mode, index, action);
+                announce(result.message || (result.saved ? 'Saved.' : 'Applied for this session.'));
+                menu.close();
+                sync();
+                field.focus();
+            });
+            const outside = (ev) => { if (!menu.contains(ev.target) && !field.contains(ev.target)) menu.close(); };
+            menu.owner = field;
+            menu.close = () => {
+                menu.remove();
+                field.setAttribute('aria-expanded', 'false');
+                document.removeEventListener('pointerdown', outside, true);
+            };
+            menu.addEventListener('keydown', (ev) => {
+                if (ev.key !== 'Escape') return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                menu.close();
+                field.focus();
+            });
+            panel.appendChild(menu);
+            field.setAttribute('aria-expanded', 'true');
+            document.addEventListener('pointerdown', outside, true);
+            // Below the field, right-aligned with it; above when the window ends first.
+            const box = panel.getBoundingClientRect(), f = field.getBoundingClientRect();
+            const z = box.width / panel.offsetWidth || 1;
+            const h = menu.offsetHeight * z;
+            const top = f.bottom + h + 4 <= window.innerHeight ? f.bottom + 4 : Math.max(4, f.top - h - 4);
+            menu.style.left = Math.max(4, (f.right - box.left) / z - menu.offsetWidth) + 'px';
+            menu.style.top = (top - box.top) / z + 'px';
+            menu.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
         });
+        this.observeBindings(row, sync);
+        sync();
         return row;
     },
 
@@ -74631,8 +76068,19 @@ var controlSettings = {
 
         const inspector = this.makeCard('Controller');
         inspector.classList.add('vf-pad-inspector');
-        const assignment = document.createElement('div');
-        assignment.className = 'vf-pad-assignment';
+        // Body parts that are not buttons: sticks (their click is L3 / R3), D-pad cross, guide button.
+        const deco = (name, text) => {
+            const part = document.createElement('span');
+            part.className = 'vf-pad-deco is-' + name;
+            part.setAttribute('aria-hidden', 'true');
+            if (text) { const label = document.createElement('small'); label.textContent = text; part.appendChild(label); }
+            diagram.appendChild(part);
+            return part;
+        };
+        const leftStick = deco('stick-l', 'L STICK');
+        deco('stick-r', 'R STICK');
+        deco('dpad', 'D-PAD');
+        deco('guide');
         const stickHint = document.createElement('p');
         stickHint.className = 'vf-controls-hint';
         const buttons = new Map();
@@ -74644,16 +76092,87 @@ var controlSettings = {
             for (const [index, button] of buttons) {
                 const action = controlBindings.padAction(mode, index);
                 const label = controlBindings.buttons[index] + ' · ' + controlBindings.actions[mode][action];
-                button.title = label;
                 button.setAttribute('aria-label', label);
+                button.querySelector('.vf-pad-flyout').textContent = controlBindings.actions[mode][action];
                 button.setAttribute('aria-pressed', String(index === selectedIndex));
-                this.setActionIcon(button.querySelector('.vf-control-icon'), action);
+                this.setActionIcon(button.querySelector('.vf-control-icon'), action, index);
             }
         };
+        // Each cap is its own dropdown: the list opens beside it.
+        let menu = null;
+        let closeTimer = 0;
+        const holdMenu = () => clearTimeout(closeTimer);
+        const leaveMenu = () => { holdMenu(); closeTimer = setTimeout(() => closeMenu(), 250); };
+        const closeMenu = (refocus) => {
+            holdMenu();
+            if (!menu) return;
+            const owner = menu.owner;
+            menu.el.remove();
+            menu = null;
+            document.removeEventListener('pointerdown', outside, true);
+            owner.setAttribute('aria-expanded', 'false');
+            if (refocus) owner.focus();
+        };
+        const outside = (e) => {
+            if (menu && !menu.el.contains(e.target) && !menu.owner.contains(e.target)) closeMenu();
+        };
+        const openMenu = (index, owner, focus) => {
+            closeMenu();
+            const el = this.buildActionMenu(mode, index, (action) => {
+                const result = controlBindings.setButton(mode, index, action);
+                announce(result.message || (result.saved ? 'Saved.' : 'Applied for this session.'));
+                closeMenu(true);
+                updateLabels();
+            });
+            el.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopPropagation();
+                closeMenu(true);
+            });
+            diagram.appendChild(el);
+            menu = { el, owner };
+            owner.setAttribute('aria-expanded', 'true');
+            // Unfold to the right of the cap, using the whole scroll pane; left only if the right has no room.
+            let pane = diagram.parentElement;
+            while (pane && !/(auto|scroll|hidden)/.test(getComputedStyle(pane).overflowX + getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+            const view = pane ? pane.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+            const box = diagram.getBoundingClientRect(), cap = owner.getBoundingClientRect();
+            const z = box.width / diagram.offsetWidth || 1;
+            el.style.maxHeight = Math.floor((view.bottom - view.top) / z - 8) + 'px';
+            let left = cap.right + 4 * z;
+            if (left + el.offsetWidth * z > view.right) left = cap.left - (el.offsetWidth + 4) * z;
+            const top = Math.max(view.top + 4, Math.min(cap.top - 40 * z, view.bottom - el.offsetHeight * z - 4));
+            el.style.left = (Math.max(view.left + 4, left) - box.left) / z + 'px';
+            el.style.top = (top - box.top) / z + 'px';
+            el.addEventListener('pointerenter', holdMenu);
+            el.addEventListener('pointerleave', leaveMenu);
+            document.addEventListener('pointerdown', outside, true);
+            if (focus) el.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        };
+        // Drag one cap onto another to swap what they do.
+        let dragged = false;
+        const startDrag = (e, from, source) => this.dragCap(e, source, diagram, '.vf-pad-cap', () => {
+            dragged = true;
+            closeMenu();
+        }, (drop) => {
+            const to = [...buttons].find(([, cap]) => cap === drop)[0];
+            // A temp weapon slot only exists on buttons that can carry one.
+            const fits = (action, index) => action !== 'tempSlot' || PAD_TEMP_BUTTONS[index];
+            if (!fits(controlBindings.padAction(mode, from), to) || !fits(controlBindings.padAction(mode, to), from)) {
+                announce('A temp weapon slot cannot sit on that button.');
+                return;
+            }
+            const result = controlBindings.swapButtons(mode, from, to);
+            if (result.ok) announce(result.saved ? 'Swapped.' : 'Swapped for this session.');
+            selectedIndex = this.padButton = to;
+            updateLabels();
+        });
         const sync = (context = mode) => {
             mode = context;
-            assignment.replaceChildren(this.makePadBinding(mode, selectedIndex, announce));
+            closeMenu();
             updateLabels();
+            leftStick.firstChild.textContent = mode === 'combat' ? 'L STICK · MOVE' : 'L STICK · NAVIGATE';
             stickHint.textContent = mode === 'combat'
                 ? 'Left stick moves. Set temporary weapons in the ship’s Shortcuts.'
                 : 'Left stick navigates menus.';
@@ -74667,15 +76186,34 @@ var controlSettings = {
             const badge = document.createElement('span');
             badge.className = 'vf-control-key-badge';
             badge.textContent = capLabels[index];
-            button.append(this.makeIcon(undefined, true), badge);
-            button.addEventListener('click', () => {
+            button.setAttribute('aria-haspopup', 'listbox');
+            button.setAttribute('aria-expanded', 'false');
+            const flyout = document.createElement('span');
+            flyout.className = 'vf-pad-flyout';
+            flyout.setAttribute('aria-hidden', 'true');
+            button.append(this.makeIcon(undefined, true), badge, flyout);
+            const unfold = (focus) => {
+                holdMenu();
+                if (menu && menu.owner === button && menu.el.isConnected) {
+                    if (focus) menu.el.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+                    return;
+                }
                 selectedIndex = this.padButton = index;
                 sync();
+                openMenu(index, button, focus);
+            };
+            // Hover only unfolds the label (CSS); the list opens on click.
+            button.addEventListener('pointerenter', () => { if (menu && menu.owner === button) holdMenu(); });
+            button.addEventListener('pointerleave', () => { if (menu && menu.owner === button) leaveMenu(); });
+            button.addEventListener('click', (e) => {
+                if (dragged) { dragged = false; return; } // the release of a drag is not a click
+                unfold(e.detail === 0); // keyboard / pad: move into the list
             });
+            button.addEventListener('pointerdown', (e) => { dragged = false; startDrag(e, index, button); });
             buttons.set(index, button);
             diagram.appendChild(button);
         }
-        inspector.append(this.makePadMode(sync), assignment, stickHint, this.makeReset(() => {
+        inspector.append(this.makePadMode(sync), stickHint, this.makeReset(() => {
             const saved = controlBindings.reset(mode);
             announce(saved ? 'Controller defaults restored.' : 'Controller defaults restored for this session.');
         }));
@@ -74683,6 +76221,54 @@ var controlSettings = {
         this.observeBindings(shell, updateLabels);
         sync();
         return shell;
+    },
+
+    /** Drag a cap (key or pad button) onto another one inside the same board. */
+    dragCap(e, source, board, selector, begin, drop) {
+        if (e.button !== 0) return;
+        const start = { x: e.clientX, y: e.clientY };
+        let ghost = null, target = null;
+        const capAt = (x, y) => {
+            const cap = document.elementFromPoint(x, y)?.closest(selector);
+            return cap && cap !== source && !cap.disabled && board.contains(cap) ? cap : null;
+        };
+        const move = (ev) => {
+            if (!ghost) {
+                if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+                const icon = source.querySelector('.vf-control-icon');
+                if (!icon || icon.dataset.action === 'none') return; // nothing to carry
+                begin();
+                ghost = icon.cloneNode(true);
+                ghost.classList.add('vf-pad-ghost');
+                board.appendChild(ghost);
+                board.classList.add('is-dragging');
+                source.classList.add('is-drag-source');
+            }
+            const box = board.getBoundingClientRect(), z = box.width / board.offsetWidth || 1;
+            ghost.style.setProperty('left', (ev.clientX - box.left) / z + 'px', 'important');
+            ghost.style.setProperty('top', (ev.clientY - box.top) / z + 'px', 'important');
+            const next = capAt(ev.clientX, ev.clientY);
+            if (next !== target) {
+                target?.classList.remove('is-drop-target');
+                target = next;
+                target?.classList.add('is-drop-target');
+            }
+        };
+        const end = (ev) => {
+            source.removeEventListener('pointermove', move);
+            source.removeEventListener('pointerup', end);
+            source.removeEventListener('pointercancel', end);
+            const onto = ghost && ev.type === 'pointerup' ? capAt(ev.clientX, ev.clientY) : null;
+            ghost?.remove();
+            board.classList.remove('is-dragging');
+            source.classList.remove('is-drag-source');
+            target?.classList.remove('is-drop-target');
+            if (onto) drop(onto);
+        };
+        source.setPointerCapture(e.pointerId);
+        source.addEventListener('pointermove', move);
+        source.addEventListener('pointerup', end);
+        source.addEventListener('pointercancel', end);
     },
 
     handlePadKey(type, key) {
@@ -74703,6 +76289,14 @@ var controlSettings = {
         if (!scope) return false;
         if (type !== 'keydown') return true;
         if (key === 'Escape') {
+            const open = scope.querySelector('.vf-pad-menu');
+            if (open) {
+                const owner = scope.querySelector('.vf-pad-cap[aria-expanded="true"]');
+                open.remove();
+                owner?.setAttribute('aria-expanded', 'false');
+                owner?.focus();
+                return true;
+            }
             if (focused?.closest('.vf-pad-assignment, .vf-key-assignment')) {
                 scope.querySelector(':is(.vf-pad-cap, .vf-key-cap)[aria-pressed="true"]')?.focus();
                 return true;
@@ -74724,8 +76318,8 @@ var controlSettings = {
             focused.dispatchEvent(new Event('change'));
         } else if (key === 'Enter' && focused?.tagName === 'BUTTON') {
             focused.click();
-            if (focused.matches('.vf-pad-cap, .vf-key-cap')) {
-                scope.querySelector(':is(.vf-pad-assignment, .vf-key-assignment) select')?.focus();
+            if (focused.matches('.vf-key-cap')) {
+                scope.querySelector('.vf-key-assignment select')?.focus();
             }
         }
         return true;
@@ -74813,7 +76407,7 @@ var MenuLayoutEditor = class MenuLayoutEditor {
         const MENU = '__menu';
         // (STORAGE stays in an area: the menu row can't host it.)
         const STATION_TABS = ['play', 'hangar', 'travel', 'explorations', 'factions', 'ffleet', 'ftrade',
-            'fcontracts', 'upgrade', 'missions', 'craft', 'shop'];
+            'fcontracts', 'tree', 'upgrade', 'missions', 'craft', 'shop'];
         const embedded = startScreenManager.embeddedMenuTabs;
         const menuIds = () => (hs && hs.getMenuRowTabs ? hs.getMenuRowTabs().map((t) => t.id)
             : (typeof MENU_ORDER !== 'undefined' ? MENU_ORDER.esc.slice() : []));
@@ -82016,6 +83610,8 @@ var StartStationBackdrop = class StartStationBackdrop {
             this._planetCurFrame = cached;
             return cached;
         }
+        // Behind the LAUNCH map the globe holds still: rasterising one new frame blocks the page ~250 ms.
+        if (this._planetCurFrame && typeof homeStationUI !== 'undefined' && homeStationUI.tab === 'play') return this._planetCurFrame;
         if (!this._planetFrameLoading[f]) {
             const cache = this._planetFrameCache, loading = this._planetFrameLoading;
             loading[f] = true;
@@ -82980,6 +84576,7 @@ var GamepadManager = class GamepadManager {
     isCombatMode() {
         const g = (typeof window !== 'undefined') ? window.game : null;
         if (!g || !g.gameLoop || !g.gameState) return false;
+        if (typeof inStageShop !== 'undefined' && inStageShop.isOpen) return false;
         if (g.gameState.isPaused) return false;
         // Victory/game-over sit on top of the combat surface without
         // hiding it, so isCombatSurfaceActive() stays true there too;
@@ -83046,6 +84643,11 @@ var GamepadManager = class GamepadManager {
                 const menu = this.readActions(gamepad, 'menu', this._padActions);
                 this._menuState.a = menu.has('confirm');
                 this._menuState.b = menu.has('back');
+                // Same for a stick / d-pad still held from flying: not a fresh press.
+                this.addStickDirections(gamepad, menu);
+                for (const direction of Object.keys(PAD_DIRECTIONS)) {
+                    this._menuState[direction].active = menu.has(direction);
+                }
             }
             if (window.game?.gameState?.isPaused && document.getElementById('pauseOverlay')?.matches(':not(.hidden)')) {
                 const pausing = this.readActions(gamepad, 'combat', this._padActions).has('pause');
@@ -83242,6 +84844,17 @@ extendClass(GamepadManager, {
     },
 
     updateMenu(gamepad) {
+        // Shop: X / LB / RB are free in menus and drive equip + area jumps.
+        const held = this._shopPad || (this._shopPad = {});
+        for (const [name, index] of [['x', 2], ['lb', 4], ['rb', 5]]) {
+            const down = this.isButtonPressed(gamepad, index);
+            if (down && !held[name] && typeof inStageShop !== 'undefined' && inStageShop.isOpen
+                && controlBindings.padAction('menu', index) === 'none') {
+                if (typeof gamepadCursor !== 'undefined') gamepadCursor.markGamepad();
+                inStageShop.padButton(name);
+            }
+            held[name] = down;
+        }
         const actions = this.readActions(gamepad, 'menu', this._padActions);
         this.addStickDirections(gamepad, actions);
         for (const [direction, key] of Object.entries(PAD_DIRECTIONS)) {

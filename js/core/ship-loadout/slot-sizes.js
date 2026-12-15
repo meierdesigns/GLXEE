@@ -240,6 +240,11 @@
         const hk = key(kind, hostIdx);
         (m[hk] = m[hk] || []).push(donorIdx);
         setLevel(shipId, kind, hostIdx, a + 1);
+        // A cut-down host (below its hull base) grows back to at most that base: the repair must keep its donor.
+        if (a < this.getSlotBaseSizeLevel(shipId, kind, hostIdx)) {
+            const e = shipEntry(shipId, true);
+            (e.slotDonorFloor = e.slotDonorFloor || {})[hk] = m[hk].length;
+        }
         // Merged slots form a capsule stack: single-slot packing no longer applies to them.
         setPackFlag(shipId, kind, hostIdx, 0);
         setPackFlag(shipId, kind, donorIdx, 0);
@@ -305,36 +310,91 @@
     };
 
     /**
-     * Cut one S slot out of an empty wing-pair weapon slot that only counts as M by the split-mount rule:
-     * both halves become real S slots (the original + a brand-new extra slot). Returns the new slot index or null.
+     * Cut a slot that is bigger than S (built-in, upgraded or a wing pair that counts as M) into a smaller
+     * one of size S plus a brand-new extra slot with the rest (M → S + S, L → S + M). Every kind, every
+     * profile. Merged slots are released through releaseSlotsForPart instead. Returns the new index or null.
      */
-    slm.splitBaseSlot = function (shipId, kind, index) {
-        if (kind !== 'weapon' || typeof profileManager === 'undefined') return null;
-        const wingPair = !!(this.isSplitSlot && this.isSplitSlot(shipId, kind, index));
-        // Wing pair that only counts as M, or the base-M single nose gun.
-        if (wingPair) {
-            if (this.isSlotSizeExempt(shipId, kind, index) || this.getSlotSizeLevel(shipId, kind, index) > 0) return null;
-        } else if (this.getSlotSizeLevel(shipId, kind, index) !== 1) return null;
-        if (!profileManager.usesWeaponSlotPurchase || !profileManager.usesWeaponSlotPurchase()) return null;
-        const L = this.getLoadout(shipId);
-        const list = L.weaponSlots || L.weapons || [];
-        if (list[index]) return null;
-        const p = profileManager.getActiveProfile();
-        const id = String(shipId || '');
-        if (!p.shipUpgrades) p.shipUpgrades = {};
-        if (!p.shipUpgrades[id]) p.shipUpgrades[id] = { frameLevel: 0 };
-        const e = p.shipUpgrades[id];
-        const caps = this.getSlotCaps(id, this.resolveModelClass(id));
-        const newIndex = this.weaponMountSlots ? this.weaponMountSlots(caps.weapons) : (Number(caps.weapons) || 0);
-        e.weaponSlotsBought = (Number(e.weaponSlotsBought) || 0) + 1;
-        e.slotExemptS = e.slotExemptS || {};
+    slm.splitBaseSlot = function (shipId, kind, index, filled) {
+        if (typeof profileManager === 'undefined' || !profileManager.getActiveProfile()) return null;
+        const merged = mergeMap(shipId, false);
+        if (merged && merged[key(kind, index)] && merged[key(kind, index)].length) return null;
+        const lv = this.getSlotEffectiveSizeLevel(shipId, kind, index);
+        if (lv < 1) return null;
+        const list = this.getSlotList(this.getLoadout(shipId), kind);
+        if (list[index] && !filled) return null;
+        const newIndex = this.addExtraSlot(shipId, kind, lv - 1);
+        const e = shipEntry(shipId, true);
         e.slotExemptS[key(kind, index)] = true;
-        if (!wingPair) { e.slotSizeOverride = e.slotSizeOverride || {}; e.slotSizeOverride[key(kind, index)] = 0; }
+        e.slotSizeOverride[key(kind, index)] = 0;
+        profileManager.save();
+        return newIndex;
+    };
+
+    /** One more slot of this kind with the given size level, appended after the existing ones. Returns its index. */
+    slm.addExtraSlot = function (shipId, kind, level) {
+        const id = String(shipId || '');
+        const caps = this.getSlotCaps(id, this.resolveModelClass(id));
+        const capKey = this.kindToLoadoutKey(kind);
+        const newIndex = kind === 'weapon' && this.weaponMountSlots
+            ? this.weaponMountSlots(caps.weapons) : (Number(caps[capKey]) || 0);
+        const e = shipEntry(id, true);
+        e.splitSlots = e.splitSlots || {};
+        e.splitSlots[kind] = (Number(e.splitSlots[kind]) || 0) + 1;
+        // A leftover entry beyond the old slot count was invisible: it must not show up in the new slot.
+        const saved = (profileManager.getActiveProfile().shipLoadouts || {})[id];
+        if (saved) {
+            if (kind === 'weapon' && saved.weaponSlots && saved.weaponSlots[newIndex]) {
+                saved.weaponSlots[newIndex] = null;
+                saved.weapons = saved.weaponSlots.filter(Boolean);
+            }
+            const pos = kind !== 'weapon' && saved.slotLists && saved.slotLists[capKey];
+            if (pos && pos[newIndex]) {
+                saved[capKey] = (saved[capKey] || []).filter((x) => x !== pos[newIndex]);
+                pos[newIndex] = null;
+            }
+        }
+        e.slotExemptS = e.slotExemptS || {};
+        e.slotSizeOverride = e.slotSizeOverride || {};
         e.slotExemptS[key(kind, newIndex)] = true;
+        e.slotSizeOverride[key(kind, newIndex)] = level;
         e.slotGridOnly = e.slotGridOnly || {};
         e.slotGridOnly[key(kind, newIndex)] = true;
         profileManager.save();
         return newIndex;
+    };
+
+    // Extra slots sold by some planet traders, paid in credits.
+    const SHOP_SLOT_MAX = 3, SHOP_SLOT_PRICE = 1500;
+    ProfileManager.prototype.getShopSlotOffer = function (shipId) {
+        const e = shipEntry(shipId, false);
+        const bought = Number(e && e.shopSlots) || 0;
+        return bought >= SHOP_SLOT_MAX ? null : { price: SHOP_SLOT_PRICE * (bought + 1), left: SHOP_SLOT_MAX - bought };
+    };
+
+    ProfileManager.prototype.buyShopSlot = function (shipId, kind) {
+        const offer = this.getShopSlotOffer(shipId);
+        if (!offer) return { ok: false, reason: 'MAX SLOTS' };
+        if (!this.spendCredits(offer.price)) return { ok: false, reason: 'NOT ENOUGH CREDITS' };
+        shipLoadoutManager.addExtraSlot(shipId, kind, 0);
+        const e = shipEntry(shipId, true);
+        e.shopSlots = (Number(e.shopSlots) || 0) + 1;
+        this.save();
+        return { ok: true, price: offer.price };
+    };
+
+    // Slots created by splitting count on top of the hull's caps (weapons: 2 guns per mount slot).
+    const capsBeforeSplit = slm.getSlotCaps;
+    slm.getSlotCaps = function (shipId, modelClass) {
+        const caps = capsBeforeSplit.call(this, shipId, modelClass);
+        const e = shipEntry(shipId, false);
+        const add = e && e.splitSlots;
+        if (!add) return caps;
+        Object.keys(add).forEach((kind) => {
+            const capKey = this.kindToLoadoutKey(kind);
+            const n = Number(add[kind]) || 0;
+            caps[capKey] = (Number(caps[capKey]) || 0) + (kind === 'weapon' ? 2 * n : n);
+        });
+        return caps;
     };
 
     // ── Capsules: a merged empty slot is a collapsed capsule of its member slots. Click spreads it

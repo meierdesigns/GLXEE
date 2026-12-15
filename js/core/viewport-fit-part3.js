@@ -1350,7 +1350,7 @@
             if (!NS._dockTipBound) {
                 NS._dockTipBound = true;
                 // Hovering a collapsed tile: its whole cluster widens into labelled rows (like the type strip).
-                const WIDTH = 240;
+                const WIDTH = 300;
                 let watch = null;
                 const hideTip = function () {
                     if (watch) document.removeEventListener('pointermove', watch, true);

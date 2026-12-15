@@ -6576,7 +6576,7 @@ html #vf-edit-dock.is-collapsed .vf-bezel-dd-cluster[data-cluster] .vf-bezel-dd-
 
 /* collapsed EDIT sidebar: the hovered cluster widened into labelled rows */
 :is(#vf-dock-fly, .vf-dock-fly-out) > div, :is(#vf-dock-fly, .vf-dock-fly-out) > b { position: fixed; z-index: 100001; box-sizing: border-box; white-space: nowrap; font-family: var(--font-pixel, monospace); letter-spacing: 1px; }
-:is(#vf-dock-fly, .vf-dock-fly-out) > div { display: flex; align-items: center; gap: 10px; width: 240px; overflow: hidden; font-size: 15px; font-weight: 700; color: #fff; background: #131b25; text-shadow: 0 1px 0 #000;
+:is(#vf-dock-fly, .vf-dock-fly-out) > div { display: flex; align-items: center; gap: 10px; width: 300px; overflow: hidden; font-size: 15px; font-weight: 700; color: #fff; background: #131b25; text-shadow: 0 1px 0 #000;
   border-left: 2px solid var(--vf-cl); border-right: 2px solid var(--vf-cl); cursor: pointer; user-select: none; box-shadow: 4px 4px 12px rgba(0, 0, 0, .45);
   animation: vf-fly-grow .28s cubic-bezier(.22, 1, .36, 1) both; transition: background-color .22s ease; will-change: clip-path, opacity; }
 :is(#vf-dock-fly, .vf-dock-fly-out) > div:first-child { border-top: 2px solid var(--vf-cl); }
